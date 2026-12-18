@@ -189,6 +189,27 @@ Verfolgerkamera: Drehpunkt 60 über den Füßen, 80 dahinter. Beim Blick nach un
 
 Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
 
+## Kampf
+
+Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). Die Werte für Schaden, Tempo, Munition, Leben der Gegner und die Plätze der Anzeige liest die Engine zur Laufzeit aus `SlaveZero.dat` (`[zPlayer]`, `[zAvenger]`, `[zIronRoar]`, `[zPlasma200]`, `[zShrieker]`, `[zPiranha (...)]`, `[zSentinel1 (...)]`, `[zTank]`, `[zAPC]`, `[zFireFly]`, `[wHud]`). Fehlt ein Wert, bricht sie mit Meldung ab. Die Tempowerte in der Datei sind Einheiten je Bild (30 je Sekunde), die Verzögerungen Sekunden.
+
+Aus den Daten gelesen (belegt):
+
+- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
+- Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften wartet und läuft zu dessen Lage.
+- Beute sind `zpickup`, `zironroar`, `zplasma200`; zerstörbare Objekte `zdestructible`, ihr Leben steht im ersten Wort (vermutet).
+
+Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
+
+- Gegner drehen sich zum Spieler, halten ihren Abstand und schießen. Ohne Sicht bleiben sie stehen. Keine Deckung, kein Knien, kein Ausweichen, keine Wegsuche.
+- Wartende Gegner brechen auf, sobald der Spieler vom Ziel ihres Wegs aus zu sehen ist oder dort nah vorbeiläuft. Im Original tun das vermutet die Auslöser der Karte (Schritt 7).
+- Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
+- Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste). In der Hand des Mechs ist keine Waffe zu sehen.
+- Keine Hyenas, keine Lenkraketen, keine Explosionen und Partikel, keine zerstörbaren Gebäude.
+- Von den 32 Gegnern in `m01_a` fehlen zwei, die samt Ziel ihres Wegs unter der Welt liegen. Einer (`h_a_piranha24`) steht außerhalb des Levels über dem Nichts und ist nicht zu treffen.
+
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (30, in gut vier Minuten Spielzeit).
+
 ## Offen
 
 - Innerer Aufbau der Chunks für Skriptwerte; der Octree der Regionen (206 bis 208), die Engine benutzt ein eigenes Raster.

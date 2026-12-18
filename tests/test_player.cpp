@@ -142,7 +142,7 @@ RE_TEST(player_animation_between_keys) {
 // From the start of the first mission along the bridge as the original walked it (camera logged frame by frame), then
 // into its sides and one jump.
 RE_TEST_DATA(player_walks_m01_a) {
-    sz::Scene scene(game_dir, "m01_a", "", "a_slave0_live");
+    sz::Scene scene(game_dir, "m01_a");
     const sz::Instance* start = scene.find("player_start_1");
     check(start != nullptr, "start of the player");
     if (!start) return;

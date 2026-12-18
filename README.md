@@ -10,16 +10,18 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 ## Status
 
 <!-- status:start -->
-**Features: 12 of 48 (25 %).** Data 3/4, Graphics 4/6, Interface 3/5, Player 2/4, Combat 0/8, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-18 20:26, details in [docs/progress.md](docs/progress.md).
+**Features: 20 of 52 (38 %).** Data 4/4, Graphics 4/6, Interface 4/6, Player 3/5, Combat 5/10, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-18 21:45, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-The main menu works and the player mech walks and jumps through the first mission. There are no enemies and no weapons yet. What exists:
+The main menu works, and in the first mission the player mech walks, jumps and fights. The mission has no triggers, no ending and no sound yet. What exists:
 
 - the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, in front of its 3D scene, compared with pictures of the original
 - walking, turning, strafing and jumping with collision, the follow camera and the mech's animations; speed and jump height measured against the original
 - the original key bindings from `szOptions.ini`, with modern mouse and keyboard controls by default
+- fighting in the first mission: machine gun, energy weapon, rockets, fist and stomp, enemies that shoot back, pickups, destructible objects and the HUD, with values from your copy of the game. Enemy behaviour is simplified
+- an autopilot that beats the first section's reachable enemies with the same key and mouse input a player has
 - the levels of all missions with textures, light maps and models, also seen through a free camera
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
@@ -57,12 +59,13 @@ The first command needs 7-Zip and unpacks the game data to `.local/game`. The se
 
 ```
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
-              [-background] [-shot picture.bmp] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
+              [-background] [-shot picture.bmp]
+              [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
 ```
 
 In the menu the mouse selects, Enter or a click activates, Esc goes back.
 
-In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Esc goes back to the menu. `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
+In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc goes back to the menu. `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
 
 `-level m01_a` starts the mech in that level. With `-camera x,y,z,yaw,pitch`, or in a level without a player start, a free camera shows it instead: W A S D move, space and C go up and down, arrows and mouse turn, + and - change the speed, Enter writes the camera position to the log, Esc ends.
 
@@ -72,7 +75,7 @@ In the mission the keys are those of the `[Controls]` section of your `szOptions
 
 | Folder | What is in it |
 |---|---|
-| `engine/` | readers for the game files, renderers, scene, player and camera, menu, window |
+| `engine/` | readers for the game files, renderers, scene, player and camera, fighting and HUD, menu, window |
 | `app/` | the program and its command line |
 | `tests/` | tests, some of them need the game data |
 | `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |

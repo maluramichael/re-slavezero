@@ -54,6 +54,16 @@ Vec3 nearest(const Vec3& p, const Vec3& a, const Vec3& b, const Vec3& c) {
 }  // namespace
 
 World::World(const std::vector<Vec3>& corners) {
+    add(corners);
+}
+
+void World::remove(int part) {
+    removed_[static_cast<size_t>(part)] = true;
+}
+
+int World::add(const std::vector<Vec3>& corners) {
+    const int part = static_cast<int>(removed_.size());
+    removed_.push_back(false);
     for (size_t i = 0; i + 3 <= corners.size(); i += 3) {
         const Vec3 &a = corners[i], &b = corners[i + 1], &c = corners[i + 2];
         Vec3 normal = cross(minus(b, a), minus(c, a));
@@ -61,11 +71,12 @@ World::World(const std::vector<Vec3>& corners) {
         if (length < 1e-4f) continue;  // a line, nothing to stand on or to run into
         normal = {normal.x / length, normal.y / length, normal.z / length};
         const uint32_t at = static_cast<uint32_t>(triangles_.size());
-        triangles_.push_back({a, b, c, normal});
+        triangles_.push_back({a, b, c, normal, part});
         for (int x = cell(std::min({a.x, b.x, c.x})); x <= cell(std::max({a.x, b.x, c.x})); ++x)
             for (int y = cell(std::min({a.y, b.y, c.y})); y <= cell(std::max({a.y, b.y, c.y})); ++y)
                 cells_[key(x, y)].push_back(at);
     }
+    return part;
 }
 
 // The triangles of all cells the box touches; one that lies in several comes more than once.
@@ -75,7 +86,8 @@ void World::visit(float min_x, float min_y, float max_x, float max_y, F&& f) con
         for (int y = cell(min_y); y <= cell(max_y); ++y) {
             const auto found = cells_.find(key(x, y));
             if (found == cells_.end()) continue;
-            for (const uint32_t at : found->second) f(triangles_[at]);
+            for (const uint32_t at : found->second)
+                if (!removed_[static_cast<size_t>(triangles_[at].part)]) f(triangles_[at]);
         }
 }
 

@@ -1,6 +1,6 @@
 # re-slavezero
 
-Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: Der Spieler-Mech läuft und springt durch die erste Mission (Schritte 1 bis 5 von `docs/plan.md`), noch keine Gegner und Waffen.
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: In der ersten Mission läuft, springt und kämpft der Spieler-Mech (Schritte 1 bis 6 von `docs/plan.md`), noch ohne Missionsablauf und Ton.
 
 ## Regeln
 
@@ -13,10 +13,6 @@ Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-
 - Python nur über `uv run --no-project python -I`.
 - Such-, Build- und Parallelläufe setzen eine harte Speichergrenze: in Python `guard.limit()` aus `tools/guard.py`.
 - Prozesse nur über die eigene PID beenden, nie nach Namensmuster.
-
-## Offene Pflicht
-
-Die Sitzung der Karte zu Schritt 6 (#5336) legt die Karten zu den Schritten 7 und 8 an: `docs/plan.md`, Abschnitt "Karten". Danach diesen Absatz löschen.
 
 ## Wo was liegt
 

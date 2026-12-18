@@ -1,5 +1,6 @@
 // A mission as one still 3D picture: all regions, placed templates, textures and light maps, seen by a free camera.
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,15 +21,31 @@ Camera camera_at(const Vec3& position, float yaw, float pitch, float roll = 0);
 // From the place of a camera object of the game (row 0 forward, row 2 up).
 Camera camera_from(const Matrix& place);
 
+// The corners of a model around its origin.
+struct Box {
+    Vec3 low, high;
+};
+
 class Scene {
 public:
-    // `mission` without ".zip"; `region` without ".reg" draws only that one; `actor` is a template that moves, drawn
-    // where pose() puts it. Throws std::runtime_error.
+    // `mission` without ".zip"; `region` without ".reg" draws only that one. What `moves` names is left out of the
+    // still picture and listed in moving(). Throws std::runtime_error.
     Scene(const std::string& game, const std::string& mission, const std::string& region = "",
-          const std::string& actor = "");
+          bool (*moves)(const Instance&) = nullptr);
+    Scene(const Scene&) = delete;
+    Scene& operator=(const Scene&) = delete;
+    ~Scene();
 
-    // Puts the actor into the world, `time` ticks (1/120 s) into one of its animations.
-    void pose(const Matrix& place, const std::string& animation, float time, bool loop);
+    // A thing of this template that the game moves, hidden until the first pose(). Before upload(). The id for pose().
+    int spawn(const std::string& model);
+    // Puts it into the world, `time` ticks (1/120 s) into one of its animations.
+    void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop);
+    void hide(int actor);
+    // Size of a template; empty box: no such template.
+    Box box(const std::string& model);
+    const std::vector<Instance>& moving() const { return moving_; }
+    // The walls of moving()[object], as solid().
+    const std::vector<Vec3>& solid_of(size_t object) const { return moving_solid_[object]; }
 
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
@@ -39,7 +56,7 @@ public:
     size_t faces() const { return faces_.size(); }
     // Names of placed templates that no file holds; their objects are missing in the picture.
     const std::vector<std::string>& missing() const { return missing_; }
-    // Walls and floors, three corners per triangle, hidden ones included.
+    // Walls and floors, three corners per triangle, hidden ones included, what moves left out.
     const std::vector<Vec3>& solid() const { return solid_; }
     // Middle of everything that does not move.
     Vec3 middle() const;
@@ -54,19 +71,24 @@ private:
         Vec3 normal, middle;
         int texture, light;  // index in images_, -1: no light map
         Surface surface;
-        bool two_sided, sky;
+        bool two_sided, sky, hidden;
     };
     struct Loader;
+    struct Actor {
+        const Model* model;
+        size_t first, count;  // in faces_
+    };
 
-    std::vector<Instance> instances_;
+    std::vector<Instance> instances_, moving_;
+    std::vector<std::vector<Vec3>> moving_solid_;  // by moving_
     std::vector<Point> points_;
     std::vector<Face> faces_;
     std::vector<Texture> images_;
     std::vector<int> handles_;  // of images_, in the renderer
     std::vector<std::string> missing_;
     std::vector<Vec3> solid_;
-    Model actor_;
-    size_t actor_face_ = 0;  // its first face in faces_
+    std::vector<Actor> actors_;
+    std::unique_ptr<Loader> loader_;  // holds the templates of the actors
 };
 
 }  // namespace sz

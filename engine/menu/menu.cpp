@@ -26,22 +26,6 @@ constexpr uint32_t kHelpColor = 0x33FF00, kQuestionColor = 0xFF0000, kImageColor
 constexpr float kPlain[3] = {0.0f, 0.25f, 0.0f}, kSelected[3] = {0.2f, 0.9f, 0.0f};
 constexpr int kPanelX = 145, kPanelY = 110, kPanelWidth = 350, kPanelHeight = 200;
 
-std::vector<uint8_t> entry_of(ZipArchive& archive, const std::string& name) {
-    for (const ZipEntry& entry : archive.entries())
-        if (entry.name == name) return archive.read(entry);
-    throw std::runtime_error("missing in the game data: " + name);
-}
-
-std::vector<uint8_t> loose_file(const std::string& path) {
-    FILE* file = nullptr;
-    if (fopen_s(&file, path.c_str(), "rb") != 0 || !file) throw std::runtime_error("cannot open " + path);
-    std::vector<uint8_t> out;
-    uint8_t block[4096];
-    for (size_t got; (got = std::fread(block, 1, sizeof(block), file)) > 0;) out.insert(out.end(), block, block + got);
-    std::fclose(file);
-    return out;
-}
-
 uint32_t mix(float glow) {
     uint32_t color = 0;
     for (int c = 0; c < 3; ++c)
@@ -61,13 +45,13 @@ Menu::Menu(const std::string& game) {
     ZipArchive textures(game + "/Data/textures.zip");
     ZipArchive tables(game + "/Data/dat.zip");
     ZipArchive startup(game + "/Missions/m00_startup.zip");
-    glyphs_ = read_tex(entry_of(textures, "i_font_menu.tex"));
-    logo_ = read_tex(entry_of(textures, "i_logo_infogrames_small.tex"));
-    legal_ = read_tex(entry_of(textures, "i_legal.tex"));
-    panel_ = read_tex(entry_of(textures, "i_menu_dialogback.tex"));
-    font_ = read_font(loose_file(game + "/Data/i_font_menu.txt"));
-    const std::map<std::string, std::string> texts = read_dat(entry_of(tables, "strings.dat"))["English"];
-    const Region region = read_region(entry_of(startup, "r_startupMenuIncludeRegion.reg"));
+    glyphs_ = read_tex(textures.read("i_font_menu.tex"));
+    logo_ = read_tex(textures.read("i_logo_infogrames_small.tex"));
+    legal_ = read_tex(textures.read("i_legal.tex"));
+    panel_ = read_tex(textures.read("i_menu_dialogback.tex"));
+    font_ = read_font(read_file(game + "/Data/i_font_menu.txt"));
+    const std::map<std::string, std::string> texts = read_dat(tables.read("strings.dat"))["English"];
+    const Region region = read_region(startup.read("r_startupMenuIncludeRegion.reg"));
     const auto place = [&](const std::string& object) {
         for (const Instance& instance : region.instances)
             if (instance.name == object)
@@ -219,15 +203,7 @@ void Menu::settle() {
 }
 
 void Menu::write(Image& out, const std::string& text, float x, float y, float sx, float sy, uint32_t color) const {
-    const float height = static_cast<float>(font_.height);
-    for (const char c : text) {
-        const Glyph& glyph = font_.glyphs[static_cast<uint8_t>(c)];
-        const float wide = static_cast<float>(c == ' ' ? font_.space : glyph.width);
-        if (c != ' ' && glyph.width > 0)
-            draw_texture(out, glyphs_, static_cast<float>(glyph.x), static_cast<float>(glyph.y), wide, height, x,
-                         y - height * sy / 2, wide * sx, height * sy, color);
-        x += wide * sx;
-    }
+    draw_text(out, glyphs_, font_, text, x, y, sx, sy, color);
 }
 
 void Menu::render(Image& out, bool cursor, uint32_t background) const {

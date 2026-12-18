@@ -44,8 +44,16 @@ void Player::look(float yaw, float pitch) {
     pitch_ = std::max(-kPitchLimit, std::min(kPitchLimit, pitch_ + pitch));
 }
 
+void Player::act(const char* animation, float ticks) {
+    animation_ = animation;
+    speed_ = 1;
+    loops_ = false;
+    time_ = 0;
+    acting_ = ticks;
+}
+
 void Player::play(const char* animation, float speed, bool loops) {
-    if (animation_ == animation) return;
+    if (acting_ > 0 || animation_ == animation) return;
     animation_ = animation;
     speed_ = speed;
     loops_ = loops;
@@ -56,6 +64,7 @@ void Player::play(const char* animation, float speed, bool loops) {
 void Player::step(const World& world, const Keys& keys) {
     const float ticks = static_cast<float>(kTicks);
     time_ += ticks * speed_;
+    acting_ = std::max(acting_ - ticks, 0.0f);
 
     const float turned = static_cast<float>(keys.turn_left - keys.turn_right) * kTurn * ticks;
     look(turned, static_cast<float>(keys.look_up - keys.look_down) * kTurn * ticks);

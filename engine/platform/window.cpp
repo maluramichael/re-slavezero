@@ -23,6 +23,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             if (input)
                 input->push_back({message == WM_MOUSEMOVE ? Input::Kind::Move : Input::Kind::Click,
                                   GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), 0});
+            // The buttons are held like keys as well: firing.
+            if (input && message == WM_LBUTTONDOWN) input->push_back({Input::Kind::Key, 0, 0, VK_LBUTTON});
+            return 0;
+        case WM_RBUTTONDOWN:
+            if (input) input->push_back({Input::Kind::Key, 0, 0, VK_RBUTTON});
+            return 0;
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+            if (input) input->push_back({Input::Kind::KeyUp, 0, 0, message == WM_LBUTTONUP ? VK_LBUTTON : VK_RBUTTON});
             return 0;
         case WM_KEYDOWN:
             if (input) input->push_back({Input::Kind::Key, 0, 0, static_cast<int>(wparam)});

@@ -1,0 +1,72 @@
+// Plays a fight by itself with what a person has: keys held down, mouse buttons and mouse moves. It finds its way by
+// trying the player's own steps and jumps in the level, goes where it can hit an enemy, fires and strafes, and fetches
+// health and ammunition when it runs low.
+#pragma once
+#include <cstdint>
+#include <set>
+#include <unordered_map>
+#include <vector>
+
+#include "game/battle.h"
+#include "game/collision.h"
+#include "game/controls.h"
+#include "game/zplayer.h"
+
+namespace sz {
+
+// Before the next step: the virtual key codes held and the mouse move in counts.
+struct Pad {
+    std::set<int> held;
+    int dx = 0, dy = 0;
+};
+
+class Autopilot {
+public:
+    explicit Autopilot(const Controls& controls);
+
+    Pad step(const World& world, const Player& player, const Battle& battle);
+    // Enemies are left, but none it can get at.
+    bool given_up() const { return given_up_; }
+
+private:
+    struct Edge {
+        int to = 0;
+        bool jump = false;
+        float yaw = 0;
+    };
+    struct Node {
+        Vec3 at;
+        std::vector<Edge> edges;
+        bool expanded = false;
+        int failures = 0;  // ways into it that did not work when walked
+        int leads_on = 0;  // 1: the way goes on from here, -1: a pit or a yard without a way out, 0: not tried
+    };
+
+    int node(const Vec3& at);
+    void expand(const World& world, int from);
+    bool leads_on(const World& world, int from);
+    bool plan(const World& world, const Player& player, const Battle& battle);
+    void look(Pad& pad, const Player& player, float yaw, float pitch) const;
+    bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
+    static bool can_break(const World& world, const Vec3& feet, const Prop& prop);
+
+    float yaw_count_, pitch_count_;  // degrees a count of the mouse turns
+    std::vector<Node> nodes_;
+    std::unordered_map<uint64_t, int> cells_;
+    std::vector<Edge> path_;  // edges still to go, the first from path_from_
+    int path_from_ = -1;
+    Vec3 last_;      // where it was when it last got on
+    int still_ = 0;  // steps without getting on
+    int age_ = 0;    // of the path, in steps
+    int steps_ = 0;
+    bool jumping_ = false, given_up_ = false, breaking_ = false, fresh_ = false;
+    Vec3 goal_said_;
+    Vec3 start_;  // where the level began
+    size_t target_ = 0;
+    size_t broken_ = 0;  // props gone when the way net was made
+    int firing_ = 0;     // steps at the target without hurting it
+    float target_health_ = 0;
+    std::unordered_map<size_t, float> range_;  // how close it has to get, by enemy; smaller after misses
+};
+
+}  // namespace sz

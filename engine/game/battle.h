@@ -1,0 +1,165 @@
+// The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
+// the scripts zavenger, zshrieker, zironroar, zplasma200, zbullet, zpickup, zpiranha, zsentinel1, ztank, zapc and
+// zfirefly; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md).
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "assets/level.h"
+#include "assets/menu_data.h"
+#include "game/collision.h"
+#include "game/zplayer.h"
+#include "scene/scene.h"
+
+namespace sz {
+
+// The level's objects this module runs: the scene leaves them out of the still picture.
+bool battle_moves(const Instance& instance);
+
+enum Ammo { kSlug, kEnergy, kMissile, kAmmoKinds };
+
+// What the player carries. One ballistic and one energy weapon in the hand, the rockets on the shoulder.
+struct Arms {
+    float health = 100;
+    int ammo[kAmmoKinds] = {100, 20, 20};
+    bool iron_roar = false;  // in place of the Avenger
+    bool plasma = false;     // the Plasma 200 is picked up
+    bool energy_in_hand = false;
+};
+
+struct Enemy {
+    std::string model, name, script;
+    Vec3 position, velocity;  // the feet; velocity per step
+    float yaw = 0, health = 0, radius = 16, height = 40;
+    int dead = -1;  // steps since it died, -1: alive
+    bool awake = false;
+    bool coming = false;  // waits to be seen at `way`, the end of its path, or is on the way there
+    Vec3 way;
+    Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
+};
+
+struct Pickup {
+    std::string model;
+    Vec3 position;
+    float yaw = 0;
+    bool taken = false;
+};
+
+// Something to draw: one for each enemy, then one for each pickup, in their order.
+struct Visual {
+    Vec3 position;
+    float yaw = 0;
+    std::string animation;
+    float time = 0;  // ticks
+    bool loop = true, shown = true;
+};
+
+// A thing that stands in the way until it is shot to pieces (zDestructible).
+struct Prop {
+    size_t moving = 0;  // index in Scene::moving()
+    Vec3 low, high;     // around its walls
+    float health = 1;
+    int part = -1;  // in the World
+    bool gone = false;
+
+    Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
+    // Whether a point lies on it, or within `margin`.
+    bool holds(const Vec3& point, float margin) const {
+        return point.x > low.x - margin && point.x < high.x + margin && point.y > low.y - margin &&
+               point.y < high.y + margin && point.z > low.z - margin && point.z < high.z + margin;
+    }
+};
+
+struct Shot {
+    std::string model;
+    Vec3 position, velocity;  // per step
+    float speed = 0, top_speed = 0, acceleration = 0, gravity = 0;
+    float damage = 0, splash = 0, splash_radius = 0;
+    int age = 0;
+    bool mine = false, gone = false;
+};
+
+// Where the middle of the picture points: at an enemy (its index) or at the level.
+struct Aim {
+    Vec3 point;
+    int enemy = -1;
+};
+
+class Battle {
+public:
+    // `moving` is Scene::moving(), `box` gives the size of a template, `find` is Scene::find().
+    Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
+           const std::function<const Instance*(const std::string&)>& find);
+
+    // Puts the walls of the props into the world; before the first step(). `solid` is Scene::solid_of().
+    void enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid);
+
+    // One step of a thirtieth of a second, after the player's own. While dead() the player takes no keys; after three
+    // seconds it stands at its start again.
+    void step(World& world, Player& player, const Keys& keys);
+
+    Aim aim(const World& world, const Player& player) const;
+    const Arms& arms() const { return arms_; }
+    const std::vector<Enemy>& enemies() const { return enemies_; }
+    const std::vector<Pickup>& pickups() const { return pickups_; }
+    const std::vector<Shot>& shots() const { return shots_; }
+    const std::vector<Prop>& props() const { return props_; }
+    size_t broken() const;
+    std::vector<Visual> visuals() const;
+    size_t alive() const;
+    bool dead() const { return dead_ >= 0; }
+    int deaths() const { return deaths_; }
+    // Whether this pickup would be taken: health and ammunition only when needed.
+    bool wanted(const Pickup& pickup) const;
+
+    // Every template a shot can have.
+    static const std::vector<std::string>& shot_models();
+
+private:
+    struct Gun {
+        float damage = 0, speed = 0, gravity = 0, splash = 0, splash_radius = 0, top_speed = 0, acceleration = 0;
+        float delay = 1;  // seconds
+    };
+    // How a kind of enemy behaves; times in seconds, speeds in units a step.
+    struct Mind {
+        Gun gun;
+        const char* shot = "";
+        float delay_min = 1, delay_max = 2, burst_delay_min = 0, burst_delay_max = 0;
+        int burst_min = 1, burst_max = 1;
+        float death_radius = 0, death_damage = 0, punch_damage = 0, punch_range = 0;
+        float sight = 400, keep_far = 300, keep_near = 80, speed = 2;  // distances it keeps
+        bool flies = false, corpse = false;
+        const char *idle = "", *forward = "", *backward = "", *fire = "", *death = "";
+        int wait = 0, burst = 0, punch_wait = 0;
+        float time = 0;
+        std::string animation;
+        bool loop = true;
+    };
+
+    void arm(const World& world, Player& player, const Keys& keys);
+    void think(const World& world, const Player& player, size_t index);
+    void fly_shots(const World& world, const Player& player);
+    void collect(const Player& player);
+    void damage(size_t enemy, float amount, const Player& player);
+    void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);
+    float between(float low, float high);
+
+    std::vector<Enemy> enemies_;
+    std::vector<Mind> minds_;  // of enemies_
+    std::vector<Pickup> pickups_;
+    std::vector<Prop> props_;
+    std::vector<Shot> shots_;
+    Arms arms_;
+    Gun avenger_, iron_roar_, plasma_, shrieker_;
+    float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
+    int ammo_max_[kAmmoKinds] = {}, ammo_pickup_[kAmmoKinds] = {};
+    int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0;
+    int dead_ = -1, deaths_ = 0, steps_ = 0;
+    bool switch_held_ = false;
+    std::vector<Player> start_;  // the player as it entered, one
+    uint32_t random_ = 1;
+};
+
+}  // namespace sz

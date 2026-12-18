@@ -25,6 +25,8 @@ public:
     const std::vector<ZipEntry>& entries() const { return entries_; }
     // Unpacked content, checked against the stored CRC.
     std::vector<uint8_t> read(const ZipEntry& entry);
+    // The entry of exactly this name.
+    std::vector<uint8_t> read(const std::string& name);
 
 private:
     std::vector<uint8_t> bytes(uint64_t at, size_t count);
@@ -34,5 +36,8 @@ private:
     uint64_t length_ = 0;
     std::vector<ZipEntry> entries_;
 };
+
+// A file lying loose on the disk. Throws std::runtime_error.
+std::vector<uint8_t> read_file(const std::string& path);
 
 }  // namespace sz

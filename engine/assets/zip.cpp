@@ -3,6 +3,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 #include "assets/bytes.h"
@@ -96,6 +97,18 @@ std::vector<uint8_t> ZipArchive::read(const ZipEntry& entry) {
     const uLong crc = crc32(crc32(0, nullptr, 0), data.data(), static_cast<uInt>(data.size()));
     if (!data.empty() && crc != entry.crc) throw std::runtime_error("CRC mismatch in " + where);
     return data;
+}
+
+std::vector<uint8_t> ZipArchive::read(const std::string& name) {
+    for (const ZipEntry& entry : entries_)
+        if (entry.name == name) return read(entry);
+    throw std::runtime_error("missing in the game data: " + name);
+}
+
+std::vector<uint8_t> read_file(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot open " + path);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 }  // namespace sz

@@ -71,6 +71,10 @@ struct Instance {
     uint32_t flags = 0;
     Matrix matrix;
     int shadow = -1;  // index of the light map of its first polygon, -1: none
+    // Of objects the level's scripts run: the script (zpiranha), the object's own name and its values as the file holds
+    // them, the fields of the script's object in order.
+    std::string script, object;
+    std::vector<uint8_t> properties;
 };
 
 // Light map of one polygon: width x height texels and the place of each of its corners on it.

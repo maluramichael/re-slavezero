@@ -13,6 +13,10 @@ public:
     // Three corners per triangle, as Scene::solid() gives them.
     explicit World(const std::vector<Vec3>& corners);
 
+    // Walls that can go again; remove() takes the number add() gave.
+    int add(const std::vector<Vec3>& corners);
+    void remove(int part);
+
     // Moves a ball of `radius` with its middle at `from` by `move` sideways, sliding along the walls in the way, and
     // returns where its middle ends up; the height stays.
     Vec3 slide(const Vec3& from, const Vec3& move, const std::vector<float>& heights, float radius) const;
@@ -26,6 +30,7 @@ public:
 private:
     struct Triangle {
         Vec3 a, b, c, normal;
+        int part;
     };
     template <class F>
     void visit(float min_x, float min_y, float max_x, float max_y, F&& f) const;
@@ -33,6 +38,7 @@ private:
 
     std::vector<Triangle> triangles_;
     std::unordered_map<uint64_t, std::vector<uint32_t>> cells_;
+    std::vector<bool> removed_;  // by part; part 0 is the level
 };
 
 }  // namespace sz

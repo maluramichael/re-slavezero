@@ -96,6 +96,7 @@ struct Scene::Loader {
     Templates templates;
     std::map<std::string, int> images;  // by texture name
     std::set<std::string> absent;
+    bool (*moves)(const Instance&) = nullptr;
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
 
     int image(const std::string& name) {
@@ -144,13 +145,12 @@ struct Scene::Loader {
         return page;
     }
 
-    void solid(const Model& model, const Matrix& place) {
+    static void solid(const Model& model, const Matrix& place, std::vector<Vec3>& out) {
         for (const Polygon& polygon : model.polygons)
             for (uint32_t i = 2; i < polygon.count; ++i)
                 for (const uint32_t corner : {0u, i - 1, i})
-                    scene.solid_.push_back(
-                        transform(model.vertices[model.corners[polygon.first + corner].vertex], place));
-        for (const Model& child : model.children) solid(child, multiply(child.matrix, place));
+                    out.push_back(transform(model.vertices[model.corners[polygon.first + corner].vertex], place));
+        for (const Model& child : model.children) solid(child, multiply(child.matrix, place), out);
     }
 
     void add(const Model& model, const Matrix& place, const Region& region, int& shadow, bool sky,
@@ -167,6 +167,7 @@ struct Scene::Loader {
             face.light = -1;
             face.two_sided = (polygon.flags & kPolygonTwoSided) != 0;
             face.sky = sky;
+            face.hidden = false;
             const uint32_t flags = scene.images_[face.texture].flags;
             if (flags & kTexAlpha) face.surface.blend = Blend::Alpha;
             if (flags & kTexAdditive) face.surface.blend = Blend::Additive;
@@ -221,17 +222,27 @@ struct Scene::Loader {
                 if (!hidden && absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
                 continue;
             }
-            if (!passable) solid(*model, instance.matrix);
+            const bool moving = !hidden && moves && moves(instance);
+            std::vector<Vec3> own;
+            if (!passable) solid(*model, instance.matrix, moving ? own : scene.solid_);
             if (hidden) continue;
+            if (moving) {
+                scene.moving_.push_back(instance);
+                scene.moving_solid_.push_back(std::move(own));
+                continue;
+            }
             int shadow = instance.shadow;
             add(*model, instance.matrix, region, shadow, sky);
         }
     }
 };
 
-Scene::Scene(const std::string& game, const std::string& mission, const std::string& region, const std::string& actor) {
+Scene::Scene(const std::string& game, const std::string& mission, const std::string& region,
+             bool (*moves)(const Instance&)) {
     Archive level(game + "/Missions/" + mission + ".zip");
-    Loader loader{*this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}};
+    loader_.reset(new Loader{
+        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves});
+    Loader& loader = *loader_;
     std::vector<uint8_t> data;
     if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
     bool any = false;
@@ -246,22 +257,31 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
         any = true;
     }
     if (!any) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
-    if (actor.empty()) return;
-    const Model* found = loader.find(lower(actor));
-    if (!found) throw std::runtime_error("no model: " + actor);
-    actor_ = *found;
-    actor_face_ = faces_.size();
-    int shadow = -1;
-    loader.add(actor_, Matrix{}, Region{}, shadow, false, kActorLight);
 }
 
-void Scene::pose(const Matrix& place, const std::string& animation, float time, bool loop) {
-    size_t face_at = actor_face_;
+Scene::~Scene() = default;
+
+int Scene::spawn(const std::string& name) {
+    const Model* model = loader_->find(lower(name));
+    if (!model) throw std::runtime_error("no model: " + name);
+    Actor actor{model, faces_.size(), 0};
+    int shadow = -1;
+    loader_->add(*model, Matrix{}, Region{}, shadow, false, kActorLight);
+    actor.count = faces_.size() - actor.first;
+    actors_.push_back(actor);
+    const int id = static_cast<int>(actors_.size()) - 1;
+    hide(id);
+    return id;
+}
+
+void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop) {
+    size_t face_at = actors_.at(static_cast<size_t>(actor)).first;
     // The same order as Loader::add: the faces of a part, then its children.
     const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& model, const Matrix& world) {
         for (const Polygon& polygon : model.polygons) {
             if (polygon.count < 3) continue;
             Face& face = faces_[face_at++];
+            face.hidden = false;
             face.normal = rotate(polygon.normal, world);
             face.middle = {};
             for (uint32_t i = 0; i < polygon.count; ++i) {
@@ -275,7 +295,30 @@ void Scene::pose(const Matrix& place, const std::string& animation, float time, 
         for (const Model& child : model.children)
             walk(child, multiply(part_place(child, animation, time, loop), world));
     };
-    walk(actor_, place);
+    walk(*actors_[static_cast<size_t>(actor)].model, place);
+}
+
+void Scene::hide(int actor) {
+    const Actor& a = actors_.at(static_cast<size_t>(actor));
+    for (size_t i = a.first; i < a.first + a.count; ++i) faces_[i].hidden = true;
+}
+
+Box Scene::box(const std::string& name) {
+    const Model* model = loader_->find(lower(name));
+    Box out;
+    bool any = false;
+    const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& part, const Matrix& place) {
+        for (const Vec3& vertex : part.vertices) {
+            const Vec3 at = transform(vertex, place);
+            if (!any) out = {at, at};
+            any = true;
+            out.low = {std::min(out.low.x, at.x), std::min(out.low.y, at.y), std::min(out.low.z, at.z)};
+            out.high = {std::max(out.high.x, at.x), std::max(out.high.y, at.y), std::max(out.high.z, at.z)};
+        }
+        for (const Model& child : part.children) walk(child, multiply(child.matrix, place));
+    };
+    if (model) walk(*model, Matrix{});
+    return out;
 }
 
 void Scene::upload(Renderer& renderer) {
@@ -312,6 +355,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     };
 
     const auto paint = [&](const Face& face) {
+        if (face.hidden) return;
         if (!face.two_sided && dot(face.normal, minus(camera.position, points_[face.first].at)) <= 0) return;
         polygon.clear();
         for (size_t i = face.first; i < face.first + face.count; ++i) {
@@ -366,7 +410,7 @@ Vec3 Scene::middle() const {
     Vec3 sum;
     size_t count = 0;
     for (const Face& face : faces_) {
-        if (face.sky) continue;
+        if (face.sky || face.hidden) continue;
         sum = {sum.x + face.middle.x, sum.y + face.middle.y, sum.z + face.middle.z};
         ++count;
     }

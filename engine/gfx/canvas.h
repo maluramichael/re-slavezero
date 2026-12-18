@@ -10,5 +10,8 @@ void fill_rect(Image& target, int x, int y, int width, int height, uint32_t colo
 // and blended with the texel alpha. Pixels are sampled at whole coordinates, as the original (Direct3D 6) does.
 void draw_texture(Image& target, const Texture& texture, float u, float v, float uw, float vh, float x, float y,
                   float w, float h, uint32_t color);
+// A line of the font's glyphs, left edge at x, middle of its height at y, scaled by sx and sy.
+void draw_text(Image& target, const Texture& glyphs, const Font& font, const std::string& text, float x, float y,
+               float sx, float sy, uint32_t color);
 
 }  // namespace sz

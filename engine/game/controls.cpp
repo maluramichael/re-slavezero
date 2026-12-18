@@ -12,26 +12,47 @@ namespace {
 
 // The names the file uses; letters and digits stand for themselves.
 int code_of(const std::string& name) {
-    static const std::map<std::string, int> kNames = {
-        {"LEFT", VK_LEFT},    {"RIGHT", VK_RIGHT},   {"UP", VK_UP},          {"DOWN", VK_DOWN},
-        {"END", VK_END},      {"HOME", VK_HOME},     {"INSERT", VK_INSERT},  {"DELETE", VK_DELETE},
-        {"PAGEUP", VK_PRIOR}, {"PAGEDOWN", VK_NEXT}, {"SPACE", VK_SPACE},    {"ENTER", VK_RETURN},
-        {"TAB", VK_TAB},      {"SHIFT", VK_SHIFT},   {"CONTROL", VK_CONTROL}};
+    static const std::map<std::string, int> kNames = {{"LEFT", VK_LEFT},
+                                                      {"RIGHT", VK_RIGHT},
+                                                      {"UP", VK_UP},
+                                                      {"DOWN", VK_DOWN},
+                                                      {"END", VK_END},
+                                                      {"HOME", VK_HOME},
+                                                      {"INSERT", VK_INSERT},
+                                                      {"DELETE", VK_DELETE},
+                                                      {"PAGEUP", VK_PRIOR},
+                                                      {"PAGEDOWN", VK_NEXT},
+                                                      {"SPACE", VK_SPACE},
+                                                      {"ENTER", VK_RETURN},
+                                                      {"TAB", VK_TAB},
+                                                      {"SHIFT", VK_SHIFT},
+                                                      {"CONTROL", VK_CONTROL},
+                                                      {"LEFT_MOUSE", VK_LBUTTON},
+                                                      {"RIGHT_MOUSE", VK_RBUTTON},
+                                                      {"MIDDLE_MOUSE", VK_MBUTTON}};
     if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0])))
         return std::toupper(static_cast<unsigned char>(name[0]));
     const auto found = kNames.find(name);
-    // ponytail: mouse buttons bound to movement do nothing yet; by default only firing uses them.
     return found == kNames.end() ? 0 : found->second;
 }
 
 }  // namespace
 
 Controls::Controls(const std::string& ini, bool modern)
-    : actions_{{"FORWARD", &Keys::forward, {'W'}},         {"BACKWARD", &Keys::back, {'S'}},
-               {"STRAFE_LEFT", &Keys::left, {'A'}},        {"STRAFE_RIGHT", &Keys::right, {'D'}},
-               {"TURN_LEFT", &Keys::turn_left, {VK_LEFT}}, {"TURN_RIGHT", &Keys::turn_right, {VK_RIGHT}},
-               {"LOOK_UP", &Keys::look_up, {VK_UP}},       {"LOOK_DOWN", &Keys::look_down, {VK_DOWN}},
-               {"CENTER_LOOK", &Keys::center, {VK_END}},   {"JUMP", &Keys::jump, {'E'}}} {
+    : actions_{{"FORWARD", &Keys::forward, {'W'}},
+               {"BACKWARD", &Keys::back, {'S'}},
+               {"STRAFE_LEFT", &Keys::left, {'A'}},
+               {"STRAFE_RIGHT", &Keys::right, {'D'}},
+               {"TURN_LEFT", &Keys::turn_left, {VK_LEFT}},
+               {"TURN_RIGHT", &Keys::turn_right, {VK_RIGHT}},
+               {"LOOK_UP", &Keys::look_up, {VK_UP}},
+               {"LOOK_DOWN", &Keys::look_down, {VK_DOWN}},
+               {"CENTER_LOOK", &Keys::center, {VK_END}},
+               {"FIRE1", &Keys::fire, {VK_LBUTTON}},
+               {"FIRE2", &Keys::rockets, {VK_RBUTTON}},
+               {"STOMP", &Keys::stomp, {'F'}},
+               {"SWITCH_WEAPON", &Keys::switch_weapon, {'C'}},
+               {"JUMP", &Keys::jump, {'E'}}} {
     std::istringstream in(ini);
     std::set<const Action*> read;
     bool inverted = false;

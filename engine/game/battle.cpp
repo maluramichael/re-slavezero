@@ -1,0 +1,694 @@
+#include "game/battle.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
+
+#include "game/wcamera.h"
+
+namespace sz {
+namespace {
+
+constexpr float kRadians = 3.14159265f / 180;
+constexpr int kStepsPerSecond = 30;
+constexpr float kPlayerRadius = 16, kPlayerHeight = 70, kMuzzle = 45;
+constexpr float kEnemyTurn = 6;  // degrees a step
+constexpr float kEnemyStepUp = 25, kEnemyDrop = 40;
+constexpr float kReach = 2000;  // as far as the player aims
+constexpr int kShotLife = 150;  // steps
+constexpr int kStayDead = 90;   // steps until the player stands up again (Stay Dead Time=3)
+constexpr int kCorpse = 90;     // steps a destroyed vehicle or flyer stays
+
+Vec3 minus(const Vec3& a, const Vec3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+Vec3 plus(const Vec3& a, const Vec3& b, float t = 1) {
+    return {a.x + b.x * t, a.y + b.y * t, a.z + b.z * t};
+}
+float dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+float length(const Vec3& a) {
+    return std::sqrt(dot(a, a));
+}
+float flat(const Vec3& a, const Vec3& b) {
+    return std::hypot(a.x - b.x, a.y - b.y);
+}
+// Degrees from -180 to 180.
+float turn_of(float degrees) {
+    return std::remainder(degrees, 360.0f);
+}
+
+// The values come from the player's own SlaveZero.dat: there is nothing to put in their place.
+float number(const Dat& dat, const char* section, const char* key) {
+    const auto found = dat.find(section);
+    if (found != dat.end()) {
+        const auto value = found->second.find(key);
+        if (value != found->second.end()) return static_cast<float>(std::atof(value->second.c_str()));
+    }
+    throw std::runtime_error(std::string("SlaveZero.dat misses [") + section + "] " + key);
+}
+
+// Word `index` of an object's values, as a float or a whole number.
+float field(const Instance& instance, size_t index, float fallback) {
+    float value = 0;
+    if ((index + 1) * 4 > instance.properties.size()) return fallback;
+    std::memcpy(&value, instance.properties.data() + index * 4, 4);
+    return value > 0 && value < 1e5f ? value : fallback;
+}
+uint32_t word(const Instance& instance, size_t index) {
+    uint32_t value = 0;
+    if ((index + 1) * 4 <= instance.properties.size()) std::memcpy(&value, instance.properties.data() + index * 4, 4);
+    return value;
+}
+
+// Where the path an object names leads (its zpath object); nullptr: it names none.
+const Instance* path_of(const Instance& instance, const std::function<const Instance*(const std::string&)>& find) {
+    const std::vector<uint8_t>& p = instance.properties;
+    for (size_t at = 0; at + 4 <= p.size(); at += 4) {
+        std::string name;
+        for (size_t i = at; i < p.size() && std::isprint(p[i]); ++i) name += static_cast<char>(std::tolower(p[i]));
+        if (name.size() < 4) continue;
+        const Instance* found = find(name);
+        if (found && found->script == "zpath") return found;
+    }
+    return nullptr;
+}
+
+bool is_enemy(const std::string& script) {
+    return script == "zpiranha" || script == "zsentinel1" || script == "ztank" || script == "zapc" ||
+           script == "zfirefly";
+}
+
+// How far along from -> to the standing cylinder of `radius` and `height` with its middle at `middle` is met, 0 to 1;
+// more than 1: not at all.
+float meets(const Vec3& from, const Vec3& to, const Vec3& middle, float radius, float height) {
+    const Vec3 along = minus(to, from);
+    const float square = along.x * along.x + along.y * along.y;
+    float t = square > 0 ? ((middle.x - from.x) * along.x + (middle.y - from.y) * along.y) / square : 0;
+    t = std::max(0.0f, std::min(1.0f, t));
+    const Vec3 at = plus(from, along, t);
+    return flat(at, middle) <= radius && std::fabs(at.z - middle.z) <= height / 2 ? t : 2.0f;
+}
+
+}  // namespace
+
+bool battle_moves(const Instance& instance) {
+    const std::string& s = instance.script;
+    return is_enemy(s) || s == "zpickup" || s == "zironroar" || s == "zplasma200" || s == "zdestructible";
+}
+
+const std::vector<std::string>& Battle::shot_models() {
+    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet", "w_plasma200_bullet",
+                                                     "w_shrieker_bullet",  "w_dmat_bullet",     "w_stonedog_bullet",
+                                                     "w_m99_bullet"};
+    return kModels;
+}
+
+Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
+               const std::function<const Instance*(const std::string&)>& find) {
+    // Speeds in the file are units a step of the original's thirty a second.
+    avenger_ = {number(dat, "zAvenger", "BulletDamage"), number(dat, "zAvenger", "BulletSpeed")};
+    avenger_.delay = number(dat, "zAvenger", "FireDelayS");
+    iron_roar_ = {number(dat, "zIronRoar", "BulletDamage"), number(dat, "zIronRoar", "BulletSpeed")};
+    iron_roar_.delay = number(dat, "zIronRoar", "FireDelay");
+    plasma_ = {number(dat, "zPlasma200", "ShotDamage"), number(dat, "zPlasma200", "ShotStartSpeed")};
+    plasma_.delay = number(dat, "zPlasma200", "FireDelay");
+    plasma_.top_speed = number(dat, "zPlasma200", "ShotMaxSpeed");
+    plasma_.acceleration = 0.2f;
+    shrieker_ = {number(dat, "zShrieker", "MissileDamage"), number(dat, "zShrieker", "MissileSpeed")};
+    shrieker_.delay = number(dat, "zShrieker", "FireDelay");
+    shrieker_.splash = number(dat, "zShrieker", "MissileSplatterDamage");
+    shrieker_.splash_radius = number(dat, "zShrieker", "MissileSplatterRadius");
+
+    punch_damage_ = number(dat, "zPlayer", "Punch Hand Damage");
+    punch_range_ = number(dat, "zPlayer", "Punch Hand Range");
+    stomp_damage_ = number(dat, "zPlayer", "Stomp Damage");
+    stomp_radius_ = number(dat, "zPlayer", "Stomp Radius");
+    const char* kMax[kAmmoKinds] = {"Max Slug Ammo", "Max Energy Ammo", "Max Missile Ammo"};
+    const char* kPickup[kAmmoKinds] = {"Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"};
+    for (int i = 0; i < kAmmoKinds; ++i) {
+        ammo_max_[i] = static_cast<int>(number(dat, "zPlayer", kMax[i]));
+        ammo_pickup_[i] = static_cast<int>(number(dat, "zPlayer", kPickup[i]));
+    }
+
+    for (size_t i = 0; i < moving.size(); ++i) {
+        const Instance& instance = moving[i];
+        if (instance.script == "zdestructible") {
+            Prop prop;
+            prop.moving = i;
+            prop.health = static_cast<float>(std::max(word(instance, 0), 1u));
+            props_.push_back(prop);
+            continue;
+        }
+        const Matrix& m = instance.matrix;
+        const Vec3 position = {m.m[12], m.m[13], m.m[14]};
+        const float yaw = std::atan2(m.m[1], m.m[0]) / kRadians;
+        if (!is_enemy(instance.script)) {
+            pickups_.push_back({instance.name, position, yaw, false});
+            continue;
+        }
+        Enemy enemy;
+        enemy.model = instance.name;
+        enemy.name = instance.object;
+        enemy.script = instance.script;
+        enemy.position = position;
+        enemy.yaw = yaw;
+        const Box size = box(instance.name);
+        enemy.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 8.0f);
+        enemy.height = std::max(size.high.z - size.low.z, 16.0f);
+
+        Mind mind;
+        const auto read = [&](const char* section, const char* key) { return number(dat, section, key); };
+        if (instance.script == "zpiranha") {
+            // The second value picks the sort, as the script does.
+            const uint32_t sort = word(instance, 1);
+            const char* s = sort == 0   ? "zPiranha (Industrial)"
+                            : sort == 1 ? "zPiranha (Police)"
+                                        : "zPiranha (Military)";
+            enemy.health = read(s, "Health");
+            mind.gun = {read(s, "Shot Damage"), read(s, "Shot Speed")};
+            mind.shot = "w_dmat_bullet";
+            mind.delay_min = read(s, "Shot Delay Min");
+            mind.delay_max = read(s, "Shot Delay Max");
+            mind.death_radius = read(s, "Death Radius");
+            mind.death_damage = read(s, "Death Radius Damage");
+            mind.sight = field(instance, 44, 400);
+            mind.keep_far = field(instance, 12, 300);
+            mind.keep_near = field(instance, 13, 100);
+            mind.speed = 3;
+            mind.corpse = true;
+            mind.idle = "a_pirahna_idle00";
+            mind.forward = "a_pirahna_run";
+            mind.backward = "a_pirahna_walk_backward";
+            mind.fire = "a_pirahna_shoot_idle";
+            mind.death = "a_pirahna_death1";
+        } else if (instance.script == "zsentinel1") {
+            const char* s = "zSentinel1 (Industrial)";
+            enemy.health = read(s, "Health");
+            mind.gun = {read(s, "Missile Damage"), read(s, "Missile Start Speed")};
+            mind.gun.splash = read(s, "Missile Splatter Damage");
+            mind.gun.splash_radius = read(s, "Missile Splatter Radius");
+            mind.gun.top_speed = read(s, "Missile Max Speed");
+            mind.gun.acceleration = read(s, "Missile Acceleration");
+            mind.shot = "w_stonedog_bullet";
+            mind.delay_min = read(s, "Shot Delay2 Min");
+            mind.delay_max = read(s, "Shot Delay2 Max");
+            mind.burst_delay_min = std::max(read(s, "Shot Delay Min"), 0.3f);
+            mind.burst_delay_max = read(s, "Shot Delay Max");
+            mind.burst_min = static_cast<int>(read(s, "Num Shots Min"));
+            mind.burst_max = static_cast<int>(read(s, "Num Shots Max"));
+            mind.death_radius = read(s, "Death Radius");
+            mind.death_damage = read(s, "Death Radius Damage");
+            mind.punch_range = read(s, "Hand Attack Range");
+            mind.punch_damage = read(s, "Punch Damage");
+            mind.sight = field(instance, 13, 800);
+            mind.keep_far = field(instance, 21, 200);
+            mind.keep_near = field(instance, 22, 100);
+            mind.speed = 3;
+            mind.corpse = true;
+            mind.idle = "regulator_idle_01";
+            mind.forward = "regulator_run";
+            mind.backward = "regulator_walkback";
+            mind.fire = "regulator_weapon_fire";
+            mind.death = "regulator_death1";
+        } else if (instance.script == "ztank") {
+            enemy.health = read("zTank", "Health");
+            mind.gun = {read("zTank", "Shot Damage"), read("zTank", "Shot Speed")};
+            mind.gun.gravity = read("zTank", "Shot Gravity");
+            mind.shot = "w_m99_bullet";
+            mind.delay_min = read("zTank", "Shot Delay Min");
+            mind.delay_max = read("zTank", "Shot Delay Max");
+            mind.sight = field(instance, 21, 600);
+            mind.keep_far = field(instance, 17, 200);
+            mind.keep_near = 100;  // the file has no distance: assumed
+            mind.speed = read("zTank", "Pursuit Speed Min") / kStepsPerSecond;
+            mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
+        } else if (instance.script == "zapc") {
+            enemy.health = read("zAPC", "Health");
+            // The file has no delay and no speed for its gun: assumed.
+            mind.gun = {read("zAPC", "Shot Damage"), 6};
+            mind.shot = "w_dmat_bullet";
+            mind.delay_min = 0.5f;
+            mind.delay_max = 1.5f;
+            mind.sight = field(instance, 10, 400);
+            mind.keep_far = 200;
+            mind.keep_near = 80;
+            mind.speed = 2;
+            mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "hover";
+        } else {
+            enemy.health = read("zFireFly", "Health");
+            mind.gun = {read("zFireFly", "Shot Damage"), read("zFireFly", "Shot Speed")};
+            mind.shot = "w_dmat_bullet";
+            mind.delay_min = read("zFireFly", "Shot Delay Min");
+            mind.delay_max = read("zFireFly", "Shot Delay Max");
+            mind.burst_delay_min = read("zFireFly", "Shot Delay2 Min");
+            mind.burst_delay_max = read("zFireFly", "Shot Delay2 Max");
+            mind.burst_min = static_cast<int>(read("zFireFly", "Num Shots Min"));
+            mind.burst_max = static_cast<int>(read("zFireFly", "Num Shots Max"));
+            mind.death_radius = read("zFireFly", "Death Radius");
+            mind.death_damage = read("zFireFly", "Death Radius Damage");
+            mind.sight = field(instance, 2, 300);
+            mind.keep_far = 150;
+            mind.keep_near = field(instance, 3, 100);
+            mind.speed = read("zFireFly", "Pursuit Speed Min") / kStepsPerSecond;
+            mind.flies = true;
+            mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "firefly_idle";
+        }
+        if (const Instance* path = path_of(instance, find)) {
+            enemy.way = {path->matrix.m[12], path->matrix.m[13], path->matrix.m[14]};
+            // Two paths of the first mission lead below the world: who waits under the floor for one never comes.
+            if (position.z <= 0 && enemy.way.z <= 0) continue;
+            enemy.coming = true;
+        }
+        mind.animation = mind.idle;
+        enemies_.push_back(enemy);
+        minds_.push_back(mind);
+    }
+}
+
+// The same numbers in every run: a fight can be repeated.
+float Battle::between(float low, float high) {
+    random_ = random_ * 1664525u + 1013904223u;
+    return low + (high - low) * static_cast<float>(random_ >> 16) / 65535.0f;
+}
+
+size_t Battle::alive() const {
+    return static_cast<size_t>(
+        std::count_if(enemies_.begin(), enemies_.end(), [](const Enemy& e) { return e.dead < 0; }));
+}
+
+Aim Battle::aim(const World& world, const Player& player) const {
+    const Camera camera = follow_camera(world, player.position(), player.yaw(), player.pitch());
+    const Vec3 from = camera.position, end = plus(from, camera.forward, kReach);
+    float nearest = world.ray(from, end) * kReach;
+    Aim aim;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        const Enemy& enemy = enemies_[i];
+        if (enemy.dead >= 0) continue;
+        const Vec3 to = minus(enemy.middle(), from);
+        const float along = dot(to, camera.forward);
+        if (along < 0 || along > nearest) continue;
+        if (length(plus(to, camera.forward, -along)) > std::max(enemy.radius, enemy.height / 2) + 4) continue;
+        nearest = along;
+        aim.enemy = static_cast<int>(i);
+    }
+    aim.point =
+        aim.enemy >= 0 ? enemies_[static_cast<size_t>(aim.enemy)].middle() : plus(from, camera.forward, nearest);
+    return aim;
+}
+
+void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine) {
+    const Vec3 way = minus(to, from);
+    const float distance = std::max(length(way), 1.0f);
+    Shot shot;
+    shot.model = model;
+    shot.position = from;
+    shot.speed = gun.speed;
+    shot.top_speed = gun.top_speed;
+    shot.acceleration = gun.acceleration;
+    shot.gravity = gun.gravity;
+    shot.velocity = {way.x / distance * gun.speed, way.y / distance * gun.speed, way.z / distance * gun.speed};
+    // A lobbed shell starts upwards by what it will fall on the way.
+    if (gun.gravity < 0) shot.velocity.z -= gun.gravity * distance / gun.speed / 2;
+    shot.damage = gun.damage;
+    shot.splash = gun.splash;
+    shot.splash_radius = gun.splash_radius;
+    shot.mine = mine;
+    shots_.push_back(shot);
+}
+
+void Battle::damage(size_t index, float amount, const Player& player) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    if (enemy.dead >= 0) return;
+    enemy.awake = true;
+    enemy.health -= amount;
+    if (enemy.health > 0) return;
+    enemy.dead = 0;
+    enemy.velocity = {};
+    mind.animation = mind.death;
+    mind.time = 0;
+    mind.loop = false;
+    if (flat(enemy.position, player.position()) < mind.death_radius + kPlayerRadius &&
+        std::fabs(enemy.position.z - player.position().z) < kPlayerHeight)
+        arms_.health -= mind.death_damage;
+}
+
+// The player's weapons, melee and stomp.
+void Battle::arm(const World& world, Player& player, const Keys& keys) {
+    hand_wait_ = std::max(hand_wait_ - 1, 0);
+    rocket_wait_ = std::max(rocket_wait_ - 1, 0);
+    stomp_wait_ = std::max(stomp_wait_ - 1, 0);
+    if (keys.switch_weapon && !switch_held_ && arms_.plasma) arms_.energy_in_hand = !arms_.energy_in_hand;
+    switch_held_ = keys.switch_weapon;
+
+    const float radians = player.yaw() * kRadians;
+    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0}, side = {std::sin(radians), -std::cos(radians), 0};
+    const Vec3 feet = player.position();
+    const auto steps = [](float seconds) {
+        return std::max(1, static_cast<int>(std::ceil(seconds * kStepsPerSecond - 0.001f)));
+    };
+
+    if (keys.stomp && stomp_wait_ == 0 && player.state() != Player::State::Air) {
+        player.act("slave0_stomp", 120);
+        stomp_wait_ = 45;
+        for (size_t i = 0; i < enemies_.size(); ++i)
+            if (flat(enemies_[i].position, feet) < stomp_radius_ + enemies_[i].radius &&
+                std::fabs(enemies_[i].position.z - feet.z) < kEnemyStepUp)
+                damage(i, stomp_damage_, player);
+    }
+    if (keys.fire && hand_wait_ == 0) {
+        // Something right in front: the fist, without ammunition.
+        for (size_t i = 0; i < enemies_.size(); ++i) {
+            const Enemy& enemy = enemies_[i];
+            const Vec3 to = minus(enemy.position, feet);
+            const float distance = std::hypot(to.x, to.y);
+            if (enemy.dead >= 0 || distance > punch_range_ + enemy.radius || std::fabs(to.z) > kPlayerHeight ||
+                to.x * ahead.x + to.y * ahead.y < distance * 0.5f)
+                continue;
+            static const char* const kPunches[] = {"slave0_hand_to_hand_1", "slave0_hand_to_hand_2",
+                                                   "slave0_hand_to_hand_3", "slave0_hand_to_hand_4"};
+            player.act(kPunches[punches_++ % 4], 68);
+            hand_wait_ = 17;
+            damage(i, punch_damage_, player);
+            break;
+        }
+    }
+    const Vec3 shoulder = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle + 12};
+    const Vec3 hand = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle};
+    const bool fire = keys.fire && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0;
+    if (!fire && !rocket) return;
+    const Aim target = aim(world, player);
+    // Ahead of a moving enemy, by the time the shot takes.
+    const auto lead = [&](const Vec3& from, const Gun& gun) {
+        if (target.enemy < 0) return target.point;
+        const Enemy& enemy = enemies_[static_cast<size_t>(target.enemy)];
+        return plus(target.point, enemy.velocity, length(minus(target.point, from)) / std::max(gun.speed, 1.0f));
+    };
+    if (fire) {
+        const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
+        const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
+        if (arms_.ammo[kind] > 0) {
+            --arms_.ammo[kind];
+            shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
+                  : arms_.iron_roar    ? "w_ironroar_bullet"
+                                       : "w_avenger_bullet01",
+                  hand, lead(hand, gun), gun, true);
+            hand_wait_ = steps(gun.delay);
+        }
+    }
+    if (rocket && arms_.ammo[kMissile] > 0) {
+        --arms_.ammo[kMissile];
+        shoot("w_shrieker_bullet", shoulder, lead(shoulder, shrieker_), shrieker_, true);
+        rocket_wait_ = steps(shrieker_.delay);
+    }
+}
+
+// ponytail: straight at the player once seen; the original has paths, cover, kneeling and dodging.
+void Battle::think(const World& world, const Player& player, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    mind.time += 4;
+    if (enemy.dead >= 0) {
+        ++enemy.dead;
+        return;
+    }
+    const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
+    const float distance = flat(enemy.position, player.position());
+    const bool sees = !dead() && length(minus(target, eye)) < mind.sight && world.ray(eye, target) >= 1;
+    if (sees) enemy.awake = true;
+    // ponytail: it sets out when the player could be seen from where its path ends, and goes there straight through
+    // the walls of the box it waits in; the original's rule for this is not read out yet.
+    if (enemy.coming && !enemy.awake && !dead()) {
+        const Vec3 spot = {enemy.way.x, enemy.way.y, enemy.way.z + enemy.height * 0.8f};
+        // ponytail: being seen there stands in for the level's triggers (step 7).
+        const bool passing = flat(target, enemy.way) < 400 && std::fabs(target.z - enemy.way.z) < 250;
+        if (passing || (length(minus(target, spot)) < std::max(mind.sight, 400.0f) && world.ray(spot, target) >= 1)) {
+            // Those that wait to go to the same place set out together.
+            for (Enemy& other : enemies_)
+                if (other.coming && flat(other.way, enemy.way) < 100) other.awake = true;
+        }
+    }
+    const auto show = [&](const char* animation) {
+        if (mind.animation == animation) return;
+        mind.animation = animation;
+        mind.time = 0;
+    };
+    if (!enemy.awake || dead()) {
+        enemy.velocity = {};
+        show(mind.idle);
+        return;
+    }
+
+    if (enemy.coming) {
+        const Vec3 to = minus(enemy.way, enemy.position);
+        const float left = length(to);
+        // Who waits under the floor is at its place at once, the others run or fly there.
+        if (left <= mind.speed || enemy.position.z <= 0) {
+            enemy.position = enemy.way;
+            enemy.coming = false;
+        } else {
+            enemy.position = plus(enemy.position, to, mind.speed / left);
+            enemy.yaw = std::atan2(to.y, to.x) / kRadians;
+        }
+        enemy.velocity = {};
+        show(mind.forward);
+        return;
+    }
+
+    const float wanted = std::atan2(target.y - eye.y, target.x - eye.x) / kRadians;
+    enemy.yaw += std::max(-kEnemyTurn, std::min(kEnemyTurn, turn_of(wanted - enemy.yaw)));
+
+    // Closer while too far, back while too close. Out of sight it holds where it is: without the original's way
+    // finding it would only walk into corners.
+    const float way = !sees ? 0.0f : distance > mind.keep_far ? 1.0f : distance < mind.keep_near ? -0.5f : 0.0f;
+    Vec3 move = {std::cos(wanted * kRadians) * mind.speed * way, std::sin(wanted * kRadians) * mind.speed * way, 0};
+    // Flyers circle while they are there.
+    if (mind.flies && way == 0) {
+        const float around = (index % 2 ? 90.0f : -90.0f) + wanted;
+        move = {std::cos(around * kRadians) * mind.speed, std::sin(around * kRadians) * mind.speed, 0};
+    }
+    const Vec3 before = enemy.position;
+    const float body = std::min(enemy.radius, 16.0f);
+    if (move.x != 0 || move.y != 0) {
+        const Vec3 to = world.slide(enemy.position, move, {body + 2}, body);
+        float height = 0;
+        float below = 0;
+        if (mind.flies && world.floor(to.x, to.y, enemy.position.z, 4, below)) {  // never out over the void
+            enemy.position.x = to.x;
+            enemy.position.y = to.y;
+        } else if (!mind.flies && world.floor(to.x, to.y, enemy.position.z + kEnemyStepUp, 4, height) &&
+                   height > enemy.position.z - kEnemyDrop) {
+            enemy.position = {to.x, to.y, height};
+        }
+    }
+    if (mind.flies) {
+        const float level = player.position().z + 70;
+        const float rise = std::max(-mind.speed, std::min(mind.speed, level - enemy.position.z));
+        const Vec3 next = {enemy.position.x, enemy.position.y, enemy.position.z + rise};
+        if (world.ray(enemy.position, {next.x, next.y, next.z + (rise > 0 ? body : -body)}) >= 1) enemy.position = next;
+    }
+    enemy.velocity = minus(enemy.position, before);
+    show(way > 0 ? mind.forward : way < 0 ? mind.backward : mind.fire);
+
+    mind.punch_wait = std::max(mind.punch_wait - 1, 0);
+    if (mind.punch_range > 0 && distance < mind.punch_range && std::fabs(eye.z - target.z) < kPlayerHeight) {
+        if (mind.punch_wait == 0) {
+            arms_.health -= mind.punch_damage;
+            mind.punch_wait = kStepsPerSecond;
+        }
+    }
+    if (!sees) return;
+    if (--mind.wait > 0) return;
+    // The shot takes a moment after the enemy turned to the player.
+    if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
+    shoot(mind.shot, eye, target, mind.gun, false);
+    if (mind.burst > 1) {
+        --mind.burst;
+        mind.wait = static_cast<int>(between(mind.burst_delay_min, mind.burst_delay_max) * kStepsPerSecond);
+    } else {
+        mind.burst = static_cast<int>(
+            std::lround(between(static_cast<float>(mind.burst_min), static_cast<float>(mind.burst_max))));
+        mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
+    }
+}
+
+void Battle::fly_shots(const World& world, const Player& player) {
+    const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    for (Shot& shot : shots_) {
+        if (shot.acceleration > 0 && shot.speed < shot.top_speed) {
+            const float faster = std::min(shot.speed + shot.acceleration, shot.top_speed);
+            const float share = faster / shot.speed;
+            shot.velocity = {shot.velocity.x * share, shot.velocity.y * share, shot.velocity.z * share};
+            shot.speed = faster;
+        }
+        shot.velocity.z += shot.gravity;
+        const Vec3 next = plus(shot.position, shot.velocity);
+        const float wall = world.ray(shot.position, next);
+        float first = wall;
+        int hit = -1;  // the enemy, or any value from 0 for the player
+        if (shot.mine) {
+            for (size_t i = 0; i < enemies_.size(); ++i) {
+                if (enemies_[i].dead >= 0) continue;
+                const float at =
+                    meets(shot.position, next, enemies_[i].middle(), enemies_[i].radius + 2, enemies_[i].height + 4);
+                if (at <= 1 && at <= first) {
+                    first = at;
+                    hit = static_cast<int>(i);
+                }
+            }
+        } else if (!dead()) {
+            const float at = meets(shot.position, next, body, kPlayerRadius, kPlayerHeight);
+            if (at <= 1 && at <= first) {
+                first = at;
+                hit = 0;
+            }
+        }
+        ++shot.age;
+        if (hit < 0 && wall >= 1) {
+            shot.position = next;
+            shot.gone = shot.age > kShotLife;
+            continue;
+        }
+        const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
+        if (hit >= 0) {
+            if (shot.mine)
+                damage(static_cast<size_t>(hit), shot.damage, player);
+            else
+                arms_.health -= shot.damage;
+        }
+        if (shot.splash_radius > 0) {
+            if (shot.mine) {
+                for (size_t i = 0; i < enemies_.size(); ++i)
+                    if (static_cast<int>(i) != hit &&
+                        length(minus(enemies_[i].middle(), end)) < shot.splash_radius + enemies_[i].radius)
+                        damage(i, shot.splash, player);
+            } else if (hit < 0 && length(minus(body, end)) < shot.splash_radius) {
+                arms_.health -= shot.splash;
+            }
+        }
+        if (shot.mine) {
+            for (Prop& prop : props_) {
+                if (prop.gone) continue;
+                if (hit < 0 && prop.holds(end, 3))
+                    prop.health -= shot.damage;
+                else if (shot.splash_radius > 0 && prop.holds(end, shot.splash_radius))
+                    prop.health -= shot.splash;
+            }
+        }
+        shot.gone = true;
+    }
+    shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& s) { return s.gone; }), shots_.end());
+}
+
+void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid) {
+    for (Prop& prop : props_) {
+        const std::vector<Vec3> corners = solid(prop.moving);
+        prop.low = {1e9f, 1e9f, 1e9f};
+        prop.high = {-1e9f, -1e9f, -1e9f};
+        for (const Vec3& v : corners) {
+            prop.low = {std::min(prop.low.x, v.x), std::min(prop.low.y, v.y), std::min(prop.low.z, v.z)};
+            prop.high = {std::max(prop.high.x, v.x), std::max(prop.high.y, v.y), std::max(prop.high.z, v.z)};
+        }
+        prop.part = world.add(corners);
+    }
+    // A path can end inside a wall; whoever waits for the same place shows where there is room.
+    const auto walled = [&](const Vec3& at) {
+        const Vec3 p = {at.x, at.y, at.z + 4};
+        return world.ray(p, {p.x + 8, p.y, p.z}) < 1 || world.ray(p, {p.x - 8, p.y, p.z}) < 1 ||
+               world.ray(p, {p.x, p.y + 8, p.z}) < 1 || world.ray(p, {p.x, p.y - 8, p.z}) < 1;
+    };
+    for (Enemy& enemy : enemies_) {
+        if (!enemy.coming) continue;
+        bool moved = false;
+        for (const Enemy& other : enemies_)
+            if (!moved && walled(enemy.way) && other.coming && flat(other.way, enemy.way) < 100 && !walled(other.way)) {
+                enemy.way = other.way;
+                moved = true;
+            }
+        // Some end just under the street: whoever goes there stands on it.
+        float floor = 0;
+        if (!moved && world.floor(enemy.way.x, enemy.way.y, enemy.way.z + 40, 2, floor) && floor > enemy.way.z)
+            enemy.way.z = floor;
+    }
+}
+
+size_t Battle::broken() const {
+    return static_cast<size_t>(std::count_if(props_.begin(), props_.end(), [](const Prop& p) { return p.gone; }));
+}
+
+bool Battle::wanted(const Pickup& pickup) const {
+    if (pickup.taken) return false;
+    if (pickup.model == "p_health_partial" || pickup.model == "p_health_full") return arms_.health < 100;
+    if (pickup.model == "p_ammo_slug") return arms_.ammo[kSlug] < ammo_max_[kSlug];
+    if (pickup.model == "p_ammo_energy") return arms_.ammo[kEnergy] < ammo_max_[kEnergy];
+    if (pickup.model == "p_ammo_missile") return arms_.ammo[kMissile] < ammo_max_[kMissile];
+    return true;  // a weapon
+}
+
+// ponytail: walking over takes it, weapons too; the original picks a weapon up with a key.
+void Battle::collect(const Player& player) {
+    const Vec3& feet = player.position();
+    for (Pickup& pickup : pickups_) {
+        if (flat(pickup.position, feet) > 28 || pickup.position.z - feet.z < -30 || pickup.position.z - feet.z > 70 ||
+            !wanted(pickup))
+            continue;
+        pickup.taken = true;
+        const auto more = [&](Ammo kind) {
+            arms_.ammo[kind] = std::min(arms_.ammo[kind] + ammo_pickup_[kind], ammo_max_[kind]);
+        };
+        if (pickup.model == "p_health_partial") arms_.health = std::min(arms_.health + 20, 100.0f);
+        if (pickup.model == "p_health_full") arms_.health = 100;
+        if (pickup.model == "p_ammo_slug") more(kSlug);
+        if (pickup.model == "p_ammo_energy") more(kEnergy);
+        if (pickup.model == "p_ammo_missile") more(kMissile);
+        if (pickup.model == "w_ironroar_gun") arms_.iron_roar = true;
+        if (pickup.model == "w_plasma200_gun") arms_.plasma = true;
+    }
+}
+
+void Battle::step(World& world, Player& player, const Keys& keys) {
+    if (start_.empty()) start_.push_back(player);
+    ++steps_;
+    if (dead() && ++dead_ > kStayDead) {
+        player = start_.front();
+        arms_.health = 100;
+        dead_ = -1;
+    }
+    if (!dead()) {
+        arm(world, player, keys);
+        collect(player);
+    }
+    for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
+    fly_shots(world, player);
+    for (Prop& prop : props_) {
+        if (prop.gone || prop.health > 0 || prop.part < 0) continue;
+        prop.gone = true;
+        world.remove(prop.part);
+    }
+    if (!dead() && arms_.health <= 0) {
+        arms_.health = 0;
+        dead_ = 0;
+        ++deaths_;
+        player.act("slave0_death", static_cast<float>(kStayDead * 4));
+    }
+}
+
+std::vector<Visual> Battle::visuals() const {
+    std::vector<Visual> out;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        const Enemy& enemy = enemies_[i];
+        const Mind& mind = minds_[i];
+        out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
+                       enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse});
+    }
+    for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
+    return out;
+}
+
+}  // namespace sz

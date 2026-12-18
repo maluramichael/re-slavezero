@@ -230,14 +230,22 @@ Region read_region(const std::vector<uint8_t>& reg) {
     if (reg.size() < 8 || std::memcmp(reg.data(), "CHCH", 4) != 0 || u32(&reg[4]) != reg.size())
         throw std::runtime_error("not a .reg file");
     Region out;
-    Record statics, dynamics, conrefs, headers, texels;
+    Record statics, dynamics, conrefs, headers, texels, scripts, objects, values;
     for (const Record& record : records(reg.data() + 8, reg.size() - 8)) {
         if (record.type == 200) statics = record;
         if (record.type == 201) dynamics = record;
         if (record.type == 202) conrefs = record;
+        if (record.type == 203) scripts = record;
+        if (record.type == 204) objects = record;
         if (record.type == 209) headers = record;
         if (record.type == 210) texels = record;
+        if (record.type == 212) values = record;
     }
+    // Where each object's values begin; they end where the next ones begin.
+    std::vector<uint32_t> starts = {static_cast<uint32_t>(values.size)};
+    for (size_t i = 0; i + kInstanceSize <= dynamics.size; i += kInstanceSize)
+        starts.push_back(u32(dynamics.data + i + 120));
+    std::sort(starts.begin(), starts.end());
     for (size_t i = 0; i + 2 <= texels.size; i += 2) out.texels.push_back(u16(texels.data + i));
     for (size_t i = 0; i + kShadowSize <= headers.size; i += kShadowSize) {
         const uint8_t* at = headers.data + i;
@@ -265,6 +273,16 @@ Region read_region(const std::vector<uint8_t>& reg) {
             if (list == &statics && conref < conrefs.size / kConrefSize) {
                 const uint32_t shadow = u32(conrefs.data + conref * kConrefSize + 16);
                 if (shadow < out.shadows.size()) instance.shadow = static_cast<int>(shadow);
+            }
+            if (list == &dynamics) {
+                const size_t script = u16(at + 112), object = u16(at + 114);
+                if (script < scripts.size / kName) instance.script = name(scripts.data + script * kName, kName);
+                if (object < objects.size / kName) instance.object = name(objects.data + object * kName, kName);
+                const uint32_t from = u32(at + 120);
+                if (from < values.size) {
+                    const uint32_t to = *std::upper_bound(starts.begin(), starts.end(), from);
+                    if (to <= values.size) instance.properties.assign(values.data + from, values.data + to);
+                }
             }
             out.instances.push_back(std::move(instance));
         }

@@ -12,6 +12,7 @@ struct Keys {
     bool forward = false, back = false, left = false, right = false;  // left and right: strafing
     bool turn_left = false, turn_right = false, look_up = false, look_down = false, center = false;
     bool jump = false;
+    bool fire = false, rockets = false, stomp = false, switch_weapon = false;  // the battle's
 };
 
 // The place of something standing at `position` and facing `yaw` (degrees).
@@ -33,6 +34,8 @@ public:
     // The mouse, at any time: degrees, positive turns left and looks up.
     void look(float yaw, float pitch);
     void step(const World& world, const Keys& keys);
+    // Shows this animation for `ticks` in place of the one of its movement: a punch, a stomp, dying.
+    void act(const char* animation, float ticks);
 
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
@@ -53,7 +56,7 @@ private:
     bool climbing_ = false;             // up a step
     State state_ = State::Idle;
     std::string animation_;
-    float time_ = 0, speed_ = 1;
+    float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows
     bool loops_ = true;
 };
 

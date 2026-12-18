@@ -61,4 +61,17 @@ void draw_texture(Image& target, const Texture& texture, float u, float v, float
     }
 }
 
+void draw_text(Image& target, const Texture& glyphs, const Font& font, const std::string& text, float x, float y,
+               float sx, float sy, uint32_t color) {
+    const float height = static_cast<float>(font.height);
+    for (const char c : text) {
+        const Glyph& glyph = font.glyphs[static_cast<uint8_t>(c)];
+        const float wide = static_cast<float>(c == ' ' ? font.space : glyph.width);
+        if (c != ' ' && glyph.width > 0)
+            draw_texture(target, glyphs, static_cast<float>(glyph.x), static_cast<float>(glyph.y), wide, height, x,
+                         y - height * sy / 2, wide * sx, height * sy, color);
+        x += wide * sx;
+    }
+}
+
 }  // namespace sz

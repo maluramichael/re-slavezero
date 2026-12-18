@@ -2,8 +2,8 @@
 
 An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
 the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, lets the
-player mech walk and jump through the first mission (a new game, or `-level m01_a`), and shows any level with a free
-camera (`-level <mission> -camera x,y,z,yaw,pitch`).
+player mech walk, jump and fight through the first mission (a new game, or `-level m01_a`), and shows any level with
+a free camera (`-level <mission> -camera x,y,z,yaw,pitch`).
 
 ## Layers
 
@@ -12,7 +12,7 @@ Dependencies point downwards only.
 ```
 app            command line, wiring, main loop
   menu         the main menu, composed in memory
-  game         the player, its camera, its keys and what stops it
+  game         the player, its camera and keys, what stops it, the fighting, the HUD, the autopilot
   scene        a level as textured faces, camera, clipping, drawing order
   gfx          renderer behind one interface, 2D drawing
   platform     window, mouse and keys, background mode
@@ -28,12 +28,19 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 |---|---|
 | `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
 | `engine/scene` | `Scene`: one mission or region turned into faces in world coordinates; `Camera`. No `windows.h` |
-| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow camera; `collision`: `World`, the level's triangles in a grid; `controls`: keys and mouse from `szOptions.ini`. No windows, no drawing |
+| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow camera; `collision`: `World`, the level's triangles in a grid; `controls`: keys and mouse from `szOptions.ini`; `battle`: weapons, enemies, shots, damage, pickups and destructibles; `whud`: draws health, ammunition and sight into an `Image`; `autopilot`: plays a fight with key and mouse input. No windows |
 | `engine/menu` | `Menu`: screens, selection, drawing into a 640x480 `Image`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`) |
-| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-camera x,y,z,yaw,pitch[,roll]` |
+| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]` |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
+
+## A mission step
+
+The level's still geometry goes into `World` once. Objects a script runs are left out of it (`battle_moves`): `Scene`
+keeps their models for posing, and `Battle::enter` adds the walls of destructibles to `World` so they can be removed
+again. Each step of 1/30 s: keys (or `Autopilot::step`, which returns the same keys and mouse counts), `Player::step`,
+`Battle::step`, then `Battle::visuals` says where to pose what.
 
 ## The renderer contract
 
@@ -65,6 +72,7 @@ everywhere.
 |---|---|
 | add a command line switch | `app/main.cpp`, `parse` |
 | change how the mech moves | `engine/game/zplayer.cpp`, tested by `tests/test_player.cpp` |
+| change how enemies or weapons behave | `engine/game/battle.cpp`, tested by `tests/test_battle.cpp` |
 | read another file format | `engine/assets/` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
 | build and test | `tools/build.py`; format, lint, AddressSanitizer: `tools/check.ps1` |

@@ -1,11 +1,14 @@
 // slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic] [-background]
-//               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
+//               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
-// the player is, Esc ends. -controls classic takes the file as it is; modern (default) also jumps with space and looks
-// up when the mouse goes up. With -camera a free camera flies instead: W A S D move, space and C up and down, arrows
-// and the mouse turn, + and - change the speed, Enter logs where it is. -shot draws one frame off screen, writes it
-// and ends; exit code 1 if that fails. Messages go to slavezero.log next to the program.
+// the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front),
+// right mouse rockets, F stomps, C changes to the energy weapon. -autopilot lets the engine's autopilot play instead;
+// it plays the first <seconds> without drawing, then on the screen (or one frame with -shot). -controls classic takes
+// the file as it is; modern (default) also jumps with space and looks up when the mouse goes up. With -camera a free
+// camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change the speed,
+// Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails. Messages go
+// to slavezero.log next to the program.
 #include <windows.h>
 
 #include <algorithm>
@@ -18,14 +21,19 @@
 #include <exception>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
 
+#include "assets/zip.h"
+#include "game/autopilot.h"
+#include "game/battle.h"
 #include "game/collision.h"
 #include "game/controls.h"
 #include "game/wcamera.h"
+#include "game/whud.h"
 #include "game/zplayer.h"
 #include "gfx/renderer.h"
 #include "menu/menu.h"
@@ -53,7 +61,8 @@ struct Options {
     std::string level;
     bool modern = true;  // -controls
     View view;
-    bool placed = false;  // by -camera
+    bool placed = false;   // by -camera
+    float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
 };
 
 std::string ansi(const wchar_t* text, const char* what) {
@@ -78,6 +87,8 @@ Options parse(int argc, wchar_t** argv) {
                           &v.pitch, &v.roll) < 5)
                 throw std::runtime_error("-camera needs x,y,z,yaw,pitch[,roll]");
             options.placed = true;
+        } else if (arg == L"-autopilot" && i + 1 < argc) {
+            options.autopilot = std::max(0.0f, static_cast<float>(_wtof(argv[++i])));
         } else if (arg == L"-controls" && i + 1 < argc) {
             const std::wstring kind = argv[++i];
             if (kind != L"modern" && kind != L"classic") throw std::runtime_error("-controls needs modern or classic");
@@ -130,25 +141,21 @@ bool write_bmp(const std::wstring& path, const sz::Image& image) {
     return std::fclose(out) == 0 && written;
 }
 
-// The scene, if any, with the menu picture over it, if any.
-bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera, const sz::Menu* menu,
-                bool cursor, sz::Image* capture) {
+// The scene, if any, with a picture over it, if any.
+bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera, const sz::Image* over,
+                sz::Image* capture) {
     if (!renderer.begin_frame(0)) return false;
     if (scene) scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight);
-    if (menu) {
-        sz::Image image;
-        menu->render(image, cursor, scene ? sz::kClear : 0);
-        renderer.picture(image);
-    }
+    if (over) renderer.picture(*over);
     renderer.end_frame(capture);
     return true;
 }
 
 void shoot(sz::Window& window, sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera,
-           const sz::Menu* menu, const std::wstring& path) {
+           const sz::Image* over, const std::wstring& path) {
     sz::Image image;
     window.pump();
-    if (!draw_frame(renderer, scene, camera, menu, true, &image) || image.pixels.empty())
+    if (!draw_frame(renderer, scene, camera, over, &image) || image.pixels.empty())
         throw std::runtime_error("cannot take the picture");
     if (!write_bmp(path, image)) throw std::runtime_error("cannot write the picture");
 }
@@ -206,7 +213,7 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
         view.position.x += camera.forward.x * ahead + camera.right.x * aside;
         view.position.y += camera.forward.y * ahead + camera.right.y * aside;
         view.position.z += camera.forward.z * ahead + camera.right.z * aside + axis(VK_SPACE, 'C') * speed * steps;
-        draw_frame(renderer, &scene, view.camera(), nullptr, false, nullptr);
+        draw_frame(renderer, &scene, view.camera(), nullptr, nullptr);
         Sleep(5);
     }
 }
@@ -216,24 +223,108 @@ sz::Controls read_controls(const std::string& game, bool modern) {
     return sz::Controls({std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()}, modern);
 }
 
+// A mission with its fight: the things the scene has to move, and the numbers of the battle. Before upload().
+struct Stage {
+    static constexpr int kShots = 24;  // of one template at a time
+
+    Stage(sz::Scene& into, const std::string& game)
+        : scene(into),
+          battle(
+              read_tables(game), scene.moving(), [&](const std::string& model) { return scene.box(model); },
+              [&](const std::string& name) { return scene.find(name); }),
+          hud(game) {
+        player = scene.spawn(kActor);
+        for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
+        for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
+        for (const sz::Prop& prop : battle.props()) props.push_back(scene.spawn(scene.moving()[prop.moving].name));
+        for (const std::string& model : sz::Battle::shot_models())
+            for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
+    }
+
+    static sz::Dat read_tables(const std::string& game) {
+        sz::ZipArchive tables(game + "/Data/dat.zip");
+        return sz::read_dat(tables.read("SlaveZero.dat"));
+    }
+
+    // Puts everything where the battle has it.
+    void pose(const sz::Player& mech, const sz::Vec3& at) {
+        scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
+                   mech.animation_loops());
+        const std::vector<sz::Visual> visuals = battle.visuals();
+        for (size_t i = 0; i < visuals.size(); ++i) {
+            const sz::Visual& v = visuals[i];
+            if (v.shown)
+                scene.pose(things[i], sz::standing(v.position, v.yaw), v.animation, v.time, v.loop);
+            else
+                scene.hide(things[i]);
+        }
+        for (size_t i = 0; i < props.size(); ++i) {
+            const sz::Prop& prop = battle.props()[i];
+            if (prop.gone)
+                scene.hide(props[i]);
+            else
+                scene.pose(props[i], scene.moving()[prop.moving].matrix, "", 0, true);
+        }
+        std::map<std::string, size_t> used;
+        for (const sz::Shot& shot : battle.shots()) {
+            const size_t i = used[shot.model]++;
+            if (i < shots[shot.model].size())
+                scene.pose(shots[shot.model][i],
+                           sz::standing(shot.position, std::atan2(shot.velocity.y, shot.velocity.x) * 57.29578f), "", 0,
+                           true);
+        }
+        for (const auto& pool : shots)
+            for (size_t i = used[pool.first]; i < pool.second.size(); ++i) scene.hide(pool.second[i]);
+    }
+
+    sz::Scene& scene;
+    sz::Battle battle;
+    sz::Hud hud;
+    int player = 0;
+    std::vector<int> things;  // one for each Visual of the battle
+    std::vector<int> props;
+    std::map<std::string, std::vector<int>> shots;
+};
+
 // The player in a mission, until Esc or until the window closes. The game runs in steps of a thirtieth of a second;
 // between two of them the mech and the camera are drawn on the way.
-void play(sz::Window& window, sz::Renderer& renderer, sz::Scene& scene, const Options& options,
-          const std::string& game) {
-    const sz::Instance* start = scene.find(kStart);
+void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Options& options, const std::string& game) {
+    const sz::Instance* start = stage.scene.find(kStart);
     if (!start) throw std::runtime_error("the mission has no start for the player");
-    const sz::World world(scene.solid());
+    sz::World world(stage.scene.solid());
+    stage.battle.enter(world, [&](size_t object) { return stage.scene.solid_of(object); });
     const sz::Controls controls = read_controls(game, options.modern);
     sz::Player player(start->matrix);
     player.step(world, {});  // onto the floor
     sz::Vec3 before = player.position();
+    size_t alive = stage.battle.alive();
+    int deaths = 0;
+    const auto advance = [&](const sz::Keys& held) {
+        before = player.position();
+        const sz::Keys keys = stage.battle.dead() ? sz::Keys{} : held;
+        player.step(world, keys);
+        stage.battle.step(world, player, keys);
+        if (stage.battle.alive() != alive) re::log_line("enemies left: %zu", alive = stage.battle.alive());
+        if (stage.battle.deaths() != deaths) re::log_line("player died: %d", deaths = stage.battle.deaths());
+    };
+    std::unique_ptr<sz::Autopilot> pilot;
+    const auto piloted = [&] {
+        const sz::Pad pad = pilot->step(world, player, stage.battle);
+        player.look(controls.yaw(pad.dx), controls.pitch(pad.dy));
+        advance(controls.keys(pad.held));
+    };
+    if (options.autopilot >= 0) {
+        pilot.reset(new sz::Autopilot(controls));
+        for (int i = static_cast<int>(options.autopilot / sz::Player::kStepSeconds); i > 0; --i) piloted();
+    }
+    sz::Image overlay;
     const auto draw = [&](float share, sz::Image* capture) {
         const sz::Vec3 &now = player.position(),
                        at = {before.x + (now.x - before.x) * share, before.y + (now.y - before.y) * share,
                              before.z + (now.z - before.z) * share};
-        scene.pose(sz::standing(at, player.yaw()), player.animation(), player.animation_time(),
-                   player.animation_loops());
-        return draw_frame(renderer, &scene, sz::follow_camera(world, at, player.yaw(), player.pitch()), nullptr, false,
+        stage.pose(player, at);
+        stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
+        return draw_frame(renderer, &stage.scene, sz::follow_camera(world, at, player.yaw(), player.pitch()), &overlay,
                           capture);
     };
     if (!options.shot.empty()) {
@@ -262,17 +353,21 @@ void play(sz::Window& window, sz::Renderer& renderer, sz::Scene& scene, const Op
                                  player.position().z, player.yaw(), player.pitch());
             }
         }
-        int dx = 0, dy = 0;
-        window.mouse_delta(dx, dy);
-        player.look(controls.yaw(dx), controls.pitch(dy));
+        if (!pilot) {
+            int dx = 0, dy = 0;
+            window.mouse_delta(dx, dy);
+            player.look(controls.yaw(dx), controls.pitch(dy));
+        }
         const auto now = std::chrono::steady_clock::now();
         owed += std::min(std::chrono::duration<float>(now - last).count(), 0.2f);
         last = now;
         const int due = static_cast<int>(owed / sz::Player::kStepSeconds);
         owed -= static_cast<float>(due) * sz::Player::kStepSeconds;
         for (int i = 0; i < due; ++i) {
-            before = player.position();
-            player.step(world, controls.keys(held));
+            if (pilot)
+                piloted();
+            else
+                advance(controls.keys(held));
         }
         draw(owed / sz::Player::kStepSeconds, nullptr);
         Sleep(5);
@@ -280,14 +375,17 @@ void play(sz::Window& window, sz::Renderer& renderer, sz::Scene& scene, const Op
 }
 
 void view_level(const Options& options, const std::string& game) {
-    sz::Scene scene(game, options.level, "", options.placed ? "" : kActor);
+    // With a camera it is a still picture of the whole level, without one the player's mission.
+    sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves);
+    std::unique_ptr<Stage> stage;
+    if (!options.placed && scene.find(kStart)) stage.reset(new Stage(scene, game));
     re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
     for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
     const auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
     scene.upload(*renderer);
-    if (!options.placed && scene.find(kStart)) return play(window, *renderer, scene, options, game);
+    if (stage) return play(window, *renderer, *stage, options, game);
     View view = options.view;
     if (!options.placed) view.position = scene.middle();  // no player here: look at the middle of the level
     if (!options.shot.empty())
@@ -314,7 +412,9 @@ int run(const Options& options) {
     re::log_line("renderer: %s", renderer->name());
     scene.upload(*renderer);
     if (!options.shot.empty()) {
-        shoot(window, *renderer, &scene, camera, &menu, options.shot);
+        sz::Image over;
+        menu.render(over, true, sz::kClear);
+        shoot(window, *renderer, &scene, camera, &over, options.shot);
         return 0;
     }
     window.hide_cursor();
@@ -337,9 +437,10 @@ int run(const Options& options) {
         if (menu.screen() == sz::Screen::Mission) {
             // ponytail: every new game is the first mission; the campaign and the difficulty come later.
             {
-                sz::Scene mission(game, "m01_a", "", kActor);
+                sz::Scene mission(game, "m01_a", "", sz::battle_moves);
+                Stage stage(mission, game);
                 mission.upload(*renderer);
-                play(window, *renderer, mission, options, game);
+                play(window, *renderer, stage, options, game);
             }
             re::log_line("mission left");
             scene.upload(*renderer);
@@ -347,7 +448,9 @@ int run(const Options& options) {
             report(menu, last);
         }
         menu.step();
-        draw_frame(*renderer, &scene, camera, &menu, true, nullptr);
+        sz::Image over;
+        menu.render(over, true, sz::kClear);
+        draw_frame(*renderer, &scene, camera, &over, nullptr);
         Sleep(15);
     }
     if (menu.quit()) re::log_line("quit from the menu");

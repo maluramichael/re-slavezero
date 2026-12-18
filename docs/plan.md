@@ -49,11 +49,10 @@ Epic #5301, die Karten sind nacheinander gesperrt:
 |---|---|
 | 1 bis 3 | #5302, #5303, #5304 |
 | 4, 5, 6 | #5334, #5335, #5336 |
+| 7 | #5385, wartet auf #5336 |
+| 8 | #5386, wartet auf #5385 |
 | 9 | #5337, wartet nur auf Schritt 4, damit er die anderen nicht aufhält |
 
-**Noch ohne Karte: Schritte 7 und 8.** Das Board lässt je Sitzung nur wenige neue Karten in Folge zu, deshalb legt sie die Sitzung von #5336 (Schritt 6) vor ihrem Abschluss an: als Kinder von #5301, Schritt 7 durch #5336 gesperrt, Schritt 8 durch Schritt 7. Je Karte: Warum, Was gebaut wird, Prüfkriterien, Grenzen aus der Tabelle oben, dazu:
-
-- Schritt 7: `zTrigger`, `zPath`, `zCounter`, `zMessage`, `zLevel`, `zDoor`, Speichern und Laden. Zu groß für eine Sitzung: in Kinder zerlegen.
-- Schritt 8: Kompression von `.wv2` zuerst klären. Danach die Zerlegung für `m02` bis `m15` anlegen.
+Schritt 7 ist für eine Sitzung zu groß: seine Sitzung zerlegt ihn zuerst in Kinder. Schritt 8 legt danach die Zerlegung für `m02` bis `m15` an.
 
 Zu Schritt 9 (#5337): Das Repo ist öffentlich unter github.com/maluramichael/re-slavezero. Die zwei Commits der Machbarkeitsprobe (aus Skript-DLLs nachgebauter Code und seine Entfernung) sind vor der Veröffentlichung aus `master` genommen worden. Der alte Stand liegt nur auf dem eigenen Server, `.githooks/pre-push` lehnt ihn ab.
