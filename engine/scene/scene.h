@@ -39,7 +39,7 @@ public:
     // A thing of this template that the game moves, hidden until the first pose(). Before upload(). The id for pose().
     int spawn(const std::string& model);
     // Puts it into the world, `time` ticks (1/120 s) into one of its animations.
-    void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop);
+    void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop, const Fade& from = {});
     void hide(int actor);
     // Size of a template; empty box: no such template.
     Box box(const std::string& model);

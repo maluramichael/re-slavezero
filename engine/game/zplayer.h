@@ -50,9 +50,11 @@ public:
     const std::string& animation() const { return animation_; }
     float animation_time() const { return time_; }
     bool animation_loops() const { return loops_; }
+    const Fade& fade() const { return fade_; }  // out of the animation before
 
 private:
     void play(const char* animation, float speed, bool loops);
+    void change(const char* animation);
 
     Vec3 position_, start_;
     float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
@@ -67,6 +69,8 @@ private:
     std::string animation_;
     float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows
     bool loops_ = true;
+    Fade fade_;
+    float fade_ticks_ = 0;  // how long the change takes
 };
 
 }  // namespace sz

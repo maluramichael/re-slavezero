@@ -68,11 +68,14 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
             throw std::runtime_error("broken animation: " + out.name);
         for (size_t k = turn_first; k < turn_first + turn_count; ++k) {
             const uint8_t* key = turns.data + k * kTurn;
-            track.turns.push_back({f32(key), f32(key + 4), f32(key + 8), f32(key + 12), f32(key + 16)});
+            const auto quat = [key](size_t at) {
+                return Quat{f32(key + at), f32(key + at + 4), f32(key + at + 8), f32(key + at + 12)};
+            };
+            track.turns.push_back({f32(key), quat(4), quat(20)});
         }
         for (size_t k = move_first; k < move_first + move_count; ++k) {
             const uint8_t* key = moves.data + k * kMove;
-            track.moves.push_back({f32(key), vec3(key + 4)});
+            track.moves.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
         }
         out.tracks.emplace(name(at, kName), std::move(track));
     }
@@ -162,10 +165,31 @@ Vec3 transform(const Vec3& point, const Matrix& matrix) {
 }
 
 // ponytail: straight between the keys; the files also hold the control points of the original's curves.
-Matrix part_place(const Model& part, const std::string& animation, float time, bool loop) {
-    Matrix out = part.matrix;
+namespace {
+
+Quat slerp(const Quat& a, const Quat& b, float t) {
+    float cosine = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    const float sign = cosine < 0 ? -1.0f : 1.0f;  // the short way round
+    cosine *= sign;
+    float from = 1 - t, to = t;
+    if (cosine < 0.9995f) {
+        const float angle = std::acos(cosine), sine = std::sin(angle);
+        from = std::sin(from * angle) / sine;
+        to = std::sin(to * angle) / sine;
+    }
+    to *= sign;
+    Quat q = {from * a.x + to * b.x, from * a.y + to * b.y, from * a.z + to * b.z, from * a.w + to * b.w};
+    const float length = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    if (length <= 0) return {};
+    return {q.x / length, q.y / length, q.z / length, q.w / length};
+}
+
+}  // namespace
+
+PartPose part_pose(const Model& part, const std::string& animation, float time, bool loop) {
+    PartPose pose;
     const auto found = part.tracks.find(animation);
-    if (found == part.tracks.end()) return out;
+    if (found == part.tracks.end()) return pose;
     const Track& track = found->second;
     if (loop && track.length > 0) time = std::fmod(time, track.length);
     // The keys around `time` and how far between them it lies.
@@ -181,36 +205,50 @@ Matrix part_place(const Model& part, const std::string& animation, float time, b
         const auto at = around(track.turns);
         const TurnKey &a = track.turns[at.first.first], &b = track.turns[at.first.second];
         const float t = at.second;
-        const float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0f : 1.0f;  // the short way round
-        float x = a.x + (s * b.x - a.x) * t, y = a.y + (s * b.y - a.y) * t;
-        float z = a.z + (s * b.z - a.z) * t, w = a.w + (s * b.w - a.w) * t;
-        const float length = std::sqrt(x * x + y * y + z * z + w * w);
-        if (length > 0) {
-            x /= length;
-            y /= length;
-            z /= length;
-            w /= length;
-            Matrix turn;
-            turn.m[0] = 1 - 2 * (y * y + z * z);
-            turn.m[1] = 2 * (x * y + z * w);
-            turn.m[2] = 2 * (x * z - y * w);
-            turn.m[4] = 2 * (x * y - z * w);
-            turn.m[5] = 1 - 2 * (x * x + z * z);
-            turn.m[6] = 2 * (y * z + x * w);
-            turn.m[8] = 2 * (x * z + y * w);
-            turn.m[9] = 2 * (y * z - x * w);
-            turn.m[10] = 1 - 2 * (x * x + y * y);
-            out = multiply(turn, out);
-        }
+        pose.turn = slerp(slerp(a.turn, b.turn, t), slerp(a.control, b.control, t), 2 * t * (1 - t));
     }
     if (!track.moves.empty()) {
         const auto at = around(track.moves);
-        const Vec3 &a = track.moves[at.first.first].offset, &b = track.moves[at.first.second].offset;
-        out.m[12] += a.x + (b.x - a.x) * at.second;
-        out.m[13] += a.y + (b.y - a.y) * at.second;
-        out.m[14] += a.z + (b.z - a.z) * at.second;
+        const MoveKey &a = track.moves[at.first.first], &b = track.moves[at.first.second];
+        const float t = at.second, t2 = t * t, t3 = t2 * t;
+        const float from = 2 * t3 - 3 * t2 + 1, to = 3 * t2 - 2 * t3, leave = t3 - 2 * t2 + t, arrive = t3 - t2;
+        const auto along = [&](float p0, float p1, float m0, float m1) {
+            return from * p0 + to * p1 + leave * m0 + arrive * m1;
+        };
+        pose.offset = {along(a.offset.x, b.offset.x, a.out.x, b.in.x), along(a.offset.y, b.offset.y, a.out.y, b.in.y),
+                       along(a.offset.z, b.offset.z, a.out.z, b.in.z)};
     }
+    return pose;
+}
+
+PartPose blend(const PartPose& from, const PartPose& to, float weight) {
+    return {slerp(from.turn, to.turn, weight),
+            {from.offset.x + (to.offset.x - from.offset.x) * weight,
+             from.offset.y + (to.offset.y - from.offset.y) * weight,
+             from.offset.z + (to.offset.z - from.offset.z) * weight}};
+}
+
+Matrix part_place(const Model& part, const PartPose& pose) {
+    const float x = pose.turn.x, y = pose.turn.y, z = pose.turn.z, w = pose.turn.w;
+    Matrix turn;
+    turn.m[0] = 1 - 2 * (y * y + z * z);
+    turn.m[1] = 2 * (x * y + z * w);
+    turn.m[2] = 2 * (x * z - y * w);
+    turn.m[4] = 2 * (x * y - z * w);
+    turn.m[5] = 1 - 2 * (x * x + z * z);
+    turn.m[6] = 2 * (y * z + x * w);
+    turn.m[8] = 2 * (x * z + y * w);
+    turn.m[9] = 2 * (y * z - x * w);
+    turn.m[10] = 1 - 2 * (x * x + y * y);
+    Matrix out = multiply(turn, part.matrix);
+    out.m[12] += pose.offset.x;
+    out.m[13] += pose.offset.y;
+    out.m[14] += pose.offset.z;
     return out;
+}
+
+Matrix part_place(const Model& part, const std::string& animation, float time, bool loop) {
+    return part_place(part, part_pose(part, animation, time, loop));
 }
 
 void read_templates(const std::vector<uint8_t>& con, Templates& out) {

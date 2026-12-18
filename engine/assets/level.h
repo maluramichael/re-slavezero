@@ -32,14 +32,20 @@ struct Polygon {
     std::string texture;  // lower case, without ".tex"
 };
 
+struct Quat {
+    float x = 0, y = 0, z = 0, w = 1;
+};
+
 // Keys of one part in one animation. Times are ticks of the game (1/120 s); the turn and the offset come on top of the
-// part's place in its parent.
+// part's place in its parent. Between two keys the game follows curves: squad with `control` for the turns, a Hermite
+// spline with the tangents `in` and `out` for the offsets.
 struct TurnKey {
-    float time = 0, x = 0, y = 0, z = 0, w = 1;  // quaternion
+    float time = 0;
+    Quat turn, control;
 };
 struct MoveKey {
     float time = 0;
-    Vec3 offset;
+    Vec3 offset, in, out;
 };
 struct Track {
     float length = 0;  // of the animation, in ticks
@@ -102,8 +108,25 @@ Matrix multiply(const Matrix& first, const Matrix& then);
 Vec3 transform(const Vec3& point, const Matrix& matrix);
 Vec3 rotate(const Vec3& direction, const Matrix& matrix);
 
-// Place of a part in its parent `time` ticks into the animation; beyond the end it starts over (`loop`) or stays.
+// What an animation does to one part.
+struct PartPose {
+    Quat turn;
+    Vec3 offset;
+};
+// `time` ticks into the animation; beyond the end it starts over (`loop`) or stays.
+PartPose part_pose(const Model& part, const std::string& animation, float time, bool loop);
+// The place of the part in its parent.
+Matrix part_place(const Model& part, const PartPose& pose);
 Matrix part_place(const Model& part, const std::string& animation, float time, bool loop);
+
+// The pose a change of animation comes from, and how much of the new one shows already, 1: all of it.
+struct Fade {
+    std::string animation;
+    float time = 0;
+    bool loop = true;
+    float weight = 1;
+};
+PartPose blend(const PartPose& from, const PartPose& to, float weight);
 
 // Adds all templates of a .con file (one or many, one after another); the first of a name stays.
 void read_templates(const std::vector<uint8_t>& con, Templates& out);

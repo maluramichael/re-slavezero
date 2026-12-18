@@ -294,7 +294,8 @@ int Scene::spawn(const std::string& name) {
     return id;
 }
 
-void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop) {
+void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
+                 const Fade& from) {
     size_t face_at = actors_.at(static_cast<size_t>(actor)).first;
     // The same order as Loader::add: the faces of a part, then its children.
     const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& model, const Matrix& world) {
@@ -312,8 +313,11 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 face.middle.z += at.z / static_cast<float>(polygon.count);
             }
         }
-        for (const Model& child : model.children)
-            walk(child, multiply(part_place(child, animation, time, loop), world));
+        for (const Model& child : model.children) {
+            PartPose pose = part_pose(child, animation, time, loop);
+            if (from.weight < 1) pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
+            walk(child, multiply(part_place(child, pose), world));
+        }
     };
     walk(*actors_[static_cast<size_t>(actor)].model, place);
 }

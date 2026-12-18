@@ -145,11 +145,15 @@ RE_TEST(player_animation_between_keys) {
     sz::Model part;
     sz::Track& track = part.tracks["wave"];
     track.length = 10;
-    track.turns = {{0, 0, 0, 0, 1}, {10, 0, 0, 0.7071068f, 0.7071068f}};  // a quarter around z
-    track.moves = {{0, {0, 0, 0}}, {10, {2, 0, 0}}};
+    const sz::Quat quarter = {0, 0, 0.7071068f, 0.7071068f};  // around z
+    track.turns = {{0, {}, {}}, {10, quarter, quarter}};
+    track.moves = {{0, {0, 0, 0}, {}, {}}, {10, {2, 0, 0}, {}, {}}};
     const sz::Matrix half = sz::part_place(part, "wave", 5, false);
     check(near_to(half.m[0], 0.707f, 0.001f) && near_to(half.m[1], 0.707f, 0.001f) && near_to(half.m[12], 1, 0.001f),
           "half way");
+    check(near_to(sz::part_place(part, "wave", 2.5f, false).m[12], 0.3125f, 0.001f), "eases out of a key without tangent");
+    const sz::PartPose start = sz::part_pose(part, "wave", 0, false), end = sz::part_pose(part, "wave", 10, false);
+    check(near_to(sz::blend(start, end, 0.25f).offset.x, 0.5f, 0.001f), "a quarter into a change of animation");
     check(near_to(sz::part_place(part, "wave", 15, true).m[12], 1, 0.001f), "starts over");
     check(near_to(sz::part_place(part, "wave", 15, false).m[1], 1, 0.001f), "or stays at its end");
     check(near_to(sz::part_place(part, "none", 5, false).m[0], 1, 0.001f), "an unknown animation leaves it in place");

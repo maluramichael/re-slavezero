@@ -250,7 +250,7 @@ struct Stage {
     // Puts everything where the battle has it.
     void pose(const sz::Player& mech, const sz::Vec3& at) {
         scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
-                   mech.animation_loops());
+                   mech.animation_loops(), mech.fade());
         const std::vector<sz::Visual> visuals = battle.visuals();
         for (size_t i = 0; i < visuals.size(); ++i) {
             const sz::Visual& v = visuals[i];

@@ -48,7 +48,7 @@ void Player::look(float yaw, float pitch) {
 }
 
 void Player::act(const char* animation, float ticks) {
-    animation_ = animation;
+    change(animation);
     speed_ = 1;
     loops_ = false;
     time_ = 0;
@@ -57,16 +57,28 @@ void Player::act(const char* animation, float ticks) {
 
 void Player::play(const char* animation, float speed, bool loops) {
     if (acting_ > 0 || animation_ == animation) return;
-    animation_ = animation;
+    change(animation);
     speed_ = speed;
     loops_ = loops;
     time_ = 0;
 }
 
-// ponytail: animations change at once; the original blends over 10 to 70 ticks.
+// The new pose takes over from the old one in as many ticks as the original asks for: mostly 20.
+// ponytail: the old pose stands still meanwhile, and a change during a change starts from the newer one alone.
+void Player::change(const char* animation) {
+    const std::string next = animation;
+    const auto has = [&](const char* word) { return next.find(word) != std::string::npos; };
+    if (!animation_.empty() && next != animation_) {
+        fade_ = {animation_, time_, loops_, 0};
+        fade_ticks_ = has("strafe") ? 15.0f : has("land") || has("fall") || has("stomp") ? 10.0f : 20.0f;
+    }
+    animation_ = next;
+}
+
 void Player::step(const World& world, const Keys& keys) {
     const float ticks = static_cast<float>(kTicks);
     time_ += ticks * speed_;
+    if (fade_.weight < 1) fade_.weight = std::min(fade_.weight + ticks / fade_ticks_, 1.0f);
     if (keys.view && !view_held_) first_person_ = !first_person_;
     view_held_ = keys.view;
     acting_ = std::max(acting_ - ticks, 0.0f);
