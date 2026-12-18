@@ -1,9 +1,9 @@
-add_executable(slavezero_test test_app.cpp test_assets.cpp test_gfx.cpp test_menu.cpp)
+add_executable(slavezero_test test_app.cpp test_assets.cpp test_gfx.cpp test_level.cpp test_menu.cpp)
 # Pictures of the original (tools/oracle.py) lie in the main work tree, also for builds of other work trees.
 execute_process(COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --path-format=absolute --git-common-dir
   OUTPUT_VARIABLE git_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
 get_filename_component(main_tree "${git_dir}" DIRECTORY)
-target_compile_definitions(slavezero_test PRIVATE SLAVEZERO_ORACLE="${main_tree}/.local/oracle/runs/menu-1")
+target_compile_definitions(slavezero_test PRIVATE SLAVEZERO_ORACLE="${main_tree}/.local/oracle/runs")
 target_compile_options(slavezero_test PRIVATE /W4 /WX)
 target_link_libraries(slavezero_test PRIVATE slavezero_engine user32)
 re_test_main(slavezero_test SLAVEZERO Data/textures.zip)

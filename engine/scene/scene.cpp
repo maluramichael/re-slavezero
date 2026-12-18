@@ -1,0 +1,329 @@
+#include "scene/scene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <utility>
+
+#include "assets/zip.h"
+
+namespace sz {
+namespace {
+
+constexpr float kNear = 2.0f;
+constexpr int kPage = 512;  // side of the textures the light maps share, so that faces share them too
+// ponytail: the original lights what has no light map from the light sources of the level, vertex by vertex; this one
+// brightness was measured on its pictures (docs/exploration.md). Real lights come with what moves.
+constexpr uint8_t kUnlit = 51;
+
+Vec3 minus(const Vec3& a, const Vec3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+float dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// An archive whose entries are found by name, whatever the case.
+class Archive {
+public:
+    explicit Archive(const std::string& path) : zip_(path) {
+        for (const ZipEntry& entry : zip_.entries()) entries_.emplace(lower(entry.name), &entry);
+    }
+    bool read(const std::string& name, std::vector<uint8_t>& out) {
+        const auto found = entries_.find(lower(name));
+        if (found == entries_.end()) return false;
+        out = zip_.read(*found->second);
+        return true;
+    }
+    const std::map<std::string, const ZipEntry*>& entries() const { return entries_; }
+
+private:
+    ZipArchive zip_;
+    std::map<std::string, const ZipEntry*> entries_;
+};
+
+bool ends_with(const std::string& text, const std::string& end) {
+    return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
+}
+
+// Light maps are ARGB1555 without transparency. Writes one into `page` at (x, y), its edge repeated around it, so that
+// filtering never reaches into the neighbour.
+void put_light_map(Texture& page, int x, int y, const Region& region, const Shadow& shadow) {
+    const auto wide = [](uint32_t five) { return five << 3 | five >> 2; };
+    for (int row = 0; row < shadow.height + 2; ++row)
+        for (int col = 0; col < shadow.width + 2; ++col) {
+            const int from_x = std::min(std::max(col - 1, 0), shadow.width - 1);
+            const int from_y = std::min(std::max(row - 1, 0), shadow.height - 1);
+            const uint32_t v = region.texels[shadow.first + static_cast<size_t>(from_y) * shadow.width + from_x];
+            page.pixels[static_cast<size_t>(y + row) * kPage + x + col] =
+                0xFF000000u | wide(v >> 10 & 31) << 16 | wide(v >> 5 & 31) << 8 | wide(v & 31);
+        }
+}
+
+}  // namespace
+
+Camera camera_at(const Vec3& position, float yaw, float pitch, float roll) {
+    constexpr float kRadians = 3.14159265f / 180.0f;
+    const float cy = std::cos(yaw * kRadians), sy = std::sin(yaw * kRadians);
+    const float cp = std::cos(pitch * kRadians), sp = std::sin(pitch * kRadians);
+    const float cr = std::cos(roll * kRadians), sr = std::sin(roll * kRadians);
+    const Vec3 forward = {cp * cy, cp * sy, sp};
+    const Vec3 right = {sy, -cy, 0}, up = {-sp * cy, -sp * sy, cp};
+    return {position,
+            {right.x * cr + up.x * sr, right.y * cr + up.y * sr, up.z * sr},
+            {up.x * cr - right.x * sr, up.y * cr - right.y * sr, up.z * cr},
+            forward};
+}
+
+Camera camera_from(const Matrix& place) {
+    const float* m = place.m;
+    const Vec3 forward = {m[0], m[1], m[2]}, up = {m[8], m[9], m[10]};
+    const Vec3 right = {forward.y * up.z - forward.z * up.y, forward.z * up.x - forward.x * up.z,
+                        forward.x * up.y - forward.y * up.x};
+    return {{m[12], m[13], m[14]}, right, up, forward};
+}
+
+// Turns regions and templates into faces in world coordinates.
+struct Scene::Loader {
+    Scene& scene;
+    Archive textures, gallery;
+    Templates templates;
+    std::map<std::string, int> images;  // by texture name
+    std::set<std::string> absent;
+    int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
+
+    int image(const std::string& name) {
+        const auto found = images.find(name);
+        if (found != images.end()) return found->second;
+        std::vector<uint8_t> data;
+        if (!textures.read(name + ".tex", data) && !textures.read("phoney64.tex", data))
+            throw std::runtime_error("missing texture: " + name);
+        scene.images_.push_back(read_tex(data));
+        return images[name] = static_cast<int>(scene.images_.size()) - 1;
+    }
+
+    // The mission brings most templates, the rest lies in the gallery.
+    const Model* find(const std::string& name) {
+        auto found = templates.find(name);
+        if (found == templates.end()) {
+            std::vector<uint8_t> data;
+            if (gallery.read(name + ".con", data)) read_templates(data, templates);
+            found = templates.find(name);
+        }
+        return found == templates.end() ? nullptr : &found->second;
+    }
+
+    // Puts the light map into a page, row by row, and gives the corner of its first texel there.
+    int place_light(const Region& region, const Shadow& shadow, int& x, int& y) {
+        const int width = shadow.width + 2, height = shadow.height + 2;
+        if (width > kPage || height > kPage) throw std::runtime_error("light map too large");
+        if (next_x + width > kPage) {
+            next_x = 0;
+            row_y += row_height;
+            row_height = 0;
+        }
+        if (page < 0 || row_y + height > kPage) {
+            page = static_cast<int>(scene.images_.size());
+            Texture empty;
+            empty.width = empty.height = kPage;
+            empty.pixels.resize(static_cast<size_t>(kPage) * kPage);
+            scene.images_.push_back(std::move(empty));
+            next_x = row_y = row_height = 0;
+        }
+        put_light_map(scene.images_[page], next_x, row_y, region, shadow);
+        x = next_x + 1;
+        y = row_y + 1;
+        next_x += width;
+        row_height = std::max(row_height, height);
+        return page;
+    }
+
+    void add(const Model& model, const Matrix& place, const Region& region, int& shadow, bool sky) {
+        for (const Polygon& polygon : model.polygons) {
+            const Shadow* light =
+                shadow >= 0 && static_cast<size_t>(shadow) < region.shadows.size() ? &region.shadows[shadow] : nullptr;
+            if (shadow >= 0) ++shadow;  // one light map per polygon, in the order of the polygons
+            if (polygon.count < 3) continue;
+            Face face;
+            face.first = scene.points_.size();
+            face.count = polygon.count;
+            face.texture = image(polygon.texture);
+            face.light = -1;
+            face.two_sided = (polygon.flags & kPolygonTwoSided) != 0;
+            face.sky = sky;
+            const uint32_t flags = scene.images_[face.texture].flags;
+            if (flags & kTexAlpha) face.surface.blend = Blend::Alpha;
+            if (flags & kTexAdditive) face.surface.blend = Blend::Additive;
+            // The texture and the polygon can each take half of the opacity away.
+            float alpha = 255;
+            if (flags & kTexHalf) alpha /= 2;
+            if (polygon.flags & kPolygonHalfAlpha) alpha /= 2;
+            face.surface.alpha = static_cast<uint8_t>(alpha);
+            if (alpha < 255 && face.surface.blend == Blend::Opaque) face.surface.blend = Blend::Alpha;
+            const bool opaque = face.surface.blend == Blend::Opaque;
+            face.surface.depth = sky ? Depth::Off : opaque ? Depth::TestAndWrite : Depth::Test;
+            const bool fullbright = (polygon.flags & kPolygonFullbright) != 0;
+            const bool lit = light && opaque && !fullbright;
+            if (!lit && !fullbright && !sky) face.surface.shade = kUnlit;
+            int light_x = 0, light_y = 0;
+            if (lit) face.light = place_light(region, *light, light_x, light_y);
+            face.normal = rotate(polygon.normal, place);
+            face.middle = {};
+            for (uint32_t i = 0; i < polygon.count; ++i) {
+                const Corner& corner = model.corners[polygon.first + i];
+                Point point;
+                point.at = transform(model.vertices[corner.vertex], place);
+                point.u = corner.u;
+                point.v = 1.0f - corner.v;  // .tex files hold the bottom row first
+                if (lit) {
+                    point.lu =
+                        (static_cast<float>(light_x) + light->u[i % 4] * static_cast<float>(light->width)) / kPage;
+                    point.lv =
+                        (static_cast<float>(light_y) + light->v[i % 4] * static_cast<float>(light->height)) / kPage;
+                } else {
+                    point.lu = point.lv = 0;
+                }
+                face.middle.x += point.at.x / static_cast<float>(polygon.count);
+                face.middle.y += point.at.y / static_cast<float>(polygon.count);
+                face.middle.z += point.at.z / static_cast<float>(polygon.count);
+                scene.points_.push_back(point);
+            }
+            scene.faces_.push_back(face);
+        }
+        for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky);
+    }
+
+    void add(const Region& region, bool sky) {
+        for (const Instance& instance : region.instances) {
+            scene.instances_.push_back(instance);
+            if (instance.name.empty() || (instance.flags & kInstanceHidden)) continue;
+            const Model* model = find(instance.name);
+            if (!model) {
+                if (absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
+                continue;
+            }
+            int shadow = instance.shadow;
+            add(*model, instance.matrix, region, shadow, sky);
+        }
+    }
+};
+
+Scene::Scene(const std::string& game, const std::string& mission, const std::string& region) {
+    Archive level(game + "/Missions/" + mission + ".zip");
+    Loader loader{*this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}};
+    std::vector<uint8_t> data;
+    if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
+    bool any = false;
+    for (const auto& entry : level.entries()) {
+        const std::string& name = entry.first;  // lower case
+        if (!ends_with(name, ".reg")) continue;
+        // The menu screens stand in regions of their own, far from the level.
+        if (region.empty() ? name.find("menuincluderegion") != std::string::npos : name != lower(region) + ".reg")
+            continue;
+        level.read(name, data);
+        loader.add(read_region(data), name == "r_00_sky.reg");
+        any = true;
+    }
+    if (!any) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
+}
+
+void Scene::upload(Renderer& renderer) {
+    renderer.drop_textures();
+    handles_.clear();
+    for (const Texture& image : images_)
+        handles_.push_back(renderer.add_texture(image.width, image.height, image.pixels.data()));
+}
+
+void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height) const {
+    const float focal = static_cast<float>(std::max(width, height)) / 2;
+    const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
+    // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
+    struct Corner {
+        float x, y, z, u, v, lu, lv;
+    };
+    std::vector<Corner> polygon, clipped;
+    std::vector<Vertex> vertices;
+
+    // Keeps the part of the polygon where `inside` is not negative.
+    const auto clip = [&](const auto& inside) {
+        clipped.clear();
+        for (size_t i = 0; i < polygon.size(); ++i) {
+            const Corner &a = polygon[i], &b = polygon[(i + 1) % polygon.size()];
+            const float da = inside(a), db = inside(b);
+            if (da >= 0) clipped.push_back(a);
+            if ((da >= 0) == (db >= 0)) continue;
+            const float t = da / (da - db);
+            const auto mix = [t](float from, float to) { return from + (to - from) * t; };
+            clipped.push_back({mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.u, b.u), mix(a.v, b.v),
+                               mix(a.lu, b.lu), mix(a.lv, b.lv)});
+        }
+        polygon.swap(clipped);
+    };
+
+    const auto paint = [&](const Face& face) {
+        if (!face.two_sided && dot(face.normal, minus(camera.position, points_[face.first].at)) <= 0) return;
+        polygon.clear();
+        for (size_t i = face.first; i < face.first + face.count; ++i) {
+            const Point& p = points_[i];
+            const Vec3 to = minus(p.at, camera.position);
+            polygon.push_back(
+                {dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv});
+        }
+        // The near plane and the four sides of the view, one pixel wider than the picture.
+        clip([](const Corner& c) { return c.z - kNear; });
+        clip([&](const Corner& c) { return c.x * focal + c.z * (middle_x + 1); });
+        clip([&](const Corner& c) { return c.z * (middle_x + 1) - c.x * focal; });
+        clip([&](const Corner& c) { return c.y * focal + c.z * (middle_y + 1); });
+        clip([&](const Corner& c) { return c.z * (middle_y + 1) - c.y * focal; });
+        if (polygon.size() < 3) return;
+        vertices.clear();
+        for (const Corner& c : polygon) {
+            const float depth = kNear / c.z;
+            // The original samples at whole pixel coordinates: its picture lies half a pixel further right and down.
+            vertices.push_back({middle_x + 0.5f + c.x / c.z * focal, middle_y + 0.5f - c.y / c.z * focal, depth, c.u,
+                                c.v, c.lu, c.lv});
+        }
+        Surface surface = face.surface;
+        surface.texture = handles_[face.texture];
+        surface.light = face.light < 0 ? -1 : handles_[face.light];
+        renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
+    };
+
+    // Sky first without depth, then what is solid, then what shows through, the furthest first.
+    std::vector<std::pair<float, const Face*>> seen_through;
+    for (const Face& face : faces_)
+        if (face.sky) paint(face);
+    for (const Face& face : faces_) {
+        if (face.sky) continue;
+        if (face.surface.blend == Blend::Opaque)
+            paint(face);
+        else
+            seen_through.emplace_back(dot(minus(face.middle, camera.position), camera.forward), &face);
+    }
+    std::stable_sort(seen_through.begin(), seen_through.end(),
+                     [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (const auto& entry : seen_through) paint(*entry.second);
+}
+
+const Instance* Scene::find(const std::string& name) const {
+    for (const Instance& instance : instances_)
+        if (instance.name == name) return &instance;
+    return nullptr;
+}
+
+Vec3 Scene::middle() const {
+    Vec3 sum;
+    size_t count = 0;
+    for (const Face& face : faces_) {
+        if (face.sky) continue;
+        sum = {sum.x + face.middle.x, sum.y + face.middle.y, sum.z + face.middle.z};
+        ++count;
+    }
+    const float share = count ? 1.0f / static_cast<float>(count) : 0;
+    return {sum.x * share, sum.y * share, sum.z * share};
+}
+
+}  // namespace sz

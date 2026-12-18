@@ -12,22 +12,25 @@ namespace sz {
 
 Texture read_tex(const std::vector<uint8_t>& data) {
     constexpr size_t kHeader = 16;
-    constexpr uint32_t k1555 = 0x80, k8888 = 0x200, kMaxSide = 2048;
+    constexpr uint32_t k1555 = 0x80, k8888 = 0x200, kGrey = 0x800, kMaxSide = 2048;
     if (data.size() < kHeader) throw std::runtime_error("truncated .tex");
     const uint32_t width = u32(&data[0]), height = u32(&data[4]), flags = u32(&data[12]);
-    const size_t bytes = (flags & k8888) ? 4 : (flags & k1555) ? 2 : 0;
+    const size_t bytes = (flags & k8888) ? 4 : (flags & k1555) ? 2 : (flags & kGrey) ? 1 : 0;
     if (!bytes) throw std::runtime_error("unknown .tex pixel format");
     if (!width || !height || width > kMaxSide || height > kMaxSide || data.size() - kHeader < width * height * bytes)
         throw std::runtime_error("broken .tex size");
     Texture out;
     out.width = static_cast<int>(width);
     out.height = static_cast<int>(height);
+    out.flags = flags;
     out.pixels.resize(static_cast<size_t>(width) * height);
     for (uint32_t row = 0; row < height; ++row) {
         const uint8_t* from = &data[kHeader + static_cast<size_t>(height - 1 - row) * width * bytes];  // bottom first
         uint32_t* to = &out.pixels[static_cast<size_t>(row) * width];
         for (uint32_t col = 0; col < width; ++col) {
-            if (bytes == 4) {
+            if (bytes == 1) {
+                to[col] = 0xFF000000u | from[col] * 0x010101u;
+            } else if (bytes == 4) {
                 to[col] = u32(from + col * 4);
             } else {
                 const uint32_t v = u16(from + col * 2);
@@ -93,19 +96,6 @@ Font read_font(const std::vector<uint8_t>& text) {
     }
     if (font.height <= 0 || font.space <= 0) throw std::runtime_error("broken font table");
     return font;
-}
-
-Position object_position(const std::vector<uint8_t>& reg, const std::string& name) {
-    // Object record: u32 5, char name[32], float matrix[4][4] with the position in its last row.
-    constexpr size_t kName = 32, kRecord = 4 + kName + 64, kAt = 4 + kName + 48;
-    if (name.size() >= kName) throw std::runtime_error("object name too long: " + name);
-    uint8_t key[4 + kName] = {5};
-    std::copy(name.begin(), name.end(), key + 4);
-    const auto found = std::search(reg.begin(), reg.end(), std::begin(key), std::end(key));
-    if (static_cast<size_t>(reg.end() - found) < kRecord) throw std::runtime_error("object missing: " + name);
-    Position out;
-    std::memcpy(&out, &*found + kAt, sizeof(out));
-    return out;
 }
 
 }  // namespace sz

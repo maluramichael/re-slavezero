@@ -1,5 +1,5 @@
-// The main menu of the original, without the 3D scene behind it: entries, their submenus and the quit question.
-// Draws a 640x480 picture from the files of the installed game.
+// The main menu of the original, its 2D parts (the scene behind it is scene/scene.h): entries, their submenus and the
+// quit question. Draws a 640x480 picture from the files of the installed game.
 #pragma once
 #include <string>
 #include <vector>
@@ -26,7 +26,8 @@ public:
     void back();
     void step();    // one frame of the colour fade
     void settle();  // ends all fades
-    void render(Image& out, bool cursor) const;
+    // `background` fills what the menu leaves free: black, or kClear to let a scene below show.
+    void render(Image& out, bool cursor, uint32_t background = 0) const;
 
     Screen screen() const { return screen_; }
     const std::string& selected_label() const;

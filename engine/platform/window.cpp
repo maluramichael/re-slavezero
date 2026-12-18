@@ -27,6 +27,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         case WM_KEYDOWN:
             if (input) input->push_back({Input::Kind::Key, 0, 0, static_cast<int>(wparam)});
             return 0;
+        case WM_KEYUP:
+        case WM_KILLFOCUS:
+            if (input) input->push_back({Input::Kind::KeyUp, 0, 0, message == WM_KEYUP ? static_cast<int>(wparam) : 0});
+            return 0;
         case WM_SETCURSOR:
             if (LOWORD(lparam) == HTCLIENT && GetPropW(window, kOwnPointer)) {
                 SetCursor(nullptr);

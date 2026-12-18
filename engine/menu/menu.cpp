@@ -6,6 +6,7 @@
 #include <map>
 #include <stdexcept>
 
+#include "assets/level.h"
 #include "assets/zip.h"
 #include "gfx/canvas.h"
 
@@ -66,8 +67,14 @@ Menu::Menu(const std::string& game) {
     panel_ = read_tex(entry_of(textures, "i_menu_dialogback.tex"));
     font_ = read_font(loose_file(game + "/Data/i_font_menu.txt"));
     const std::map<std::string, std::string> texts = read_dat(entry_of(tables, "strings.dat"))["English"];
-    const std::vector<uint8_t> reg = entry_of(startup, "r_startupMenuIncludeRegion.reg");
-    const Position eye = object_position(reg, "menu_origin");
+    const Region region = read_region(entry_of(startup, "r_startupMenuIncludeRegion.reg"));
+    const auto place = [&](const std::string& object) {
+        for (const Instance& instance : region.instances)
+            if (instance.name == object)
+                return Vec3{instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
+        throw std::runtime_error("missing menu object: " + object);
+    };
+    const Vec3 eye = place("menu_origin");
 
     const auto text = [&](const std::string& key) {
         const auto found = texts.find(key);
@@ -75,7 +82,7 @@ Menu::Menu(const std::string& game) {
         return found->second;
     };
     const auto make = [&](const char* object, const char* label) {
-        const Position at = object_position(reg, object);
+        const Vec3 at = place(object);
         Entry entry;
         entry.label = label;
         entry.text = text(std::string("MENU_TEXT_") + label);
@@ -223,10 +230,10 @@ void Menu::write(Image& out, const std::string& text, float x, float y, float sx
     }
 }
 
-void Menu::render(Image& out, bool cursor) const {
+void Menu::render(Image& out, bool cursor, uint32_t background) const {
     out.width = kWidth;
     out.height = kHeight;
-    out.pixels.assign(static_cast<size_t>(kWidth) * kHeight, 0);
+    out.pixels.assign(static_cast<size_t>(kWidth) * kHeight, screen_ == Screen::Mission ? 0 : background);
     if (screen_ == Screen::Mission) return;  // the missions come later
 
     const auto row = [&](const Entry& entry, float sx, float sy) {

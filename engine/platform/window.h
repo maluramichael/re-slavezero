@@ -9,9 +9,10 @@ namespace sz {
 // SLAVEZERO_BACKGROUND is set (any value but empty and "0"): tests and screenshots while somebody uses the machine.
 bool background_mode();
 
-// Mouse moves and left clicks in client pixels, key presses as Windows virtual key codes.
+// Mouse moves and left clicks in client pixels, keys going down (again while held) and up as Windows virtual key codes.
+// KeyUp with key 0: the window lost the keyboard, no key is held any more.
 struct Input {
-    enum class Kind { Move, Click, Key };
+    enum class Kind { Move, Click, Key, KeyUp };
     Kind kind;
     int x = 0, y = 0, key = 0;
 };

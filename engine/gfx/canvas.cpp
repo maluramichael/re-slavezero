@@ -49,7 +49,8 @@ void draw_texture(Image& target, const Texture& texture, float u, float v, float
             const float alpha = argb[0] / 255.0f;
             if (alpha <= 0) continue;
             uint32_t& pixel = target.pixels[static_cast<size_t>(row) * target.width + col];
-            uint32_t mixed = 0;
+            // What lies below the picture still shows through only as far as this texel lets it.
+            uint32_t mixed = static_cast<uint32_t>(std::lround(static_cast<float>(pixel >> 24) * (1 - alpha))) << 24;
             for (int shift = 16, c = 1; shift >= 0; shift -= 8, ++c) {
                 const float front = argb[c] * static_cast<float>(color >> shift & 255) / 255.0f;
                 const float back = static_cast<float>(pixel >> shift & 255);

@@ -18,11 +18,12 @@ struct Release {
 template <class T>
 using Com = std::unique_ptr<T, Release>;
 
-struct Vertex {
+struct Point {
     float x, y, z, rhw;
     DWORD color;
+    float u, v, lu, lv;
 };
-constexpr DWORD kVertexFormat = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
+constexpr DWORD kPointFormat = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX2;
 
 std::string failed(const char* what, HRESULT result) {
     char text[96];
@@ -34,6 +35,8 @@ class D3d9Renderer : public Renderer {
 public:
     explicit D3d9Renderer(HWND window) : window_(window) {}
     ~D3d9Renderer() override {
+        textures_.clear();
+        overlay_.reset();
         device_.reset();
         d3d_.reset();
         if (library_) FreeLibrary(library_);
@@ -54,6 +57,8 @@ public:
         parameters_.BackBufferWidth = client.right > 0 ? client.right : 1;
         parameters_.BackBufferHeight = client.bottom > 0 ? client.bottom : 1;
         parameters_.hDeviceWindow = window_;
+        parameters_.EnableAutoDepthStencil = TRUE;
+        parameters_.AutoDepthStencilFormat = D3DFMT_D24X8;
         parameters_.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
         // ponytail: software vertex processing suits pre-transformed triangles; try hardware once meshes are drawn.
         // FPU_PRESERVE: without it Direct3D drops all double arithmetic to single precision.
@@ -81,59 +86,157 @@ public:
             parameters_.BackBufferHeight = client.bottom;
             if (FAILED(device_->Reset(&parameters_))) return false;
         }
-        device_->Clear(0, nullptr, D3DCLEAR_TARGET, clear, 1.0f, 0);
+        device_->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, clear, 1.0f, 0);
         if (FAILED(device_->BeginScene())) return false;
         // Reset() restores the defaults, so the state is set every frame.
         device_->SetRenderState(D3DRS_LIGHTING, FALSE);
         device_->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
-        device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
         device_->SetRenderState(D3DRS_DITHERENABLE, FALSE);
-        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
-        device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
-        device_->SetFVF(kVertexFormat);
+        device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+        for (DWORD stage = 0; stage < 2; ++stage) {
+            const DWORD address = stage == 0 ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
+            device_->SetSamplerState(stage, D3DSAMP_ADDRESSU, address);
+            device_->SetSamplerState(stage, D3DSAMP_ADDRESSV, address);
+            device_->SetTextureStageState(stage, D3DTSS_TEXCOORDINDEX, stage);
+        }
+        device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        device_->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+        device_->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
+        device_->SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_TEXTURE);
+        device_->SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_CURRENT);
+        device_->SetFVF(kPointFormat);
         return true;
     }
 
     void draw(const Triangle* triangles, size_t count) override {
-        std::vector<Vertex> vertices;
-        vertices.reserve(count * 3);
+        flush();
+        std::vector<Point> points;
+        points.reserve(count * 3);
         for (size_t i = 0; i < count; ++i)
             for (int k = 0; k < 3; ++k)
                 // Direct3D 9 samples at whole coordinates, the interface at pixel centres: shift by half a pixel.
-                vertices.push_back({snap16(triangles[i].x[k]) - 0.5f, snap16(triangles[i].y[k]) - 0.5f, 0.0f, 1.0f,
-                                    triangles[i].color});
-        if (count)
-            device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(count), vertices.data(), sizeof(Vertex));
+                points.push_back({snap16(triangles[i].x[k]) - 0.5f, snap16(triangles[i].y[k]) - 0.5f, 0.0f, 1.0f,
+                                  triangles[i].color, 0, 0, 0, 0});
+        if (!count) return;
+        state(nullptr, nullptr, Blend::Opaque, Depth::Off, D3DTEXF_POINT);
+        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(count), points.data(), sizeof(Point));
     }
 
+    int add_texture(int width, int height, const uint32_t* pixels) override {
+        textures_.push_back(texture(width, height));
+        fill(textures_.back().get(), width, height, pixels, 0);
+        return static_cast<int>(textures_.size()) - 1;
+    }
+
+    void drop_textures() override {
+        device_->SetTexture(0, nullptr);
+        device_->SetTexture(1, nullptr);
+        textures_.clear();
+        batch_.clear();
+    }
+
+    // Polygons that share their state are collected: one call for each costs far more than the drawing itself.
+    void polygon(const Vertex* vertices, int count, const Surface& surface) override {
+        if (count < 3) return;
+        Point points[kMaxCorners];
+        count = std::min(count, kMaxCorners);
+        const DWORD color = static_cast<DWORD>(surface.alpha) << 24 | surface.shade * 0x010101u;
+        for (int i = 0; i < count; ++i) {
+            const Vertex& v = vertices[i];
+            points[i] = {snap16(v.x) - 0.5f, snap16(v.y) - 0.5f, 1.0f - v.depth, v.depth, color, v.u, v.v, v.lu, v.lv};
+        }
+        if (surface.texture != batched_.texture || surface.light != batched_.light || surface.blend != batched_.blend ||
+            surface.depth != batched_.depth || batch_.size() >= kMaxBatch)
+            flush();
+        batched_ = surface;
+        for (int i = 2; i < count; ++i) batch_.insert(batch_.end(), {points[0], points[i - 1], points[i]});
+    }
+
+    // A texture drawn over the frame: the alpha of its texels is the share of the frame that stays.
     void picture(const Image& image) override {
-        // Made anew each time: a default pool surface would otherwise have to be released before every Reset().
-        // ponytail: one surface per frame is nothing for a menu; keep it once frames matter.
-        IDirect3DSurface9* raw = nullptr;
-        if (FAILED(device_->CreateOffscreenPlainSurface(image.width, image.height, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT,
-                                                        &raw, nullptr)))
-            return;
-        const Com<IDirect3DSurface9> surface(raw);
-        D3DLOCKED_RECT locked = {};
-        if (FAILED(surface->LockRect(&locked, nullptr, 0))) return;
-        for (int row = 0; row < image.height; ++row)
-            std::memcpy(static_cast<uint8_t*>(locked.pBits) + row * locked.Pitch,
-                        &image.pixels[static_cast<size_t>(row) * image.width], static_cast<size_t>(image.width) * 4);
-        surface->UnlockRect();
-        if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &raw))) return;
-        const Com<IDirect3DSurface9> back(raw);
-        const RECT area = {0, 0, std::min<LONG>(image.width, static_cast<LONG>(parameters_.BackBufferWidth)),
-                           std::min<LONG>(image.height, static_cast<LONG>(parameters_.BackBufferHeight))};
-        device_->StretchRect(surface.get(), &area, back.get(), &area, D3DTEXF_NONE);
+        flush();
+        int width = 1, height = 1;
+        while (width < image.width) width *= 2;
+        while (height < image.height) height *= 2;
+        if (!overlay_ || width != overlay_width_ || height != overlay_height_) {
+            device_->SetTexture(0, nullptr);
+            overlay_ = texture(width, height);
+            overlay_width_ = width;
+            overlay_height_ = height;
+        }
+        if (!overlay_) return;
+        fill(overlay_.get(), image.width, image.height, image.pixels.data(), image.width);
+        const float w = static_cast<float>(image.width), h = static_cast<float>(image.height);
+        const float u = w / static_cast<float>(width), v = h / static_cast<float>(height);
+        const Point points[4] = {{-0.5f, -0.5f, 0, 1, 0xFFFFFFFF, 0, 0, 0, 0},
+                                 {w - 0.5f, -0.5f, 0, 1, 0xFFFFFFFF, u, 0, 0, 0},
+                                 {w - 0.5f, h - 0.5f, 0, 1, 0xFFFFFFFF, u, v, 0, 0},
+                                 {-0.5f, h - 0.5f, 0, 1, 0xFFFFFFFF, 0, v, 0, 0}};
+        state(overlay_.get(), nullptr, Blend::Alpha, Depth::Off, D3DTEXF_POINT);
+        device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+        device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
     }
 
     void end_frame(Image* capture) override {
+        flush();
         device_->EndScene();
         if (capture) read_back(*capture);  // before Present: afterwards the back buffer is undefined
         device_->Present(nullptr, nullptr, nullptr, nullptr);
     }
 
 private:
+    static constexpr int kMaxCorners = 64;
+    static constexpr size_t kMaxBatch = 3 * 20000;  // points; old cards take no more than 65535 triangles a call
+
+    void flush() {
+        if (batch_.empty()) return;
+        state(textures_[batched_.texture].get(), batched_.light >= 0 ? textures_[batched_.light].get() : nullptr,
+              batched_.blend, batched_.depth, D3DTEXF_LINEAR);
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(batch_.size() / 3), batch_.data(),
+                                 sizeof(Point));
+        batch_.clear();
+    }
+
+    Com<IDirect3DTexture9> texture(int width, int height) {
+        IDirect3DTexture9* raw = nullptr;
+        // Managed: survives a device reset.
+        if (FAILED(device_->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &raw, nullptr)))
+            return nullptr;
+        return Com<IDirect3DTexture9>(raw);
+    }
+
+    static void fill(IDirect3DTexture9* to, int width, int height, const uint32_t* pixels, int stride) {
+        D3DLOCKED_RECT locked = {};
+        if (!to || FAILED(to->LockRect(0, &locked, nullptr, 0))) return;
+        for (int row = 0; row < height; ++row)
+            std::memcpy(static_cast<uint8_t*>(locked.pBits) + row * locked.Pitch,
+                        pixels + static_cast<size_t>(row) * (stride ? stride : width), static_cast<size_t>(width) * 4);
+        to->UnlockRect(0);
+    }
+
+    void state(IDirect3DTexture9* first, IDirect3DTexture9* light, Blend blend, Depth depth,
+               D3DTEXTUREFILTERTYPE filter) {
+        device_->SetTexture(0, first);
+        device_->SetTexture(1, light);
+        for (DWORD stage = 0; stage < 2; ++stage) {
+            device_->SetSamplerState(stage, D3DSAMP_MAGFILTER, filter);
+            device_->SetSamplerState(stage, D3DSAMP_MINFILTER, filter);
+        }
+        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+        device_->SetTextureStageState(1, D3DTSS_COLOROP, light ? D3DTOP_MODULATE : D3DTOP_DISABLE);
+        device_->SetTextureStageState(1, D3DTSS_ALPHAOP, light ? D3DTOP_SELECTARG1 : D3DTOP_DISABLE);
+        device_->SetRenderState(D3DRS_ALPHABLENDENABLE, blend != Blend::Opaque);
+        device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        device_->SetRenderState(D3DRS_DESTBLEND, blend == Blend::Additive ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
+        device_->SetRenderState(D3DRS_ZENABLE, depth == Depth::Off ? D3DZB_FALSE : D3DZB_TRUE);
+        device_->SetRenderState(D3DRS_ZWRITEENABLE, depth == Depth::TestAndWrite);
+    }
+
     // Leaves `out` empty when the frame cannot be read.
     void read_back(Image& out) {
         out = Image{};
@@ -179,6 +282,11 @@ private:
     Com<IDirect3D9> d3d_;
     Com<IDirect3DDevice9> device_;
     D3DPRESENT_PARAMETERS parameters_ = {};
+    std::vector<Com<IDirect3DTexture9>> textures_;
+    std::vector<Point> batch_;
+    Surface batched_;
+    Com<IDirect3DTexture9> overlay_;
+    int overlay_width_ = 0, overlay_height_ = 0;
 };
 
 }  // namespace

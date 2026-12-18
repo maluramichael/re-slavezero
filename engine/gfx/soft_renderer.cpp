@@ -1,12 +1,88 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "gfx/renderer.h"
 
 namespace sz {
 namespace {
+
+struct Pixels {
+    int width, height;
+    std::vector<uint32_t> argb;
+};
+
+// Bilinear, texel centres at .5; out is alpha, red, green, blue in 0..255.
+void sample(const Pixels& t, float u, float v, bool repeat, int out[4]) {
+    const float x = u * static_cast<float>(t.width) - 0.5f, y = v * static_cast<float>(t.height) - 0.5f;
+    const float left = std::floor(x), top = std::floor(y);
+    const int fx = static_cast<int>((x - left) * 256.0f), fy = static_cast<int>((y - top) * 256.0f);
+    int col[2] = {static_cast<int>(left), static_cast<int>(left) + 1};
+    int row[2] = {static_cast<int>(top), static_cast<int>(top) + 1};
+    for (int i = 0; i < 2; ++i) {  // sides are powers of two
+        col[i] = repeat ? col[i] & (t.width - 1) : std::max(0, std::min(t.width - 1, col[i]));
+        row[i] = repeat ? row[i] & (t.height - 1) : std::max(0, std::min(t.height - 1, row[i]));
+    }
+    const uint32_t p[4] = {t.argb[row[0] * t.width + col[0]], t.argb[row[0] * t.width + col[1]],
+                           t.argb[row[1] * t.width + col[0]], t.argb[row[1] * t.width + col[1]]};
+    const int weight[4] = {(256 - fx) * (256 - fy), fx * (256 - fy), (256 - fx) * fy, fx * fy};
+    for (int c = 0; c < 4; ++c) {
+        int sum = 32768;
+        for (int i = 0; i < 4; ++i) sum += weight[i] * static_cast<int>(p[i] >> (24 - 8 * c) & 255);
+        out[c] = sum >> 16;
+    }
+}
+
+// Calls put(column, row, weights of the three corners) for every pixel of the triangle inside width x height:
+// edge functions in 1/16 pixel, evaluated at pixel centres.
+template <class Put>
+void raster(const float (&px)[3], const float (&py)[3], int width, int height, const Put& put) {
+    int64_t x[3], y[3];
+    int corner[3] = {0, 1, 2};
+    for (int i = 0; i < 3; ++i) {
+        x[i] = static_cast<int64_t>(snap16(px[i]) * 16.0f);
+        y[i] = static_cast<int64_t>(snap16(py[i]) * 16.0f);
+    }
+    int64_t area = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
+    if (area == 0) return;
+    if (area < 0) {  // make it clockwise on screen
+        std::swap(x[1], x[2]);
+        std::swap(y[1], y[2]);
+        std::swap(corner[1], corner[2]);
+        area = -area;
+    }
+    int64_t dx[3], dy[3], least[3];
+    for (int i = 0; i < 3; ++i) {
+        const int j = (i + 1) % 3;
+        dx[i] = x[j] - x[i];
+        dy[i] = y[j] - y[i];
+        // A pixel exactly on an edge belongs to the triangle only on its top or left edges.
+        least[i] = (dy[i] < 0 || (dy[i] == 0 && dx[i] > 0)) ? 0 : 1;
+    }
+    const auto pixel = [](int64_t v, int limit) {
+        return static_cast<int>(std::max<int64_t>(0, std::min<int64_t>(limit, v / 16)));
+    };
+    const int left = pixel(std::min({x[0], x[1], x[2]}), width);
+    const int right = pixel(std::max({x[0], x[1], x[2]}) + 15, width);
+    const int top = pixel(std::min({y[0], y[1], y[2]}), height);
+    const int bottom = pixel(std::max({y[0], y[1], y[2]}) + 15, height);
+    const float share = 1.0f / static_cast<float>(area);
+    for (int row = top; row < bottom; ++row) {
+        int64_t edge[3];
+        for (int i = 0; i < 3; ++i) edge[i] = dx[i] * (row * 16 + 8 - y[i]) - dy[i] * (left * 16 + 8 - x[i]);
+        for (int col = left; col < right; ++col) {
+            if (edge[0] >= least[0] && edge[1] >= least[1] && edge[2] >= least[2]) {
+                // The edge from corner i faces corner i + 2.
+                float weight[3];
+                for (int i = 0; i < 3; ++i) weight[corner[(i + 2) % 3]] = static_cast<float>(edge[i]) * share;
+                put(col, row, weight);
+            }
+            for (int i = 0; i < 3; ++i) edge[i] -= dy[i] * 16;
+        }
+    }
+}
 
 class SoftRenderer : public Renderer {
 public:
@@ -20,6 +96,7 @@ public:
         frame_.width = client.right;
         frame_.height = client.bottom;
         frame_.pixels.assign(static_cast<size_t>(client.right) * client.bottom, clear);
+        depth_.assign(frame_.pixels.size(), 0.0f);
         return !frame_.pixels.empty();
     }
 
@@ -27,11 +104,35 @@ public:
         for (size_t i = 0; i < count; ++i) fill(triangles[i]);
     }
 
+    int add_texture(int width, int height, const uint32_t* pixels) override {
+        textures_.push_back({width, height, {pixels, pixels + static_cast<size_t>(width) * height}});
+        return static_cast<int>(textures_.size()) - 1;
+    }
+
+    void drop_textures() override { textures_.clear(); }
+
+    void polygon(const Vertex* vertices, int count, const Surface& surface) override {
+        for (int i = 2; i < count; ++i) textured(vertices[0], vertices[i - 1], vertices[i], surface);
+    }
+
     void picture(const Image& image) override {
         const int columns = std::min(image.width, frame_.width), rows = std::min(image.height, frame_.height);
-        for (int row = 0; row < rows; ++row)
-            std::copy_n(&image.pixels[static_cast<size_t>(row) * image.width], columns,
-                        &frame_.pixels[static_cast<size_t>(row) * frame_.width]);
+        for (int row = 0; row < rows; ++row) {
+            const uint32_t* from = &image.pixels[static_cast<size_t>(row) * image.width];
+            uint32_t* to = &frame_.pixels[static_cast<size_t>(row) * frame_.width];
+            for (int col = 0; col < columns; ++col) {
+                const uint32_t below = from[col] >> 24;
+                uint32_t color = from[col] & 0xFFFFFF;
+                if (below) {
+                    color = 0;
+                    for (int shift = 0; shift < 24; shift += 8)
+                        color |=
+                            std::min(255u, (from[col] >> shift & 255) + ((to[col] >> shift & 255) * below + 127) / 255)
+                            << shift;
+                }
+                to[col] = color;
+            }
+        }
     }
 
     void end_frame(Image* capture) override {
@@ -50,48 +151,57 @@ public:
     }
 
 private:
-    // Edge functions in 1/16 pixel, evaluated at pixel centres.
-    // ponytail: tests every pixel of the bounding box; step the edges incrementally once real scenes are drawn.
     void fill(const Triangle& t) {
-        int64_t x[3], y[3];
-        for (int i = 0; i < 3; ++i) {
-            x[i] = static_cast<int64_t>(snap16(t.x[i]) * 16.0f);
-            y[i] = static_cast<int64_t>(snap16(t.y[i]) * 16.0f);
-        }
-        const int64_t area = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
-        if (area == 0) return;
-        if (area < 0) {  // make it clockwise on screen
-            std::swap(x[1], x[2]);
-            std::swap(y[1], y[2]);
-        }
-        int64_t dx[3], dy[3], least[3];
-        for (int i = 0; i < 3; ++i) {
-            const int j = (i + 1) % 3;
-            dx[i] = x[j] - x[i];
-            dy[i] = y[j] - y[i];
-            // A pixel exactly on an edge belongs to the triangle only on its top or left edges.
-            least[i] = (dy[i] < 0 || (dy[i] == 0 && dx[i] > 0)) ? 0 : 1;
-        }
-        const auto pixel = [](int64_t v, int limit) {
-            return static_cast<int>(std::max<int64_t>(0, std::min<int64_t>(limit, v / 16)));
-        };
-        const int left = pixel(std::min({x[0], x[1], x[2]}), frame_.width);
-        const int right = pixel(std::max({x[0], x[1], x[2]}) + 15, frame_.width);
-        const int top = pixel(std::min({y[0], y[1], y[2]}), frame_.height);
-        const int bottom = pixel(std::max({y[0], y[1], y[2]}) + 15, frame_.height);
-        for (int row = top; row < bottom; ++row) {
-            uint32_t* out = &frame_.pixels[static_cast<size_t>(row) * frame_.width];
-            for (int col = left; col < right; ++col) {
-                const int64_t cx = col * 16 + 8, cy = row * 16 + 8;
-                bool inside = true;
-                for (int i = 0; i < 3 && inside; ++i) inside = dx[i] * (cy - y[i]) - dy[i] * (cx - x[i]) >= least[i];
-                if (inside) out[col] = t.color;
+        raster(t.x, t.y, frame_.width, frame_.height, [&](int col, int row, const float*) {
+            frame_.pixels[static_cast<size_t>(row) * frame_.width + col] = t.color;
+        });
+    }
+
+    void textured(const Vertex& a, const Vertex& b, const Vertex& c, const Surface& surface) {
+        const Vertex* corner[3] = {&a, &b, &c};
+        const float x[3] = {a.x, b.x, c.x}, y[3] = {a.y, b.y, c.y};
+        const Pixels& texture = textures_[surface.texture];
+        const Pixels* light = surface.light >= 0 ? &textures_[surface.light] : nullptr;
+        raster(x, y, frame_.width, frame_.height, [&](int col, int row, const float* weight) {
+            const size_t at = static_cast<size_t>(row) * frame_.width + col;
+            float depth = 0, u = 0, v = 0, lu = 0, lv = 0;
+            for (int i = 0; i < 3; ++i) {
+                const float w = weight[i] * corner[i]->depth;
+                depth += w;
+                u += w * corner[i]->u;
+                v += w * corner[i]->v;
+                lu += w * corner[i]->lu;
+                lv += w * corner[i]->lv;
             }
-        }
+            if (surface.depth != Depth::Off && depth < depth_[at]) return;
+            if (surface.depth == Depth::TestAndWrite) depth_[at] = depth;
+            const float distance = 1.0f / depth;
+            int argb[4];
+            sample(texture, u * distance, v * distance, true, argb);
+            for (int i = 1; i < 4; ++i) argb[i] = (argb[i] * surface.shade + 127) / 255;
+            if (light) {
+                int lit[4];
+                sample(*light, lu * distance, lv * distance, false, lit);
+                for (int i = 1; i < 4; ++i) argb[i] = (argb[i] * lit[i] + 127) / 255;
+            }
+            uint32_t& out = frame_.pixels[at];
+            const int alpha = (argb[0] * surface.alpha + 127) / 255;
+            uint32_t color = 0;
+            for (int i = 1, shift = 16; i < 4; ++i, shift -= 8) {
+                const int below = static_cast<int>(out >> shift & 255);
+                int value = argb[i];
+                if (surface.blend == Blend::Alpha) value = (value * alpha + below * (255 - alpha) + 127) / 255;
+                if (surface.blend == Blend::Additive) value = std::min(255, (value * alpha + 127) / 255 + below);
+                color |= static_cast<uint32_t>(value) << shift;
+            }
+            out = color;
+        });
     }
 
     HWND window_;
     Image frame_;
+    std::vector<float> depth_;
+    std::vector<Pixels> textures_;
 };
 
 }  // namespace

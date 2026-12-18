@@ -1,6 +1,4 @@
-// 2D drawing into a picture in memory, shown by either renderer as it is.
-// ponytail: the menu is composed on the processor, so both renderers match by construction; textured triangles in
-// the renderer come with the 3D scene.
+// 2D drawing into a picture in memory, which either renderer puts over the frame as it is (Image, kClear).
 #pragma once
 #include "assets/menu_data.h"
 #include "gfx/renderer.h"

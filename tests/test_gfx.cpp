@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include <algorithm>
 #include <string>
 
 #include "gfx/renderer.h"
@@ -70,6 +71,70 @@ RE_TEST(gfx_d3d9_matches_soft) {
         const size_t wrong = differences(hard, image);
         check(wrong == 0, label + ": same picture, differing pixels " + std::to_string(wrong));
     }
+}
+
+// A wall 1:1 to its texture, a floor leading away with a light map, something behind the wall, and both ways to let
+// the floor show through. Exact equality is not to be had here: the chip interpolates and filters with its own
+// precision, so single pixels may differ by a little.
+RE_TEST(gfx_textured_d3d9_matches_soft) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    std::vector<uint32_t> checker, ramp;
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 32; ++x) {
+            checker.push_back(((x / 4 + y / 4) % 2 ? 0x80FF8040u : 0xFF2060C0u));
+            ramp.push_back(0xFF000000u | static_cast<uint32_t>(x * 8) * 0x010101u);
+        }
+    const auto draw = [&](sz::Renderer& renderer) {
+        const int texture = renderer.add_texture(32, 32, checker.data());
+        const int light = renderer.add_texture(32, 32, ramp.data());
+        const auto quad = [&](float x, float y, float w, float h, float depth, const sz::Surface& surface) {
+            const sz::Vertex corners[4] = {{x, y, depth, 0, 0, 0, 0},
+                                           {x + w, y, depth, w / 32, 0, 1, 0},
+                                           {x + w, y + h, depth, w / 32, h / 32, 1, 1},
+                                           {x, y + h, depth, 0, h / 32, 0, 1}};
+            renderer.polygon(corners, 4, surface);
+        };
+        sz::Image image;
+        if (!renderer.begin_frame(sz::kTestBackground)) return image;
+        const sz::Vertex floor[4] = {{120, 100, 0.1f, 0, 0, 0, 0},
+                                     {200, 100, 0.1f, 8, 0, 1, 0},
+                                     {310, 230, 1, 8, 8, 1, 1},
+                                     {10, 230, 1, 0, 8, 0, 1}};
+        renderer.polygon(floor, 4, {texture, light});
+        quad(20, 20, 64, 64, 0.5f, {texture});
+        quad(40, 40, 64, 64, 0.25f, {light});  // behind the wall: only where the wall is not
+        quad(100, 140, 64, 64, 1, {texture, -1, 255, 128, sz::Blend::Alpha, sz::Depth::Test});
+        quad(200, 140, 64, 64, 1, {texture, -1, 128, 255, sz::Blend::Additive, sz::Depth::Test});
+        renderer.end_frame(&image);
+        return image;
+    };
+    sz::Image hard;
+    {
+        std::string error;
+        const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+        check(d3d9 != nullptr, "Direct3D 9 device " + error);
+        if (!d3d9) return;
+        hard = draw(*d3d9);
+    }
+    const auto soft = sz::make_soft_renderer(window.handle());
+    const sz::Image image = draw(*soft);
+    check(image.width == 320 && hard.width == 320, "two pictures");
+    if (image.width != 320 || hard.width != 320) return;
+    size_t off = 0, far_off = 0;
+    for (size_t i = 0; i < image.pixels.size(); ++i) {
+        int worst = 0;
+        for (int shift = 0; shift <= 16; shift += 8)
+            worst = std::max(worst, std::abs(static_cast<int>(image.pixels[i] >> shift & 255) -
+                                             static_cast<int>(hard.pixels[i] >> shift & 255)));
+        off += worst > 3;
+        far_off += worst > 48;
+    }
+    check(off * 100 <= image.pixels.size() && far_off * 1000 <= image.pixels.size(),
+          "nearly the same picture, pixels off " + std::to_string(off) + ", far off " + std::to_string(far_off));
+    const auto at = [&](int x, int y) { return image.pixels[static_cast<size_t>(y) * 320 + x]; };
+    check(at(21, 21) == 0x2060C0 && at(25, 21) == 0xFF8040, "texture 1:1 on the wall");
+    check(at(45, 45) == at(21 + 24 % 8, 21 + 24 % 8), "the nearer wall covers what is drawn after it");
 }
 
 // The menu is composed in memory: both renderers have to show it pixel for pixel.

@@ -13,8 +13,11 @@ namespace sz {
 
 struct Image {
     int width = 0, height = 0;
-    std::vector<uint32_t> pixels;  // 0x00RRGGBB, rows from the top
+    // 0x00RRGGBB, rows from the top. In a picture for Renderer::picture() the high byte says how much of what lies
+    // below shows through (0: nothing, kClear: everything); the colour is already multiplied with the rest.
+    std::vector<uint32_t> pixels;
 };
+constexpr uint32_t kClear = 0xFF000000;
 
 // Flat coloured screen triangle. Pixel (i, j) covers [i, i+1) x [j, j+1) and is drawn when its centre is inside,
 // shared edges follow the top-left rule. Coordinates are rounded to 1/16 pixel, either winding is drawn.
@@ -27,6 +30,25 @@ inline float snap16(float v) {
     return static_cast<float>(static_cast<int>(v * 16.0f + (v < 0 ? -0.5f : 0.5f))) / 16.0f;
 }
 
+// Corner of a textured polygon. Position in pixels as above; depth is near plane / distance along the view, so 1 at
+// the near plane and smaller further away. u, v place the texture (repeating), lu, lv the light map (clamped).
+struct Vertex {
+    float x, y, depth;
+    float u, v, lu, lv;
+};
+
+enum class Blend : uint8_t { Opaque, Alpha, Additive };
+enum class Depth : uint8_t { TestAndWrite, Test, Off };
+
+struct Surface {
+    int texture = 0;      // from add_texture()
+    int light = -1;       // light map, multiplied with the texture; -1: none
+    uint8_t shade = 255;  // the colour is multiplied with it
+    uint8_t alpha = 255;  // of the whole polygon, used unless the blend is opaque
+    Blend blend = Blend::Opaque;
+    Depth depth = Depth::TestAndWrite;
+};
+
 class Renderer {
 public:
     virtual ~Renderer() = default;
@@ -34,7 +56,12 @@ public:
     // Clears a frame of the window's client size. False while nothing can be drawn (minimised, device lost).
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;
-    // Copies the picture to the top left of the frame, one pixel to one pixel.
+    // Takes a copy of width x height pixels 0xAARRGGBB, both sides powers of two; the handle counts from 0.
+    virtual int add_texture(int width, int height, const uint32_t* pixels) = 0;
+    virtual void drop_textures() = 0;
+    // Convex polygon, textures filtered bilinearly.
+    virtual void polygon(const Vertex* vertices, int count, const Surface& surface) = 0;
+    // Puts the picture over the top left of the frame, one pixel to one pixel.
     virtual void picture(const Image& image) = 0;
     // Shows the frame; with `capture` also copies it out.
     virtual void end_frame(Image* capture = nullptr) = 0;

@@ -9,7 +9,7 @@ uv run --no-project python -I tools/oracle.py menu m01_a          # je zwei Läu
 uv run --no-project python -I tools/oracle.py menu --once         # ein Lauf
 ```
 
-Die Bilder (BMP, 640x480) und das Protokoll `game.log` landen unter `.local/oracle/runs/<Szenario>-<n>/` des Hauptarbeitsbaums. Ein Lauf dauert hier 2 bis 8 Sekunden, dazu kommt das Übersetzen.
+Die Bilder (BMP, 640x480) und das Protokoll `game.log` landen unter `.local/oracle/runs/<Szenario>-<n>/` des Hauptarbeitsbaums. Ein Lauf dauert hier 2 bis 8 Sekunden, dazu kommt das Übersetzen. Zu jedem Bild stehen Kamera (`camera <Bild> x y z matrix ...`) und Projektion (`perspective <Bild> ...`) im Protokoll, so nimmt die Engine denselben Blick (`exploration.md`, "Kamera"; Test `level_m01_a_like_original`).
 
 Voraussetzungen:
 

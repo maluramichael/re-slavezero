@@ -1,14 +1,20 @@
 // slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-background] [-shot <file.bmp>]
+//               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
-// folder. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails. Messages go to
-// slavezero.log next to the program.
+// folder. -level shows a mission (m01_a) with a free camera instead: W A S D move, space and C up and down, arrows
+// and the mouse turn, + and - change the speed, Enter logs where the camera is, Esc ends. -shot draws one frame off
+// screen, writes it and ends; exit code 1 if that fails. Messages go to slavezero.log next to the program.
 #include <windows.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <exception>
+#include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -16,26 +22,49 @@
 #include "menu/menu.h"
 #include "platform/window.h"
 #include "re/log.h"
+#include "scene/scene.h"
 
 namespace {
+
+// Where the free camera stands; angles in degrees, as camera_at() takes them.
+struct View {
+    sz::Vec3 position;
+    float yaw = 90, pitch = 0, roll = 0;
+    sz::Camera camera() const { return sz::camera_at(position, yaw, pitch, roll); }
+};
 
 struct Options {
     sz::RendererKind renderer = sz::RendererKind::Auto;
     bool background = false;
     std::wstring shot;
     std::string data;
+    std::string level;
+    View view;
+    bool placed = false;  // by -camera
 };
+
+std::string ansi(const wchar_t* text, const char* what) {
+    // ponytail: folder in the ANSI code page, as the file functions take it; wide paths if one ever fails.
+    char out[MAX_PATH] = {};
+    if (!WideCharToMultiByte(CP_ACP, 0, text, -1, out, MAX_PATH, nullptr, nullptr))
+        throw std::runtime_error(std::string(what) + ": name too long");
+    return out;
+}
 
 Options parse(int argc, wchar_t** argv) {
     Options options;
     for (int i = 1; i < argc; ++i) {
         const std::wstring arg = argv[i];
         if (arg == L"-data" && i + 1 < argc) {
-            // ponytail: folder in the ANSI code page, as the file functions take it; wide paths if one ever fails.
-            char path[MAX_PATH] = {};
-            if (!WideCharToMultiByte(CP_ACP, 0, argv[++i], -1, path, MAX_PATH, nullptr, nullptr))
-                throw std::runtime_error("-data: folder name too long");
-            options.data = path;
+            options.data = ansi(argv[++i], "-data");
+        } else if (arg == L"-level" && i + 1 < argc) {
+            options.level = ansi(argv[++i], "-level");
+        } else if (arg == L"-camera" && i + 1 < argc) {
+            View& v = options.view;
+            if (swscanf_s(argv[++i], L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z, &v.yaw,
+                          &v.pitch, &v.roll) < 5)
+                throw std::runtime_error("-camera needs x,y,z,yaw,pitch[,roll]");
+            options.placed = true;
         } else if (arg == L"-background") {
             options.background = true;
         } else if (arg == L"-shot" && i + 1 < argc) {
@@ -84,13 +113,29 @@ bool write_bmp(const std::wstring& path, const sz::Image& image) {
     return std::fclose(out) == 0 && written;
 }
 
-bool draw_frame(sz::Renderer& renderer, const sz::Menu& menu, bool cursor, sz::Image* capture) {
-    sz::Image image;
-    menu.render(image, cursor);
+// The scene, if any, with the menu picture over it, if any.
+bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera, const sz::Menu* menu,
+                bool cursor, sz::Image* capture) {
     if (!renderer.begin_frame(0)) return false;
-    renderer.picture(image);
+    // The mission screen is still empty.
+    if (scene && !(menu && menu->screen() == sz::Screen::Mission))
+        scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight);
+    if (menu) {
+        sz::Image image;
+        menu->render(image, cursor, scene ? sz::kClear : 0);
+        renderer.picture(image);
+    }
     renderer.end_frame(capture);
     return true;
+}
+
+void shoot(sz::Window& window, sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera,
+           const sz::Menu* menu, const std::wstring& path) {
+    sz::Image image;
+    window.pump();
+    if (!draw_frame(renderer, scene, camera, menu, true, &image) || image.pixels.empty())
+        throw std::runtime_error("cannot take the picture");
+    if (!write_bmp(path, image)) throw std::runtime_error("cannot write the picture");
 }
 
 // Every change of screen or selection goes to the log: tests follow the program there.
@@ -100,18 +145,93 @@ void report(const sz::Menu& menu, std::string& last) {
     last = std::move(now);
 }
 
-int run(const Options& options) {
-    if (options.background) _putenv_s("SLAVEZERO_BACKGROUND", "1");
-    sz::Menu menu(options.data.empty() ? exe_folder() : options.data);
+// The free camera: moves while keys are held, turns with the arrows and the mouse.
+void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, View view) {
+    std::set<int> held;
+    float speed = 4;  // units per frame
+    int mouse_x = 0, mouse_y = 0;
+    bool mouse_seen = false;
+    ULONGLONG last = GetTickCount();
+    while (window.pump()) {
+        for (const sz::Input& input : window.take_input()) {
+            if (input.kind == sz::Input::Kind::Move) {
+                if (mouse_seen) {
+                    view.yaw -= static_cast<float>(input.x - mouse_x) * 0.25f;
+                    view.pitch -= static_cast<float>(input.y - mouse_y) * 0.25f;
+                }
+                mouse_x = input.x;
+                mouse_y = input.y;
+                mouse_seen = true;
+            } else if (input.kind == sz::Input::Kind::KeyUp) {
+                if (input.key)
+                    held.erase(input.key);
+                else
+                    held.clear();
+            } else if (input.kind == sz::Input::Kind::Key) {
+                held.insert(input.key);
+                if (input.key == VK_ESCAPE) return;
+                if (input.key == VK_OEM_PLUS || input.key == VK_ADD) speed = std::min(speed * 2, 128.0f);
+                if (input.key == VK_OEM_MINUS || input.key == VK_SUBTRACT) speed = std::max(speed / 2, 0.25f);
+                if (input.key == VK_RETURN)
+                    re::log_line("camera %.2f,%.2f,%.2f,%.2f,%.2f", view.position.x, view.position.y, view.position.z,
+                                 view.yaw, view.pitch);
+            }
+        }
+        // Steps of a sixtieth of a second, however long a frame takes.
+        const ULONGLONG now = GetTickCount();
+        const float steps = std::min<float>(static_cast<float>(now - last) * 0.06f, 6);
+        last = now;
+        const auto axis = [&](int plus, int minus) {
+            return static_cast<float>(static_cast<int>(held.count(plus)) - static_cast<int>(held.count(minus)));
+        };
+        view.yaw += axis(VK_LEFT, VK_RIGHT) * 1.5f * steps;
+        view.pitch = std::max(-89.0f, std::min(89.0f, view.pitch + axis(VK_UP, VK_DOWN) * 1.5f * steps));
+        const sz::Camera camera = view.camera();
+        const float ahead = axis('W', 'S') * speed * steps, aside = axis('D', 'A') * speed * steps;
+        view.position.x += camera.forward.x * ahead + camera.right.x * aside;
+        view.position.y += camera.forward.y * ahead + camera.right.y * aside;
+        view.position.z += camera.forward.z * ahead + camera.right.z * aside + axis(VK_SPACE, 'C') * speed * steps;
+        draw_frame(renderer, &scene, view.camera(), nullptr, false, nullptr);
+        Sleep(5);
+    }
+}
+
+void view_level(const Options& options, const std::string& game) {
+    sz::Scene scene(game, options.level);
+    re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
+    for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
+    View view = options.view;
+    // ponytail: without -camera in the middle of the level; start at the player once the engine knows where.
+    if (!options.placed) view.position = scene.middle();
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
     const auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
+    scene.upload(*renderer);
+    if (!options.shot.empty())
+        shoot(window, *renderer, &scene, view.camera(), nullptr, options.shot);
+    else
+        fly(window, *renderer, scene, view);
+}
+
+int run(const Options& options) {
+    if (options.background) _putenv_s("SLAVEZERO_BACKGROUND", "1");
+    const std::string game = options.data.empty() ? exe_folder() : options.data;
+    if (!options.level.empty()) {
+        view_level(options, game);
+        return 0;
+    }
+    sz::Menu menu(game);
+    // Behind the menu stands the start level, seen from the camera object the game puts there.
+    sz::Scene scene(game, "m00_startup", "r_startup_menu");
+    const sz::Instance* eye = scene.find("menu_start_1");
+    if (!eye) throw std::runtime_error("m00_startup has no camera for the menu");
+    const sz::Camera camera = sz::camera_from(eye->matrix);
+    sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
+    const auto renderer = sz::make_renderer(window.handle(), options.renderer);
+    re::log_line("renderer: %s", renderer->name());
+    scene.upload(*renderer);
     if (!options.shot.empty()) {
-        sz::Image image;
-        window.pump();
-        if (!draw_frame(*renderer, menu, true, &image) || image.pixels.empty())
-            throw std::runtime_error("cannot take the picture");
-        if (!write_bmp(options.shot, image)) throw std::runtime_error("cannot write the picture");
+        shoot(window, *renderer, &scene, camera, &menu, options.shot);
         return 0;
     }
     window.hide_cursor();
@@ -123,6 +243,8 @@ int run(const Options& options) {
                 menu.move(input.x, input.y);
             else if (input.kind == sz::Input::Kind::Click)
                 menu.click(input.x, input.y);
+            else if (input.kind == sz::Input::Kind::KeyUp)
+                continue;
             else if (input.key == VK_RETURN)
                 menu.activate();
             else if (input.key == VK_ESCAPE)
@@ -130,7 +252,7 @@ int run(const Options& options) {
             report(menu, last);
         }
         menu.step();
-        draw_frame(*renderer, menu, true, nullptr);
+        draw_frame(*renderer, &scene, camera, &menu, true, nullptr);
         Sleep(15);
     }
     if (menu.quit()) re::log_line("quit from the menu");

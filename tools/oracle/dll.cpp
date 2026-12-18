@@ -340,6 +340,23 @@ void key_event(HWND window, int key, bool down) {
     }
 }
 
+// Where the camera stood for a picture, so that the engine can be set to the same place. The camera of the CD version
+// lies at 0x4e28c0 + index * 0x5c, the index at 0x4e28b8: a 4x4 matrix (columns right, up, forward; y up), then the
+// position x, y, z (z up), its projection at 0x4e2a30 + index * 0xf8.
+void log_camera(const char* name) {
+    const int index = *reinterpret_cast<const int*>(0x4E28B8);
+    if (index < 0 || index > 4) return;
+    const float* c = reinterpret_cast<const float*>(0x4E28C0 + index * 0x5C);
+    const float* p = reinterpret_cast<const float*>(0x4E2A30 + index * 0xF8);
+    char line[512];
+    int length = 0;
+    for (int i = 0; i < 16; ++i) length += _snprintf(line + length, sizeof(line) - length, " %g", c[i]);
+    logf("camera %s %g %g %g matrix%s", name, c[12], c[13], c[14], line);
+    length = 0;
+    for (int i = 0; i < 16; ++i) length += _snprintf(line + length, sizeof(line) - length, " %g", p[i]);
+    logf("perspective %s%s", name, line);
+}
+
 // The picture of the game, never of the screen: read from the back buffer surface.
 void take_picture(IDirectDrawSurface4* surface, const char* name) {
     DDSURFACEDESC2 description = {};
@@ -395,6 +412,7 @@ void run_scenario(IDirectDrawSurface4* back) {
         if (command != "shot") logf("frame %ld: %s %s", g_frame, step.command, step.argument);
         if (command == "shot") {
             take_picture(back, step.argument);
+            log_camera(step.argument);
         } else if (command == "move") {
             g_mouse.x = step.x;
             g_mouse.y = step.y;

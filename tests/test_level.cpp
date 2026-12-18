@@ -1,0 +1,287 @@
+// The level files, every mission of the game, and m01_a seen from where the camera of the original stood.
+#include <windows.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "assets/level.h"
+#include "assets/menu_data.h"
+#include "assets/zip.h"
+#include "platform/window.h"
+#include "re/test.h"
+#include "scene/scene.h"
+
+using re::test::check;
+
+namespace {
+
+using Bytes = std::vector<uint8_t>;
+
+void add32(Bytes& out, uint32_t v) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+void add_float(Bytes& out, float v) {
+    uint32_t bits;
+    std::memcpy(&bits, &v, 4);
+    add32(out, bits);
+}
+
+void add_name(Bytes& out, const std::string& name) {
+    const size_t end = out.size() + 32;
+    out.insert(out.end(), name.begin(), name.end());
+    out.resize(end);
+}
+
+void add_record(Bytes& out, uint32_t type, const Bytes& data) {
+    add32(out, type);
+    add32(out, static_cast<uint32_t>(data.size()));
+    out.insert(out.end(), data.begin(), data.end());
+}
+
+template <class F>
+bool throws(F&& f) {
+    try {
+        f();
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+    return false;
+}
+
+// One template "Wall" with one triangle.
+Bytes one_template() {
+    Bytes name, polygon, vertices, corners, texture, model, block = {'C', 'H', 'C', 'H'};
+    add_name(name, "Wall");
+    for (const float v : {0.0f, 0.0f, 1.0f, 0.0f}) add_float(polygon, v);
+    polygon.insert(polygon.end(), {0x14, 3, 0, 0});
+    add32(polygon, 0);
+    polygon.resize(40);
+    for (int i = 0; i < 3; ++i) {
+        for (const float v : {static_cast<float>(i), 2.0f, 3.0f, 0.0f, 0.0f, 1.0f}) add_float(vertices, v);
+        add_float(corners, 0.5f);
+        add_float(corners, static_cast<float>(i));
+        add32(corners, static_cast<uint32_t>(i));
+    }
+    add_name(texture, "Brick");
+    add_record(model, 102, name);
+    add_record(model, 117, polygon);
+    add_record(model, 118, vertices);
+    add_record(model, 119, corners);
+    add_record(model, 120, texture);
+    add32(block, static_cast<uint32_t>(16 + model.size()));
+    add_record(block, 100, model);
+    return block;
+}
+
+// One static instance of "Wall" with a 4x2 light map for its first polygon.
+Bytes one_region() {
+    Bytes instance(12, 0), conref(16, 0), header, texels(16, 0x7F), body, out = {'C', 'H', 'C', 'H'};
+    add32(instance, 0x40);  // flags
+    add_name(instance, "Wall");
+    for (int i = 0; i < 16; ++i) add_float(instance, i == 12 ? 5.0f : i % 5 == 0 ? 1.0f : 0.0f);
+    instance.resize(124, 0xFF);
+    add32(instance, 0);  // conref
+    instance.resize(132);
+    add32(conref, 0);  // its first light map
+    conref.resize(32);
+    add32(header, 0);
+    for (int i = 0; i < 8; ++i) add_float(header, static_cast<float>(i) / 8);
+    header.resize(44);
+    header.insert(header.end(), {0x21, 1});
+    header.resize(52);
+    add_record(body, 200, instance);
+    add_record(body, 202, conref);
+    add_record(body, 209, header);
+    add_record(body, 210, texels);
+    add32(out, static_cast<uint32_t>(8 + body.size()));
+    out.insert(out.end(), body.begin(), body.end());
+    return out;
+}
+
+std::vector<std::string> missions(const std::string& game) {
+    std::vector<std::string> out;
+    WIN32_FIND_DATAA found = {};
+    const HANDLE search = FindFirstFileA((game + "/Missions/*.zip").c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) return out;
+    do {
+        const std::string file = found.cFileName;
+        out.push_back(file.substr(0, file.size() - 4));
+    } while (FindNextFileA(search, &found));
+    FindClose(search);
+    return out;
+}
+
+bool ends_with(const std::string& text, const std::string& end) {
+    return text.size() >= end.size() && sz::lower(text.substr(text.size() - end.size())) == end;
+}
+
+// The pictures tools/oracle.py took of the original: 32 bit BMP, 640x480, rows from the top.
+sz::Image read_bmp(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    const std::vector<char> data{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    sz::Image out;
+    if (data.size() != 54 + size_t{640} * 480 * 4) return out;
+    out.width = 640;
+    out.height = 480;
+    out.pixels.resize(size_t{640} * 480);
+    std::memcpy(out.pixels.data(), data.data() + 54, out.pixels.size() * 4);
+    for (uint32_t& pixel : out.pixels) pixel &= 0xFFFFFF;
+    return out;
+}
+
+// The camera the oracle logged with a picture: matrix with the columns right, up, forward (y up), position z up.
+bool logged_camera(const std::string& run, const std::string& name, sz::Camera& out) {
+    std::ifstream in(run + "/game.log");
+    for (std::string line; std::getline(in, line);) {
+        const size_t at = line.find("camera " + name + " ");
+        if (at == std::string::npos) continue;
+        std::istringstream values(line.substr(at + 8 + name.size()));
+        std::string word;
+        float c[16] = {};
+        sz::Vec3 p;
+        values >> p.x >> p.y >> p.z >> word;
+        for (float& v : c) values >> v;
+        if (!values) return false;
+        out = {p, {c[0], c[8], c[4]}, {c[1], c[9], c[5]}, {c[2], c[10], c[6]}};
+        return true;
+    }
+    return false;
+}
+
+struct Area {
+    int left, top, right, bottom;
+};
+
+// Share of the pixels outside `left_out` where both pictures have nearly the same colour, in percent.
+double same(const sz::Image& a, const sz::Image& b, const std::vector<Area>& left_out) {
+    size_t all = 0, near_enough = 0;
+    for (int y = 0; y < a.height; ++y)
+        for (int x = 0; x < a.width; ++x) {
+            bool skip = false;
+            for (const Area& area : left_out)
+                skip |= x >= area.left && x < area.right && y >= area.top && y < area.bottom;
+            if (skip) continue;
+            const uint32_t p = a.pixels[static_cast<size_t>(y) * a.width + x];
+            const uint32_t q = b.pixels[static_cast<size_t>(y) * b.width + x];
+            bool close = true;
+            for (int shift = 0; shift <= 16; shift += 8)
+                close &= std::abs(static_cast<int>(p >> shift & 255) - static_cast<int>(q >> shift & 255)) <= 16;
+            ++all;
+            near_enough += close;
+        }
+    return all ? 100.0 * static_cast<double>(near_enough) / static_cast<double>(all) : 0;
+}
+
+}  // namespace
+
+RE_TEST(level_readers) {
+    sz::Templates templates;
+    Bytes con = one_template();
+    const Bytes second = one_template();
+    con.insert(con.end(), second.begin(), second.end());
+    sz::read_templates(con, templates);
+    check(templates.size() == 1 && templates.count("wall") == 1, "templates by name, the first one stays");
+    const sz::Model& wall = templates["wall"];
+    check(wall.vertices.size() == 3 && wall.corners.size() == 3 && wall.polygons.size() == 1, "one triangle");
+    check(wall.polygons.size() == 1 && wall.polygons[0].texture == "brick" && wall.polygons[0].count == 3 &&
+              wall.polygons[0].flags == (sz::kPolygonTwoSided | sz::kPolygonFullbright) && wall.corners[2].v == 2 &&
+              wall.vertices[2].x == 2,
+          "polygon, texture, corners");
+    con.pop_back();
+    check(throws([&] { sz::read_templates(con, templates); }), ".con cut off");
+
+    Bytes reg = one_region();
+    const sz::Region region = sz::read_region(reg);
+    check(region.instances.size() == 1 && region.instances[0].name == "wall" && region.instances[0].shadow == 0 &&
+              region.instances[0].flags == sz::kInstanceHidden && region.instances[0].matrix.m[12] == 5,
+          "placed object");
+    check(region.shadows.size() == 1 && region.shadows[0].width == 4 && region.shadows[0].height == 2 &&
+              region.shadows[0].u[1] == 0.25f && region.shadows[0].v[3] == 0.875f && region.texels.size() == 8,
+          "light map");
+    const sz::Vec3 moved = sz::transform({1, 2, 3}, region.instances[0].matrix);
+    check(moved.x == 6 && moved.y == 2 && moved.z == 3, "position in the last row");
+    reg.pop_back();
+    check(throws([&] { sz::read_region(reg); }), ".reg cut off");
+}
+
+RE_TEST_DATA(level_all_regions_and_textures_load) {
+    size_t regions = 0;
+    const std::vector<std::string> all = missions(game_dir);
+    for (const std::string& mission : all) {
+        sz::ZipArchive zip(game_dir + "/Missions/" + mission + ".zip");
+        sz::Templates templates;
+        for (const sz::ZipEntry& entry : zip.entries()) try {
+                if (ends_with(entry.name, ".reg")) {
+                    sz::read_region(zip.read(entry));
+                    ++regions;
+                } else if (ends_with(entry.name, ".con")) {
+                    sz::read_templates(zip.read(entry), templates);
+                }
+            } catch (const std::runtime_error& error) {
+                check(false, mission + "/" + entry.name + ": " + error.what());
+            }
+    }
+    check(all.size() == 51 && regions > 500, std::to_string(all.size()) + " missions, " + std::to_string(regions));
+    sz::ZipArchive textures(game_dir + "/Data/textures.zip");
+    for (const sz::ZipEntry& entry : textures.entries()) try {
+            if (ends_with(entry.name, ".tex")) sz::read_tex(textures.read(entry));
+        } catch (const std::runtime_error& error) {
+            check(false, entry.name + ": " + error.what());
+        }
+}
+
+RE_TEST_DATA(level_every_mission_builds) {
+    for (const std::string& mission : missions(game_dir)) try {
+            const sz::Scene scene(game_dir, mission);
+            std::printf("  %s: %zu faces, %zu names without a model\n", mission.c_str(), scene.faces(),
+                        scene.missing().size());
+            check(scene.faces() > 0, mission + ": nothing to draw");
+        } catch (const std::runtime_error& error) {
+            check(false, mission + ": " + error.what());
+        }
+}
+
+// The camera stands where the original had it. Left out: what only the running game shows (mech, display, the
+// explosion) and the animated neon sign.
+RE_TEST_CASE_(level_m01_a_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/m01_a-1";
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m01_a");
+    scene.upload(*renderer);
+    const std::vector<Area> hud = {{0, 330, 140, 480}, {520, 405, 640, 480}, {200, 180, 440, 480}};
+    for (const char* name : {"start", "walked"}) {
+        const sz::Image original = read_bmp(run + "/" + name + ".bmp");
+        sz::Camera camera;
+        check(!original.pixels.empty() && logged_camera(run, name, camera),
+              std::string(name) + ": picture and camera of the original (tools/oracle.py m01_a)");
+        if (original.pixels.empty()) return;
+        std::vector<Area> left_out = hud;
+        if (std::string(name) == "walked") left_out.push_back({0, 140, 200, 420});
+        const auto picture = [&](const sz::Camera& from) {
+            sz::Image image;
+            if (renderer->begin_frame(0)) {
+                scene.draw(*renderer, from, 640, 480);
+                renderer->end_frame(&image);
+            }
+            return image;
+        };
+        const sz::Image engine = picture(camera);
+        if (engine.width != 640) return check(false, "no picture");
+        sz::Camera moved = camera;
+        moved.position.x += 20;
+        const double right = same(engine, original, left_out), wrong = same(picture(moved), original, left_out);
+        std::printf("  m01_a %s: %.1f %% like the original, %.1f %% from 20 units aside\n", name, right, wrong);
+        check(right >= 80 && right > wrong + 10, std::string(name) + ": " + std::to_string(right));
+    }
+}

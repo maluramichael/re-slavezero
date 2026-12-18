@@ -1,4 +1,4 @@
-// The files the main menu is built from: .tex pictures, .dat tables, the font table and object positions in .reg
+// The files the main menu is built from: .tex pictures, .dat tables and the font table
 // (docs/exploration.md). All readers throw std::runtime_error on data they do not understand.
 #pragma once
 #include <cstdint>
@@ -8,9 +8,13 @@
 
 namespace sz {
 
+// How a surface with this texture is drawn.
+constexpr uint32_t kTexAlpha = 0x1, kTexAdditive = 0x4, kTexHalf = 0x40;
+
 struct Texture {
     int width = 0, height = 0;
     std::vector<uint32_t> pixels;  // 0xAARRGGBB, rows from the top
+    uint32_t flags = 0;            // of the .tex file, see kTex...
 };
 
 // Section name to key to value, texts in Latin-1.
@@ -25,15 +29,9 @@ struct Font {
     Glyph glyphs[256];
 };
 
-struct Position {
-    float x = 0, y = 0, z = 0;
-};
-
-// First frame of a .tex file, 32 bit BGRA or 16 bit ARGB1555.
+// First frame of a .tex file: 32 bit BGRA, 16 bit ARGB1555 or 8 bit grey.
 Texture read_tex(const std::vector<uint8_t>& data);
 Dat read_dat(const std::vector<uint8_t>& data);
 Font read_font(const std::vector<uint8_t>& text);
-// Where the object of this name stands in a .reg file.
-Position object_position(const std::vector<uint8_t>& reg, const std::string& name);
 
 }  // namespace sz

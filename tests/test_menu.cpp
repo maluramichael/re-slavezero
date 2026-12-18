@@ -59,10 +59,10 @@ sz::Image read_bmp(const std::string& path) {
     return out;
 }
 
-// Of the pixels the engine lights up, the share the original has in nearly the same colour. The 3D scene behind the
-// menu is not drawn yet, so dark pixels are not compared.
+// Of the pixels the menu lights up, the share the original has in nearly the same colour. The menu is drawn without
+// the scene behind it, so dark pixels are not compared.
 void compare(sz::Menu& menu, const std::string& name) {
-    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/" + name + ".bmp");
+    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/menu-1/" + name + ".bmp");
     check(!original.pixels.empty(), name + ": picture of the original");
     if (original.pixels.empty()) return;
     menu.settle();
@@ -108,19 +108,6 @@ RE_TEST(menu_readers) {
     check(font.height == 25 && font.space == 20 && font.glyphs['A'].x == 25 && font.glyphs['A'].y == 75 &&
               font.glyphs['A'].width == 24 && font.glyphs['#'].width == 21 && font.glyphs['B'].width == 0,
           "font table, commands skipped");
-
-    std::vector<uint8_t> reg(7, 0);
-    add32(reg, 5);
-    reg.insert(reg.end(), {'e', 'y', 'e'});
-    reg.resize(reg.size() + 29);
-    const float matrix[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2.5f, -3, 4, 1};
-    const auto* bytes = reinterpret_cast<const uint8_t*>(matrix);
-    reg.insert(reg.end(), bytes, bytes + sizeof(matrix));
-    const sz::Position at = sz::object_position(reg, "eye");
-    check(at.x == 2.5f && at.y == -3 && at.z == 4, "position of an object");
-    check(throws([&] { sz::object_position(reg, "ey"); }), "only the whole name");
-    reg.resize(reg.size() - 40);
-    check(throws([&] { sz::object_position(reg, "eye"); }), "record cut off");
 }
 
 RE_TEST_DATA(menu_screens) {

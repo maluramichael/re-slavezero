@@ -8,9 +8,10 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 
 ## Status
 
-The main menu works. There is no mission to play yet. What exists:
+The main menu works and levels can be looked at. There is no mission to play yet. What exists:
 
-- the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, compared with pictures of the original; the 3D scene behind it is still missing
+- the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, in front of its 3D scene, compared with pictures of the original
+- the levels of all missions with textures, light maps and models, seen through a free camera; no animation and no game logic yet
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
 - `-shot` to write a frame to a file without showing a window
@@ -35,9 +36,12 @@ The first command needs 7-Zip and unpacks the game data to `.local/game`. The se
 
 ```
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-background] [-shot picture.bmp]
+              [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
 ```
 
 The mouse selects, Enter or a click activates, Esc goes back.
+
+`-level m01_a` shows a level with a free camera: W A S D move, space and C go up and down, arrows and mouse turn, + and - change the speed, Enter writes the camera position to the log, Esc ends.
 
 `tools/check.ps1` checks format, lint, the tests under AddressSanitizer and memory leaks.
 

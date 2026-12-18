@@ -1,8 +1,9 @@
 # Architecture
 
 An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
-the original programs: no hooks, no original DLLs. So far it shows the main menu: entries, their submenus and the quit
-question, without the 3D scene behind them.
+the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, and any
+level with a free camera (`-level m01_a`: W A S D, space and C up and down, arrows or mouse turn, +/- speed, Enter
+writes the camera to the log, Esc ends).
 
 ## Layers
 
@@ -11,6 +12,7 @@ Dependencies point downwards only.
 ```
 app            command line, wiring, main loop
   menu         the main menu, composed in memory
+  scene        a level as textured faces, camera, clipping, drawing order
   gfx          renderer behind one interface, 2D drawing
   platform     window, mouse and keys, background mode
   assets       readers for the original file formats
@@ -23,21 +25,31 @@ app            command line, wiring, main loop
 
 | Folder | Responsibility |
 |---|---|
-| `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table and object positions of `.reg`. Only place that knows file layouts |
+| `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
+| `engine/scene` | `Scene`: one mission or region turned into faces in world coordinates; `Camera`. No `windows.h` |
 | `engine/menu` | `Menu`: screens, selection, drawing into a 640x480 `Image`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`) |
-| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>` |
+| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-level <mission>`, `-camera x,y,z,yaw,pitch[,roll]` |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
 
 ## The renderer contract
 
-`sz::Triangle` crosses the boundary: screen coordinates and one colour. Both renderers produce the same pixels:
-pixel centres at +0.5, top-left rule, coordinates rounded to 1/16. `gfx_d3d9_matches_soft` compares them; anything
-added to the interface (textures, depth, blending) keeps that test.
+Screen coordinates cross the boundary. `sz::Triangle` carries one colour: both renderers produce the same pixels
+(pixel centres at +0.5, top-left rule, coordinates rounded to 1/16, `gfx_d3d9_matches_soft`). `polygon` draws a convex
+textured polygon with depth, a light map, a shade, and alpha or additive blending; textures are handed over once with
+`add_texture`. Depth is `near / distance`, the larger one is in front.
+The Direct3D renderer collects polygons that share texture, light map and blending into one call, and `Scene` packs
+the light maps of a level into 512x512 textures so that they often do: a level has over 20 000 faces, too many for one
+call each.
 
-`Renderer::picture` copies an `Image` one to one (`gfx_picture_same_in_both_renderers`). The menu is composed that way,
-so filtering and blending are the same everywhere; textured triangles come with the 3D scene.
+`gfx_textured_d3d9_matches_soft` compares textured polygons. Exact equality is not required there, because a graphics
+chip interpolates and filters with its own precision: at most 1 % of the pixels may differ by more than 3 of 255, at
+most 0.1 % by more than 48. On the reference machine it is exact. The same holds for the menu screenshot.
+
+`Renderer::picture` lays an `Image` over the frame one to one (`gfx_picture_same_in_both_renderers`); the high byte of
+a pixel says how much of the frame shows through. The menu is composed that way, so filtering and blending are the same
+everywhere.
 
 ## Rules
 

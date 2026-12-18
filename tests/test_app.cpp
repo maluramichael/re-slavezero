@@ -1,6 +1,7 @@
 // Window and program run invisibly: off all screens, never in the foreground.
 #include <windows.h>
 
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -22,6 +23,18 @@ std::string exe_dir() {
 std::string content(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+// Pixels of two BMPs of the same size whose channels differ by more than a little.
+size_t differing(const std::string& a, const std::string& b) {
+    size_t count = 0;
+    for (size_t i = 54; i + 3 < a.size() && i + 3 < b.size(); i += 4) {
+        bool off = false;
+        for (size_t c = 0; c < 3; ++c)
+            off |= std::abs(static_cast<uint8_t>(a[i + c]) - static_cast<uint8_t>(b[i + c])) > 16;
+        count += off;
+    }
+    return count;
 }
 
 bool in_foreground(DWORD process) {
@@ -112,7 +125,54 @@ RE_TEST_DATA(app_shot_same_picture_from_both_renderers) {
         pictures[i] = content(shot);
     }
     check(pictures[0].size() == 54 + 640 * 480 * 4, "640x480 picture");
-    check(pictures[0] == pictures[1], "both files are identical");
+    // The menu stands before a 3D scene: the two renderers filter textures with their own precision.
+    check(pictures[0].size() == pictures[1].size() && differing(pictures[0], pictures[1]) * 100 <= 640 * 480,
+          "the same picture but for single pixels: " + std::to_string(differing(pictures[0], pictures[1])));
+}
+
+RE_TEST_DATA(app_level_shot) {
+    const std::string shot = exe_dir() + "shot-level.bmp";
+    DeleteFileA(shot.c_str());
+    int foreground = 0;
+    const DWORD code = run_game(
+        "-data \"" + game_dir + "\" -level m01_a -camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"", foreground);
+    check(code == 0, "exit code " + std::to_string(code));
+    check(foreground == 0, "never in the foreground");
+    check(content(shot).size() == 54 + 640 * 480 * 4, "640x480 picture");
+}
+
+// W moves the free camera forward, here along +y; Enter logs where it is.
+RE_TEST_DATA(app_free_camera_moves) {
+    DeleteFileA((exe_dir() + "slavezero.log").c_str());
+    const PROCESS_INFORMATION process =
+        start_game("-data \"" + game_dir + "\" -background -level m01_a -camera 1247.3,-2975,298,90,0");
+    check(logged("renderer: "), "started");
+    Search search = {process.dwProcessId, nullptr};
+    EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
+    check(search.window != nullptr, "game window found");
+
+    const auto send = [&](UINT message, int code) {
+        PostMessageW(search.window, message, static_cast<WPARAM>(code), 0);
+    };
+    float y = -2975;
+    if (search.window) {
+        send(WM_KEYDOWN, 'W');
+        const ULONGLONG begin = GetTickCount();
+        while (y < -2955 && GetTickCount() - begin < 30000) {
+            send(WM_KEYDOWN, VK_RETURN);
+            Sleep(50);
+            const std::string log = content(exe_dir() + "slavezero.log");
+            const size_t at = log.rfind("camera ");
+            if (at != std::string::npos) sscanf_s(log.c_str() + at, "camera %*f,%f", &y);
+        }
+        send(WM_KEYUP, 'W');
+        send(WM_KEYDOWN, VK_ESCAPE);
+    }
+    int foreground = 0;
+    const DWORD code = finish_game(process, foreground);
+    check(y >= -2955, "moved forward to y " + std::to_string(y));
+    check(code == 0, "exit code " + std::to_string(code));
+    check(foreground == 0, "never in the foreground");
 }
 
 // Started without anything but the game folder, the program shows the menu; mouse moves and keys go to its window as
