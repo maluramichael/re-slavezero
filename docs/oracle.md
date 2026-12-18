@@ -30,6 +30,7 @@ Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Mis
 | `down <Taste>`, `up <Taste>` | halten und loslassen (1 linke, 2 rechte Maustaste) |
 | `click` | linke Maustaste drei Bilder lang |
 | `move <x> <y>` | Maus bewegen; das Spiel folgt der zurückgelegten Strecke, der Start ist 320 240 |
+| `track <Name>` | ab hier je Bild die Kamera als `camera <Name>-<Bild>` ins Protokoll, damit misst man Tempo und Sprung |
 | `quit` | Lauf beenden |
 
 Im Hauptmenü wählt die Maus den Eintrag aus, ausgelöst wird er mit Enter (13). Ein Mausklick hat dort in der Probe nichts bewirkt; die Ursache ist nicht untersucht.

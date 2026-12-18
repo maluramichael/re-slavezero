@@ -1,23 +1,32 @@
-// slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-background] [-shot <file.bmp>]
-//               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
+// slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic] [-background]
+//               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
-// folder. -level shows a mission (m01_a) with a free camera instead: W A S D move, space and C up and down, arrows
-// and the mouse turn, + and - change the speed, Enter logs where the camera is, Esc ends. -shot draws one frame off
-// screen, writes it and ends; exit code 1 if that fails. Messages go to slavezero.log next to the program.
+// folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
+// the player is, Esc ends. -controls classic takes the file as it is; modern (default) also jumps with space and looks
+// up when the mouse goes up. With -camera a free camera flies instead: W A S D move, space and C up and down, arrows
+// and the mouse turn, + and - change the speed, Enter logs where it is. -shot draws one frame off screen, writes it
+// and ends; exit code 1 if that fails. Messages go to slavezero.log next to the program.
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <exception>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
 
+#include "game/collision.h"
+#include "game/controls.h"
+#include "game/wcamera.h"
+#include "game/zplayer.h"
 #include "gfx/renderer.h"
 #include "menu/menu.h"
 #include "platform/window.h"
@@ -25,6 +34,9 @@
 #include "scene/scene.h"
 
 namespace {
+
+constexpr char kActor[] = "a_slave0_live";  // the player mech
+constexpr char kStart[] = "player_start_1";
 
 // Where the free camera stands; angles in degrees, as camera_at() takes them.
 struct View {
@@ -39,6 +51,7 @@ struct Options {
     std::wstring shot;
     std::string data;
     std::string level;
+    bool modern = true;  // -controls
     View view;
     bool placed = false;  // by -camera
 };
@@ -65,6 +78,10 @@ Options parse(int argc, wchar_t** argv) {
                           &v.pitch, &v.roll) < 5)
                 throw std::runtime_error("-camera needs x,y,z,yaw,pitch[,roll]");
             options.placed = true;
+        } else if (arg == L"-controls" && i + 1 < argc) {
+            const std::wstring kind = argv[++i];
+            if (kind != L"modern" && kind != L"classic") throw std::runtime_error("-controls needs modern or classic");
+            options.modern = kind == L"modern";
         } else if (arg == L"-background") {
             options.background = true;
         } else if (arg == L"-shot" && i + 1 < argc) {
@@ -117,9 +134,7 @@ bool write_bmp(const std::wstring& path, const sz::Image& image) {
 bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera, const sz::Menu* menu,
                 bool cursor, sz::Image* capture) {
     if (!renderer.begin_frame(0)) return false;
-    // The mission screen is still empty.
-    if (scene && !(menu && menu->screen() == sz::Screen::Mission))
-        scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight);
+    if (scene) scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight);
     if (menu) {
         sz::Image image;
         menu->render(image, cursor, scene ? sz::kClear : 0);
@@ -196,17 +211,85 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
     }
 }
 
+sz::Controls read_controls(const std::string& game, bool modern) {
+    std::ifstream in(game + "/szOptions.ini", std::ios::binary);
+    return sz::Controls({std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()}, modern);
+}
+
+// The player in a mission, until Esc or until the window closes. The game runs in steps of a thirtieth of a second;
+// between two of them the mech and the camera are drawn on the way.
+void play(sz::Window& window, sz::Renderer& renderer, sz::Scene& scene, const Options& options,
+          const std::string& game) {
+    const sz::Instance* start = scene.find(kStart);
+    if (!start) throw std::runtime_error("the mission has no start for the player");
+    const sz::World world(scene.solid());
+    const sz::Controls controls = read_controls(game, options.modern);
+    sz::Player player(start->matrix);
+    player.step(world, {});  // onto the floor
+    sz::Vec3 before = player.position();
+    const auto draw = [&](float share, sz::Image* capture) {
+        const sz::Vec3 &now = player.position(),
+                       at = {before.x + (now.x - before.x) * share, before.y + (now.y - before.y) * share,
+                             before.z + (now.z - before.z) * share};
+        scene.pose(sz::standing(at, player.yaw()), player.animation(), player.animation_time(),
+                   player.animation_loops());
+        return draw_frame(renderer, &scene, sz::follow_camera(world, at, player.yaw(), player.pitch()), nullptr, false,
+                          capture);
+    };
+    if (!options.shot.empty()) {
+        sz::Image image;
+        window.pump();
+        if (!draw(1, &image) || image.pixels.empty() || !write_bmp(options.shot, image))
+            throw std::runtime_error("cannot take the picture");
+        return;
+    }
+    window.hide_cursor();
+    std::set<int> held;
+    float owed = 0;  // seconds not yet stepped
+    auto last = std::chrono::steady_clock::now();
+    while (window.pump()) {
+        for (const sz::Input& input : window.take_input()) {
+            if (input.kind == sz::Input::Kind::KeyUp) {
+                if (input.key)
+                    held.erase(input.key);
+                else
+                    held.clear();
+            } else if (input.kind == sz::Input::Kind::Key) {
+                held.insert(input.key);
+                if (input.key == VK_ESCAPE) return;
+                if (input.key == VK_RETURN)
+                    re::log_line("player %.2f,%.2f,%.2f,%.2f,%.2f", player.position().x, player.position().y,
+                                 player.position().z, player.yaw(), player.pitch());
+            }
+        }
+        int dx = 0, dy = 0;
+        window.mouse_delta(dx, dy);
+        player.look(controls.yaw(dx), controls.pitch(dy));
+        const auto now = std::chrono::steady_clock::now();
+        owed += std::min(std::chrono::duration<float>(now - last).count(), 0.2f);
+        last = now;
+        const int due = static_cast<int>(owed / sz::Player::kStepSeconds);
+        owed -= static_cast<float>(due) * sz::Player::kStepSeconds;
+        for (int i = 0; i < due; ++i) {
+            before = player.position();
+            player.step(world, controls.keys(held));
+        }
+        draw(owed / sz::Player::kStepSeconds, nullptr);
+        Sleep(5);
+    }
+}
+
 void view_level(const Options& options, const std::string& game) {
-    sz::Scene scene(game, options.level);
+    sz::Scene scene(game, options.level, "", options.placed ? "" : kActor);
     re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
     for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
-    View view = options.view;
-    // ponytail: without -camera in the middle of the level; start at the player once the engine knows where.
-    if (!options.placed) view.position = scene.middle();
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
     const auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
     scene.upload(*renderer);
+    if (!options.placed && scene.find(kStart)) return play(window, *renderer, scene, options, game);
+    View view = options.view;
+    if (!options.placed) view.position = scene.middle();  // no player here: look at the middle of the level
     if (!options.shot.empty())
         shoot(window, *renderer, &scene, view.camera(), nullptr, options.shot);
     else
@@ -249,6 +332,18 @@ int run(const Options& options) {
                 menu.activate();
             else if (input.key == VK_ESCAPE)
                 menu.back();
+            report(menu, last);
+        }
+        if (menu.screen() == sz::Screen::Mission) {
+            // ponytail: every new game is the first mission; the campaign and the difficulty come later.
+            {
+                sz::Scene mission(game, "m01_a", "", kActor);
+                mission.upload(*renderer);
+                play(window, *renderer, mission, options, game);
+            }
+            re::log_line("mission left");
+            scene.upload(*renderer);
+            menu.back();
             report(menu, last);
         }
         menu.step();

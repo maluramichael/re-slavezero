@@ -32,10 +32,14 @@ public:
     std::vector<Input> take_input();
     // The game draws its own pointer.
     void hide_cursor();
+    // How far the mouse moved since the last call, in counts; it is put back to the middle each time, so it never
+    // reaches an edge. Zero while the window is not in the foreground.
+    void mouse_delta(int& dx, int& dy);
 
 private:
     HWND__* handle_ = nullptr;
     std::vector<Input> input_;
+    bool centred_ = false;  // the pointer was put to the middle by mouse_delta
 };
 
 }  // namespace sz

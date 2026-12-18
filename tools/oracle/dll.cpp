@@ -37,6 +37,7 @@ char g_dir[MAX_PATH];  // folder of the game, with the trailing backslash
 char g_out[MAX_PATH];  // pictures and log of this run
 std::vector<Step> g_steps;
 size_t g_next = 0;
+std::string g_track;  // not empty: the camera goes to the log every frame
 long g_frame = 0;
 volatile LONG g_spins = 0;  // clock queries since the last frame
 volatile LONG g_extra_ms = 0;
@@ -410,7 +411,9 @@ void run_scenario(IDirectDrawSurface4* back) {
         const std::string command = step.command;
         const int key = atoi(step.argument) & 255;
         if (command != "shot") logf("frame %ld: %s %s", g_frame, step.command, step.argument);
-        if (command == "shot") {
+        if (command == "track") {
+            g_track = step.argument;
+        } else if (command == "shot") {
             take_picture(back, step.argument);
             log_camera(step.argument);
         } else if (command == "move") {
@@ -429,6 +432,12 @@ void run_scenario(IDirectDrawSurface4* back) {
         } else {
             fatal("unknown command in the scenario");
         }
+    }
+    // One line of camera per frame: the player is followed by it, so this measures speeds and jumps.
+    if (!g_track.empty()) {
+        char name[96];
+        _snprintf(name, sizeof(name), "%s-%ld", g_track.c_str(), g_frame);
+        log_camera(name);
     }
 }
 

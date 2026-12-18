@@ -175,6 +175,39 @@ RE_TEST_DATA(app_free_camera_moves) {
     check(foreground == 0, "never in the foreground");
 }
 
+// -level without a camera puts the player into the mission: W walks, here along +y, Enter logs where the player is.
+RE_TEST_DATA(app_player_walks) {
+    DeleteFileA((exe_dir() + "slavezero.log").c_str());
+    const PROCESS_INFORMATION process = start_game("-data \"" + game_dir + "\" -background -level m01_a");
+    check(logged("renderer: "), "started");
+    Search search = {process.dwProcessId, nullptr};
+    EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
+    check(search.window != nullptr, "game window found");
+
+    const auto send = [&](UINT message, int code) {
+        PostMessageW(search.window, message, static_cast<WPARAM>(code), 0);
+    };
+    float y = -2896;
+    if (search.window) {
+        send(WM_KEYDOWN, 'W');
+        const ULONGLONG begin = GetTickCount();
+        while (y < -2800 && GetTickCount() - begin < 30000) {
+            send(WM_KEYDOWN, VK_RETURN);
+            Sleep(50);
+            const std::string log = content(exe_dir() + "slavezero.log");
+            const size_t at = log.rfind("player ");
+            if (at != std::string::npos) sscanf_s(log.c_str() + at, "player %*f,%f", &y);
+        }
+        send(WM_KEYUP, 'W');
+        send(WM_KEYDOWN, VK_ESCAPE);
+    }
+    int foreground = 0;
+    const DWORD code = finish_game(process, foreground);
+    check(y >= -2800, "walked forward to y " + std::to_string(y));
+    check(code == 0, "exit code " + std::to_string(code));
+    check(foreground == 0, "never in the foreground");
+}
+
 // Started without anything but the game folder, the program shows the menu; mouse moves and keys go to its window as
 // messages, the way Windows delivers real input.
 RE_TEST_DATA(app_autopilot_new_game_and_quit) {
@@ -191,8 +224,9 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         key(VK_RETURN);
         check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
         key(VK_RETURN);
-        check(logged("screen: mission"), "the mission screen");
+        check(logged("screen: mission"), "the mission starts");
         key(VK_ESCAPE);
+        check(logged("mission left"), "Esc leads back to the menu");
         move(320, 335);
         check(logged("screen: main Quit"), "the pointer selects quit");
         key(VK_RETURN);

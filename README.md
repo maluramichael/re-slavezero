@@ -10,15 +10,17 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 ## Status
 
 <!-- status:start -->
-**Features: 7 of 46 (15 %).** Data 3/4, Graphics 3/6, Interface 1/4, Player 0/3, Combat 0/8, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-18 19:23, details in [docs/progress.md](docs/progress.md).
+**Features: 12 of 48 (25 %).** Data 3/4, Graphics 4/6, Interface 3/5, Player 2/4, Combat 0/8, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-18 20:26, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-The main menu works and levels can be looked at. There is no mission to play yet. What exists:
+The main menu works and the player mech walks and jumps through the first mission. There are no enemies and no weapons yet. What exists:
 
 - the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, in front of its 3D scene, compared with pictures of the original
-- the levels of all missions with textures, light maps and models, seen through a free camera; no animation and no game logic yet
+- walking, turning, strafing and jumping with collision, the follow camera and the mech's animations; speed and jump height measured against the original
+- the original key bindings from `szOptions.ini`, with modern mouse and keyboard controls by default
+- the levels of all missions with textures, light maps and models, also seen through a free camera
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
 - `-shot` to write a frame to a file without showing a window
@@ -54,13 +56,15 @@ The first command needs 7-Zip and unpacks the game data to `.local/game`. The se
 `.local/build/bin/Release/slavezero.exe` and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
 
 ```
-slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-background] [-shot picture.bmp]
-              [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
+slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
+              [-background] [-shot picture.bmp] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]]]
 ```
 
-The mouse selects, Enter or a click activates, Esc goes back.
+In the menu the mouse selects, Enter or a click activates, Esc goes back.
 
-`-level m01_a` shows a level with a free camera: W A S D move, space and C go up and down, arrows and mouse turn, + and - change the speed, Enter writes the camera position to the log, Esc ends.
+In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Esc goes back to the menu. `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
+
+`-level m01_a` starts the mech in that level. With `-camera x,y,z,yaw,pitch`, or in a level without a player start, a free camera shows it instead: W A S D move, space and C go up and down, arrows and mouse turn, + and - change the speed, Enter writes the camera position to the log, Esc ends.
 
 `tools/check.ps1` checks format, lint and the tests under AddressSanitizer, with `-Full` also for memory leaks.
 
@@ -68,7 +72,7 @@ The mouse selects, Enter or a click activates, Esc goes back.
 
 | Folder | What is in it |
 |---|---|
-| `engine/` | readers for the game files, renderers, scene, menu, window |
+| `engine/` | readers for the game files, renderers, scene, player and camera, menu, window |
 | `app/` | the program and its command line |
 | `tests/` | tests, some of them need the game data |
 | `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |

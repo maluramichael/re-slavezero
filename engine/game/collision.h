@@ -1,0 +1,38 @@
+// The walls and floors of a level for what moves on them.
+#pragma once
+#include <cstdint>
+#include <unordered_map>
+#include <vector>
+
+#include "assets/level.h"
+
+namespace sz {
+
+class World {
+public:
+    // Three corners per triangle, as Scene::solid() gives them.
+    explicit World(const std::vector<Vec3>& corners);
+
+    // Moves a ball of `radius` with its middle at `from` by `move` sideways, sliding along the walls in the way, and
+    // returns where its middle ends up; the height stays.
+    Vec3 slide(const Vec3& from, const Vec3& move, const std::vector<float>& heights, float radius) const;
+    // Height of the highest floor at or below `top` under a disc around (x, y); false: none.
+    bool floor(float x, float y, float top, float radius, float& height) const;
+    // Height of the lowest ceiling at or above `bottom` over the same disc.
+    bool ceiling(float x, float y, float bottom, float radius, float& height) const;
+    // How far along from -> to the first face lies, 0 to 1; 1: nothing in the way.
+    float ray(const Vec3& from, const Vec3& to) const;
+
+private:
+    struct Triangle {
+        Vec3 a, b, c, normal;
+    };
+    template <class F>
+    void visit(float min_x, float min_y, float max_x, float max_y, F&& f) const;
+    bool level_face(float x, float y, float limit, float radius, bool below, float& height) const;
+
+    std::vector<Triangle> triangles_;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> cells_;
+};
+
+}  // namespace sz

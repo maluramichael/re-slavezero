@@ -114,4 +114,23 @@ void Window::hide_cursor() {
     SetPropW(handle_, kOwnPointer, reinterpret_cast<HANDLE>(1));
 }
 
+void Window::mouse_delta(int& dx, int& dy) {
+    dx = dy = 0;
+    if (GetForegroundWindow() != handle_) {
+        centred_ = false;
+        return;
+    }
+    RECT area = {};
+    GetClientRect(handle_, &area);
+    POINT middle = {area.right / 2, area.bottom / 2};
+    ClientToScreen(handle_, &middle);
+    POINT now = {};
+    GetCursorPos(&now);
+    if (centred_) {
+        dx = now.x - middle.x;
+        dy = now.y - middle.y;
+    }
+    centred_ = SetCursorPos(middle.x, middle.y) != 0;
+}
+
 }  // namespace sz

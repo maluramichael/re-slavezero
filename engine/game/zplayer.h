@@ -1,0 +1,60 @@
+// The player mech: walking, turning, jumping and which animation it shows. Behaviour as in the original's zPlayer.dll,
+// values in docs/exploration.md.
+#pragma once
+#include <string>
+
+#include "game/collision.h"
+
+namespace sz {
+
+// What the player holds during one step.
+struct Keys {
+    bool forward = false, back = false, left = false, right = false;  // left and right: strafing
+    bool turn_left = false, turn_right = false, look_up = false, look_down = false, center = false;
+    bool jump = false;
+};
+
+// The place of something standing at `position` and facing `yaw` (degrees).
+Matrix standing(const Vec3& position, float yaw);
+
+class Player {
+public:
+    // The game runs on ticks of 1/120 s; one step is the four of a 30 Hz frame of the original.
+    static constexpr int kTicks = 4;
+    static constexpr float kStepSeconds = kTicks / 120.0f;
+
+    enum class State { Idle, Walk, Back, Turn, StrafeLeft, StrafeRight, Air };
+
+    // `position` are the feet; yaw in degrees, 0 along +x, positive to the left.
+    Player(const Vec3& position, float yaw);
+    // Where a start object of a level says (player_start_1).
+    explicit Player(const Matrix& start);
+
+    // The mouse, at any time: degrees, positive turns left and looks up.
+    void look(float yaw, float pitch);
+    void step(const World& world, const Keys& keys);
+
+    const Vec3& position() const { return position_; }
+    float yaw() const { return yaw_; }
+    float pitch() const { return pitch_; }  // positive up
+    State state() const { return state_; }
+    // For Scene::pose.
+    const std::string& animation() const { return animation_; }
+    float animation_time() const { return time_; }
+    bool animation_loops() const { return loops_; }
+
+private:
+    void play(const char* animation, float speed, bool loops);
+
+    Vec3 position_, start_;
+    float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
+    float looked_ = 0;                  // degrees the mouse turned since the last step
+    float walked_ = 0;                  // way of the last step over the ground
+    bool climbing_ = false;             // up a step
+    State state_ = State::Idle;
+    std::string animation_;
+    float time_ = 0, speed_ = 1;
+    bool loops_ = true;
+};
+
+}  // namespace sz

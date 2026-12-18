@@ -3,6 +3,10 @@ add_library(slavezero_engine STATIC
   assets/level.cpp
   assets/menu_data.cpp
   assets/zip.cpp
+  game/collision.cpp
+  game/controls.cpp
+  game/wcamera.cpp
+  game/zplayer.cpp
   gfx/canvas.cpp
   gfx/d3d9_renderer.cpp
   gfx/renderer.cpp

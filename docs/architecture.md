@@ -1,9 +1,9 @@
 # Architecture
 
 An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
-the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, and any
-level with a free camera (`-level m01_a`: W A S D, space and C up and down, arrows or mouse turn, +/- speed, Enter
-writes the camera to the log, Esc ends).
+the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, lets the
+player mech walk and jump through the first mission (a new game, or `-level m01_a`), and shows any level with a free
+camera (`-level <mission> -camera x,y,z,yaw,pitch`).
 
 ## Layers
 
@@ -12,6 +12,7 @@ Dependencies point downwards only.
 ```
 app            command line, wiring, main loop
   menu         the main menu, composed in memory
+  game         the player, its camera, its keys and what stops it
   scene        a level as textured faces, camera, clipping, drawing order
   gfx          renderer behind one interface, 2D drawing
   platform     window, mouse and keys, background mode
@@ -19,7 +20,7 @@ app            command line, wiring, main loop
     anvil      shared code of the re-* games (log, background mode, test frame), zlib for inflate
 ```
 
-`engine/game/` comes later: one module per original script DLL, with the same name (docs/plan.md).
+In `engine/game/` a module that stands for an original script DLL has its name (docs/plan.md).
 
 ## Modules
 
@@ -27,10 +28,11 @@ app            command line, wiring, main loop
 |---|---|
 | `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
 | `engine/scene` | `Scene`: one mission or region turned into faces in world coordinates; `Camera`. No `windows.h` |
+| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow camera; `collision`: `World`, the level's triangles in a grid; `controls`: keys and mouse from `szOptions.ini`. No windows, no drawing |
 | `engine/menu` | `Menu`: screens, selection, drawing into a 640x480 `Image`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`) |
-| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-level <mission>`, `-camera x,y,z,yaw,pitch[,roll]` |
+| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-camera x,y,z,yaw,pitch[,roll]` |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
 
 ## The renderer contract
@@ -62,6 +64,7 @@ everywhere.
 | I want to | Look at |
 |---|---|
 | add a command line switch | `app/main.cpp`, `parse` |
+| change how the mech moves | `engine/game/zplayer.cpp`, tested by `tests/test_player.cpp` |
 | read another file format | `engine/assets/` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
 | build and test | `tools/build.py`; format, lint, AddressSanitizer: `tools/check.ps1` |

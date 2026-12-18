@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -17,6 +18,8 @@ constexpr int kPage = 512;  // side of the textures the light maps share, so tha
 // ponytail: the original lights what has no light map from the light sources of the level, vertex by vertex; this one
 // brightness was measured on its pictures (docs/exploration.md). Real lights come with what moves.
 constexpr uint8_t kUnlit = 51;
+// The same for the actor, whom the original shows lit much brighter. ponytail: until the light sources are read.
+constexpr uint8_t kActorLight = 170;
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -141,7 +144,17 @@ struct Scene::Loader {
         return page;
     }
 
-    void add(const Model& model, const Matrix& place, const Region& region, int& shadow, bool sky) {
+    void solid(const Model& model, const Matrix& place) {
+        for (const Polygon& polygon : model.polygons)
+            for (uint32_t i = 2; i < polygon.count; ++i)
+                for (const uint32_t corner : {0u, i - 1, i})
+                    scene.solid_.push_back(
+                        transform(model.vertices[model.corners[polygon.first + corner].vertex], place));
+        for (const Model& child : model.children) solid(child, multiply(child.matrix, place));
+    }
+
+    void add(const Model& model, const Matrix& place, const Region& region, int& shadow, bool sky,
+             uint8_t unlit = kUnlit) {
         for (const Polygon& polygon : model.polygons) {
             const Shadow* light =
                 shadow >= 0 && static_cast<size_t>(shadow) < region.shadows.size() ? &region.shadows[shadow] : nullptr;
@@ -167,7 +180,7 @@ struct Scene::Loader {
             face.surface.depth = sky ? Depth::Off : opaque ? Depth::TestAndWrite : Depth::Test;
             const bool fullbright = (polygon.flags & kPolygonFullbright) != 0;
             const bool lit = light && opaque && !fullbright;
-            if (!lit && !fullbright && !sky) face.surface.shade = kUnlit;
+            if (!lit && !fullbright && !sky) face.surface.shade = unlit;
             int light_x = 0, light_y = 0;
             if (lit) face.light = place_light(region, *light, light_x, light_y);
             face.normal = rotate(polygon.normal, place);
@@ -193,25 +206,30 @@ struct Scene::Loader {
             }
             scene.faces_.push_back(face);
         }
-        for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky);
+        for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky, unlit);
     }
 
     void add(const Region& region, bool sky) {
         for (const Instance& instance : region.instances) {
             scene.instances_.push_back(instance);
-            if (instance.name.empty() || (instance.flags & kInstanceHidden)) continue;
+            const bool hidden = (instance.flags & kInstanceHidden) != 0;
+            const bool passable = sky || (instance.flags & kInstancePassable) != 0 ||
+                                  (hidden && (instance.flags & kInstanceEnemiesOnly) != 0);
+            if (instance.name.empty() || (hidden && passable)) continue;
             const Model* model = find(instance.name);
             if (!model) {
-                if (absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
+                if (!hidden && absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
                 continue;
             }
+            if (!passable) solid(*model, instance.matrix);
+            if (hidden) continue;
             int shadow = instance.shadow;
             add(*model, instance.matrix, region, shadow, sky);
         }
     }
 };
 
-Scene::Scene(const std::string& game, const std::string& mission, const std::string& region) {
+Scene::Scene(const std::string& game, const std::string& mission, const std::string& region, const std::string& actor) {
     Archive level(game + "/Missions/" + mission + ".zip");
     Loader loader{*this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}};
     std::vector<uint8_t> data;
@@ -228,6 +246,36 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
         any = true;
     }
     if (!any) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
+    if (actor.empty()) return;
+    const Model* found = loader.find(lower(actor));
+    if (!found) throw std::runtime_error("no model: " + actor);
+    actor_ = *found;
+    actor_face_ = faces_.size();
+    int shadow = -1;
+    loader.add(actor_, Matrix{}, Region{}, shadow, false, kActorLight);
+}
+
+void Scene::pose(const Matrix& place, const std::string& animation, float time, bool loop) {
+    size_t face_at = actor_face_;
+    // The same order as Loader::add: the faces of a part, then its children.
+    const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& model, const Matrix& world) {
+        for (const Polygon& polygon : model.polygons) {
+            if (polygon.count < 3) continue;
+            Face& face = faces_[face_at++];
+            face.normal = rotate(polygon.normal, world);
+            face.middle = {};
+            for (uint32_t i = 0; i < polygon.count; ++i) {
+                const Vec3 at = transform(model.vertices[model.corners[polygon.first + i].vertex], world);
+                points_[face.first + i].at = at;
+                face.middle.x += at.x / static_cast<float>(polygon.count);
+                face.middle.y += at.y / static_cast<float>(polygon.count);
+                face.middle.z += at.z / static_cast<float>(polygon.count);
+            }
+        }
+        for (const Model& child : model.children)
+            walk(child, multiply(part_place(child, animation, time, loop), world));
+    };
+    walk(actor_, place);
 }
 
 void Scene::upload(Renderer& renderer) {

@@ -32,6 +32,21 @@ struct Polygon {
     std::string texture;  // lower case, without ".tex"
 };
 
+// Keys of one part in one animation. Times are ticks of the game (1/120 s); the turn and the offset come on top of the
+// part's place in its parent.
+struct TurnKey {
+    float time = 0, x = 0, y = 0, z = 0, w = 1;  // quaternion
+};
+struct MoveKey {
+    float time = 0;
+    Vec3 offset;
+};
+struct Track {
+    float length = 0;  // of the animation, in ticks
+    std::vector<TurnKey> turns;
+    std::vector<MoveKey> moves;
+};
+
 struct Model {
     std::string name;
     Matrix matrix;  // of a child: its place in the parent; of a whole template: not used
@@ -39,12 +54,17 @@ struct Model {
     std::vector<Corner> corners;
     std::vector<Polygon> polygons;
     std::vector<Model> children;
+    std::map<std::string, Track> tracks;  // by animation name, lower case
 };
 
 // By name in lower case.
 using Templates = std::map<std::string, Model>;
 
 constexpr uint32_t kInstanceHidden = 0x40;
+// No walls and floors for the player: what moves (0x4), decoration (0x80) and water (0x400).
+constexpr uint32_t kInstancePassable = 0x4 | 0x80 | 0x400;
+// Hidden with this: stops only enemies, as their block boxes and ramps.
+constexpr uint32_t kInstanceEnemiesOnly = 0x10000;
 
 struct Instance {
     std::string name;  // of the template, lower case; empty: nothing to draw
@@ -70,6 +90,9 @@ std::string lower(std::string text);
 Matrix multiply(const Matrix& first, const Matrix& then);
 Vec3 transform(const Vec3& point, const Matrix& matrix);
 Vec3 rotate(const Vec3& direction, const Matrix& matrix);
+
+// Place of a part in its parent `time` ticks into the animation; beyond the end it starts over (`loop`) or stays.
+Matrix part_place(const Model& part, const std::string& animation, float time, bool loop);
 
 // Adds all templates of a .con file (one or many, one after another); the first of a name stays.
 void read_templates(const std::vector<uint8_t>& con, Templates& out);

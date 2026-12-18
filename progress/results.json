@@ -4,6 +4,7 @@
   "app_background_window_stays_invisible",
   "app_free_camera_moves",
   "app_level_shot",
+  "app_player_walks",
   "app_shot_same_picture_from_both_renderers",
   "assets_chunks",
   "assets_missions_all",
@@ -19,7 +20,11 @@
   "level_readers",
   "menu_picture_like_original",
   "menu_readers",
-  "menu_screens"
+  "menu_screens",
+  "player_animation_between_keys",
+  "player_keys_from_the_options_file",
+  "player_moves_on_a_course",
+  "player_walks_m01_a"
  ],
  "progress": {
   "mission_archives": [

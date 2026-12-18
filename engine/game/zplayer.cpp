@@ -1,0 +1,197 @@
+#include "game/zplayer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace sz {
+namespace {
+
+// Per tick.
+constexpr float kForward = 1.4f, kBackward = 0.5f, kStrafe = 1.4f;
+constexpr float kJump = 3.28f, kGravity = 0.05f;
+constexpr float kSettle = 0.6667f;  // how fast the feet go down a small step
+constexpr float kTurn = 1.0f;       // degrees, turning and looking with keys
+constexpr float kPitchLimit = 70;
+// The body: two balls above each other, the upper one ending below what the game counts as height.
+constexpr float kRadius = 16, kHeight = 70;
+const std::vector<float> kBalls = {16.19f, 44.45f};
+constexpr float kStepUp = 25;   // highest step the mech walks up
+constexpr float kPoint = 0.1f;  // the floor is what lies under the middle of the feet
+constexpr float kSnap = 5;      // this far below the feet the floor takes them at once, more on a slope
+constexpr float kLost = 5000;   // ponytail: this far below its start it is put back; death comes with health
+// Upward speed below which a fall is hard enough for its own landing.
+constexpr float kHardLanding = -6;
+constexpr float kRadians = 3.14159265f / 180;
+
+}  // namespace
+
+Player::Player(const Vec3& position, float yaw) : position_(position), start_(position), yaw_(yaw) {
+    play("slave0_idle01", 1, true);
+}
+
+Player::Player(const Matrix& start)
+    : Player({start.m[12], start.m[13], start.m[14]}, std::atan2(start.m[1], start.m[0]) / kRadians) {}
+
+Matrix standing(const Vec3& position, float yaw) {
+    const float c = std::cos(yaw * kRadians), s = std::sin(yaw * kRadians);
+    return {{c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, position.x, position.y, position.z, 1}};
+}
+
+void Player::look(float yaw, float pitch) {
+    yaw_ = std::fmod(yaw_ + yaw, 360.0f);
+    looked_ += yaw;
+    pitch_ = std::max(-kPitchLimit, std::min(kPitchLimit, pitch_ + pitch));
+}
+
+void Player::play(const char* animation, float speed, bool loops) {
+    if (animation_ == animation) return;
+    animation_ = animation;
+    speed_ = speed;
+    loops_ = loops;
+    time_ = 0;
+}
+
+// ponytail: animations change at once; the original blends over 10 to 70 ticks.
+void Player::step(const World& world, const Keys& keys) {
+    const float ticks = static_cast<float>(kTicks);
+    time_ += ticks * speed_;
+
+    const float turned = static_cast<float>(keys.turn_left - keys.turn_right) * kTurn * ticks;
+    look(turned, static_cast<float>(keys.look_up - keys.look_down) * kTurn * ticks);
+    if (keys.center) pitch_ = 0;
+    const float turn = looked_;
+    looked_ = 0;
+
+    const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
+    const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
+    float ceiling = 0;
+    const bool roofed = world.ceiling(position_.x, position_.y, position_.z + kRadius, kRadius, ceiling);
+
+    if (keys.jump && state_ != State::Air && (!roofed || position_.z + kHeight < ceiling)) {
+        state_ = State::Air;
+        fall_ = kJump;
+        play("slave0_jump_big_rise", 1, false);
+    }
+
+    float floor = 0, step = 0;
+    bool grounded = world.floor(position_.x, position_.y, position_.z + kStepUp, kPoint, floor);
+    // On the way up a step the body rests on it before the middle is over it.
+    if (climbing_) {
+        climbing_ = world.floor(position_.x, position_.y, position_.z + kStepUp, kRadius, step) &&
+                    (!grounded || step > floor + 0.1f);
+        if (climbing_) {
+            floor = step;
+            grounded = true;
+        }
+    }
+    if (state_ == State::Air) {
+        const float old = fall_;
+        fall_ -= ticks * kGravity;
+        if (roofed && fall_ > 0 && ceiling < position_.z + ticks * fall_ + kHeight) fall_ = 0;
+        if (grounded && fall_ <= 0 && position_.z + ticks * fall_ < floor) {
+            const bool hard = fall_ < kHardLanding;
+            position_.z = floor;
+            fall_ = 0;
+            state_ = State::Idle;
+            play(hard ? "slave0_medium fall" : "slave0_jump_big_land", 1, false);
+        } else {
+            position_.z += ticks * old;
+            if (position_.z < start_.z - kLost) {
+                position_ = start_;
+                fall_ = 0;
+            }
+            if (animation_ != "slave0_jump_big_fall") {
+                if (fall_ <= 1 && animation_ == "slave0_jump_big_rise") play("slave0_jump_big_apex", 1, false);
+                if (fall_ < 0 && time_ >= 40) play("slave0_jump_big_fall", 1, false);
+            }
+        }
+    }
+    if (state_ != State::Air) {
+        const float above = grounded ? position_.z - floor : kStepUp + 1;
+        if (above > kStepUp) {
+            state_ = State::Air;
+            fall_ = 0;
+            play("slave0_jump_big_fall", 1, false);
+        } else if (above > std::max(kSnap, walked_ + kPoint)) {  // a slope up to 45 degrees is walked down
+            position_.z = std::max(floor, position_.z - std::min(ticks * kSettle, 20.0f));
+        } else {
+            position_.z = floor;
+        }
+    }
+
+    // Forward along the view, to the side across it; both together are faster than one, as in the original.
+    const float radians = yaw_ * kRadians;
+    const float ahead = (forward ? kForward : back ? -kBackward : 0) * ticks;
+    const float aside = (right ? kStrafe : left ? -kStrafe : 0) * ticks;
+    const Vec3 move = {std::cos(radians) * ahead + std::sin(radians) * aside,
+                       std::sin(radians) * ahead - std::cos(radians) * aside, 0};
+
+    walked_ = std::hypot(move.x, move.y);
+    if (move.x != 0 || move.y != 0) {
+        const Vec3 flat = world.slide(position_, move, kBalls, kRadius);
+        Vec3 to = flat;
+        // Something in the way on the ground: perhaps only a step.
+        const auto progress = [&](const Vec3& end) {
+            return (end.x - position_.x) * move.x + (end.y - position_.y) * move.y;
+        };
+        if (state_ != State::Air && progress(flat) < 0.999f * (move.x * move.x + move.y * move.y)) {
+            const Vec3 high = world.slide({position_.x, position_.y, position_.z + kStepUp}, move, kBalls, kRadius);
+            if (progress(high) > progress(flat) + 0.001f) to = high;
+        }
+        const bool raised = to.z > position_.z;
+        position_.x = to.x;
+        position_.y = to.y;
+        if (state_ != State::Air) {
+            if (raised && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, step) && step > position_.z) {
+                position_.z = step;
+                climbing_ = true;
+            } else if (world.floor(to.x, to.y, position_.z + kStepUp, kPoint, floor) && floor > position_.z) {
+                position_.z = floor;
+            }
+        }
+    }
+
+    if (state_ == State::Air) return;
+    const State was = state_;
+    // Strafing wins over walking in what is shown.
+    state_ = left                   ? State::StrafeLeft
+             : right                ? State::StrafeRight
+             : forward              ? State::Walk
+             : back                 ? State::Back
+             : std::fabs(turn) >= 1 ? State::Turn
+                                    : State::Idle;
+    switch (state_) {
+        case State::Walk:
+            play("slave0_run", 1.2f, true);
+            break;
+        case State::Back:
+            play("slave0_walk_backwards", 1.3f, true);
+            break;
+        case State::Turn:
+            play("slave0_walk", 1, true);
+            break;
+        case State::StrafeLeft:
+        case State::StrafeRight: {
+            const bool to_left = state_ == State::StrafeLeft;
+            const char* launch = to_left ? "slave0_strafe_left_launch" : "slave0_strafe_right_launch";
+            const char* apex = to_left ? "slave0_strafe_left_apex" : "slave0_strafe_right_apex";
+            if (was != state_) play(launch, 0.9f, false);
+            if (animation_ == launch && time_ >= 73) play(apex, 0.9f, true);
+            break;
+        }
+        default: {
+            if (was == State::StrafeLeft) play("slave0_strafe_left_land", 0.9f, false);
+            if (was == State::StrafeRight) play("slave0_strafe_right_land", 0.9f, false);
+            if (was == State::Walk || was == State::Back || was == State::Turn) play("slave0_idle01", 1, true);
+            // Landings play to their end first.
+            const float length = animation_ == "slave0_jump_big_land" ? 161.0f
+                                 : animation_ == "slave0_medium fall" ? 193.0f
+                                                                      : 33.0f;
+            if (!loops_ && time_ >= length) play("slave0_idle01", 1, true);
+            break;
+        }
+    }
+}
+
+}  // namespace sz

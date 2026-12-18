@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 #include "assets/bytes.h"
 
@@ -51,10 +53,35 @@ std::string name(const uint8_t* at, size_t size) {
 constexpr uint32_t kStatic = 100, kAnimated = 101;
 constexpr size_t kName = 32, kMatrix = 64, kPolygonSize = 40, kVertexSize = 24, kCornerSize = 12;
 
+// Record 104 names the animations of a part and says which keys of 105 (turns) and 106 (moves) belong to each.
+void read_tracks(const Record& table, const Record& turns, const Record& moves, Model& out) {
+    constexpr size_t kEntry = 128, kTurn = 36, kMove = 40;
+    for (size_t i = 0; i + kEntry <= table.size; i += kEntry) {
+        const uint8_t* at = table.data + i;
+        Track track;
+        track.length = f32(at + 36);
+        const size_t move_count = u32(at + 40), move_first = u32(at + 44);
+        const size_t turn_count = u32(at + 48), turn_first = u32(at + 52);
+        if (move_first > moves.size / kMove || move_count > moves.size / kMove - move_first ||
+            turn_first > turns.size / kTurn || turn_count > turns.size / kTurn - turn_first)
+            throw std::runtime_error("broken animation: " + out.name);
+        for (size_t k = turn_first; k < turn_first + turn_count; ++k) {
+            const uint8_t* key = turns.data + k * kTurn;
+            track.turns.push_back({f32(key), f32(key + 4), f32(key + 8), f32(key + 12), f32(key + 16)});
+        }
+        for (size_t k = move_first; k < move_first + move_count; ++k) {
+            const uint8_t* key = moves.data + k * kMove;
+            track.moves.push_back({f32(key), vec3(key + 4)});
+        }
+        out.tracks.emplace(name(at, kName), std::move(track));
+    }
+}
+
 Model model(const uint8_t* data, size_t size) {
     Model out;
     const uint8_t* textures = nullptr;
     size_t textures_size = 0;
+    Record table, turns, moves;
     for (const Record& record : records(data, size)) {
         const uint8_t* at = record.data;
         if (record.type == kStatic || record.type == kAnimated) {
@@ -63,6 +90,12 @@ Model model(const uint8_t* data, size_t size) {
             out.name = name(at, std::min(record.size, kName));
         } else if (record.type == 103 && record.size >= kMatrix) {
             out.matrix = matrix(at);
+        } else if (record.type == 104) {
+            table = record;
+        } else if (record.type == 105) {
+            turns = record;
+        } else if (record.type == 106) {
+            moves = record;
         } else if (record.type == 117) {
             for (size_t i = 0; i + kPolygonSize <= record.size; i += kPolygonSize) {
                 Polygon polygon;
@@ -91,6 +124,7 @@ Model model(const uint8_t* data, size_t size) {
         if ((i + 1) * kName <= textures_size) polygon.texture = name(textures + i * kName, kName);
         if (polygon.texture.empty()) polygon.texture = "phoney64";  // as the original
     }
+    read_tracks(table, turns, moves, out);
     return out;
 }
 
@@ -121,6 +155,58 @@ Vec3 rotate(const Vec3& d, const Matrix& matrix) {
 Vec3 transform(const Vec3& point, const Matrix& matrix) {
     const Vec3 turned = rotate(point, matrix);
     return {turned.x + matrix.m[12], turned.y + matrix.m[13], turned.z + matrix.m[14]};
+}
+
+// ponytail: straight between the keys; the files also hold the control points of the original's curves.
+Matrix part_place(const Model& part, const std::string& animation, float time, bool loop) {
+    Matrix out = part.matrix;
+    const auto found = part.tracks.find(animation);
+    if (found == part.tracks.end()) return out;
+    const Track& track = found->second;
+    if (loop && track.length > 0) time = std::fmod(time, track.length);
+    // The keys around `time` and how far between them it lies.
+    const auto around = [time](const auto& keys) {
+        size_t next = 0;
+        while (next < keys.size() && keys[next].time < time) ++next;
+        const size_t last = std::min(next, keys.size() - 1), before = next ? next - 1 : 0;
+        const float span = keys[last].time - keys[before].time;
+        const float part_of = span > 0 ? std::min(std::max((time - keys[before].time) / span, 0.0f), 1.0f) : 1.0f;
+        return std::make_pair(std::make_pair(before, last), part_of);
+    };
+    if (!track.turns.empty()) {
+        const auto at = around(track.turns);
+        const TurnKey &a = track.turns[at.first.first], &b = track.turns[at.first.second];
+        const float t = at.second;
+        const float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0f : 1.0f;  // the short way round
+        float x = a.x + (s * b.x - a.x) * t, y = a.y + (s * b.y - a.y) * t;
+        float z = a.z + (s * b.z - a.z) * t, w = a.w + (s * b.w - a.w) * t;
+        const float length = std::sqrt(x * x + y * y + z * z + w * w);
+        if (length > 0) {
+            x /= length;
+            y /= length;
+            z /= length;
+            w /= length;
+            Matrix turn;
+            turn.m[0] = 1 - 2 * (y * y + z * z);
+            turn.m[1] = 2 * (x * y + z * w);
+            turn.m[2] = 2 * (x * z - y * w);
+            turn.m[4] = 2 * (x * y - z * w);
+            turn.m[5] = 1 - 2 * (x * x + z * z);
+            turn.m[6] = 2 * (y * z + x * w);
+            turn.m[8] = 2 * (x * z + y * w);
+            turn.m[9] = 2 * (y * z - x * w);
+            turn.m[10] = 1 - 2 * (x * x + y * y);
+            out = multiply(turn, out);
+        }
+    }
+    if (!track.moves.empty()) {
+        const auto at = around(track.moves);
+        const Vec3 &a = track.moves[at.first.first].offset, &b = track.moves[at.first.second].offset;
+        out.m[12] += a.x + (b.x - a.x) * at.second;
+        out.m[13] += a.y + (b.y - a.y) * at.second;
+        out.m[14] += a.z + (b.z - a.z) * at.second;
+    }
+    return out;
 }
 
 void read_templates(const std::vector<uint8_t>& con, Templates& out) {

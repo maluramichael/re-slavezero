@@ -1,0 +1,197 @@
+// The player in the engine alone, no window: fixed routes through the start of m01_a, with the speeds and the jump
+// measured in the original (docs/exploration.md).
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "game/collision.h"
+#include "game/controls.h"
+#include "game/wcamera.h"
+#include "game/zplayer.h"
+#include "re/test.h"
+#include "scene/scene.h"
+
+using re::test::check;
+
+namespace {
+
+// A square floor or wall as two triangles.
+void add_quad(std::vector<sz::Vec3>& out, sz::Vec3 a, sz::Vec3 b, sz::Vec3 c, sz::Vec3 d) {
+    out.insert(out.end(), {a, b, c, a, c, d});
+}
+
+// A floor at height 0, a step 20 high at x = 100, a wall at x = 300 and a drop behind y = 500.
+std::vector<sz::Vec3> course() {
+    std::vector<sz::Vec3> out;
+    add_quad(out, {-500, -500, 0}, {100, -500, 0}, {100, 500, 0}, {-500, 500, 0});
+    add_quad(out, {100, -500, 20}, {400, -500, 20}, {400, 500, 20}, {100, 500, 20});
+    add_quad(out, {100, -500, 0}, {100, 500, 0}, {100, 500, 20}, {100, -500, 20});
+    add_quad(out, {300, -500, 0}, {300, 500, 0}, {300, 500, 300}, {300, -500, 300});
+    return out;
+}
+
+void steps(sz::Player& player, const sz::World& world, const sz::Keys& keys, int count) {
+    for (int i = 0; i < count; ++i) player.step(world, keys);
+}
+
+bool near_to(float value, float wanted, float slack) {
+    return std::fabs(value - wanted) <= slack;
+}
+
+std::string at(const sz::Player& player) {
+    const sz::Vec3& p = player.position();
+    return std::to_string(p.x) + " " + std::to_string(p.y) + " " + std::to_string(p.z);
+}
+
+// One second is 30 steps: how far the feet get.
+float speed(const sz::World& world, sz::Player player, const sz::Keys& keys) {
+    const sz::Vec3 from = player.position();
+    steps(player, world, keys, 30);
+    return std::hypot(player.position().x - from.x, player.position().y - from.y);
+}
+
+// Highest point and number of steps in the air of one jump from where the player stands.
+std::pair<float, int> jump(const sz::World& world, sz::Player& player, const sz::Keys& held) {
+    const float ground = player.position().z;
+    sz::Keys keys = held;
+    keys.jump = true;
+    player.step(world, keys);
+    float high = player.position().z - ground;
+    int count = 1;
+    while (player.state() == sz::Player::State::Air && count < 200) {
+        player.step(world, held);
+        high = std::max(high, player.position().z - ground);
+        ++count;
+    }
+    return {high, count};
+}
+
+}  // namespace
+
+RE_TEST(player_moves_on_a_course) {
+    const sz::World world(course());
+    sz::Keys forward, back, right, turn;
+    forward.forward = true;
+    back.back = true;
+    right.right = true;
+    turn.turn_left = true;
+
+    sz::Player player({0, 0, 0}, 90);  // facing +y
+    player.step(world, {});
+    check(near_to(speed(world, player, forward), 168, 0.1f), "forward 168 a second");
+    check(near_to(speed(world, player, back), 60, 0.1f), "backward 60 a second");
+    check(near_to(speed(world, player, right), 168, 0.1f), "sideways 168 a second");
+    sz::Player strafing = player;
+    steps(strafing, world, right, 5);
+    check(strafing.position().x > 20 && near_to(strafing.position().y, 0, 0.1f), "right of +y is +x: " + at(strafing));
+
+    steps(player, world, turn, 30);
+    check(near_to(player.yaw(), 210, 0.1f), "turns 120 degrees a second: " + std::to_string(player.yaw()));
+
+    const auto flown = jump(world, player, {});
+    check(near_to(flown.first, 114.25f, 0.1f), "jumps 114.25 high: " + std::to_string(flown.first));
+    check(near_to(static_cast<float>(flown.second), 34, 1), "lands after 34 frames: " + std::to_string(flown.second));
+
+    sz::Player walker({0, 0, 0}, 0);  // facing +x
+    walker.step(world, {});
+    steps(walker, world, forward, 30);
+    check(near_to(walker.position().z, 20, 0.1f) && walker.position().x > 150, "up a step of 20: " + at(walker));
+    steps(walker, world, forward, 90);
+    check(near_to(walker.position().x, 284, 0.5f), "the wall stops it a radius away: " + at(walker));
+    steps(walker, world, back, 150);
+    check(near_to(walker.position().z, 0, 0.1f), "down the step again: " + at(walker));
+
+    sz::Player faller({0, 450, 0}, 90);
+    faller.step(world, {});
+    steps(faller, world, forward, 30);
+    check(faller.state() == sz::Player::State::Air && faller.position().z < -10,
+          "off the edge it falls: " + at(faller));
+}
+
+RE_TEST(player_keys_from_the_options_file) {
+    const sz::Controls plain("", false);
+    check(plain.keys({'W', 'E'}).forward && plain.keys({'E'}).jump && !plain.keys({' '}).jump, "the original's keys");
+    check(plain.pitch(10) > 0, "classic: mouse down looks up, as the original with Invert Mouse=0");
+    const sz::Controls modern(
+        "[Controls]\r\nFORWARD_1=UP\r\nFORWARD_2=NONE\r\nJUMP_1=R\r\n[Settings]\r\n"
+        "Invert Mouse=0\r\nMouse Sensitivity=2.000000\r\n",
+        true);
+    check(modern.keys({0x26}).forward && !modern.keys({'W'}).forward, "the file replaces a binding");
+    check(modern.keys({'R'}).jump && modern.keys({' '}).jump && !modern.keys({'E'}).jump, "modern adds space");
+    check(modern.pitch(10) < 0 && modern.yaw(10) == -5, "mouse down looks down, right turns right, twice as fast");
+}
+
+// Half way between two keys a part has turned and moved by half.
+RE_TEST(player_animation_between_keys) {
+    sz::Model part;
+    sz::Track& track = part.tracks["wave"];
+    track.length = 10;
+    track.turns = {{0, 0, 0, 0, 1}, {10, 0, 0, 0.7071068f, 0.7071068f}};  // a quarter around z
+    track.moves = {{0, {0, 0, 0}}, {10, {2, 0, 0}}};
+    const sz::Matrix half = sz::part_place(part, "wave", 5, false);
+    check(near_to(half.m[0], 0.707f, 0.001f) && near_to(half.m[1], 0.707f, 0.001f) && near_to(half.m[12], 1, 0.001f),
+          "half way");
+    check(near_to(sz::part_place(part, "wave", 15, true).m[12], 1, 0.001f), "starts over");
+    check(near_to(sz::part_place(part, "wave", 15, false).m[1], 1, 0.001f), "or stays at its end");
+    check(near_to(sz::part_place(part, "none", 5, false).m[0], 1, 0.001f), "an unknown animation leaves it in place");
+}
+
+// From the start of the first mission along the bridge as the original walked it (camera logged frame by frame), then
+// into its sides and one jump.
+RE_TEST_DATA(player_walks_m01_a) {
+    sz::Scene scene(game_dir, "m01_a", "", "a_slave0_live");
+    const sz::Instance* start = scene.find("player_start_1");
+    check(start != nullptr, "start of the player");
+    if (!start) return;
+    const sz::World world(scene.solid());
+    sz::Player player(start->matrix);
+    player.step(world, {});
+    check(near_to(player.position().x, 1247.3f, 0.1f) && near_to(player.position().z, 238, 0.1f),
+          "stands at the start: " + at(player));
+    check(near_to(player.yaw(), 90, 0.1f), "faces along +y");
+    const sz::Camera camera = sz::follow_camera(world, player.position(), player.yaw(), player.pitch());
+    check(near_to(camera.position.z, 298, 0.1f) && near_to(camera.position.y, -2975.05f, 0.1f),
+          "camera where the original's is: " + std::to_string(camera.position.y));
+
+    sz::Keys forward, right, left;
+    forward.forward = true;
+    right.right = true;
+    left.left = true;
+    sz::Player runner = player;
+    steps(runner, world, forward, 140);
+    const sz::Camera behind = sz::follow_camera(world, runner.position(), runner.yaw(), runner.pitch());
+    check(near_to(behind.position.y, -2191.0f, 0.2f) && near_to(behind.position.z, 298, 0.1f),
+          "after 140 frames forward the original's camera was at y -2191: " + std::to_string(behind.position.y));
+    steps(runner, world, forward, 10);
+    check(near_to(runner.position().z, 270.3f, 4), "then up onto what stands there, as the original: " + at(runner));
+
+    // Strafing off the start: the original was at x 1135.24 after 20 frames and down on the same ledge after 25.
+    sz::Player strafer = player;
+    steps(strafer, world, left, 20);
+    check(near_to(strafer.position().x, 1135.24f, 0.2f), "strafes as fast as the original: " + at(strafer));
+    steps(strafer, world, left, 5);
+    check(near_to(strafer.position().z, 223.6f, 0.1f), "on the ledge the original comes down to: " + at(strafer));
+
+    // Over the kerb of the street and back.
+    // ponytail: further out, at the shop front, the original walks 15 units closer than the engine can.
+    sz::Player side({1308.25f, -2354.45f, 238}, 90);
+    side.step(world, {});
+    steps(side, world, left, 32);
+    check(side.position().z < 230, "down over the kerb beside the street: " + at(side));
+    steps(side, world, right, 32);
+    check(near_to(side.position().z, 238, 1), "and up again: " + at(side));
+
+    steps(player, world, forward, 100);
+    sz::Player east = player;
+    steps(east, world, right, 150);
+    check(east.position().x > 1290 && east.position().x < 1350 && near_to(east.position().z, 238, 1),
+          "a wall ends the bridge to the right: " + at(east));
+
+    const auto flown = jump(world, player, {});
+    check(near_to(flown.first, 114.25f, 0.5f), "jumps 114.25 high: " + std::to_string(flown.first));
+    check(near_to(static_cast<float>(flown.second), 34, 1) && near_to(player.position().z, 238, 1),
+          "lands on the bridge after 34 frames: " + at(player));
+}

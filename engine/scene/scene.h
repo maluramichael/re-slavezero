@@ -22,8 +22,13 @@ Camera camera_from(const Matrix& place);
 
 class Scene {
 public:
-    // `mission` without ".zip"; `region` without ".reg" draws only that one. Throws std::runtime_error.
-    Scene(const std::string& game, const std::string& mission, const std::string& region = "");
+    // `mission` without ".zip"; `region` without ".reg" draws only that one; `actor` is a template that moves, drawn
+    // where pose() puts it. Throws std::runtime_error.
+    Scene(const std::string& game, const std::string& mission, const std::string& region = "",
+          const std::string& actor = "");
+
+    // Puts the actor into the world, `time` ticks (1/120 s) into one of its animations.
+    void pose(const Matrix& place, const std::string& animation, float time, bool loop);
 
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
@@ -34,6 +39,8 @@ public:
     size_t faces() const { return faces_.size(); }
     // Names of placed templates that no file holds; their objects are missing in the picture.
     const std::vector<std::string>& missing() const { return missing_; }
+    // Walls and floors, three corners per triangle, hidden ones included.
+    const std::vector<Vec3>& solid() const { return solid_; }
     // Middle of everything that does not move.
     Vec3 middle() const;
 
@@ -57,6 +64,9 @@ private:
     std::vector<Texture> images_;
     std::vector<int> handles_;  // of images_, in the renderer
     std::vector<std::string> missing_;
+    std::vector<Vec3> solid_;
+    Model actor_;
+    size_t actor_face_ = 0;  // its first face in faces_
 };
 
 }  // namespace sz

@@ -106,7 +106,15 @@ Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101
 | 118 | Punkte je 24 Bytes: Lage, Normale |
 | 119 | Ecken je 12 Bytes: u, v, `u32` Punkt |
 | 120 | Texturname je Polygon, 32 Bytes; leer heißt `phoney64` |
-| 104 bis 116, 121, 125 | Animation und Weiteres, offen |
+| 104, 105, 106 | Animationen des Teils (unten) |
+| 107 bis 116, 121, 125 | offen (116: Kugeln) |
+
+Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht damit wie im Original):
+
+- Satz 104: je Animation 128 Bytes. Name (32 Bytes), ab 36 Länge (`float`, in Takten), ab 40 Zahl und erster Schlüssel der Verschiebungen (106), ab 48 dasselbe für die Drehungen (105).
+- Satz 105: Drehschlüssel je 36 Bytes: Zeit, Quaternion (x, y, z, w), Stützpunkt der Kurve. Satz 106: Verschiebungen je 40 Bytes: Zeit, Vektor, zwei Stützpunkte.
+- Drehung und Verschiebung kommen auf die Lage des Teils aus Satz 103: `Teil = Drehung x Lage`, dazu die Verschiebung.
+- Die Engine rechnet zwischen den Schlüsseln geradlinig; die Stützpunkte und das Überblenden zwischen zwei Animationen (im Original 10 bis 70 Takte) sind nicht umgesetzt.
 
 Die Matrix der Wurzel ist die Lage beim Bauen und wird nicht angewandt, es gilt die des Objekts. Ein Kind liegt relativ zum Elternteil: `Welt = Kind x Eltern` (Zeilenvektoren).
 
@@ -154,7 +162,34 @@ Stand 18.12.2026, gemessen an Bildern des Originals (`oracle.md`), umgesetzt in 
 - Logo und Rechtszeile sind im Original Objekte der Szene; die Engine zeichnet `i_logo_infogrames_small.tex` und `i_legal.tex` flach an den gemessenen Stellen.
 - Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Load Game", "Multiplayer" und die drei Seiten der Optionen sind ohne Funktion.
 
+## Spielfigur, Kollision und Kamera
+
+Stand 18.12.2026, umgesetzt in `engine/game/`. Verhalten aus `zPlayer.dll`, `wCamera.dll` und dem Programm gelesen und neu geschrieben, Maße am Original mit dem Orakel nachgemessen (`m01_a`, Kamera je Bild im Protokoll, 30 Bilder je Sekunde Spielzeit).
+
+Die Spielzeit läuft in Takten von 1/120 s, ein Bild sind vier.
+
+| Am Original gemessen | Wert |
+|---|---|
+| vorwärts und seitwärts | 168 Einheiten je Sekunde |
+| rückwärts | 60 je Sekunde |
+| Drehen mit Tasten | 120 Grad je Sekunde |
+| Sprung | 114,25 hoch, nach 34 Bildern wieder am Boden |
+
+Aus dem Code: je Takt vorwärts 1,4, rückwärts 0,5, seitwärts 1,4, Absprung 3,28 nach oben, Schwerkraft 0,05, Blick höchstens 70 Grad auf und ab, Stufen bis 25 hoch, Figur 70 hoch. Vorwärts und seitwärts zugleich sind schneller als eines allein.
+
+Objekte der Region, an denen die Figur nicht anstößt (Flags der Instanz): `0x4` bewegt sich, `0x80` Zierde, `0x400` Wasser. Versteckt (`0x40`) und zugleich `0x10000` hält nur Gegner auf (`invisoramp01`, die Blockierkästen); andere versteckte Objekte halten auch die Figur auf.
+
+Die Engine prüft die Figur als zwei Kugeln (Radius 16) gegen Wände und den Punkt unter der Mitte gegen den Boden. Das ist eine Näherung, keine Nachbildung der Kollision des Originals. Bekannte Abweichungen:
+
+- Bewegliche Objekte (Laternen, Fahrzeuge) halten die Figur nicht auf, im Original schon.
+- An der Ladenfront neben dem Startsteg von `m01_a` kommt das Original 15 Einheiten näher heran.
+- An der Brückenkante am Start fällt die Figur zwei Bilder früher als im Original.
+
+Verfolgerkamera: Drehpunkt 60 über den Füßen, 80 dahinter. Beim Blick nach unten rückt sie heran (bis 20), dazu kommt ein Fünftel des Blickwinkels als Höhe. Steht eine Wand dazwischen, rückt sie davor. Das Wackeln beim Aufsetzen und die Ich-Ansicht fehlen.
+
+Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
+
 ## Offen
 
-- Innerer Aufbau der Chunks für Animation, Kollision und Skriptwerte.
+- Innerer Aufbau der Chunks für Skriptwerte; der Octree der Regionen (206 bis 208), die Engine benutzt ein eigenes Raster.
 - Kompression von `.wv2`.
