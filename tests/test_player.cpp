@@ -100,7 +100,8 @@ RE_TEST(player_moves_on_a_course) {
     steps(walker, world, forward, 30);
     check(near_to(walker.position().z, 20, 0.1f) && walker.position().x > 150, "up a step of 20: " + at(walker));
     steps(walker, world, forward, 90);
-    check(walker.position().x <= 284 && walker.position().x > 284 - 5.6f, "the wall stops it less than a step short: " + at(walker));
+    check(walker.position().x <= 284 && walker.position().x > 284 - 5.6f,
+          "the wall stops it less than a step short: " + at(walker));
     steps(walker, world, back, 150);
     check(near_to(walker.position().z, 0, 0.1f), "down the step again: " + at(walker));
 

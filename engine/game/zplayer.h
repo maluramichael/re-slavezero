@@ -52,9 +52,9 @@ private:
     Vec3 position_, start_;
     float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
     float looked_ = 0;                  // degrees the mouse turned since the last step
-    bool hoisting_ = false;  // pulling itself onto ledge_
+    bool hoisting_ = false;             // pulling itself onto ledge_
     Vec3 ledge_{};
-    float walked_ = 0;                  // way of the last step over the ground
+    float walked_ = 0;  // way of the last step over the ground
     State state_ = State::Idle;
     std::string animation_;
     float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows

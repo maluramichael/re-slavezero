@@ -16,11 +16,11 @@ constexpr float kPitchLimit = 70;
 // The body: two balls above each other, the upper one ending below what the game counts as height.
 constexpr float kRadius = 16, kHeight = 70;
 const std::vector<float> kBalls = {16.19f, 44.45f};
-constexpr float kStepUp = 25;   // highest step the mech walks up
+constexpr float kStepUp = 25;  // highest step the mech walks up
 // What is higher it pulls itself onto, walking into it: this high at most, this fast per tick, this far ahead.
 constexpr float kHoistReach = 33, kHoist = 1, kHoistAhead = 20.7f;
-constexpr float kSnap = 5;      // this far below the feet the floor takes them at once, more on a slope
-constexpr float kLost = 5000;   // ponytail: this far below its start it is put back; death comes with health
+constexpr float kSnap = 5;     // this far below the feet the floor takes them at once, more on a slope
+constexpr float kLost = 5000;  // ponytail: this far below its start it is put back; death comes with health
 // Upward speed below which a fall is hard enough for its own landing.
 constexpr float kHardLanding = -6;
 constexpr float kRadians = 3.14159265f / 180;
