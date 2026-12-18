@@ -586,7 +586,25 @@ void Battle::fly_shots(const World& world, const Player& player) {
     shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& s) { return s.gone; }), shots_.end());
 }
 
-void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid) {
+// Vehicles stand in the player's way as long as they live, wherever they have got to.
+void Battle::place_balls(World& world) const {
+    std::vector<Ball> balls;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        const Enemy& enemy = enemies_[i];
+        if (enemy.dead >= 0) continue;
+        const Matrix place = standing(enemy.position, enemy.yaw);
+        for (const Ball& ball : minds_[i].balls) balls.push_back({transform(ball.at, place), ball.radius});
+    }
+    world.set_balls(std::move(balls));
+}
+
+void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid,
+                   const std::function<std::vector<Ball>(const std::string&)>& balls) {
+    for (size_t i = 0; balls && i < enemies_.size(); ++i) {
+        const std::string& script = enemies_[i].script;
+        if (script == "ztank" || script == "zapc" || script == "zfirefly") minds_[i].balls = balls(enemies_[i].model);
+    }
+    place_balls(world);
     for (Prop& prop : props_) {
         const std::vector<Vec3> corners = solid(prop.moving);
         prop.low = {1e9f, 1e9f, 1e9f};
@@ -665,6 +683,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         collect(player);
     }
     for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
+    place_balls(world);
     fly_shots(world, player);
     for (Prop& prop : props_) {
         if (prop.gone || prop.health > 0 || prop.part < 0) continue;

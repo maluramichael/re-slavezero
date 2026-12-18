@@ -93,8 +93,10 @@ public:
     Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
            const std::function<const Instance*(const std::string&)>& find);
 
-    // Puts the walls of the props into the world; before the first step(). `solid` is Scene::solid_of().
-    void enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid);
+    // Puts the walls of the props into the world; before the first step(). `solid` is Scene::solid_of(), `balls` is
+    // Scene::balls(), without it no vehicle is in the way.
+    void enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid,
+               const std::function<std::vector<Ball>(const std::string&)>& balls = {});
 
     // One step of a thirtieth of a second, after the player's own. While dead() the player takes no keys; after three
     // seconds it stands at its start again.
@@ -136,8 +138,10 @@ private:
         float time = 0;
         std::string animation;
         bool loop = true;
+        std::vector<Ball> balls;  // of a vehicle, in its own coordinates
     };
 
+    void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
     void think(const World& world, const Player& player, size_t index);
     void fly_shots(const World& world, const Player& player);

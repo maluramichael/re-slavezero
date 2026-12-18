@@ -47,12 +47,19 @@ struct Track {
     std::vector<MoveKey> moves;
 };
 
+// A ball of a model that stops the player, as vehicles have them.
+struct Ball {
+    Vec3 at;
+    float radius = 0;
+};
+
 struct Model {
     std::string name;
     Matrix matrix;  // of a child: its place in the parent; of a whole template: not used
     std::vector<Vec3> vertices;
     std::vector<Corner> corners;
     std::vector<Polygon> polygons;
+    std::vector<Ball> balls;
     std::vector<Model> children;
     std::map<std::string, Track> tracks;  // by animation name, lower case
 };

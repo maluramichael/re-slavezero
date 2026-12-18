@@ -30,7 +30,11 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
           "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
               std::to_string(battle.pickups().size()));
 
-    battle.enter(world, [&](size_t object) { return scene.solid_of(object); });
+    battle.enter(
+        world, [&](size_t object) { return scene.solid_of(object); },
+        [&](const std::string& model) { return scene.balls(model); });
+    check(scene.balls("v_m99_live").size() == 1 && std::abs(scene.balls("v_m99_live")[0].radius - 23.4f) < 0.1f,
+          "the tank is in the way with one ball of 23.4");
     const sz::Controls controls("", true);
     sz::Autopilot pilot(controls);
     sz::Player player(start->matrix);

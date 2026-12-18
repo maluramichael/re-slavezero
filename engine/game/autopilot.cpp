@@ -241,8 +241,12 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     }
 
     // Nothing to shoot: what stands in the way, if it is at hand.
-    if (battle.broken() != broken_) {  // the way net is of no use any more
-        broken_ = battle.broken();
+    // The way net is of no use any more once something that stood in the way is gone.
+    size_t gone = battle.broken();
+    for (const Enemy& enemy : battle.enemies())
+        gone += enemy.dead >= 0 && (enemy.script == "ztank" || enemy.script == "zapc" || enemy.script == "zfirefly");
+    if (gone != broken_) {
+        broken_ = gone;
         nodes_.clear();
         cells_.clear();
         path_.clear();

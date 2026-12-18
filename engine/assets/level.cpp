@@ -52,6 +52,7 @@ std::string name(const uint8_t* at, size_t size) {
 
 constexpr uint32_t kStatic = 100, kAnimated = 101;
 constexpr size_t kName = 32, kMatrix = 64, kPolygonSize = 40, kVertexSize = 24, kCornerSize = 12;
+constexpr size_t kBallSize = 20;
 
 // Record 104 names the animations of a part and says which keys of 105 (turns) and 106 (moves) belong to each.
 void read_tracks(const Record& table, const Record& turns, const Record& moves, Model& out) {
@@ -96,6 +97,9 @@ Model model(const uint8_t* data, size_t size) {
             turns = record;
         } else if (record.type == 106) {
             moves = record;
+        } else if (record.type == 116) {
+            for (size_t i = 0; i + kBallSize <= record.size; i += kBallSize)
+                if (u32(at + i + 16) & 1) out.balls.push_back({vec3(at + i), f32(at + i + 12)});
         } else if (record.type == 117) {
             for (size_t i = 0; i + kPolygonSize <= record.size; i += kPolygonSize) {
                 Polygon polygon;

@@ -293,7 +293,9 @@ void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Option
     const sz::Instance* start = stage.scene.find(kStart);
     if (!start) throw std::runtime_error("the mission has no start for the player");
     sz::World world(stage.scene.solid());
-    stage.battle.enter(world, [&](size_t object) { return stage.scene.solid_of(object); });
+    stage.battle.enter(
+        world, [&](size_t object) { return stage.scene.solid_of(object); },
+        [&](const std::string& model) { return stage.scene.balls(model); });
     const sz::Controls controls = read_controls(game, options.modern);
     sz::Player player(start->matrix);
     player.set_first_person(controls.first_person());

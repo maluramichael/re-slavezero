@@ -341,6 +341,17 @@ Box Scene::box(const std::string& name) {
     return out;
 }
 
+std::vector<Ball> Scene::balls(const std::string& name) {
+    const Model* model = loader_->find(lower(name));
+    std::vector<Ball> out;
+    const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& part, const Matrix& place) {
+        for (const Ball& ball : part.balls) out.push_back({transform(ball.at, place), ball.radius});
+        for (const Model& child : part.children) walk(child, multiply(child.matrix, place));
+    };
+    if (model) walk(*model, Matrix{});
+    return out;
+}
+
 void Scene::upload(Renderer& renderer) {
     renderer.drop_textures();
     handles_.clear();

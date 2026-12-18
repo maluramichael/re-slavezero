@@ -118,19 +118,31 @@ Vec3 World::slide(const Vec3& from, const Vec3& move, const std::vector<float>& 
     for (int stride = 0; stride < strides; ++stride) {
         Vec3 step = {move.x / static_cast<float>(strides), move.y / static_cast<float>(strides), 0};
         for (int pass = 0; pass < 3; ++pass) {
-            const Triangle* hit = nullptr;
+            float nx = 0, ny = 0;  // out of what is in the way
             const float x = at.x + step.x, y = at.y + step.y;
             visit(x - radius, y - radius, x + radius, y + radius, [&](const Triangle& t) {
                 for (const float height : heights)
-                    if (!hit && in_wall({x, y, at.z + height}, step, radius, t)) hit = &t;
+                    if (nx == 0 && ny == 0 && in_wall({x, y, at.z + height}, step, radius, t)) {
+                        const float flat = std::hypot(t.normal.x, t.normal.y);
+                        nx = t.normal.x / flat;
+                        ny = t.normal.y / flat;
+                    }
             });
-            if (!hit) {
+            for (const Ball& ball : balls_)
+                for (const float height : heights) {
+                    const Vec3 d = {x - ball.at.x, y - ball.at.y, at.z + height - ball.at.z};
+                    const float flat = std::hypot(d.x, d.y), reach = radius + ball.radius;
+                    if (nx != 0 || ny != 0 || flat <= 0 || dot(d, d) >= reach * reach || step.x * d.x + step.y * d.y >= 0)
+                        continue;
+                    nx = d.x / flat;
+                    ny = d.y / flat;
+                }
+            if (nx == 0 && ny == 0) {
                 at.x = x;
                 at.y = y;
                 break;
             }
-            const float flat = std::hypot(hit->normal.x, hit->normal.y);
-            const float nx = hit->normal.x / flat, ny = hit->normal.y / flat, into = step.x * nx + step.y * ny;
+            const float into = step.x * nx + step.y * ny;
             step.x -= into * nx;
             step.y -= into * ny;
         }

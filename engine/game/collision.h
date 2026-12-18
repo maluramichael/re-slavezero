@@ -16,6 +16,8 @@ public:
     // Walls that can go again; remove() takes the number add() gave.
     int add(const std::vector<Vec3>& corners);
     void remove(int part);
+    // What stops slide() besides the walls, until the next call: the vehicles where they are now.
+    void set_balls(std::vector<Ball> balls) { balls_ = std::move(balls); }
 
     // Moves balls of `radius` at `heights` above `from` by `move` sideways, sliding along the walls they would run
     // into, and returns where `from` ends up; the height stays.
@@ -38,6 +40,7 @@ private:
     bool level_face(float x, float y, float limit, float radius, bool below, float& height) const;
 
     std::vector<Triangle> triangles_;
+    std::vector<Ball> balls_;
     std::unordered_map<uint64_t, std::vector<uint32_t>> cells_;
     std::vector<bool> removed_;  // by part; part 0 is the level
 };

@@ -43,6 +43,8 @@ public:
     void hide(int actor);
     // Size of a template; empty box: no such template.
     Box box(const std::string& model);
+    // Its balls that stop the player, in its own coordinates.
+    std::vector<Ball> balls(const std::string& model);
     const std::vector<Instance>& moving() const { return moving_; }
     // The walls of moving()[object], as solid().
     const std::vector<Vec3>& solid_of(size_t object) const { return moving_solid_[object]; }
