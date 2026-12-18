@@ -178,7 +178,7 @@ private:
             const float distance = 1.0f / depth;
             int argb[4];
             sample(texture, u * distance, v * distance, true, argb);
-            for (int i = 1; i < 4; ++i) argb[i] = (argb[i] * surface.shade + 127) / 255;
+            for (int i = 1; i < 4; ++i) argb[i] = (argb[i] * (surface.shade >> (24 - 8 * i) & 255) + 127) / 255;
             if (light) {
                 int lit[4];
                 sample(*light, lu * distance, lv * distance, false, lit);

@@ -239,6 +239,15 @@ RE_TEST_DATA(level_all_regions_and_textures_load) {
         }
 }
 
+// The mech is lit by the light map under it (message 0x40a of the original).
+RE_TEST_DATA(level_floor_light_at_the_start_of_m01_a) {
+    const sz::Scene scene(game_dir, "m01_a");
+    uint32_t floor = 0;
+    check(scene.floor_light({1247, -2896, 238}, floor), "a lit floor under the start");
+    check(floor == 0x312110, "its colour " + std::to_string(floor));
+    check(!scene.floor_light({1247, -2896, -5000}, floor), "none below everything");
+}
+
 RE_TEST_DATA(level_every_mission_builds) {
     for (const std::string& mission : missions(game_dir)) try {
             const sz::Scene scene(game_dir, mission);

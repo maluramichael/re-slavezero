@@ -18,7 +18,8 @@ constexpr int kPage = 512;  // side of the textures the light maps share, so tha
 // ponytail: the original lights what has no light map from the light sources of the level, vertex by vertex; this one
 // brightness was measured on its pictures (docs/exploration.md). Real lights come with what moves.
 constexpr uint8_t kUnlit = 51;
-// The same for the actor, whom the original shows lit much brighter. ponytail: until the light sources are read.
+// For actors that nobody lights (enemies, or the mech before it first stands on a lit floor).
+// ponytail: flat; the original lights each from the floor below it, as light() does for the mech.
 constexpr uint8_t kActorLight = 170;
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
@@ -171,6 +172,7 @@ struct Scene::Loader {
             face.two_sided = (polygon.flags & kPolygonTwoSided) != 0;
             face.sky = sky;
             face.hidden = false;
+            face.lx = face.ly = face.width = face.height = 0;
             const uint32_t flags = scene.images_[face.texture].flags;
             if (flags & (kTexAlpha | kTexAdditive)) face.surface.blend = Blend::Alpha;
             // The texture and the polygon can each take half of the opacity away.
@@ -183,10 +185,16 @@ struct Scene::Loader {
             face.surface.depth = sky ? Depth::Off : opaque ? Depth::TestAndWrite : Depth::Test;
             const bool fullbright = (polygon.flags & kPolygonFullbright) != 0;
             const bool lit = light && opaque && !fullbright;
-            if (!lit && !fullbright && !sky)
-                face.surface.shade = static_cast<uint8_t>(opaque ? unlit : (unlit + 1) / 2);
+            face.shaded = !lit && !fullbright && !sky;
+            if (face.shaded) face.surface.shade = 0x010101u * static_cast<uint32_t>(opaque ? unlit : (unlit + 1) / 2);
             int light_x = 0, light_y = 0;
-            if (lit) face.light = place_light(region, *light, light_x, light_y);
+            if (lit) {
+                face.light = place_light(region, *light, light_x, light_y);
+                face.lx = light_x;
+                face.ly = light_y;
+                face.width = light->width;
+                face.height = light->height;
+            }
             face.normal = rotate(polygon.normal, place);
             face.middle = {};
             for (uint32_t i = 0; i < polygon.count; ++i) {
@@ -321,6 +329,57 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
         }
     };
     walk(*actors_[static_cast<size_t>(actor)].model, place);
+}
+
+// As the original: the floor's polygon is measured along x and y, not by its corners on the light map.
+// ponytail: looks through all faces once a picture; the collision grid can take over if that ever shows.
+bool Scene::floor_light(const Vec3& feet, uint32_t& color) const {
+    const Face* found = nullptr;
+    float best = -1e30f, low_x = 0, low_y = 0, high_x = 0, high_y = 0;
+    for (const Face& face : faces_) {
+        if (face.light < 0 || face.normal.z < 0.5f) continue;
+        const Vec3& a = points_[face.first].at;
+        const float z = a.z - (face.normal.x * (feet.x - a.x) + face.normal.y * (feet.y - a.y)) / face.normal.z;
+        if (z > feet.z + 16 || z <= best) continue;
+        bool left = false, right = false;
+        for (size_t i = 0; i < face.count; ++i) {
+            const Vec3 &from = points_[face.first + i].at, &to = points_[face.first + (i + 1) % face.count].at;
+            const float side = (to.x - from.x) * (feet.y - from.y) - (to.y - from.y) * (feet.x - from.x);
+            left |= side > 0;
+            right |= side < 0;
+        }
+        if (left && right) continue;
+        found = &face;
+        best = z;
+    }
+    if (!found) return false;
+    low_x = high_x = points_[found->first].at.x;
+    low_y = high_y = points_[found->first].at.y;
+    for (size_t i = 1; i < found->count; ++i) {
+        const Vec3& at = points_[found->first + i].at;
+        low_x = std::min(low_x, at.x);
+        high_x = std::max(high_x, at.x);
+        low_y = std::min(low_y, at.y);
+        high_y = std::max(high_y, at.y);
+    }
+    const auto texel = [](float share, int size) {
+        return std::max(0, std::min(static_cast<int>(std::lround(share * static_cast<float>(size))), size - 1));
+    };
+    const int u = texel((feet.x - low_x) / std::max(high_x - low_x, 1.0f), found->width);
+    const int v = texel((feet.y - low_y) / std::max(high_y - low_y, 1.0f), found->height);
+    const Texture& page = images_[static_cast<size_t>(found->light)];
+    color = page.pixels[static_cast<size_t>(found->ly + found->height - 1 - v) * kPage + found->lx + u] & 0xFFFFFF;
+    return true;
+}
+
+void Scene::light(int actor, uint32_t floor) {
+    const Actor& a = actors_.at(static_cast<size_t>(actor));
+    uint32_t shade = 0;
+    // The base light of 0.1 on top. Unlike the level's surfaces, the figure is not shown twice as bright: measured on
+    // the original's pictures (docs/exploration.md).
+    for (const int shift : {16, 8, 0}) shade |= std::min((floor >> shift & 255) + kUnlit / 2u, 255u) << shift;
+    for (size_t i = a.first; i < a.first + a.count; ++i)
+        if (faces_[i].shaded) faces_[i].surface.shade = shade;
 }
 
 void Scene::hide(int actor) {

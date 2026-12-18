@@ -218,7 +218,9 @@ Wackeln beim Aufsetzen (`zPlayer.dll`, `wCamera.dll`): Fällt die Figur schnelle
 
 ### Licht der Figur
 
-Noch anders als im Original: Die Figur hat eine feste Helligkeit statt der Lichtquellen des Levels. Die Lichtquellen kommen mit der Arbeit an "Zeichnen und Licht", danach bekommt die Figur ihr Licht daraus.
+Aus dem Code gelesen: Vor dem Zeichnen fragt das Original die Figur nach ihrem Grundlicht (Nachricht `0x40a`, `RetrieveAmbientLightLevel` bei `0x4254d0`). Es ist der Bildpunkt der Lichtkarte unter ihr (Lage im Rechteck der Bodenfläche entlang x und y) plus die 0,1 des Levels, und es ersetzt für die Eckpunkte der Figur das Grundlicht. Die Engine rechnet genauso (`Scene::floor_light`, `Scene::light`), in der Luft bleibt das Licht des letzten Bodens. Gemessen am Start von `m01_a`: ohne Verdopplung, anders als bei den Flächen des Levels. Der mittlere Farbfehler an der Figur sinkt gegenüber der festen Helligkeit von 27 auf 23, auf den abgewandten Flächen von 21 auf 9.
+
+Noch anders als im Original: Die äußeren Panzerplatten erscheinen dort an jeder Stelle fast weiß, in der Engine nur so hell wie der Rest. Woher das kommt, ist offen (vermutet: eine Lichtquelle, die mit der Figur wandert). Gegner haben weiter eine feste Helligkeit.
 
 Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
 

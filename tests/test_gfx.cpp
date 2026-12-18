@@ -106,6 +106,9 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
         quad(40, 40, 64, 64, 0.25f, {light});  // behind the wall: only where the wall is not
         quad(100, 140, 64, 64, 1, {texture, -1, 255, 128, sz::Blend::Alpha, sz::Depth::Test});
         quad(200, 140, 64, 64, 1, {texture, -1, 128, 255, sz::Blend::Alpha, sz::Depth::Test});
+        sz::Surface tinted{texture};
+        tinted.shade = 0x80FF40;
+        quad(240, 20, 32, 32, 1, tinted);
         renderer.end_frame(&image);
         return image;
     };
@@ -134,6 +137,7 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
           "nearly the same picture, pixels off " + std::to_string(off) + ", far off " + std::to_string(far_off));
     const auto at = [&](int x, int y) { return image.pixels[static_cast<size_t>(y) * 320 + x]; };
     check(at(21, 21) == 0x2060C0 && at(25, 21) == 0xFF8040, "texture 1:1 on the wall");
+    check(at(245, 21) == 0x808010, "shaded channel by channel");
     check(at(45, 45) == at(21 + 24 % 8, 21 + 24 % 8), "the nearer wall covers what is drawn after it");
 }
 

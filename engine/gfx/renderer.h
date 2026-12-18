@@ -41,10 +41,10 @@ enum class Blend : uint8_t { Opaque, Alpha };
 enum class Depth : uint8_t { TestAndWrite, Test, Off };
 
 struct Surface {
-    int texture = 0;      // from add_texture()
-    int light = -1;       // light map, multiplied with the texture; -1: none
-    uint8_t shade = 255;  // the colour is multiplied with it
-    uint8_t alpha = 255;  // of the whole polygon, used unless the blend is opaque
+    int texture = 0;            // from add_texture()
+    int light = -1;             // light map, multiplied with the texture; -1: none
+    uint32_t shade = 0xFFFFFF;  // 0x00RRGGBB, the colour is multiplied with it
+    uint8_t alpha = 255;        // of the whole polygon, used unless the blend is opaque
     Blend blend = Blend::Opaque;
     Depth depth = Depth::TestAndWrite;
 };

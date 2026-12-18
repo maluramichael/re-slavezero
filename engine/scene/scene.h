@@ -55,6 +55,11 @@ public:
     // `seconds` since the start picks the frame of animated textures.
     void draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds = 0) const;
 
+    // The colour of the light map on the floor under `feet`, 0x00RRGGBB, as the original looks it up to light who
+    // stands there; false: no lit floor below.
+    bool floor_light(const Vec3& feet, uint32_t& color) const;
+    // Lights an actor with the colour of its floor, over the level's base light.
+    void light(int actor, uint32_t floor);
     // The first placed object of this name, nullptr: none.
     const Instance* find(const std::string& name) const;
     size_t faces() const { return faces_.size(); }
@@ -76,6 +81,8 @@ private:
         int texture, light;  // index in images_, -1: no light map
         Surface surface;
         bool two_sided, sky, hidden;
+        bool shaded;                // without light map and not full bright
+        int lx, ly, width, height;  // of the light map in its page
     };
     struct Loader;
     struct Actor {

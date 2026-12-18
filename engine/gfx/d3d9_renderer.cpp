@@ -143,7 +143,7 @@ public:
         if (count < 3) return;
         Point points[kMaxCorners];
         count = std::min(count, kMaxCorners);
-        const DWORD color = static_cast<DWORD>(surface.alpha) << 24 | surface.shade * 0x010101u;
+        const DWORD color = static_cast<DWORD>(surface.alpha) << 24 | surface.shade;
         for (int i = 0; i < count; ++i) {
             const Vertex& v = vertices[i];
             points[i] = {snap16(v.x) - 0.5f, snap16(v.y) - 0.5f, 1.0f - v.depth, v.depth, color, v.u, v.v, v.lu, v.lv};

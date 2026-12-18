@@ -251,6 +251,10 @@ struct Stage {
     void pose(const sz::Player& mech, const sz::Vec3& at) {
         scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
                    mech.animation_loops(), mech.fade());
+        // In the air it keeps the light of the floor it left.
+        uint32_t floor = 0;
+        if (mech.state() != sz::Player::State::Air && scene.floor_light(mech.position(), floor))
+            scene.light(player, floor);
         const std::vector<sz::Visual> visuals = battle.visuals();
         for (size_t i = 0; i < visuals.size(); ++i) {
             const sz::Visual& v = visuals[i];
