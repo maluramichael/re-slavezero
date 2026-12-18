@@ -60,12 +60,16 @@ public:
         parameters_.EnableAutoDepthStencil = TRUE;
         parameters_.AutoDepthStencilFormat = D3DFMT_D24X8;
         parameters_.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
-        // ponytail: software vertex processing suits pre-transformed triangles; try hardware once meshes are drawn.
+        // Hardware vertex processing although the triangles come transformed: with software processing a large level
+        // took 35 ms a frame in DrawPrimitiveUP instead of 9. Cards without it get software processing.
         // FPU_PRESERVE: without it Direct3D drops all double arithmetic to single precision.
         IDirect3DDevice9* device = nullptr;
-        const HRESULT result =
-            d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window_,
-                               D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &parameters_, &device);
+        HRESULT result = E_FAIL;
+        for (const DWORD processing : {D3DCREATE_HARDWARE_VERTEXPROCESSING, D3DCREATE_SOFTWARE_VERTEXPROCESSING}) {
+            result = d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window_,
+                                        processing | D3DCREATE_FPU_PRESERVE, &parameters_, &device);
+            if (SUCCEEDED(result)) break;
+        }
         if (FAILED(result)) return error = failed("CreateDevice", result), false;
         device_.reset(device);
         return true;

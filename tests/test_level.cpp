@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -257,6 +258,40 @@ RE_TEST_DATA(level_every_mission_builds) {
         } catch (const std::runtime_error& error) {
             check(false, mission + ": " + error.what());
         }
+}
+
+// What the engine spends on a frame of a large level, looking around from the player's start. Only prints: the
+// numbers depend on the machine. The wait for the screen (end_frame) is left out.
+RE_TEST_DATA(level_frame_times) {
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    std::string error;
+    const auto renderer = sz::make_d3d9_renderer(window.handle(), error);
+    if (!renderer) return;  // no Direct3D here
+    for (const char* mission : {"m01_a", "m15_a", "M07_C"}) {
+        sz::Scene scene(game_dir, mission);
+        const sz::Instance* start = scene.find("player_start_1");
+        if (!start) return check(false, std::string(mission) + ": no start");
+        const sz::Vec3 eye = {start->matrix.m[12], start->matrix.m[13], start->matrix.m[14] + 60};
+        scene.upload(*renderer);
+        double sum = 0, worst = 0;
+        constexpr int kViews = 8, kFrames = 5;
+        for (int view = 0; view < kViews; ++view) {
+            const sz::Camera camera = sz::camera_at(eye, 45.0f * static_cast<float>(view), 0);
+            double spent = 0;
+            for (int i = 0; i < kFrames; ++i) {
+                if (!renderer->begin_frame(0)) return check(false, "no frame");
+                const auto begin = std::chrono::steady_clock::now();
+                scene.draw(*renderer, camera, 640, 480);
+                spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+                renderer->end_frame();
+            }
+            sum += spent;
+            worst = std::max(worst, spent / kFrames);
+        }
+        std::printf("  %s: %zu faces, %.1f ms a frame, worst view %.1f ms\n", mission, scene.faces(),
+                    sum / (kViews * kFrames), worst);
+    }
 }
 
 // The camera stands where the original had it. Left out: what only the running game shows (mech, display, the

@@ -214,8 +214,8 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
         view.position.x += camera.forward.x * ahead + camera.right.x * aside;
         view.position.y += camera.forward.y * ahead + camera.right.y * aside;
         view.position.z += camera.forward.z * ahead + camera.right.z * aside + axis(VK_SPACE, 'C') * speed * steps;
-        draw_frame(renderer, &scene, view.camera(), nullptr, nullptr);
-        Sleep(5);
+        // A frame that was drawn has waited for the screen; a Sleep on top takes 15 ms and costs every other frame.
+        if (!draw_frame(renderer, &scene, view.camera(), nullptr, nullptr)) Sleep(5);
     }
 }
 
@@ -376,8 +376,7 @@ void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Option
             else
                 advance(controls.keys(held));
         }
-        draw(owed / sz::Player::kStepSeconds, nullptr);
-        Sleep(5);
+        if (!draw(owed / sz::Player::kStepSeconds, nullptr)) Sleep(5);  // as in fly()
     }
 }
 
