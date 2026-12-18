@@ -22,6 +22,14 @@
 rules="$(cd "$(dirname "$0")" && pwd)/re-history"
 if [ ! -f "$rules" ]; then echo "pre-push: $rules fehlt (aus re-playbook/templates/.githooks/ kopieren)" >&2; exit 1; fi
 refs=$(cat)
+# The history from before the publication holds code rebuilt from the original programs (dropped from master, #5337).
+# A plain rebase of an old branch brings it back: refuse every push whose history touches it.
+for sha in $(printf '%s\n' "$refs" | awk '$2 !~ /^0*$/ {print $2}'); do
+  if [ -n "$(git log -1 --format=%h "$sha" -- src docs/funktionen.csv)" ]; then
+    echo "pre-push: $sha contains removed code. Run: git rebase --onto origin/master <old base> <branch>" >&2
+    exit 1
+  fi
+done
 printf '%s\n' "$refs" | sh "$rules" push "$1" || exit 1
 cd "$(git rev-parse --show-toplevel)" || exit 1
 # In a linked worktree git hands the hook GIT_DIR. Everything started below would inherit it, so a git call in

@@ -56,4 +56,4 @@ Epic #5301, die Karten sind nacheinander gesperrt:
 - Schritt 7: `zTrigger`, `zPath`, `zCounter`, `zMessage`, `zLevel`, `zDoor`, Speichern und Laden. Zu groß für eine Sitzung: in Kinder zerlegen.
 - Schritt 8: Kompression von `.wv2` zuerst klären. Danach die Zerlegung für `m02` bis `m15` anlegen.
 
-Zu Schritt 9 (steht auch in #5337): **Vor dem ersten Push nach GitHub Freigabe einholen.** Die History enthält `c77afb4` (Machbarkeitsprobe mit aus drei Skript-DLLs nachgebautem Code, liegt auch auf `karte/3953`) und `18edbab` (nimmt ihn aus dem Stand). Empfehlung: beide vorher entfernen (`git rebase --onto dfe6f66 18edbab`), das braucht die Zustimmung zum Force-Push.
+Zu Schritt 9 (#5337): Das Repo ist öffentlich unter github.com/maluramichael/re-slavezero. Die zwei Commits der Machbarkeitsprobe (aus Skript-DLLs nachgebauter Code und seine Entfernung) sind vor der Veröffentlichung aus `master` genommen worden. Der alte Stand liegt nur auf dem eigenen Server, `.githooks/pre-push` lehnt ihn ab.
