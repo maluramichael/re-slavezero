@@ -1,0 +1,8 @@
+# Main menu (m00_startup), then into the options by mouse and Enter. <frame> <command> [arguments]
+level m00_startup
+300 shot menu
+310 move 320 285
+340 shot hover
+350 key 13
+500 shot options
+501 quit

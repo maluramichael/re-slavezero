@@ -1,0 +1,82 @@
+# Orakel: Vergleichsbilder aus dem Original
+
+Stand 18.12.2026, CD-Fassung 1.0. Das Original läuft nativ auf einem eigenen, unsichtbaren Desktop und liefert Standbilder, gegen die die Engine verglichen wird (Playbook Abschnitt 24). Nichts davon ist Teil der Engine.
+
+## Aufruf
+
+```
+uv run --no-project python -I tools/oracle.py menu m01_a          # je zwei Läufe, Bildvergleich
+uv run --no-project python -I tools/oracle.py menu --once         # ein Lauf
+```
+
+Die Bilder (BMP, 640x480) und das Protokoll `game.log` landen unter `.local/oracle/runs/<Szenario>-<n>/` des Hauptarbeitsbaums. Ein Lauf dauert hier 2 bis 8 Sekunden, dazu kommt das Übersetzen.
+
+Voraussetzungen:
+
+- Spieldaten: `tools/setup.py <CD-Abbild>`.
+- Visual Studio 2022 mit C++ (x86).
+- dgVoodoo 2: `DDraw.dll` und `D3DImm.dll` (beide x86) nach `.local/tools/dgvoodoo/` des Hauptarbeitsbaums.
+
+`tools/oracle.py` arbeitet auf einer eigenen Kopie des Spiels in `.local/oracle/game`; die Daten in `.local/game` bleiben unverändert.
+
+## Szenario
+
+Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Missions/` (ohne Angabe startet der Vorspann `m00_intro`), jede Zeile, die mit einer Zahl beginnt, ist ein Schritt: `<Bild> <Befehl> [Werte]`.
+
+| Befehl | Wirkung |
+|---|---|
+| `shot <Name>` | Bild speichern |
+| `key <Taste>` | Windows-Tastencode drei Bilder lang drücken (13 Enter, 40 Pfeil ab, 87 W) |
+| `down <Taste>`, `up <Taste>` | halten und loslassen (1 linke, 2 rechte Maustaste) |
+| `click` | linke Maustaste drei Bilder lang |
+| `move <x> <y>` | Maus bewegen; das Spiel folgt der zurückgelegten Strecke, der Start ist 320 240 |
+| `quit` | Lauf beenden |
+
+Im Hauptmenü wählt die Maus den Eintrag aus, ausgelöst wird er mit Enter (13). Ein Mausklick hat dort in der Probe nichts bewirkt; die Ursache ist nicht untersucht.
+
+## Wie es funktioniert
+
+- `tools/oracle/runner.cpp` legt den Desktop an, startet das Spiel angehalten in einem Job (1536 MB, ein Prozess) und lädt `oracle.dll` hinein. Ein Wächter auf dem sichtbaren Desktop beendet den Lauf bei Fenster, Fokus, geändertem Anzeigemodus oder Tonsitzung.
+- `tools/oracle/dll.cpp` ersetzt `hwAPI_ShowViewSurface` aus `d3d.dll`: Statt anzuzeigen zählt es das Bild, führt das Szenario aus und liest auf Wunsch den Back Buffer. Das Original dieser Funktion läuft nie, auf den Bildschirm kommt nichts.
+- Gezeichnet wird mit `d3d.dll` des Spiels über dgVoodoo 2 auf WARP, also auf dem Prozessor.
+- Ton, Meldungsfenster, Moduswechsel, Mausfang und die echten Eingabegeräte sind gesperrt. DirectInput ist eine Attrappe mit Maus und Tastatur, die nur das Szenario kennen.
+
+### Damit zwei Läufe gleich sind
+
+- Die Uhr des Spiels (`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter`) läuft je Bild um 1/30 Sekunde weiter, nur für Code aus dem Spielordner. Fragt das Spiel 100-mal ohne Bild nach der Zeit, rückt sie um 1 ms vor, damit Warteschleifen enden.
+- `time()` liefert immer denselben Wert.
+- Die Skript-DLLs bilden den Startwert des Zufalls je Objekt aus `time()` und der Speicheradresse. Die Adresse ist in jedem Lauf anders, Funken und Licht wichen deshalb ab. `0x4048c0` (Zufallszahl in einem Bereich) bekommt statt eines neuen Startwerts eine laufende Nummer.
+
+Die Zufallszahlen und das Zeitverhalten sind damit anders als beim Spielen. Die Bilder taugen als Maßstab für Aufbau, Modelle, Texturen und Oberfläche, nicht für die Lage einzelner Funken.
+
+### Änderungen am laufenden Programm
+
+Die Dateien bleiben unverändert. Im Speicher, jeweils erst nach Prüfung der erwarteten Bytes:
+
+| Stelle | Grund |
+|---|---|
+| `0x41d840` | misst den Prozessortakt zwischen `cli` und `sti`; Windows NT beendet den Prozess dabei |
+| `0x4048c0` | Startwert des Zufalls, siehe oben |
+
+Außerdem meldet `GetModuleFileNameA` dem Spiel als seinen Ordner `.`: Es baut Pfade wie `<Ordner>\prologue.txt` in Puffern von 64 Byte zusammen und stürzt bei einem tiefen Ordner in `wHud.dll` ab (belegt).
+
+## dgVoodoo 2
+
+Grafik-Wrapper von Dege, nicht quelloffen, kostenlos. Er liegt nicht im Repo und wird nicht weitergegeben; Bezug beim Autor: <https://github.com/dege-diosg/dgVoodoo2/releases>. Geprüft mit Dateiversion 4.7.1.3000:
+
+| Datei | SHA-256 |
+|---|---|
+| `DDraw.dll` | `d45dd48cc4d3ea48bf3b1dda79c11cc75bd5f219d749f8f271e42e3ed6addded` |
+| `D3DImm.dll` | `dcac7eee656c660b081430ed2c6142726fd608e7a335f3dd9651619d42a0408e` |
+
+## Geprüft und offen
+
+Belegt:
+
+- `menu` (Hauptmenü `m00_startup`, Maus auf "Options", Optionsmenü) und `m01_a` (Ladebild, Eröffnungsszene, Spielbeginn, einige Schritte vorwärts): alle sieben Bilder in zwei Läufen Byte für Byte gleich, auf demselben Rechner.
+
+Offen:
+
+- Ob ein anderer Rechner dieselben Pixel liefert, ist nicht geprüft.
+- In der Eröffnungsszene von `m01_a` liegen um einige Figuren rechteckige Flecken. Ob das am Wrapper liegt oder im Original so ist, ist nicht geprüft.
+- `3dfx.dll` und die GOG-Fassung sind nicht probiert.

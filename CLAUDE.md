@@ -1,6 +1,6 @@
 # re-slavezero
 
-Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Stand: Engine-Gerüst (Schritt 1 von `docs/plan.md`), noch nichts zu spielen.
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: Engine-Gerüst (Schritt 1 von `docs/plan.md`), noch nichts zu spielen.
 
 ## Regeln
 
@@ -27,6 +27,7 @@ Die Sitzungen von Karte #5304 (Hauptmenü) und später von der Karte zu Schritt 
 | Missionen, Waffen, Gegner | `docs/spielwissen.md` |
 | Fremde Projekte und Lizenzen | `docs/quellen.md` |
 | Aufbau der Engine | `docs/architecture.md` |
+| Vergleichsbilder aus dem Original | `tools/oracle.py <Szenario>`, `docs/oracle.md` |
 | Funktionsliste | `progress/features.txt` |
 | Container prüfen | `tools/formats.py` |
 | Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |

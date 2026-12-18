@@ -1,0 +1,9 @@
+# First mission: loading picture, opening scene, the start of play, then a few steps forward (87 = W).
+level m01_a
+60 shot loading
+300 shot scene
+900 shot start
+910 down 87
+1000 up 87
+1010 shot walked
+1011 quit
