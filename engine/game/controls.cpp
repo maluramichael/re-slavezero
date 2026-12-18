@@ -52,6 +52,7 @@ Controls::Controls(const std::string& ini, bool modern)
                {"FIRE2", &Keys::rockets, {VK_RBUTTON}},
                {"STOMP", &Keys::stomp, {'F'}},
                {"SWITCH_WEAPON", &Keys::switch_weapon, {'C'}},
+               {"VIEW", &Keys::view, {}},
                {"JUMP", &Keys::jump, {'E'}}} {
     std::istringstream in(ini);
     std::set<const Action*> read;
@@ -63,6 +64,7 @@ Controls::Controls(const std::string& ini, bool modern)
         std::string value = line.substr(equals + 1);
         while (!value.empty() && (value.back() == '\r' || value.back() == ' ')) value.pop_back();
         if (name == "Invert Mouse") inverted = value != "0";
+        if (name == "Fly Mode") first_person_ = value == "3";
         if (name == "Mouse Sensitivity") sensitivity_ = 0.25f * static_cast<float>(std::atof(value.c_str()));
         for (Action& action : actions_) {
             // NAME_1, NAME_2, NAME_3: what the file says replaces the default.
@@ -74,7 +76,11 @@ Controls::Controls(const std::string& ini, bool modern)
         }
     }
     up_ = modern != inverted;
-    if (modern) actions_.back().codes.push_back(VK_SPACE);  // jump
+    if (modern) {
+        actions_.back().codes.push_back(VK_SPACE);  // jump
+        // The original changes the view only in its options menu; this stands in for that page.
+        actions_[actions_.size() - 2].codes.push_back('V');
+    }
 }
 
 Keys Controls::keys(const std::set<int>& held) const {

@@ -19,6 +19,8 @@ public:
     // Degrees to turn left and look up for a mouse move in counts.
     float yaw(int dx) const { return -static_cast<float>(dx) * sensitivity_; }
     float pitch(int dy) const { return static_cast<float>(up_ ? -dy : dy) * sensitivity_; }
+    // The file's "Fly Mode" is 3: the original then looks out of the mech's head.
+    bool first_person() const { return first_person_; }
 
 private:
     struct Action {
@@ -28,7 +30,7 @@ private:
     };
     std::vector<Action> actions_;
     float sensitivity_ = 0.25f;  // degrees per count at Mouse Sensitivity 1
-    bool up_ = false;
+    bool up_ = false, first_person_ = false;
 };
 
 }  // namespace sz

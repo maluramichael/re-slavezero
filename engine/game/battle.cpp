@@ -282,7 +282,7 @@ size_t Battle::alive() const {
 }
 
 Aim Battle::aim(const World& world, const Player& player) const {
-    const Camera camera = follow_camera(world, player.position(), player.yaw(), player.pitch());
+    const Camera camera = player_camera(world, player, player.position());
     const Vec3 from = camera.position, end = plus(from, camera.forward, kReach);
     float nearest = world.ray(from, end) * kReach;
     Aim aim;

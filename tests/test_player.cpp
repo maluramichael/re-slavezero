@@ -164,6 +164,21 @@ RE_TEST_DATA(player_walks_m01_a) {
     check(near_to(camera.position.z, 298, 0.1f) && near_to(camera.position.y, -2975.05f, 0.1f),
           "camera where the original's is: " + std::to_string(camera.position.y));
 
+    // The options file picks the view, V changes it; out of the head the eye is where the original's was.
+    check(sz::Controls("Fly Mode=3\r\n", true).first_person() && !sz::Controls("Fly Mode=0\n", true).first_person(),
+          "Fly Mode 3 is the first person view");
+    sz::Player viewer = player;
+    viewer.step(world, sz::Controls("", true).keys({'V'}));
+    viewer.step(world, sz::Controls("", true).keys({'V'}));
+    check(viewer.first_person(), "V changes the view once however long it is held");
+    const sz::Camera eye = sz::player_camera(world, viewer, viewer.position());
+    check(near_to(eye.position.y - viewer.position().y, 2.4f, 0.1f) && near_to(eye.position.z, 238 + 63.4f, 0.1f),
+          "out of the mech's head: " + std::to_string(eye.position.z));
+    viewer.look(0, 90);
+    const sz::Camera up = sz::player_camera(world, viewer, viewer.position());
+    check(near_to(up.position.y - viewer.position().y, -12.3f, 0.1f) && near_to(up.forward.z, 0.99f, 0.01f),
+          "looking up 98 degrees at a pitch of 70");
+
     sz::Keys forward, right, left;
     forward.forward = true;
     right.right = true;

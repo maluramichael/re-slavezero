@@ -296,6 +296,7 @@ void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Option
     stage.battle.enter(world, [&](size_t object) { return stage.scene.solid_of(object); });
     const sz::Controls controls = read_controls(game, options.modern);
     sz::Player player(start->matrix);
+    player.set_first_person(controls.first_person());
     player.step(world, {});  // onto the floor
     sz::Vec3 before = player.position();
     size_t alive = stage.battle.alive();
@@ -325,7 +326,7 @@ void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Option
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at);
         stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
-        return draw_frame(renderer, &stage.scene, sz::follow_camera(world, at, player.yaw(), player.pitch(), player.shake()), &overlay,
+        return draw_frame(renderer, &stage.scene, sz::player_camera(world, player, at), &overlay,
                           capture);
     };
     if (!options.shot.empty()) {

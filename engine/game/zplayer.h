@@ -13,6 +13,7 @@ struct Keys {
     bool turn_left = false, turn_right = false, look_up = false, look_down = false, center = false;
     bool jump = false;
     bool fire = false, rockets = false, stomp = false, switch_weapon = false;  // the battle's
+    bool view = false;                                                          // the other camera
 };
 
 // The place of something standing at `position` and facing `yaw` (degrees).
@@ -40,6 +41,9 @@ public:
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
     float shake() const { return shake_; }  // how far a landing throws the camera off, to the right and up
+    // Looking out of the mech's head in place of following it; Keys::view changes it.
+    bool first_person() const { return first_person_; }
+    void set_first_person(bool on) { first_person_ = on; }
     float pitch() const { return pitch_; }  // positive up
     State state() const { return state_; }
     // For Scene::pose.
@@ -58,6 +62,7 @@ private:
     float walked_ = 0;  // way of the last step over the ground
     float shake_ = 0, quake_ = 0, quaked_ = 0;  // quake_: ticks left, quaked_: since the last new offset
     uint32_t noise_ = 1;
+    bool first_person_ = false, view_held_ = false;
     State state_ = State::Idle;
     std::string animation_;
     float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows

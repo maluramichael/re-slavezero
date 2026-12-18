@@ -56,7 +56,7 @@ def build():
     subprocess.run([sys.executable, "-I", guard.__file__, "cmd", "/c", str(script)], cwd=BUILD, check=True)
 
 
-def prepare_game(level):
+def prepare_game(level, options):
     """A copy of the game of its own: the run writes its options, the data folder of the player stays untouched."""
     game = setup.game_dir()
     if not (game / "SlaveZero.exe").is_file():
@@ -91,7 +91,9 @@ def prepare_game(level):
         "Use Hardware": 0,
         "Music On": 0,
         "Ambient On": 0,
+        "Fly Mode": 0,  # the camera: 0 follows, 3 looks out of the mech's head
     }
+    settings.update(options)
     lines, seen = [], set()
     for line in (game / "szOptions.ini").read_text(encoding="latin-1").splitlines():
         key = line.split("=", 1)[0]
@@ -123,7 +125,7 @@ def check_picture(path):
 def run(scenario, number):
     lines = scenario.read_text(encoding="utf-8").splitlines()
     level = next((line.split()[1] for line in lines if line.startswith("level ")), "")
-    prepare_game(level)
+    prepare_game(level, dict(line.split(None, 1)[1].split("=", 1) for line in lines if line.startswith("option ")))
     out = WORK / "runs" / f"{scenario.stem}-{number}"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)

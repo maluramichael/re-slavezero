@@ -67,6 +67,8 @@ void Player::play(const char* animation, float speed, bool loops) {
 void Player::step(const World& world, const Keys& keys) {
     const float ticks = static_cast<float>(kTicks);
     time_ += ticks * speed_;
+    if (keys.view && !view_held_) first_person_ = !first_person_;
+    view_held_ = keys.view;
     acting_ = std::max(acting_ - ticks, 0.0f);
 
     const float turned = static_cast<float>(keys.turn_left - keys.turn_right) * kTurn * ticks;

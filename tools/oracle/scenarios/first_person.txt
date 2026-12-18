@@ -1,0 +1,15 @@
+# First mission, looking out of the mech's head: standing, looking up and down, walking. 87 = W, 38 = up, 40 = down.
+level m01_a
+option Fly Mode=3
+890 track m
+900 shot first
+910 down 87
+950 up 87
+960 shot first_walked
+970 down 38
+990 up 38
+1000 shot first_up
+1010 down 40
+1045 up 40
+1055 shot first_down
+1060 quit
