@@ -8,7 +8,6 @@ namespace {
 
 constexpr float kCell = 256;    // side of a grid cell
 constexpr float kLevel = 0.7f;  // a face whose normal is this upright is floor or ceiling, else wall
-constexpr float kStride = 8;    // longest step of a ball at once, so that it never jumps through a wall
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -66,7 +65,7 @@ int World::add(const std::vector<Vec3>& corners) {
     removed_.push_back(false);
     for (size_t i = 0; i + 3 <= corners.size(); i += 3) {
         const Vec3 &a = corners[i], &b = corners[i + 1], &c = corners[i + 2];
-        Vec3 normal = cross(minus(b, a), minus(c, a));
+        Vec3 normal = cross(minus(c, a), minus(b, a));  // out of the face: level corners go clockwise
         const float length = std::sqrt(dot(normal, normal));
         if (length < 1e-4f) continue;  // a line, nothing to stand on or to run into
         normal = {normal.x / length, normal.y / length, normal.z / length};
@@ -91,48 +90,56 @@ void World::visit(float min_x, float min_y, float max_x, float max_y, F&& f) con
         }
 }
 
+// Is the ball inside this wall? As the original asks it: its middle nearer to the plane than its radius, and over
+// the triangle grown by the radius on every side, so that corners reach out square and not round.
+bool World::in_wall(const Vec3& middle, const Vec3& move, float radius, const Triangle& t) const {
+    if (std::fabs(t.normal.z) > kLevel || dot(move, t.normal) >= -0.0001f) return false;  // only what it runs into
+    const float away = dot(minus(middle, t.a), t.normal);
+    if (std::fabs(away) >= radius) return false;
+    const Vec3 on = plus(middle, t.normal, -away);
+    const Vec3* corners[] = {&t.a, &t.b, &t.c};
+    for (int i = 0; i < 3; ++i) {
+        const Vec3 &from = *corners[i], &to = *corners[(i + 1) % 3], &other = *corners[(i + 2) % 3];
+        Vec3 out = cross(minus(to, from), t.normal);
+        const float length = std::sqrt(dot(out, out));
+        if (dot(out, minus(other, from)) > 0) out = {-out.x, -out.y, -out.z};
+        if (dot(minus(on, from), out) > radius * length) return false;
+    }
+    // A sharp corner of a triangle would reach out arbitrarily far; the original's polygons have few of those.
+    const Vec3 gap = minus(on, nearest(on, t.a, t.b, t.c));
+    return dot(gap, gap) <= 2 * radius * radius;
+}
+
+// As the original moves: a step that would end inside a wall is not made but turned along the wall, up to three
+// times. Nothing is pushed up to a wall, so a body stops up to one step short of it.
 Vec3 World::slide(const Vec3& from, const Vec3& move, const std::vector<float>& heights, float radius) const {
-    const int strides = 1 + static_cast<int>(std::sqrt(move.x * move.x + move.y * move.y) / kStride);
+    const int strides = 1 + static_cast<int>(std::sqrt(move.x * move.x + move.y * move.y) / (2 * radius));
     Vec3 at = from;
     for (int stride = 0; stride < strides; ++stride) {
-        const Vec3 before = at;
-        at.x += move.x / static_cast<float>(strides);
-        at.y += move.y / static_cast<float>(strides);
-        // Pushed out of one wall, a ball can end up in the next: a few rounds, as in a corner.
-        for (int round = 0; round < 4; ++round) {
-            bool pushed = false;
-            visit(at.x - radius, at.y - radius, at.x + radius, at.y + radius, [&](const Triangle& t) {
-                if (std::fabs(t.normal.z) > kLevel) return;
-                for (const float height : heights) {
-                    const Vec3 middle = {at.x, at.y, at.z + height};
-                    const Vec3 away = minus(middle, nearest(middle, t.a, t.b, t.c));
-                    if (dot(away, away) >= radius * radius - 0.001f) continue;
-                    // A wall stops only what runs into it, not what is leaving it (the original tests the same).
-                    if (away.x * move.x + away.y * move.y > 0.001f) continue;
-                    float x = away.x, y = away.y, flat = std::sqrt(x * x + y * y);
-                    if (flat < 0.001f) {  // the middle lies in the wall: back to the side it came from
-                        const Vec3 old = minus({before.x, before.y, before.z + height}, t.a);
-                        const float side = dot(old, t.normal) < 0 ? -1.0f : 1.0f;
-                        x = side * t.normal.x;
-                        y = side * t.normal.y;
-                        flat = std::sqrt(x * x + y * y);
-                        if (flat < 0.001f) continue;
-                    }
-                    const float need = std::sqrt(std::max(radius * radius - away.z * away.z, 0.0f));
-                    const float push = need - std::sqrt(away.x * away.x + away.y * away.y);
-                    at.x += x / flat * push;
-                    at.y += y / flat * push;
-                    pushed = true;
-                }
+        Vec3 step = {move.x / static_cast<float>(strides), move.y / static_cast<float>(strides), 0};
+        for (int pass = 0; pass < 3; ++pass) {
+            const Triangle* hit = nullptr;
+            const float x = at.x + step.x, y = at.y + step.y;
+            visit(x - radius, y - radius, x + radius, y + radius, [&](const Triangle& t) {
+                for (const float height : heights)
+                    if (!hit && in_wall({x, y, at.z + height}, step, radius, t)) hit = &t;
             });
-            if (!pushed) break;
+            if (!hit) {
+                at.x = x;
+                at.y = y;
+                break;
+            }
+            const float flat = std::hypot(hit->normal.x, hit->normal.y);
+            const float nx = hit->normal.x / flat, ny = hit->normal.y / flat, into = step.x * nx + step.y * ny;
+            step.x -= into * nx;
+            step.y -= into * ny;
         }
     }
     return at;
 }
 
-// A ball lowered (`below`) or raised onto the faces: the height its underside comes to rest at.
-// ponytail: from the nearest point of each face; a steep edge of a slope can be a little off.
+// The level face under (`below`) or over a disc: a face counts as soon as the disc reaches it from the side, at its
+// full height. The original does the same, it tests a sphere against each polygon grown by the radius.
 bool World::level_face(float x, float y, float limit, float radius, bool below, float& height) const {
     bool found = false;
     visit(x - radius, y - radius, x + radius, y + radius, [&](const Triangle& t) {
@@ -143,8 +150,6 @@ bool World::level_face(float x, float y, float limit, float radius, bool below, 
         if (away > radius * radius) return;
         float z = t.a.z - (t.normal.x * (point.x - t.a.x) + t.normal.y * (point.y - t.a.y)) / t.normal.z;
         if (below ? z > limit : z < limit) return;
-        const float round = radius - std::sqrt(radius * radius - away);  // off its middle the ball ends higher
-        z += below ? -round : round;
         if (!found || (below ? z > height : z < height)) height = z;
         found = true;
     });

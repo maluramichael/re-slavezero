@@ -100,7 +100,7 @@ RE_TEST(player_moves_on_a_course) {
     steps(walker, world, forward, 30);
     check(near_to(walker.position().z, 20, 0.1f) && walker.position().x > 150, "up a step of 20: " + at(walker));
     steps(walker, world, forward, 90);
-    check(near_to(walker.position().x, 284, 0.5f), "the wall stops it a radius away: " + at(walker));
+    check(walker.position().x <= 284 && walker.position().x > 284 - 5.6f, "the wall stops it less than a step short: " + at(walker));
     steps(walker, world, back, 150);
     check(near_to(walker.position().z, 0, 0.1f), "down the step again: " + at(walker));
 
@@ -165,8 +165,10 @@ RE_TEST_DATA(player_walks_m01_a) {
     const sz::Camera behind = sz::follow_camera(world, runner.position(), runner.yaw(), runner.pitch());
     check(near_to(behind.position.y, -2191.0f, 0.2f) && near_to(behind.position.z, 298, 0.1f),
           "after 140 frames forward the original's camera was at y -2191: " + std::to_string(behind.position.y));
-    steps(runner, world, forward, 10);
-    check(near_to(runner.position().z, 270.3f, 4), "then up onto what stands there, as the original: " + at(runner));
+    // A beam 32 high crosses the street: walking into it the mech pulls itself up (original: feet 270.3).
+    steps(runner, world, forward, 20);
+    check(near_to(runner.position().z, 270.3f, 1) && near_to(runner.position().y, -2045.51f, 6),
+          "then up onto what stands there, as the original: " + at(runner));
 
     // Strafing off the start: the original was at x 1135.24 after 20 frames and down on the same ledge after 25.
     sz::Player strafer = player;
@@ -175,14 +177,17 @@ RE_TEST_DATA(player_walks_m01_a) {
     steps(strafer, world, left, 5);
     check(near_to(strafer.position().z, 223.6f, 0.1f), "on the ledge the original comes down to: " + at(strafer));
 
-    // Over the kerb of the street and back.
-    // ponytail: further out, at the shop front, the original walks 15 units closer than the engine can.
-    sz::Player side({1308.25f, -2354.45f, 238}, 90);
-    side.step(world, {});
-    steps(side, world, left, 32);
-    check(side.position().z < 230, "down over the kerb beside the street: " + at(side));
-    steps(side, world, right, 32);
-    check(near_to(side.position().z, 238, 1), "and up again: " + at(side));
+    // Where the original came to stand walking sideways into the walls: a step short of them, not pushed up to them.
+    const std::pair<float, float> walls[] = {{-2699.0f, 1325.76f}, {-2502.94f, 1336.84f}, {-2045.51f, 1320.08f}};
+    for (const auto& [y, x] : walls) {
+        sz::Player walker({1247.3f, y, y > -2100 ? 270.3f : 238}, 90);
+        walker.step(world, {});
+        steps(walker, world, right, 20);
+        check(near_to(walker.position().x, x, 0.2f), "stops where the original did: " + at(walker));
+    }
+
+    steps(strafer, world, right, 30);
+    check(near_to(strafer.position().z, 238, 1), "and up onto the street again: " + at(strafer));
 
     steps(player, world, forward, 100);
     sz::Player east = player;

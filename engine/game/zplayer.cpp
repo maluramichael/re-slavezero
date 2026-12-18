@@ -17,7 +17,8 @@ constexpr float kPitchLimit = 70;
 constexpr float kRadius = 16, kHeight = 70;
 const std::vector<float> kBalls = {16.19f, 44.45f};
 constexpr float kStepUp = 25;   // highest step the mech walks up
-constexpr float kPoint = 0.1f;  // the floor is what lies under the middle of the feet
+// What is higher it pulls itself onto, walking into it: this high at most, this fast per tick, this far ahead.
+constexpr float kHoistReach = 33, kHoist = 1, kHoistAhead = 20.7f;
 constexpr float kSnap = 5;      // this far below the feet the floor takes them at once, more on a slope
 constexpr float kLost = 5000;   // ponytail: this far below its start it is put back; death comes with health
 // Upward speed below which a fall is hard enough for its own landing.
@@ -74,6 +75,15 @@ void Player::step(const World& world, const Keys& keys) {
 
     const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
     const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
+    // ponytail: the original plays slave0_hoist and takes about as long; here the mech only moves the same way.
+    if (hoisting_) {
+        position_.z = std::min(ledge_.z, position_.z + ticks * kHoist);
+        if (position_.z >= ledge_.z) position_ = ledge_;
+        hoisting_ = position_.z < ledge_.z;
+        walked_ = 0;
+        return;
+    }
+
     float ceiling = 0;
     const bool roofed = world.ceiling(position_.x, position_.y, position_.z + kRadius, kRadius, ceiling);
 
@@ -83,17 +93,9 @@ void Player::step(const World& world, const Keys& keys) {
         play("slave0_jump_big_rise", 1, false);
     }
 
-    float floor = 0, step = 0;
-    bool grounded = world.floor(position_.x, position_.y, position_.z + kStepUp, kPoint, floor);
-    // On the way up a step the body rests on it before the middle is over it.
-    if (climbing_) {
-        climbing_ = world.floor(position_.x, position_.y, position_.z + kStepUp, kRadius, step) &&
-                    (!grounded || step > floor + 0.1f);
-        if (climbing_) {
-            floor = step;
-            grounded = true;
-        }
-    }
+    float floor = 0;
+    // The lower ball carries: a floor holds the mech until it is a radius past its edge.
+    const bool grounded = world.floor(position_.x, position_.y, position_.z + kStepUp, kRadius, floor);
     if (state_ == State::Air) {
         const float old = fall_;
         fall_ -= ticks * kGravity;
@@ -122,7 +124,7 @@ void Player::step(const World& world, const Keys& keys) {
             state_ = State::Air;
             fall_ = 0;
             play("slave0_jump_big_fall", 1, false);
-        } else if (above > std::max(kSnap, walked_ + kPoint)) {  // a slope up to 45 degrees is walked down
+        } else if (above > std::max(kSnap, walked_ + 0.1f)) {  // a slope up to 45 degrees is walked down
             position_.z = std::max(floor, position_.z - std::min(ticks * kSettle, 20.0f));
         } else {
             position_.z = floor;
@@ -147,18 +149,19 @@ void Player::step(const World& world, const Keys& keys) {
         if (state_ != State::Air && progress(flat) < 0.999f * (move.x * move.x + move.y * move.y)) {
             const Vec3 high = world.slide({position_.x, position_.y, position_.z + kStepUp}, move, kBalls, kRadius);
             if (progress(high) > progress(flat) + 0.001f) to = high;
-        }
-        const bool raised = to.z > position_.z;
-        position_.x = to.x;
-        position_.y = to.y;
-        if (state_ != State::Air) {
-            if (raised && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, step) && step > position_.z) {
-                position_.z = step;
-                climbing_ = true;
-            } else if (world.floor(to.x, to.y, position_.z + kStepUp, kPoint, floor) && floor > position_.z) {
-                position_.z = floor;
+            const float x = position_.x + std::cos(radians) * kHoistAhead;
+            const float y = position_.y + std::sin(radians) * kHoistAhead;
+            if (forward && (!roofed || position_.z + kHoistReach + kHeight < ceiling) && progress(to) <= 0 &&
+                world.floor(x, y, position_.z + kHoistReach, kRadius, floor) && floor > position_.z + kStepUp) {
+                ledge_ = {x, y, floor};
+                hoisting_ = true;
             }
         }
+        position_.x = to.x;
+        position_.y = to.y;
+        if (state_ != State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, floor) &&
+            floor > position_.z)
+            position_.z = floor;
     }
 
     if (state_ == State::Air) return;

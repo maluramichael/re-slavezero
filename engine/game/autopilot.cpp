@@ -129,9 +129,12 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     std::vector<size_t> order;
     for (size_t i = 0; i < enemies.size(); ++i)
         if (enemies[i].dead < 0) order.push_back(i);
-    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-        return flat(start_, enemies[a].position) < flat(start_, enemies[b].position);
-    });
+    // What is close by is finished first, or a way back to it may be missing later.
+    const auto far = [&](size_t i) {
+        const float near = flat(player.position(), enemies[i].position);
+        return near < 400 ? near - 100000 : flat(start_, enemies[i].position);
+    };
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
     const auto reaches = [&](const Vec3& feet, size_t i) {
         const Enemy& enemy = enemies[i];
         if (can_hit(world, feet, i, battle)) return true;
