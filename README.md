@@ -8,24 +8,41 @@ An own engine for Slave Zero (Infogrames, 1999), to be written in C++ for Window
 
 ## Status
 
-Early exploration. There is nothing to play yet: no window, no menu, no engine. What exists:
+Engine skeleton. There is nothing to play yet. What exists:
 
-- a check of the game's data containers (models, level regions, textures)
+- readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
+- a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
+- `-shot` to write a frame to a file without showing a window
 - notes on the file formats, the missions and a plan up to the end of the first mission
 
-## Tools
+## Requirements
 
-The tools are Python scripts run with [uv](https://docs.astral.sh/uv/). `tools/formats.py` needs the game folder of your own copy.
+To run: Windows XP or later. The XP target is checked at build time only, not yet on an XP machine.
+
+To build: Windows 10 or later, Visual Studio 2022 with the `v141_xp` toolset, CMake 3.20 or newer, git,
+[uv](https://docs.astral.sh/uv/). The tests with game data need the files of your own CD.
+
+## Build
 
 ```
-uv run --no-project python -I tools/test_formats.py
-uv run --no-project python -I tools/formats.py "<game folder>"
+uv run --no-project python -I tools/setup.py <image of your CD>
+uv run --no-project python -I tools/build.py
 ```
+
+The first command needs 7-Zip and unpacks the game data to `.local/game`. The second builds
+`.local/build/bin/Release/slavezero.exe` and runs the tests. It shows a test picture:
+
+```
+slavezero.exe [-renderer d3d9|gdi|auto] [-background] [-shot picture.bmp]
+```
+
+`tools/check.ps1` checks format, lint, the tests under AddressSanitizer and memory leaks.
 
 ## Documentation
 
 The notes are in German.
 
+- [docs/architecture.md](docs/architecture.md): how the engine is built (English)
 - [docs/exploration.md](docs/exploration.md): game data, file formats, the original program
 - [docs/plan.md](docs/plan.md): the way to a playable first mission
 - [docs/spielwissen.md](docs/spielwissen.md): missions, weapons and enemies
@@ -33,4 +50,4 @@ The notes are in German.
 
 ## Legal
 
-Slave Zero and its trademarks belong to their respective rights holders. This project is not affiliated with or endorsed by them. Licensed under Apache-2.0, see `LICENSE` and `NOTICE`.
+Slave Zero and its trademarks belong to their respective rights holders. This project is not affiliated with or endorsed by them. Licensed under Apache-2.0, see `LICENSE` and `NOTICE`; third party code in `THIRD_PARTY.md`.

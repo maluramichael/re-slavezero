@@ -1,0 +1,170 @@
+// d3d9.dll is loaded at run time, so the program also starts where DirectX 9 is missing.
+#include <windows.h>
+
+#include <d3d9.h>
+
+#include <cstdio>
+#include <cstring>
+
+#include "gfx/renderer.h"
+
+namespace sz {
+namespace {
+
+struct Release {
+    void operator()(IUnknown* p) const { p->Release(); }
+};
+template <class T>
+using Com = std::unique_ptr<T, Release>;
+
+struct Vertex {
+    float x, y, z, rhw;
+    DWORD color;
+};
+constexpr DWORD kVertexFormat = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
+
+std::string failed(const char* what, HRESULT result) {
+    char text[96];
+    std::snprintf(text, sizeof(text), "%s failed (0x%08lx)", what, static_cast<unsigned long>(result));
+    return text;
+}
+
+class D3d9Renderer : public Renderer {
+public:
+    explicit D3d9Renderer(HWND window) : window_(window) {}
+    ~D3d9Renderer() override {
+        device_.reset();
+        d3d_.reset();
+        if (library_) FreeLibrary(library_);
+    }
+
+    bool create(std::string& error) {
+        library_ = LoadLibraryW(L"d3d9.dll");
+        if (!library_) return error = "d3d9.dll is missing", false;
+        using Create = IDirect3D9*(WINAPI*)(UINT);
+        const auto create = reinterpret_cast<Create>(GetProcAddress(library_, "Direct3DCreate9"));
+        d3d_.reset(create ? create(D3D_SDK_VERSION) : nullptr);
+        if (!d3d_) return error = "Direct3DCreate9 failed", false;
+        RECT client = {};
+        GetClientRect(window_, &client);
+        parameters_.Windowed = TRUE;
+        parameters_.SwapEffect = D3DSWAPEFFECT_DISCARD;
+        parameters_.BackBufferFormat = D3DFMT_UNKNOWN;  // the desktop format
+        parameters_.BackBufferWidth = client.right > 0 ? client.right : 1;
+        parameters_.BackBufferHeight = client.bottom > 0 ? client.bottom : 1;
+        parameters_.hDeviceWindow = window_;
+        parameters_.PresentationInterval = D3DPRESENT_INTERVAL_ONE;
+        // ponytail: software vertex processing suits pre-transformed triangles; try hardware once meshes are drawn.
+        // FPU_PRESERVE: without it Direct3D drops all double arithmetic to single precision.
+        IDirect3DDevice9* device = nullptr;
+        const HRESULT result =
+            d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window_,
+                               D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &parameters_, &device);
+        if (FAILED(result)) return error = failed("CreateDevice", result), false;
+        device_.reset(device);
+        return true;
+    }
+
+    const char* name() const override { return "d3d9"; }
+
+    bool begin_frame(uint32_t clear) override {
+        RECT client = {};
+        GetClientRect(window_, &client);
+        if (client.right <= 0 || client.bottom <= 0) return false;
+        const HRESULT state = device_->TestCooperativeLevel();
+        if (state == D3DERR_DEVICELOST) return false;
+        // No default pool resources yet, so a reset needs nothing released or rebuilt.
+        if (state == D3DERR_DEVICENOTRESET || static_cast<UINT>(client.right) != parameters_.BackBufferWidth ||
+            static_cast<UINT>(client.bottom) != parameters_.BackBufferHeight) {
+            parameters_.BackBufferWidth = client.right;
+            parameters_.BackBufferHeight = client.bottom;
+            if (FAILED(device_->Reset(&parameters_))) return false;
+        }
+        device_->Clear(0, nullptr, D3DCLEAR_TARGET, clear, 1.0f, 0);
+        if (FAILED(device_->BeginScene())) return false;
+        // Reset() restores the defaults, so the state is set every frame.
+        device_->SetRenderState(D3DRS_LIGHTING, FALSE);
+        device_->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        device_->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
+        device_->SetRenderState(D3DRS_DITHERENABLE, FALSE);
+        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        device_->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        device_->SetFVF(kVertexFormat);
+        return true;
+    }
+
+    void draw(const Triangle* triangles, size_t count) override {
+        std::vector<Vertex> vertices;
+        vertices.reserve(count * 3);
+        for (size_t i = 0; i < count; ++i)
+            for (int k = 0; k < 3; ++k)
+                // Direct3D 9 samples at whole coordinates, the interface at pixel centres: shift by half a pixel.
+                vertices.push_back({snap16(triangles[i].x[k]) - 0.5f, snap16(triangles[i].y[k]) - 0.5f, 0.0f, 1.0f,
+                                    triangles[i].color});
+        if (count)
+            device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(count), vertices.data(), sizeof(Vertex));
+    }
+
+    void end_frame(Image* capture) override {
+        device_->EndScene();
+        if (capture) read_back(*capture);  // before Present: afterwards the back buffer is undefined
+        device_->Present(nullptr, nullptr, nullptr, nullptr);
+    }
+
+private:
+    // Leaves `out` empty when the frame cannot be read.
+    void read_back(Image& out) {
+        out = Image{};
+        IDirect3DSurface9* raw = nullptr;
+        if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &raw))) return;
+        const Com<IDirect3DSurface9> back(raw);
+        D3DSURFACE_DESC desc = {};
+        back->GetDesc(&desc);
+        const bool wide = desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8;
+        if (!wide && desc.Format != D3DFMT_R5G6B5) return;
+        if (FAILED(device_->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &raw,
+                                                        nullptr)))
+            return;
+        const Com<IDirect3DSurface9> copy(raw);
+        D3DLOCKED_RECT locked = {};
+        if (FAILED(device_->GetRenderTargetData(back.get(), copy.get())) ||
+            FAILED(copy->LockRect(&locked, nullptr, D3DLOCK_READONLY)))
+            return;
+        out.width = static_cast<int>(desc.Width);
+        out.height = static_cast<int>(desc.Height);
+        out.pixels.resize(static_cast<size_t>(desc.Width) * desc.Height);
+        for (UINT row = 0; row < desc.Height; ++row) {
+            const uint8_t* line = static_cast<const uint8_t*>(locked.pBits) + row * locked.Pitch;
+            uint32_t* to = &out.pixels[static_cast<size_t>(row) * desc.Width];
+            for (UINT col = 0; col < desc.Width; ++col) {
+                if (wide) {
+                    uint32_t pixel;
+                    std::memcpy(&pixel, line + col * 4, 4);
+                    to[col] = pixel & 0xFFFFFF;
+                } else {
+                    uint16_t pixel;
+                    std::memcpy(&pixel, line + col * 2, 2);
+                    const uint32_t r = pixel >> 11, g = (pixel >> 5) & 63, b = pixel & 31;
+                    to[col] = (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+                }
+            }
+        }
+        copy->UnlockRect();
+    }
+
+    HWND window_;
+    HMODULE library_ = nullptr;
+    Com<IDirect3D9> d3d_;
+    Com<IDirect3DDevice9> device_;
+    D3DPRESENT_PARAMETERS parameters_ = {};
+};
+
+}  // namespace
+
+std::unique_ptr<Renderer> make_d3d9_renderer(HWND__* window, std::string& error) {
+    auto renderer = std::make_unique<D3d9Renderer>(window);
+    if (!renderer->create(error)) return nullptr;
+    return renderer;
+}
+
+}  // namespace sz

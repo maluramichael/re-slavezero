@@ -8,7 +8,7 @@
   "project": "re-slavezero",
   "targets": ["Windows"],
   "approach": "Own C++ engine written from the file formats and observed behaviour, with no code from the original programs; reads the player's own copy of the game data.",
-  "notes": "Exploration: a tool checks the data containers. Nothing to play yet.",
+  "notes": "Engine skeleton: reads the game archives and draws a test picture with two renderers. Nothing to play yet.",
   "help": ["playtesting", "bug reports"],
   "maintainers": [{ "name": "maluramichael", "link": "https://github.com/maluramichael" }],
   "tags": ["engine-reimplementation"]

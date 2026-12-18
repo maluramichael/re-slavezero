@@ -3,7 +3,8 @@
 limit() puts the current process into a Windows job. Children inherit it, a process over its limit gets a
 MemoryError or dies, and when the first process ends, whatever it left running ends with it.
 
-uv run tools/guard.py   self-check
+uv run tools/guard.py             self-check
+uv run tools/guard.py <command>   run a command inside the limit
 """
 
 import ctypes
@@ -46,6 +47,9 @@ def limit(process_gb=1.5, total_gb=16):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:]:
+        limit()
+        raise SystemExit(subprocess.run(sys.argv[1:]).returncode)
     limit(0.5, 1)
     big = [sys.executable, "-c", "x = bytearray(700 << 20)"]
     small = [sys.executable, "-c", "x = bytearray(100 << 20)"]

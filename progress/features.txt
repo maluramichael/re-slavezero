@@ -1,0 +1,59 @@
+# Funktionen des Spiels und ihr Nachweis, Grundlage für tools/progress.py (Playbook Abschnitt 16).
+# Je Zeile: Bereich | Funktion (englisch, erscheint so im README) | Testfälle (kommagetrennt) oder "-"
+# Eine Funktion zählt als erledigt, wenn alle genannten Fälle im letzten vollen Testlauf bestanden haben.
+# "-" heißt: noch kein Nachweis, zählt als offen. Bereiche folgen docs/plan.md und docs/spielwissen.md.
+
+Data | Read the ZIP archives and chunk containers of all missions | assets_zip_stored_and_deflated,assets_missions_all
+Data | Decode all textures | -
+Data | Read the game values (.dat) and texts | -
+Data | Read levels (.reg) and models (.con) | -
+
+Graphics | Direct3D 9 renderer with software fallback | gfx_soft_top_left,gfx_d3d9_matches_soft
+Graphics | Screenshot from the command line | app_shot_same_picture_from_both_renderers
+Graphics | Textured level geometry | -
+Graphics | Animated models | -
+Graphics | Effects: explosions, projectiles, particles | -
+Graphics | Any resolution, scaling, fullscreen | -
+
+Interface | Main menu and new game | -
+Interface | HUD: health, ammunition, boss bars, arrows | -
+Interface | Options and key bindings | -
+Interface | Modern mouse and keyboard controls | -
+
+Player | Walking, turning, jumping, collision | -
+Player | Follow camera and first person view | -
+Player | Fist, stomp and picking up objects | -
+
+Combat | Ballistic weapons | -
+Combat | Energy weapons | -
+Combat | Missile weapons with lock-on | -
+Combat | Pickups and repairs | -
+Combat | Enemy sentinels, vehicles and infantry | -
+Combat | Destructible buildings and objects | -
+Combat | Bosses | -
+Combat | Difficulty levels | -
+
+Missions | Triggers, paths, counters, doors and messages | -
+Missions | Mission 1: Comm Tower | -
+Missions | Mission 2: Lower City | -
+Missions | Mission 3: Lab Attack | -
+Missions | Mission 4: Sewer War | -
+Missions | Mission 5: Escort Run | -
+Missions | Mission 7: Trainwreck | -
+Missions | Mission 8: Embryos | -
+Missions | Mission 9: High Climb | -
+Missions | Mission 11: Dropships | -
+Missions | Mission 12: Exo Rescue | -
+Missions | Mission 13: Dmat Rifle | -
+Missions | Mission 14: Upper City | -
+Missions | Mission 15: Apocalypse and ending | -
+Missions | Save and load | -
+
+Sound | Effects, ambience and speech (.wav, .wv2) | -
+Sound | Music | -
+Sound | Intro and cut scenes | -
+
+Multiplayer | Network game on the twelve maps | -
+
+Extras | Launcher | -
+Extras | Installer | -

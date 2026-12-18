@@ -1,0 +1,38 @@
+// Reader for the game's ZIP archives: stored and deflated entries, no ZIP64, no encryption.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace sz {
+
+struct ZipEntry {
+    std::string name;
+    uint32_t crc = 0;
+    uint32_t packed = 0;
+    uint32_t size = 0;
+    uint32_t header = 0;  // offset of the local header
+    uint16_t method = 0;
+};
+
+// Throws std::runtime_error on anything it cannot read.
+class ZipArchive {
+public:
+    explicit ZipArchive(const std::string& path);
+
+    const std::vector<ZipEntry>& entries() const { return entries_; }
+    // Unpacked content, checked against the stored CRC.
+    std::vector<uint8_t> read(const ZipEntry& entry);
+
+private:
+    std::vector<uint8_t> bytes(uint64_t at, size_t count);
+
+    std::string path_;
+    std::ifstream file_;
+    uint64_t length_ = 0;
+    std::vector<ZipEntry> entries_;
+};
+
+}  // namespace sz

@@ -1,0 +1,6 @@
+add_executable(slavezero WIN32 main.cpp slavezero.rc)
+target_compile_options(slavezero PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX>")
+target_link_libraries(slavezero PRIVATE slavezero_engine)
+if(NOT RE_CHECK)
+  target_link_options(slavezero PRIVATE /SUBSYSTEM:WINDOWS,5.01)
+endif()

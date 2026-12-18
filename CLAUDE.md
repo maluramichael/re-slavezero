@@ -1,6 +1,6 @@
 # re-slavezero
 
-Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Stand: Exploration, noch keine Engine.
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Stand: Engine-Gerüst (Schritt 1 von `docs/plan.md`), noch nichts zu spielen.
 
 ## Regeln
 
@@ -26,7 +26,16 @@ Die Sitzungen von Karte #5304 (Hauptmenü) und später von der Karte zu Schritt 
 | Daten, Formate, Original-Programm | `docs/exploration.md` |
 | Missionen, Waffen, Gegner | `docs/spielwissen.md` |
 | Fremde Projekte und Lizenzen | `docs/quellen.md` |
+| Aufbau der Engine | `docs/architecture.md` |
+| Funktionsliste | `progress/features.txt` |
 | Container prüfen | `tools/formats.py` |
-| Tests | `uv run --no-project python -I tools/test_formats.py`, `.../guard.py` |
+| Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |
+| Bauen und testen | `uv run --no-project python -I tools/build.py [--no-test] [Testname]` |
+| Format, Lint, ASan, Lecks | `pwsh -File tools/check.ps1 [-Fix] [-Full -All]` |
+| Python-Prüfungen | `uv run --no-project python -I tools/test_formats.py`, `.../guard.py` |
+
+Hooks je Klon einschalten: `git config core.hooksPath .githooks`.
+
+Fenster, Tests und `-shot` laufen unsichtbar und stumm (`SLAVEZERO_BACKGROUND`). Neues an der Renderer-Schnittstelle behält `gfx_d3d9_matches_soft`.
 
 Gemeinsames Handbuch im Nachbarordner `../re-playbook` (`HANDBUCH.md`, `templates/`).
