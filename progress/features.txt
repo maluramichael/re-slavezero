@@ -25,7 +25,7 @@ Interface | Modern mouse and keyboard controls | player_keys_from_the_options_fi
 
 Player | Walking, turning, jumping, collision | player_moves_on_a_course,player_walks_m01_a,app_player_walks
 Player | Follow camera | player_walks_m01_a
-Player | First person view | -
+Player | First person view | player_moves_on_a_course
 Player | Fist and stomp | battle_weapons_on_a_floor
 Player | Picking up and throwing objects | -
 

@@ -93,6 +93,16 @@ bool Autopilot::leads_on(const World& world, int from) {
     return nodes_[static_cast<size_t>(from)].leads_on > 0;
 }
 
+namespace {
+
+// What the picture is aimed with, without the trembling after a landing: chasing that would never settle.
+Camera steady_camera(const World& world, const Player& player, const Vec3& feet) {
+    return player.first_person() ? head_camera(feet, player.yaw(), player.pitch())
+                                 : follow_camera(world, feet, player.yaw(), player.pitch());
+}
+
+}  // namespace
+
 bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, const Battle& battle) const {
     const Enemy& enemy = battle.enemies()[index];
     const Vec3 middle = enemy.middle();
@@ -222,7 +232,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             range_[index] = flat(feet, enemy.position) * 0.6f;
             firing_ = 0;
         }
-        const Camera camera = follow_camera(world, feet, player.yaw(), player.pitch());
+        const Camera camera = steady_camera(world, player, feet);
         const Vec3 to = enemy.middle();
         const float yaw = heading(camera.position, to);
         look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
@@ -255,7 +265,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     if (breaking_) {
         for (const Prop& prop : battle.props()) {
             if (!armed || !can_break(world, feet, prop)) continue;
-            const Camera camera = follow_camera(world, feet, player.yaw(), player.pitch());
+            const Camera camera = steady_camera(world, player, feet);
             const Vec3 to = prop.middle();
             look(pad, player, heading(camera.position, to),
                  std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);

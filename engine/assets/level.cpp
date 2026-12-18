@@ -222,10 +222,10 @@ PartPose part_pose(const Model& part, const std::string& animation, float time, 
 }
 
 PartPose blend(const PartPose& from, const PartPose& to, float weight) {
-    return {slerp(from.turn, to.turn, weight),
-            {from.offset.x + (to.offset.x - from.offset.x) * weight,
-             from.offset.y + (to.offset.y - from.offset.y) * weight,
-             from.offset.z + (to.offset.z - from.offset.z) * weight}};
+    return {
+        slerp(from.turn, to.turn, weight),
+        {from.offset.x + (to.offset.x - from.offset.x) * weight, from.offset.y + (to.offset.y - from.offset.y) * weight,
+         from.offset.z + (to.offset.z - from.offset.z) * weight}};
 }
 
 Matrix part_place(const Model& part, const PartPose& pose) {

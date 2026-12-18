@@ -674,7 +674,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (start_.empty()) start_.push_back(player);
     ++steps_;
     if (dead() && ++dead_ > kStayDead) {
+        const bool view = player.first_person();
         player = start_.front();
+        player.set_first_person(view);
         arms_.health = 100;
         dead_ = -1;
     }

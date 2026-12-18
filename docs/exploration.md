@@ -107,14 +107,16 @@ Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101
 | 119 | Ecken je 12 Bytes: u, v, `u32` Punkt |
 | 120 | Texturname je Polygon, 32 Bytes; leer heißt `phoney64` |
 | 104, 105, 106 | Animationen des Teils (unten) |
-| 107 bis 116, 121, 125 | offen (116: Kugeln) |
+| 116 | Kugeln je 20 Bytes: Mitte (3 `float`), Radius, `u32` Flags; mit Flag `0x1` steht eine Kugel der Figur im Weg |
+| 107 bis 115, 121, 125 | offen |
 
 Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht damit wie im Original):
 
 - Satz 104: je Animation 128 Bytes. Name (32 Bytes), ab 36 Länge (`float`, in Takten), ab 40 Zahl und erster Schlüssel der Verschiebungen (106), ab 48 dasselbe für die Drehungen (105).
-- Satz 105: Drehschlüssel je 36 Bytes: Zeit, Quaternion (x, y, z, w), Stützpunkt der Kurve. Satz 106: Verschiebungen je 40 Bytes: Zeit, Vektor, zwei Stützpunkte.
+- Satz 105: Drehschlüssel je 36 Bytes: Zeit, Quaternion (x, y, z, w), Stützpunkt der Kurve (ein zweites Quaternion). Satz 106: Verschiebungen je 40 Bytes: Zeit, ankommende Tangente, abgehende Tangente, Lage (je 3 `float`). Die Lage steht also ab Byte 28.
 - Drehung und Verschiebung kommen auf die Lage des Teils aus Satz 103: `Teil = Drehung x Lage`, dazu die Verschiebung.
-- Die Engine rechnet zwischen den Schlüsseln geradlinig; die Stützpunkte und das Überblenden zwischen zwei Animationen (im Original 10 bis 70 Takte) sind nicht umgesetzt.
+- Zwischen zwei Schlüsseln rechnet das Original Drehungen mit `squad` (`slerp(slerp(q0, q1, t), slerp(s0, s1, t), 2t(1-t))`) und Verschiebungen als Hermite-Kurve. Die Engine ebenso.
+- Beim Wechsel der Animation blendet das Original über (Aufrufe von `ChangeAnim` in `zPlayer.dll`: 5 bis 70 Takte, meist 20). Die Engine blendet aus der angehaltenen alten Haltung: 20 Takte, seitwärts 15, Landen, Fallen und Stampfen 10.
 
 Die Matrix der Wurzel ist die Lage beim Bauen und wird nicht angewandt, es gilt die des Objekts. Ein Kind liegt relativ zum Elternteil: `Welt = Kind x Eltern` (Zeilenvektoren).
 
@@ -188,13 +190,35 @@ Aus dem Code: je Takt vorwärts 1,4, rückwärts 0,5, seitwärts 1,4, Absprung 3
 
 Objekte der Region, an denen die Figur nicht anstößt (Flags der Instanz): `0x4` bewegt sich, `0x80` Zierde, `0x400` Wasser. Versteckt (`0x40`) und zugleich `0x10000` hält nur Gegner auf (`invisoramp01`, die Blockierkästen); andere versteckte Objekte halten auch die Figur auf.
 
-Die Engine prüft die Figur als zwei Kugeln (Radius 16) gegen Wände und den Punkt unter der Mitte gegen den Boden. Das ist eine Näherung, keine Nachbildung der Kollision des Originals. Bekannte Abweichungen:
+### Wände, Boden, Kanten
 
-- Bewegliche Objekte (Laternen, Fahrzeuge) halten die Figur nicht auf, im Original schon.
-- An der Ladenfront neben dem Startsteg von `m01_a` kommt das Original 15 Einheiten näher heran.
-- An der Brückenkante am Start fällt die Figur zwei Bilder früher als im Original.
+Aus dem Programm gelesen (`0x41adc0`, `0x42e4a0`) und am Kameraprotokoll Bild für Bild geprüft:
 
-Verfolgerkamera: Drehpunkt 60 über den Füßen, 80 dahinter. Beim Blick nach unten rückt sie heran (bis 20), dazu kommt ein Fünftel des Blickwinkels als Höhe. Steht eine Wand dazwischen, rückt sie davor. Das Wackeln beim Aufsetzen und die Ich-Ansicht fehlen.
+- Ein Schritt, der in einer angelaufenen Wand enden würde, wird nicht gemacht, sondern an ihr entlang gedreht, höchstens dreimal. Die Figur rückt also nicht bis an die Wand auf.
+- Geprüft wird eine Kugel (Radius 16) gegen die Fläche, die um den Radius vergrößert ist, mit eckigen Ecken.
+- Ein Boden trägt, bis die Mitte einen Radius über seine Kante hinaus ist.
+- Was höher als eine Stufe ist (bis 33), zieht sich die Figur beim Dagegenlaufen hoch. Das Original spielt dabei `slave0_hoist`; die Engine hebt nur die Figur an.
+
+Die Engine hält seitwärts auf 0,1 Einheiten dort, wo das Original hält, und fällt an der Brückenkante am Start im selben Bild.
+
+### Was im Weg steht
+
+- Straßenlaternen halten auch im Original nicht auf (Flag `0x80`), die frühere Angabe war falsch.
+- Fahrzeuge halten mit den Kugeln ihres Modells auf (Satz 116, Flag `0x1`). In der Engine tun das Panzer, APC und FireFly, solange sie leben.
+- Bewusst anders: Der zivile Verkehr hält nicht auf. In der Engine steht er still, im Original ist er längst weitergefahren.
+- Bewusst anders: An der Ladenfront neben dem Startsteg von `m01_a` kam das Original 15 Einheiten näher heran. Das ist keine Kollision: das Levelskript sprengt das Gebäude, während man die Straße entlanggeht. Die Engine führt noch keine Auslöser aus, das Gebäude bleibt stehen (folgt mit den Karten zu Auslösern und zerstörbaren Gebäuden).
+
+### Kamera der Figur
+
+Verfolgerkamera: Drehpunkt 60 über den Füßen, 80 dahinter. Beim Blick nach unten rückt sie heran (bis 20), dazu kommt ein Fünftel des Blickwinkels als Höhe. Steht eine Wand dazwischen, rückt sie davor.
+
+Ich-Ansicht: Das Original wählt sie mit `Fly Mode=3` in `szOptions.ini` (Optionsmenü, keine Taste). Das Auge sitzt bei geradem Blick 2,4 vor und 63,4 über den Füßen und wandert mit dem Blickwinkel mit dem Kopf (am Original gemessen, Szenario `first_person`), das Bild neigt sich um das 1,4-fache des Zielwinkels. Die Engine liest dieselbe Einstellung und schaltet mit modernen Tasten zusätzlich mit V um, weil die Optionsseite fehlt. Das Mitwippen des Kopfes in anderen Animationen fehlt.
+
+Wackeln beim Aufsetzen (`zPlayer.dll`, `wCamera.dll`): Fällt die Figur schneller als 3 je Takt auf, wackelt die Kamera 80 Takte lang, alle 6 Takte ein neuer zufälliger Versatz, anfangs höchstens 6 Einheiten, abklingend. Beginn und Ende stimmen bildgenau, die Zufallswerte sind eigene.
+
+### Licht der Figur
+
+Noch anders als im Original: Die Figur hat eine feste Helligkeit statt der Lichtquellen des Levels. Die Lichtquellen kommen mit der Arbeit an "Zeichnen und Licht", danach bekommt die Figur ihr Licht daraus.
 
 Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
 

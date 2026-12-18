@@ -21,7 +21,7 @@ Voraussetzungen:
 
 ## Szenario
 
-Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Missions/` (ohne Angabe startet der Vorspann `m00_intro`), jede Zeile, die mit einer Zahl beginnt, ist ein Schritt: `<Bild> <Befehl> [Werte]`.
+Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Missions/` (ohne Angabe startet der Vorspann `m00_intro`), `option <Name>=<Wert>` setzt eine Zeile der `szOptions.ini` des Laufs (etwa `option Fly Mode=3`, die Ich-Ansicht), jede Zeile, die mit einer Zahl beginnt, ist ein Schritt: `<Bild> <Befehl> [Werte]`.
 
 | Befehl | Wirkung |
 |---|---|

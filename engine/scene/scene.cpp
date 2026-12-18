@@ -315,7 +315,8 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
         }
         for (const Model& child : model.children) {
             PartPose pose = part_pose(child, animation, time, loop);
-            if (from.weight < 1) pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
+            if (from.weight < 1)
+                pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
             walk(child, multiply(part_place(child, pose), world));
         }
     };

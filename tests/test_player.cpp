@@ -115,10 +115,11 @@ RE_TEST(player_moves_on_a_course) {
     // A vehicle's ball stops the mech like a wall; what is already in it can still get out.
     sz::World open{std::vector<sz::Vec3>{}};
     open.set_balls({{{50, 0, 16}, 20}});
-    const float near = open.slide({0, 0, 0}, {12, 0, 0}, {16}, 16).x, stuck = open.slide({12, 0, 0}, {12, 0, 0}, {16}, 16).x,
+    const float near = open.slide({0, 0, 0}, {12, 0, 0}, {16}, 16).x,
+                stuck = open.slide({12, 0, 0}, {12, 0, 0}, {16}, 16).x,
                 leaving = open.slide({30, 0, 0}, {-12, 0, 0}, {16}, 16).x;
-    check(near == 12 && stuck == 12 && leaving == 18,
-          "a ball is in the way: " + std::to_string(near) + " " + std::to_string(stuck) + " " + std::to_string(leaving));
+    check(near == 12 && stuck == 12 && leaving == 18, "a ball is in the way: " + std::to_string(near) + " " +
+                                                          std::to_string(stuck) + " " + std::to_string(leaving));
 
     sz::Player faller({0, 450, 0}, 90);
     faller.step(world, {});
@@ -151,7 +152,8 @@ RE_TEST(player_animation_between_keys) {
     const sz::Matrix half = sz::part_place(part, "wave", 5, false);
     check(near_to(half.m[0], 0.707f, 0.001f) && near_to(half.m[1], 0.707f, 0.001f) && near_to(half.m[12], 1, 0.001f),
           "half way");
-    check(near_to(sz::part_place(part, "wave", 2.5f, false).m[12], 0.3125f, 0.001f), "eases out of a key without tangent");
+    check(near_to(sz::part_place(part, "wave", 2.5f, false).m[12], 0.3125f, 0.001f),
+          "eases out of a key without tangent");
     const sz::PartPose start = sz::part_pose(part, "wave", 0, false), end = sz::part_pose(part, "wave", 10, false);
     check(near_to(sz::blend(start, end, 0.25f).offset.x, 0.5f, 0.001f), "a quarter into a change of animation");
     check(near_to(sz::part_place(part, "wave", 15, true).m[12], 1, 0.001f), "starts over");

@@ -25,9 +25,9 @@ Camera follow_camera(const World& world, const Vec3& position, float yaw, float 
 // The eye moves with the head as the mech looks up and down: measured in the original, angle, ahead, above the feet.
 // ponytail: the standing mech's; its head also bobs with the other animations, which this leaves out.
 Camera head_camera(const Vec3& position, float yaw, float pitch, float shake) {
-    constexpr float kEye[][3] = {{-70, 21.8f, 48.2f},  {-55, 16.9f, 45.5f},  {-43, 12.1f, 46.4f}, {-31, 12.5f, 52.5f},
-                                 {-19, 10.2f, 58.1f},  {-7, 5.6f, 62.1f},    {0, 2.4f, 63.4f},    {9, 1.2f, 63.5f},
-                                 {21, -5.1f, 63.0f},   {33, -10.1f, 60.0f},  {45, -13.3f, 55.2f}, {57, -14.3f, 49.6f},
+    constexpr float kEye[][3] = {{-70, 21.8f, 48.2f}, {-55, 16.9f, 45.5f}, {-43, 12.1f, 46.4f}, {-31, 12.5f, 52.5f},
+                                 {-19, 10.2f, 58.1f}, {-7, 5.6f, 62.1f},   {0, 2.4f, 63.4f},    {9, 1.2f, 63.5f},
+                                 {21, -5.1f, 63.0f},  {33, -10.1f, 60.0f}, {45, -13.3f, 55.2f}, {57, -14.3f, 49.6f},
                                  {70, -12.3f, 43.4f}};
     size_t i = 1;
     while (i + 1 < std::size(kEye) && kEye[i][0] < pitch) ++i;
@@ -36,8 +36,8 @@ Camera head_camera(const Vec3& position, float yaw, float pitch, float shake) {
     const float above = kEye[i - 1][2] + (kEye[i][2] - kEye[i - 1][2]) * share;
     const Vec3 level = camera_at(position, yaw, 0).forward;
     // The view turns 1.4 times as far as the mech's aim, as in the original.
-    Camera camera = camera_at({position.x + level.x * ahead, position.y + level.y * ahead, position.z + above}, yaw,
-                              pitch * 1.4f);
+    Camera camera =
+        camera_at({position.x + level.x * ahead, position.y + level.y * ahead, position.z + above}, yaw, pitch * 1.4f);
     camera.position.x += camera.right.x * shake;
     camera.position.y += camera.right.y * shake;
     camera.position.z += shake;

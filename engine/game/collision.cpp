@@ -132,7 +132,8 @@ Vec3 World::slide(const Vec3& from, const Vec3& move, const std::vector<float>& 
                 for (const float height : heights) {
                     const Vec3 d = {x - ball.at.x, y - ball.at.y, at.z + height - ball.at.z};
                     const float flat = std::hypot(d.x, d.y), reach = radius + ball.radius;
-                    if (nx != 0 || ny != 0 || flat <= 0 || dot(d, d) >= reach * reach || step.x * d.x + step.y * d.y >= 0)
+                    if (nx != 0 || ny != 0 || flat <= 0 || dot(d, d) >= reach * reach ||
+                        step.x * d.x + step.y * d.y >= 0)
                         continue;
                     nx = d.x / flat;
                     ny = d.y / flat;
