@@ -14,6 +14,10 @@ Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-
 - Such-, Build- und Parallelläufe setzen eine harte Speichergrenze: in Python `guard.limit()` aus `tools/guard.py`.
 - Prozesse nur über die eigene PID beenden, nie nach Namensmuster.
 
+## Offene Pflicht
+
+Die Sitzungen von Karte #5304 (Hauptmenü) und später von der Karte zu Schritt 6 legen die fehlenden Karten an: `docs/plan.md`, Abschnitt "Karten". Sind alle angelegt, diesen Absatz löschen.
+
 ## Wo was liegt
 
 | | |
