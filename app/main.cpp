@@ -325,7 +325,7 @@ void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Option
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at);
         stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
-        return draw_frame(renderer, &stage.scene, sz::follow_camera(world, at, player.yaw(), player.pitch()), &overlay,
+        return draw_frame(renderer, &stage.scene, sz::follow_camera(world, at, player.yaw(), player.pitch(), player.shake()), &overlay,
                           capture);
     };
     if (!options.shot.empty()) {

@@ -39,6 +39,7 @@ public:
 
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
+    float shake() const { return shake_; }  // how far a landing throws the camera off, to the right and up
     float pitch() const { return pitch_; }  // positive up
     State state() const { return state_; }
     // For Scene::pose.
@@ -55,6 +56,8 @@ private:
     bool hoisting_ = false;             // pulling itself onto ledge_
     Vec3 ledge_{};
     float walked_ = 0;  // way of the last step over the ground
+    float shake_ = 0, quake_ = 0, quaked_ = 0;  // quake_: ticks left, quaked_: since the last new offset
+    uint32_t noise_ = 1;
     State state_ = State::Idle;
     std::string animation_;
     float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows

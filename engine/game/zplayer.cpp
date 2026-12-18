@@ -23,6 +23,8 @@ constexpr float kSnap = 5;     // this far below the feet the floor takes them a
 constexpr float kLost = 5000;  // ponytail: this far below its start it is put back; death comes with health
 // Upward speed below which a fall is hard enough for its own landing.
 constexpr float kHardLanding = -6;
+// The camera trembles after coming down faster than this: a new offset every other step, this far at first, fading.
+constexpr float kShakeFall = -3, kShake = 6, kShakeTicks = 80, kShakeHold = 6;
 constexpr float kRadians = 3.14159265f / 180;
 
 }  // namespace
@@ -102,6 +104,10 @@ void Player::step(const World& world, const Keys& keys) {
         if (roofed && fall_ > 0 && ceiling < position_.z + ticks * fall_ + kHeight) fall_ = 0;
         if (grounded && fall_ <= 0 && position_.z + ticks * fall_ < floor) {
             const bool hard = fall_ < kHardLanding;
+            if (old < kShakeFall) {
+                quake_ = kShakeTicks + ticks;
+                quaked_ = kShakeHold;
+            }
             position_.z = floor;
             fall_ = 0;
             state_ = State::Idle;
@@ -116,6 +122,17 @@ void Player::step(const World& world, const Keys& keys) {
                 if (fall_ <= 1 && animation_ == "slave0_jump_big_rise") play("slave0_jump_big_apex", 1, false);
                 if (fall_ < 0 && time_ >= 40) play("slave0_jump_big_fall", 1, false);
             }
+        }
+    }
+    if (quake_ > 0) {
+        quake_ -= ticks;
+        quaked_ += ticks;
+        if (quake_ <= 0) {
+            shake_ = 0;
+        } else if (quaked_ >= kShakeHold) {
+            quaked_ = 0;
+            noise_ = noise_ * 214013 + 2531011;
+            shake_ = (static_cast<float>(noise_ >> 16 & 0x7fff) / 16383.5f - 1) * kShake * quake_ / kShakeTicks;
         }
     }
     if (state_ != State::Air) {

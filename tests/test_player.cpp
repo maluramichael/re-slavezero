@@ -93,6 +93,13 @@ RE_TEST(player_moves_on_a_course) {
 
     const auto flown = jump(world, player, {});
     check(near_to(flown.first, 114.25f, 0.1f), "jumps 114.25 high: " + std::to_string(flown.first));
+    float shook = std::fabs(player.shake());
+    check(shook > 0 && shook <= 6, "the camera trembles on landing: " + std::to_string(shook));
+    for (int i = 0; i < 24; ++i) {
+        player.step(world, {});
+        shook = std::max(shook, std::fabs(player.shake()));
+    }
+    check(shook <= 6 && player.shake() == 0, "and is still again after 80 ticks");
     check(near_to(static_cast<float>(flown.second), 34, 1), "lands after 34 frames: " + std::to_string(flown.second));
 
     sz::Player walker({0, 0, 0}, 0);  // facing +x
