@@ -10,7 +10,7 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 ## Status
 
 <!-- status:start -->
-**Features: 20 of 52 (38 %).** Data 4/4, Graphics 4/6, Interface 4/6, Player 3/5, Combat 5/10, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-18 21:45, details in [docs/progress.md](docs/progress.md).
+**Features: 21 of 53 (40 %).** Data 4/4, Graphics 5/7, Interface 4/6, Player 3/5, Combat 5/10, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-19 00:03, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
