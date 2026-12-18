@@ -232,7 +232,7 @@ private:
         device_->SetTextureStageState(1, D3DTSS_ALPHAOP, light ? D3DTOP_SELECTARG1 : D3DTOP_DISABLE);
         device_->SetRenderState(D3DRS_ALPHABLENDENABLE, blend != Blend::Opaque);
         device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-        device_->SetRenderState(D3DRS_DESTBLEND, blend == Blend::Additive ? D3DBLEND_ONE : D3DBLEND_INVSRCALPHA);
+        device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
         device_->SetRenderState(D3DRS_ZENABLE, depth == Depth::Off ? D3DZB_FALSE : D3DZB_TRUE);
         device_->SetRenderState(D3DRS_ZWRITEENABLE, depth == Depth::TestAndWrite);
     }

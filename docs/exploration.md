@@ -124,14 +124,23 @@ Ohne Modell bleiben in `m01_a` sieben Namen (`flashing light`, `center orange sp
 
 ### Zeichnen und Licht
 
-Aus dem Zeichencode (`0x423070`, `0x423240`) gelesen: Texturflag `0x1` mischt nach Alpha, `0x4` addiert, `0x40` halbiert die Deckung, Polygonflag `0x8` halbiert sie auch.
+Aus dem Zeichencode (`0x423070`, `0x423240`) gelesen: Texturflag `0x1` mischt nach Alpha, `0x4` verlangt Addieren, `0x40` halbiert die Deckung, Polygonflag `0x8` halbiert sie auch. Gemessen: der Direct3D-Treiber des Originals addiert nie, `0x4` mischt dort nach Alpha wie `0x1` (Tank im Hauptmenü).
 
 Gemessen an Bildern des Originals (`oracle.md`):
 
 - Flächen mit Lichtkarte: Textur x Lichtkarte, ohne Verdopplung.
-- Flächen ohne Lichtkarte und ohne Flag `0x10` beleuchtet das Original je Eckpunkt aus den Lichtquellen (`0x4347f0`, nicht weiter gelesen). Die Engine rechnet Textur x 0,2.
+- Flächen ohne Lichtkarte und ohne Flag `0x10` beleuchtet das Original je Eckpunkt (`0x4347f0`): Grundlicht 0,1, dazu die Lichtquellen, die gerade leben (Skripte, Explosionen). Deckende Flächen erscheinen doppelt so hell (0,2), durchsichtige nicht (0,1). Die Engine rechnet nur das Grundlicht.
+- In den Missionsdaten steht keine Liste fester Lichtquellen (vermutet: das feste Licht steckt ganz in den Lichtkarten).
 
-Offen: animierte Texturen (die Engine zeigt das erste Bild, am Neonschild in `m01_a` sichtbar), Verkleinerungsstufen, Nebel.
+### Gebäude
+
+Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenige Einheiten auseinander: das Objekt selbst, `<name>_static` mit Lichtkarten und `<name>_husk` als Ruine. Solange es steht, zeigt das Original die `_static`-Fassung (gemessen an `m01_a`). Die Engine zeichnet Ruine und graues Doppel nicht und lässt Gebäude noch nicht einstürzen.
+
+### Animierte Texturen
+
+Eine `.tex`-Datei trägt im Kopf die Zahl ihrer Bilder, die Bilder folgen aufeinander, bei Flag `0x8` jedes mit seinen Verkleinerungsstufen. Das Original startet jede mit 15 Bildern je Sekunde (`0x4051da`, Wechsel in `0x403520`); Skripte können das Tempo ändern (vermutet).
+
+Offen: das Flackern der Neonschilder (Deckkraft-Animation im Modell, Datensatz 110), wandernde Texturen (Objektflags `0x8`, `0x10`, `0x20`), Verkleinerungsstufen, Nebel.
 
 ### Kamera
 

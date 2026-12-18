@@ -10,22 +10,34 @@
 
 namespace sz {
 
-Texture read_tex(const std::vector<uint8_t>& data) {
+Texture read_tex(const std::vector<uint8_t>& data, int frame) {
     constexpr size_t kHeader = 16;
-    constexpr uint32_t k1555 = 0x80, k8888 = 0x200, kGrey = 0x800, kMaxSide = 2048;
+    constexpr uint32_t k1555 = 0x80, k8888 = 0x200, kGrey = 0x800, kMips = 0x8, kMaxSide = 2048, kMaxFrames = 256;
     if (data.size() < kHeader) throw std::runtime_error("truncated .tex");
-    const uint32_t width = u32(&data[0]), height = u32(&data[4]), flags = u32(&data[12]);
+    const uint32_t width = u32(&data[0]), height = u32(&data[4]), frames = u32(&data[8]), flags = u32(&data[12]);
     const size_t bytes = (flags & k8888) ? 4 : (flags & k1555) ? 2 : (flags & kGrey) ? 1 : 0;
     if (!bytes) throw std::runtime_error("unknown .tex pixel format");
     if (!width || !height || width > kMaxSide || height > kMaxSide || data.size() - kHeader < width * height * bytes)
         throw std::runtime_error("broken .tex size");
+    // The frames follow each other, each with its smaller levels down to 1 x 1 behind it.
+    size_t step = width * height * bytes;
+    for (uint32_t w = width, h = height; (flags & kMips) && (w > 1 || h > 1);) {
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+        step += w * h * bytes;
+    }
+    if (frame < 0 || (frame > 0 && (static_cast<uint32_t>(frame) >= std::min(frames, kMaxFrames) ||
+                                    data.size() - kHeader < frame * step + width * height * bytes)))
+        throw std::runtime_error("no such .tex frame");
     Texture out;
     out.width = static_cast<int>(width);
     out.height = static_cast<int>(height);
     out.flags = flags;
+    out.frames = static_cast<int>(std::max(1u, std::min(frames, kMaxFrames)));
     out.pixels.resize(static_cast<size_t>(width) * height);
     for (uint32_t row = 0; row < height; ++row) {
-        const uint8_t* from = &data[kHeader + static_cast<size_t>(height - 1 - row) * width * bytes];  // bottom first
+        const uint8_t* from =
+            &data[kHeader + frame * step + static_cast<size_t>(height - 1 - row) * width * bytes];  // bottom first
         uint32_t* to = &out.pixels[static_cast<size_t>(row) * width];
         for (uint32_t col = 0; col < width; ++col) {
             if (bytes == 1) {

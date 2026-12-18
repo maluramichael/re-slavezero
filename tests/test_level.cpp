@@ -282,6 +282,41 @@ RE_TEST_CASE_(level_m01_a_like_original, true, SLAVEZERO_ORACLE) {
         moved.position.x += 20;
         const double right = same(engine, original, left_out), wrong = same(picture(moved), original, left_out);
         std::printf("  m01_a %s: %.1f %% like the original, %.1f %% from 20 units aside\n", name, right, wrong);
-        check(right >= 80 && right > wrong + 10, std::string(name) + ": " + std::to_string(right));
+        check(right >= 95 && right > wrong + 10, std::string(name) + ": " + std::to_string(right));
     }
+}
+
+// The tank behind the main menu: layers of water in front of a mech, seen through them as the original shows them.
+RE_TEST_CASE_(level_menu_tank_like_original, true, SLAVEZERO_ORACLE) {
+    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/menu-1/menu.bmp");
+    check(!original.pixels.empty(), "picture of the original (tools/oracle.py menu)");
+    if (original.pixels.empty()) return;
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu");
+    scene.upload(*renderer);
+    const sz::Instance* eye = scene.find("menu_start_1");
+    if (!eye) return check(false, "no camera for the menu");
+    const auto picture = [&](double seconds, const sz::Camera& camera) {
+        sz::Image image;
+        if (renderer->begin_frame(0)) {
+            scene.draw(*renderer, camera, 640, 480, seconds);
+            renderer->end_frame(&image);
+        }
+        return image;
+    };
+    const sz::Image engine = picture(0, sz::camera_from(eye->matrix));
+    if (engine.width != 640) return check(false, "no picture");
+    // Far below lies water, 30 frames long: it looks different half a second later and the same after the last frame.
+    const sz::Instance* water = scene.find("s_waterfloor");
+    if (!water) return check(false, "no water below the menu");
+    const sz::Camera down = sz::camera_at({water->matrix.m[12], water->matrix.m[13], water->matrix.m[14] + 20}, 0, -89);
+    const sz::Image start = picture(0, down);
+    check(picture(0.5, down).pixels != start.pixels, "animated water stands still");  // dark: a few steps of colour
+    check(picture(2, down).pixels == start.pixels, "animation does not start over");
+    const std::vector<Area> beside_the_tank = {{0, 0, 445, 480}, {445, 360, 640, 480}};
+    const double share = same(engine, original, beside_the_tank);
+    std::printf("  menu tank: %.1f %% like the original\n", share);
+    check(share >= 95, "tank: " + std::to_string(share));
 }

@@ -92,6 +92,11 @@ RE_TEST(menu_readers) {
     check(narrow.pixels[0] == 0xFF000800u && narrow.pixels[1] == 0x00FF0000u, "16 bit 1555");
     check(throws([] { sz::read_tex(tex(0, {0, 0, 0, 0})); }), "unknown format");
     check(throws([] { sz::read_tex(tex(0x200, {1, 2, 3, 4})); }), "pixels cut off");
+    std::vector<uint8_t> moving = tex(0x200, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16});
+    moving[8] = 2;  // two frames of 1 x 2
+    const sz::Texture second = sz::read_tex(moving, 1);
+    check(second.frames == 2 && second.pixels[0] == 0x100F0E0Du && second.pixels[1] == 0x0C0B0A09u, "second frame");
+    check(throws([&] { sz::read_tex(moving, 2); }), "frame past the end");
 
     std::vector<uint8_t> dat;
     for (const uint32_t v : {0u, 0u, 16u, 1u, 0u, 1u, 1u, 1u, 4u, 0u}) add32(dat, v);

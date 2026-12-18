@@ -105,8 +105,11 @@ struct Scene::Loader {
         std::vector<uint8_t> data;
         if (!textures.read(name + ".tex", data) && !textures.read("phoney64.tex", data))
             throw std::runtime_error("missing texture: " + name);
+        const int first = static_cast<int>(scene.images_.size());
         scene.images_.push_back(read_tex(data));
-        return images[name] = static_cast<int>(scene.images_.size()) - 1;
+        const int frames = scene.images_.back().frames;
+        for (int i = 1; i < frames; ++i) scene.images_.push_back(read_tex(data, i));  // the frames stand in a row
+        return images[name] = first;
     }
 
     // The mission brings most templates, the rest lies in the gallery.
@@ -169,8 +172,7 @@ struct Scene::Loader {
             face.sky = sky;
             face.hidden = false;
             const uint32_t flags = scene.images_[face.texture].flags;
-            if (flags & kTexAlpha) face.surface.blend = Blend::Alpha;
-            if (flags & kTexAdditive) face.surface.blend = Blend::Additive;
+            if (flags & (kTexAlpha | kTexAdditive)) face.surface.blend = Blend::Alpha;
             // The texture and the polygon can each take half of the opacity away.
             float alpha = 255;
             if (flags & kTexHalf) alpha /= 2;
@@ -181,7 +183,8 @@ struct Scene::Loader {
             face.surface.depth = sky ? Depth::Off : opaque ? Depth::TestAndWrite : Depth::Test;
             const bool fullbright = (polygon.flags & kPolygonFullbright) != 0;
             const bool lit = light && opaque && !fullbright;
-            if (!lit && !fullbright && !sky) face.surface.shade = unlit;
+            if (!lit && !fullbright && !sky)
+                face.surface.shade = static_cast<uint8_t>(opaque ? unlit : (unlit + 1) / 2);
             int light_x = 0, light_y = 0;
             if (lit) face.light = place_light(region, *light, light_x, light_y);
             face.normal = rotate(polygon.normal, place);
@@ -210,6 +213,22 @@ struct Scene::Loader {
         for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky, unlit);
     }
 
+    // A building that can fall (script zbuilding) stands in its region up to three times: the object itself,
+    // "<name>_static" with light maps and "<name>_husk", its ruin. While it stands the original shows the static one.
+    // ponytail: buildings do not fall yet; once they do, the husk takes the place of the static one.
+    static bool unseen(const Region& region, const Instance& instance) {
+        const bool building = instance.script == "zbuilding";
+        if (!building && !ends_with(instance.name, "_husk")) return false;
+        for (const Instance& other : region.instances) {
+            const Instance &owner = building ? instance : other, &twin = building ? other : instance;
+            if (owner.script != "zbuilding" || twin.name != owner.name + (building ? "_static" : "_husk")) continue;
+            const float x = owner.matrix.m[12] - twin.matrix.m[12], y = owner.matrix.m[13] - twin.matrix.m[13];
+            const float z = owner.matrix.m[14] - twin.matrix.m[14];
+            if (x * x + y * y + z * z < 16 * 16) return true;  // they are placed by hand, a few units apart
+        }
+        return false;
+    }
+
     void add(const Region& region, bool sky) {
         for (const Instance& instance : region.instances) {
             scene.instances_.push_back(instance);
@@ -231,6 +250,7 @@ struct Scene::Loader {
                 scene.moving_solid_.push_back(std::move(own));
                 continue;
             }
+            if (unseen(region, instance)) continue;
             int shadow = instance.shadow;
             add(*model, instance.matrix, region, shadow, sky);
         }
@@ -328,7 +348,9 @@ void Scene::upload(Renderer& renderer) {
         handles_.push_back(renderer.add_texture(image.width, image.height, image.pixels.data()));
 }
 
-void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height) const {
+void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds) const {
+    // ponytail: every animated texture runs at the original's starting speed; its scripts can change that.
+    const auto tick = static_cast<uint64_t>(seconds * 15);
     const float focal = static_cast<float>(std::max(width, height)) / 2;
     const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
     // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
@@ -379,7 +401,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                                 c.v, c.lu, c.lv});
         }
         Surface surface = face.surface;
-        surface.texture = handles_[face.texture];
+        surface.texture = handles_[face.texture + static_cast<int>(tick % images_[face.texture].frames)];
         surface.light = face.light < 0 ? -1 : handles_[face.light];
         renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
     };

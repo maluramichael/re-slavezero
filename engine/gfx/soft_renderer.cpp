@@ -191,7 +191,6 @@ private:
                 const int below = static_cast<int>(out >> shift & 255);
                 int value = argb[i];
                 if (surface.blend == Blend::Alpha) value = (value * alpha + below * (255 - alpha) + 127) / 255;
-                if (surface.blend == Blend::Additive) value = std::min(255, (value * alpha + 127) / 255 + below);
                 color |= static_cast<uint32_t>(value) << shift;
             }
             out = color;

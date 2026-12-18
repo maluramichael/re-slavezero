@@ -49,7 +49,8 @@ public:
 
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
-    void draw(Renderer& renderer, const Camera& camera, int width, int height) const;
+    // `seconds` since the start picks the frame of animated textures.
+    void draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds = 0) const;
 
     // The first placed object of this name, nullptr: none.
     const Instance* find(const std::string& name) const;

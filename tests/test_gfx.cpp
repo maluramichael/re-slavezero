@@ -105,7 +105,7 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
         quad(20, 20, 64, 64, 0.5f, {texture});
         quad(40, 40, 64, 64, 0.25f, {light});  // behind the wall: only where the wall is not
         quad(100, 140, 64, 64, 1, {texture, -1, 255, 128, sz::Blend::Alpha, sz::Depth::Test});
-        quad(200, 140, 64, 64, 1, {texture, -1, 128, 255, sz::Blend::Additive, sz::Depth::Test});
+        quad(200, 140, 64, 64, 1, {texture, -1, 128, 255, sz::Blend::Alpha, sz::Depth::Test});
         renderer.end_frame(&image);
         return image;
     };

@@ -8,13 +8,14 @@
 
 namespace sz {
 
-// How a surface with this texture is drawn.
+// How a surface with this texture is drawn. 0x4 asks for adding, the original's Direct3D driver blends it by alpha.
 constexpr uint32_t kTexAlpha = 0x1, kTexAdditive = 0x4, kTexHalf = 0x40;
 
 struct Texture {
     int width = 0, height = 0;
     std::vector<uint32_t> pixels;  // 0xAARRGGBB, rows from the top
     uint32_t flags = 0;            // of the .tex file, see kTex...
+    int frames = 1;                // of the .tex file, above 1: animated
 };
 
 // Section name to key to value, texts in Latin-1.
@@ -29,8 +30,8 @@ struct Font {
     Glyph glyphs[256];
 };
 
-// First frame of a .tex file: 32 bit BGRA, 16 bit ARGB1555 or 8 bit grey.
-Texture read_tex(const std::vector<uint8_t>& data);
+// One frame of a .tex file, the first by default: 32 bit BGRA, 16 bit ARGB1555 or 8 bit grey.
+Texture read_tex(const std::vector<uint8_t>& data, int frame = 0);
 Dat read_dat(const std::vector<uint8_t>& data);
 Font read_font(const std::vector<uint8_t>& text);
 

@@ -37,7 +37,7 @@ struct Vertex {
     float u, v, lu, lv;
 };
 
-enum class Blend : uint8_t { Opaque, Alpha, Additive };
+enum class Blend : uint8_t { Opaque, Alpha };
 enum class Depth : uint8_t { TestAndWrite, Test, Off };
 
 struct Surface {

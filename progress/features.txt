@@ -12,6 +12,7 @@ Graphics | Direct3D 9 renderer with software fallback | gfx_soft_top_left,gfx_d3
 Graphics | Screenshot from the command line | app_shot_same_picture_from_both_renderers
 Graphics | Textured level geometry | gfx_textured_d3d9_matches_soft,level_m01_a_like_original
 Graphics | Animated models | player_animation_between_keys,app_player_walks
+Graphics | Animated textures | menu_readers,level_menu_tank_like_original
 Graphics | Effects: explosions, projectiles, particles | -
 Graphics | Any resolution, scaling, fullscreen | -
 

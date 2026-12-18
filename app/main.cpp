@@ -145,7 +145,8 @@ bool write_bmp(const std::wstring& path, const sz::Image& image) {
 bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera, const sz::Image* over,
                 sz::Image* capture) {
     if (!renderer.begin_frame(0)) return false;
-    if (scene) scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight);
+    // A picture taken for a file shows the animations at their start, so that it can be repeated.
+    if (scene) scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight, capture ? 0 : GetTickCount() * 0.001);
     if (over) renderer.picture(*over);
     renderer.end_frame(capture);
     return true;
