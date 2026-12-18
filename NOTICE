@@ -6,3 +6,6 @@ redistribute this code, keep this notice and credit Michael Malura.
 
 Game data and trademarks belong to their respective rights holders and are not
 covered by this license. No game data is included.
+
+zlib 1.4 (https://github.com/madler/zlib), zlib license
+Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
