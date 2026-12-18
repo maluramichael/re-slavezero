@@ -29,6 +29,8 @@ Die Sitzung der Karte zu Schritt 6 (#5336) legt die Karten zu den Schritten 7 un
 | Aufbau der Engine | `docs/architecture.md` |
 | Vergleichsbilder aus dem Original | `tools/oracle.py <Szenario>`, `docs/oracle.md` |
 | Funktionsliste | `progress/features.txt` |
+| Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
+| Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |
 | Menü | `engine/menu/`, Maße in `docs/exploration.md` |
 | Container prüfen | `tools/formats.py` |
 | Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |

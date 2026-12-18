@@ -4,11 +4,11 @@
   "wikidata": "Q7539174",
   "system": "PC (Windows)",
   "type": "port",
-  "status": "exploring",
+  "status": "in-progress",
   "project": "re-slavezero",
   "targets": ["Windows"],
   "approach": "Own C++ engine written from the file formats and observed behaviour, with no code from the original programs; reads the player's own copy of the game data.",
-  "notes": "Engine skeleton: reads the game archives and draws a test picture with two renderers. Nothing to play yet.",
+  "notes": "Main menu works; the levels of all missions can be viewed with a free camera. No mission can be played yet.",
   "help": ["playtesting", "bug reports"],
   "maintainers": [{ "name": "maluramichael", "link": "https://github.com/maluramichael" }],
   "tags": ["engine-reimplementation"]

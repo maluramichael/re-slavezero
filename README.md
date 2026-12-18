@@ -3,10 +3,17 @@
 <!-- links:start -->
 [![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=re-slavezero) [![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=re-slavezero)
 <!-- links:end -->
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original programs and no game data.
 
 ## Status
+
+<!-- status:start -->
+**Features: 7 of 46 (15 %).** Data 3/4, Graphics 3/6, Interface 1/4, Player 0/3, Combat 0/8, Missions 0/15, Sound 0/3, Multiplayer 0/1, Extras 0/2. As of 2026-12-18 19:23, details in [docs/progress.md](docs/progress.md).
+
+![Progress](docs/progress.svg)
+<!-- status:end -->
 
 The main menu works and levels can be looked at. There is no mission to play yet. What exists:
 
@@ -16,6 +23,18 @@ The main menu works and levels can be looked at. There is no mission to play yet
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
 - `-shot` to write a frame to a file without showing a window
 - notes on the file formats, the missions and a plan up to the end of the first mission
+
+## Screenshots
+
+Taken from the engine with `tools/shots.ps1`. The pictures show data of the original game.
+
+<!-- gallery:start -->
+| | |
+|---|---|
+| ![Main menu in front of its 3D scene](docs/images/menu.jpg)<br>Main menu in front of its 3D scene | ![Comm Tower, where the mission starts](docs/images/m01-start.jpg)<br>Comm Tower, where the mission starts |
+| ![Comm Tower, camera of the opening](docs/images/m01-scene.jpg)<br>Comm Tower, camera of the opening | ![Lab Attack, seen with the free camera](docs/images/m03.jpg)<br>Lab Attack, seen with the free camera |
+| ![Embryos, seen with the free camera](docs/images/m08.jpg)<br>Embryos, seen with the free camera | ![Dropships, seen with the free camera](docs/images/m11.jpg)<br>Dropships, seen with the free camera |
+<!-- gallery:end -->
 
 ## Requirements
 
@@ -43,7 +62,21 @@ The mouse selects, Enter or a click activates, Esc goes back.
 
 `-level m01_a` shows a level with a free camera: W A S D move, space and C go up and down, arrows and mouse turn, + and - change the speed, Enter writes the camera position to the log, Esc ends.
 
-`tools/check.ps1` checks format, lint, the tests under AddressSanitizer and memory leaks.
+`tools/check.ps1` checks format, lint and the tests under AddressSanitizer, with `-Full` also for memory leaks.
+
+## Layout
+
+| Folder | What is in it |
+|---|---|
+| `engine/` | readers for the game files, renderers, scene, menu, window |
+| `app/` | the program and its command line |
+| `tests/` | tests, some of them need the game data |
+| `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |
+| `docs/` | notes on the game and the engine |
+
+## Sources
+
+Existing work on the game and its formats, with licenses, is listed in [docs/quellen.md](docs/quellen.md). The engine is built on [anvil](https://github.com/maluramichael/anvil) and zlib, see `THIRD_PARTY.md`.
 
 ## Documentation
 

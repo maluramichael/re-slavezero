@@ -65,3 +65,4 @@ everywhere.
 | read another file format | `engine/assets/` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
 | build and test | `tools/build.py`; format, lint, AddressSanitizer: `tools/check.ps1` |
+| update the pictures and the progress chart of the README | `tools/shots.ps1` with `docs/images/shots.txt`, `tools/progress.py` |
