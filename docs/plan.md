@@ -53,6 +53,18 @@ Epic #5301, die Karten sind nacheinander gesperrt:
 | 8 | #5386, wartet auf #5385 |
 | 9 | #5337, wartet nur auf Schritt 4, damit er die anderen nicht aufhält |
 
-Schritt 7 ist für eine Sitzung zu groß: seine Sitzung zerlegt ihn zuerst in Kinder. Schritt 8 legt danach die Zerlegung für `m02` bis `m15` an.
+Schritt 7 ist in Teile zerlegt, jeder wartet auf den vorigen:
+
+| Teil | Karte | Inhalt | Prüfkriterium |
+|---|---|---|---|
+| 7a | #5394 | `zTrigger`, `zCounter`, `zTimer`, `zPath`, Gegner brechen durch Auslöser auf | Test: ein Auslöser in `m01_a` weckt seine Gegner |
+| 7b | #5395 | `zDoor`, `zBuilding`, `zHyena`, `zAnimPlayer` | Tests je Objekt, Autopilot besiegt auch die Hyenas |
+| 7c | #5396 | Generatoren, `zLevel`, Meldungen, Sieg, Niederlage, Wechsel nach `m01_b` | Autopilot kommt von `m01_a` nach `m01_b` |
+| 7d | #5397 | Titan (`zTitan`), `zWalker` | Autopilot besiegt den Titan |
+| Rest | #5385 | Speichern und Laden, Autopilot spielt die ganze Mission | Test über die ganze Mission |
+
+Noch ohne Karte: die Kamerafahrten in der Mission (`zFMA`), zum Durchspielen nicht nötig. #5385 legt sie an.
+
+Schritt 8 legt danach die Zerlegung für `m02` bis `m15` an.
 
 Zu Schritt 9 (#5337): Das Repo ist öffentlich unter github.com/maluramichael/re-slavezero. Die zwei Commits der Machbarkeitsprobe (aus Skript-DLLs nachgebauter Code und seine Entfernung) sind vor der Veröffentlichung aus `master` genommen worden. Der alte Stand liegt nur auf dem eigenen Server, `.githooks/pre-push` lehnt ihn ab.
