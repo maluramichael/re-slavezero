@@ -27,6 +27,13 @@ public:
         for (size_t i = 0; i < count; ++i) fill(triangles[i]);
     }
 
+    void picture(const Image& image) override {
+        const int columns = std::min(image.width, frame_.width), rows = std::min(image.height, frame_.height);
+        for (int row = 0; row < rows; ++row)
+            std::copy_n(&image.pixels[static_cast<size_t>(row) * image.width], columns,
+                        &frame_.pixels[static_cast<size_t>(row) * frame_.width]);
+    }
+
     void end_frame(Image* capture) override {
         BITMAPINFO info = {};
         info.bmiHeader.biSize = sizeof(info.bmiHeader);

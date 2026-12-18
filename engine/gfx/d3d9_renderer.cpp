@@ -3,6 +3,7 @@
 
 #include <d3d9.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -103,6 +104,27 @@ public:
                                     triangles[i].color});
         if (count)
             device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(count), vertices.data(), sizeof(Vertex));
+    }
+
+    void picture(const Image& image) override {
+        // Made anew each time: a default pool surface would otherwise have to be released before every Reset().
+        // ponytail: one surface per frame is nothing for a menu; keep it once frames matter.
+        IDirect3DSurface9* raw = nullptr;
+        if (FAILED(device_->CreateOffscreenPlainSurface(image.width, image.height, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT,
+                                                        &raw, nullptr)))
+            return;
+        const Com<IDirect3DSurface9> surface(raw);
+        D3DLOCKED_RECT locked = {};
+        if (FAILED(surface->LockRect(&locked, nullptr, 0))) return;
+        for (int row = 0; row < image.height; ++row)
+            std::memcpy(static_cast<uint8_t*>(locked.pBits) + row * locked.Pitch,
+                        &image.pixels[static_cast<size_t>(row) * image.width], static_cast<size_t>(image.width) * 4);
+        surface->UnlockRect();
+        if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &raw))) return;
+        const Com<IDirect3DSurface9> back(raw);
+        const RECT area = {0, 0, std::min<LONG>(image.width, static_cast<LONG>(parameters_.BackBufferWidth)),
+                           std::min<LONG>(image.height, static_cast<LONG>(parameters_.BackBufferHeight))};
+        device_->StretchRect(surface.get(), &area, back.get(), &area, D3DTEXF_NONE);
     }
 
     void end_frame(Image* capture) override {

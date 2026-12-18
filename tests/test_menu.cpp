@@ -1,0 +1,181 @@
+// The files of the main menu, the way through its screens and its pictures against the original.
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "assets/menu_data.h"
+#include "menu/menu.h"
+#include "re/test.h"
+
+using re::test::check;
+
+namespace {
+
+void add32(std::vector<uint8_t>& out, uint32_t v) {
+    for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+void add_text(std::vector<uint8_t>& out, const std::string& text) {
+    out.insert(out.end(), text.begin(), text.end());
+    out.push_back(0);
+}
+
+template <class F>
+bool throws(F&& f) {
+    try {
+        f();
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+    return false;
+}
+
+// 1x2 pixels, the first stored row is the bottom one.
+std::vector<uint8_t> tex(uint32_t flags, const std::vector<uint8_t>& pixels) {
+    std::vector<uint8_t> out;
+    for (const uint32_t v : {1u, 2u, 1u, flags}) add32(out, v);
+    out.insert(out.end(), pixels.begin(), pixels.end());
+    return out;
+}
+
+// The pictures tools/oracle.py took of the original: 32 bit BMP, rows from the top.
+sz::Image read_bmp(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    const std::vector<char> data{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    sz::Image out;
+    if (data.size() != 54 + size_t{640} * 480 * 4) return out;
+    out.width = 640;
+    out.height = 480;
+    out.pixels.resize(size_t{640} * 480);
+    std::memcpy(out.pixels.data(), data.data() + 54, out.pixels.size() * 4);
+    for (uint32_t& pixel : out.pixels) pixel &= 0xFFFFFF;
+    return out;
+}
+
+// Of the pixels the engine lights up, the share the original has in nearly the same colour. The 3D scene behind the
+// menu is not drawn yet, so dark pixels are not compared.
+void compare(sz::Menu& menu, const std::string& name) {
+    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/" + name + ".bmp");
+    check(!original.pixels.empty(), name + ": picture of the original");
+    if (original.pixels.empty()) return;
+    menu.settle();
+    sz::Image engine;
+    menu.render(engine, true);
+    size_t lit = 0, same = 0;
+    for (size_t i = 0; i < engine.pixels.size(); ++i) {
+        const uint32_t a = engine.pixels[i], b = original.pixels[i];
+        if ((a >> 16 & 255) < 50 && (a >> 8 & 255) < 50) continue;
+        ++lit;
+        bool near_enough = true;
+        for (int shift = 0; shift <= 16; shift += 8)
+            near_enough &= std::abs(static_cast<int>(a >> shift & 255) - static_cast<int>(b >> shift & 255)) <= 32;
+        same += near_enough;
+    }
+    std::printf("  menu against the original, %s: %zu of %zu lit pixels\n", name.c_str(), same, lit);
+    check(lit > 2000 && same * 100 >= lit * 85, name + ": " + std::to_string(same) + " of " + std::to_string(lit));
+}
+
+}  // namespace
+
+RE_TEST(menu_readers) {
+    const sz::Texture wide = sz::read_tex(tex(0x200, {1, 2, 3, 4, 5, 6, 7, 8}));
+    check(wide.width == 1 && wide.height == 2 && wide.pixels[0] == 0x08070605u && wide.pixels[1] == 0x04030201u,
+          "32 bit, bottom row first");
+    const sz::Texture narrow = sz::read_tex(tex(0x80, {0x00, 0x7C, 0x20, 0x80}));
+    check(narrow.pixels[0] == 0xFF000800u && narrow.pixels[1] == 0x00FF0000u, "16 bit 1555");
+    check(throws([] { sz::read_tex(tex(0, {0, 0, 0, 0})); }), "unknown format");
+    check(throws([] { sz::read_tex(tex(0x200, {1, 2, 3, 4})); }), "pixels cut off");
+
+    std::vector<uint8_t> dat;
+    for (const uint32_t v : {0u, 0u, 16u, 1u, 0u, 1u, 1u, 1u, 4u, 0u}) add32(dat, v);
+    add_text(dat, "Eng");
+    for (const uint32_t v : {2u, 4u, 3u}) add32(dat, v);
+    add_text(dat, "key");
+    add_text(dat, "ab");
+    check(sz::read_dat(dat)["Eng"]["key"] == "ab", "section, key, value");
+    dat.pop_back();
+    check(throws([&] { sz::read_dat(dat); }), "string cut off");
+
+    const std::string table = "25\r\n20\r\nA\t25\t75 24\r\n# 50 0 21\r\n#scroll 1\r\n";
+    const sz::Font font = sz::read_font({table.begin(), table.end()});
+    check(font.height == 25 && font.space == 20 && font.glyphs['A'].x == 25 && font.glyphs['A'].y == 75 &&
+              font.glyphs['A'].width == 24 && font.glyphs['#'].width == 21 && font.glyphs['B'].width == 0,
+          "font table, commands skipped");
+
+    std::vector<uint8_t> reg(7, 0);
+    add32(reg, 5);
+    reg.insert(reg.end(), {'e', 'y', 'e'});
+    reg.resize(reg.size() + 29);
+    const float matrix[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2.5f, -3, 4, 1};
+    const auto* bytes = reinterpret_cast<const uint8_t*>(matrix);
+    reg.insert(reg.end(), bytes, bytes + sizeof(matrix));
+    const sz::Position at = sz::object_position(reg, "eye");
+    check(at.x == 2.5f && at.y == -3 && at.z == 4, "position of an object");
+    check(throws([&] { sz::object_position(reg, "ey"); }), "only the whole name");
+    reg.resize(reg.size() - 40);
+    check(throws([&] { sz::object_position(reg, "eye"); }), "record cut off");
+}
+
+RE_TEST_DATA(menu_screens) {
+    sz::Menu menu(game_dir);
+    const auto at = [&](sz::Screen screen, const char* label) {
+        check(menu.screen() == screen && menu.selected_label() == label,
+              std::string("expected ") + sz::screen_name(screen) + " " + label + ", got " +
+                  sz::screen_name(menu.screen()) + " " + menu.selected_label());
+    };
+    at(sz::Screen::Main, "New Game");
+    menu.move(320, 285);
+    at(sz::Screen::Main, "Options");
+    menu.move(600, 100);
+    at(sz::Screen::Main, "Options");  // the choice stays where the pointer left it
+    menu.activate();
+    at(sz::Screen::Options, "Audio");
+    menu.activate();
+    at(sz::Screen::Options, "Audio");  // the settings come later
+    menu.click(320, 411);
+    at(sz::Screen::Main, "New Game");
+    menu.activate();
+    at(sz::Screen::Difficulty, "Easy");
+    menu.activate();
+    at(sz::Screen::Mission, "");
+    sz::Image empty;
+    menu.render(empty, true);
+    check(std::all_of(empty.pixels.begin(), empty.pixels.end(), [](uint32_t p) { return p == 0; }), "empty mission");
+    menu.back();
+    menu.move(320, 335);
+    menu.activate();
+    at(sz::Screen::Confirm, "NO");
+    menu.activate();
+    at(sz::Screen::Main, "New Game");
+    check(!menu.quit(), "no does not quit");
+    menu.click(320, 335);
+    menu.click(282, 262);
+    check(menu.quit(), "yes quits");
+}
+
+// Needs the game data and the pictures of the original; the frame's macros name only one of the two.
+RE_TEST_CASE_(menu_picture_like_original, true, SLAVEZERO_ORACLE) {
+    sz::Menu menu(game_dir);
+    // The same way as tools/oracle/scenarios/menu.txt.
+    compare(menu, "menu");
+    menu.move(320, 285);
+    menu.activate();
+    compare(menu, "options");
+    menu.move(320, 411);
+    menu.activate();
+    menu.move(320, 130);
+    menu.activate();
+    compare(menu, "difficulty");
+    menu.move(320, 411);
+    menu.activate();
+    menu.move(320, 335);
+    menu.activate();
+    compare(menu, "quit");
+}

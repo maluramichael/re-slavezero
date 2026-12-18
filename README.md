@@ -4,12 +4,13 @@
 [![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=re-slavezero) [![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=re-slavezero)
 <!-- links:end -->
 
-An own engine for Slave Zero (Infogrames, 1999), to be written in C++ for Windows XP and later. It will read the data files of your own copy of the game. It contains no code from the original programs and no game data.
+An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original programs and no game data.
 
 ## Status
 
-Engine skeleton. There is nothing to play yet. What exists:
+The main menu works. There is no mission to play yet. What exists:
 
+- the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, compared with pictures of the original; the 3D scene behind it is still missing
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
 - `-shot` to write a frame to a file without showing a window
@@ -30,11 +31,13 @@ uv run --no-project python -I tools/build.py
 ```
 
 The first command needs 7-Zip and unpacks the game data to `.local/game`. The second builds
-`.local/build/bin/Release/slavezero.exe` and runs the tests. It shows a test picture:
+`.local/build/bin/Release/slavezero.exe` and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
 
 ```
-slavezero.exe [-renderer d3d9|gdi|auto] [-background] [-shot picture.bmp]
+slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-background] [-shot picture.bmp]
 ```
+
+The mouse selects, Enter or a click activates, Esc goes back.
 
 `tools/check.ps1` checks format, lint, the tests under AddressSanitizer and memory leaks.
 

@@ -15,7 +15,7 @@ Graphics | Animated models | -
 Graphics | Effects: explosions, projectiles, particles | -
 Graphics | Any resolution, scaling, fullscreen | -
 
-Interface | Main menu and new game | -
+Interface | Main menu and new game | menu_screens,menu_picture_like_original,app_autopilot_new_game_and_quit
 Interface | HUD: health, ammunition, boss bars, arrows | -
 Interface | Options and key bindings | -
 Interface | Modern mouse and keyboard controls | -

@@ -1,8 +1,18 @@
-# Main menu (m00_startup), then into the options by mouse and Enter. <frame> <command> [arguments]
+# Main menu (m00_startup) and the screens behind it, by mouse and Enter. <frame> <command> [arguments]
 level m00_startup
 300 shot menu
 310 move 320 285
 340 shot hover
 350 key 13
 500 shot options
-501 quit
+510 move 320 411
+530 key 13
+680 move 320 130
+700 key 13
+850 shot difficulty
+860 move 320 411
+880 key 13
+1030 move 320 335
+1050 key 13
+1180 shot quit
+1181 quit

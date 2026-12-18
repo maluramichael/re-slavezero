@@ -34,6 +34,8 @@ public:
     // Clears a frame of the window's client size. False while nothing can be drawn (minimised, device lost).
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;
+    // Copies the picture to the top left of the frame, one pixel to one pixel.
+    virtual void picture(const Image& image) = 0;
     // Shows the frame; with `capture` also copies it out.
     virtual void end_frame(Image* capture = nullptr) = 0;
 };

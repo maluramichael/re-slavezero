@@ -1,5 +1,6 @@
 // The game window. In background mode it sits off all screens and never takes the focus.
 #pragma once
+#include <vector>
 
 struct HWND__;  // NOLINT(bugprone-reserved-identifier): the type behind HWND
 
@@ -7,6 +8,13 @@ namespace sz {
 
 // SLAVEZERO_BACKGROUND is set (any value but empty and "0"): tests and screenshots while somebody uses the machine.
 bool background_mode();
+
+// Mouse moves and left clicks in client pixels, key presses as Windows virtual key codes.
+struct Input {
+    enum class Kind { Move, Click, Key };
+    Kind kind;
+    int x = 0, y = 0, key = 0;
+};
 
 class Window {
 public:
@@ -19,9 +27,14 @@ public:
     HWND__* handle() const { return handle_; }
     // Handles waiting messages; false once the window was closed.
     bool pump();
+    // What arrived since the last call, oldest first.
+    std::vector<Input> take_input();
+    // The game draws its own pointer.
+    void hide_cursor();
 
 private:
     HWND__* handle_ = nullptr;
+    std::vector<Input> input_;
 };
 
 }  // namespace sz

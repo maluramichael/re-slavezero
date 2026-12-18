@@ -1,6 +1,6 @@
 # re-slavezero
 
-Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: Engine-Gerüst (Schritt 1 von `docs/plan.md`), noch nichts zu spielen.
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: Hauptmenü (Schritte 1 bis 3 von `docs/plan.md`), noch keine Mission.
 
 ## Regeln
 
@@ -16,7 +16,7 @@ Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-
 
 ## Offene Pflicht
 
-Die Sitzungen von Karte #5304 (Hauptmenü) und später von der Karte zu Schritt 6 legen die fehlenden Karten an: `docs/plan.md`, Abschnitt "Karten". Sind alle angelegt, diesen Absatz löschen.
+Die Sitzung der Karte zu Schritt 6 (#5336) legt die Karten zu den Schritten 7 und 8 an: `docs/plan.md`, Abschnitt "Karten". Danach diesen Absatz löschen.
 
 ## Wo was liegt
 
@@ -29,6 +29,7 @@ Die Sitzungen von Karte #5304 (Hauptmenü) und später von der Karte zu Schritt 
 | Aufbau der Engine | `docs/architecture.md` |
 | Vergleichsbilder aus dem Original | `tools/oracle.py <Szenario>`, `docs/oracle.md` |
 | Funktionsliste | `progress/features.txt` |
+| Menü | `engine/menu/`, Maße in `docs/exploration.md` |
 | Container prüfen | `tools/formats.py` |
 | Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |
 | Bauen und testen | `uv run --no-project python -I tools/build.py [--no-test] [Testname]` |

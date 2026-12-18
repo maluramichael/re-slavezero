@@ -1,9 +1,12 @@
 add_library(slavezero_engine STATIC
   assets/chunks.cpp
+  assets/menu_data.cpp
   assets/zip.cpp
+  gfx/canvas.cpp
   gfx/d3d9_renderer.cpp
   gfx/renderer.cpp
   gfx/soft_renderer.cpp
+  menu/menu.cpp
   platform/window.cpp)
 target_include_directories(slavezero_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(slavezero_engine PRIVATE /W4 /WX)

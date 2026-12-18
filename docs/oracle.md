@@ -73,7 +73,7 @@ Grafik-Wrapper von Dege, nicht quelloffen, kostenlos. Er liegt nicht im Repo und
 
 Belegt:
 
-- `menu` (Hauptmenü `m00_startup`, Maus auf "Options", Optionsmenü) und `m01_a` (Ladebild, Eröffnungsszene, Spielbeginn, einige Schritte vorwärts): alle sieben Bilder in zwei Läufen Byte für Byte gleich, auf demselben Rechner.
+- `menu` (Hauptmenü `m00_startup`, Maus auf "Options", Optionsmenü, Schwierigkeit, Rückfrage beim Beenden) und `m01_a` (Ladebild, Eröffnungsszene, Spielbeginn, einige Schritte vorwärts): alle neun Bilder in zwei Läufen Byte für Byte gleich, auf demselben Rechner. Der Testfall `menu_picture_like_original` vergleicht die Menübilder der Engine mit `menu-1`; fehlen sie, wird er als übersprungen gemeldet.
 
 Offen:
 

@@ -43,20 +43,17 @@ Ton und Vorspann stehen im Spiel vorn, werden aber spät gebaut: Sie halten sons
 
 ## Karten
 
-Epic #5301. Angelegt und nacheinander gesperrt: #5302 (Schritt 1), #5303 (Schritt 2), #5304 (Schritt 3).
+Epic #5301, die Karten sind nacheinander gesperrt:
 
-**Noch ohne Karte: Schritte 4 bis 9.** Das Board lässt je Sitzung nur wenige neue Karten in Folge zu. Deshalb:
-
-| Wer | legt vor dem eigenen Abschluss an |
+| Schritt | Karte |
 |---|---|
-| Sitzung von #5304 (Schritt 3) | Schritte 4, 5, 6 und 9 |
-| Sitzung der Karte zu Schritt 6 | Schritte 7 und 8 |
+| 1 bis 3 | #5302, #5303, #5304 |
+| 4, 5, 6 | #5334, #5335, #5336 |
+| 9 | #5337, wartet nur auf Schritt 4, damit er die anderen nicht aufhält |
 
-Alle als Kinder von #5301. Schritte 4 bis 8 jeweils durch den vorigen gesperrt, Schritt 9 nur durch Schritt 4, damit er die anderen nicht aufhält. Je Karte: Warum, Was gebaut wird, Prüfkriterien, Grenzen aus der Tabelle oben, dazu:
+**Noch ohne Karte: Schritte 7 und 8.** Das Board lässt je Sitzung nur wenige neue Karten in Folge zu, deshalb legt sie die Sitzung von #5336 (Schritt 6) vor ihrem Abschluss an: als Kinder von #5301, Schritt 7 durch #5336 gesperrt, Schritt 8 durch Schritt 7. Je Karte: Warum, Was gebaut wird, Prüfkriterien, Grenzen aus der Tabelle oben, dazu:
 
-- Schritt 4: Innenaufbau von `.reg` und `.con` dokumentieren. Alle `.reg` aller Missionen laden ohne Fehler.
-- Schritt 5: Verhalten aus `wCamera.dll` und `zPlayer.dll`, Originalbelegung (`szOptions.ini`, `[Controls]`) und moderne Steuerung (Playbook 9).
-- Schritt 6: Werte aus `SlaveZero.dat` (`[zPlayer]`, `[zBullet]` ...), HUD aus `wHud.dll`.
 - Schritt 7: `zTrigger`, `zPath`, `zCounter`, `zMessage`, `zLevel`, `zDoor`, Speichern und Laden. Zu groß für eine Sitzung: in Kinder zerlegen.
 - Schritt 8: Kompression von `.wv2` zuerst klären. Danach die Zerlegung für `m02` bis `m15` anlegen.
-- Schritt 9: README mit Bildern, `.recomp.json`, ganze History prüfen (Playbook 15 und 33). **Vor dem ersten Push nach GitHub Freigabe einholen.** Dabei klären: Die History enthält `c77afb4` (Machbarkeitsprobe mit aus drei Skript-DLLs nachgebautem Code, liegt auch auf `karte/3953`) und `18edbab` (nimmt ihn aus dem Stand). Empfehlung: beide vorher entfernen (`git rebase --onto dfe6f66 18edbab`), das braucht die Zustimmung zum Force-Push. Danach zwei Push-Adressen, Repo öffentlich, Projektseite und Discord-Kanal (Playbook 23, 38), auch die erst nach Freigabe.
+
+Zu Schritt 9 (steht auch in #5337): **Vor dem ersten Push nach GitHub Freigabe einholen.** Die History enthält `c77afb4` (Machbarkeitsprobe mit aus drei Skript-DLLs nachgebautem Code, liegt auch auf `karte/3953`) und `18edbab` (nimmt ihn aus dem Stand). Empfehlung: beide vorher entfernen (`git rebase --onto dfe6f66 18edbab`), das braucht die Zustimmung zum Force-Push.

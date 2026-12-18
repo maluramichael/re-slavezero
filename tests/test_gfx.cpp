@@ -71,3 +71,37 @@ RE_TEST(gfx_d3d9_matches_soft) {
         check(wrong == 0, label + ": same picture, differing pixels " + std::to_string(wrong));
     }
 }
+
+// The menu is composed in memory: both renderers have to show it pixel for pixel.
+RE_TEST(gfx_picture_same_in_both_renderers) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    sz::Image source;
+    source.width = 301;  // no power of two, smaller than the window
+    source.height = 199;
+    for (int y = 0; y < source.height; ++y)
+        for (int x = 0; x < source.width; ++x)
+            source.pixels.push_back(static_cast<uint32_t>(x % 256 << 16 | y % 256 << 8 | (x + y) % 256));
+    const auto show = [&](sz::Renderer& renderer) {
+        sz::Image image;
+        if (renderer.begin_frame(sz::kTestBackground)) {
+            renderer.picture(source);
+            renderer.end_frame(&image);
+        }
+        return image;
+    };
+    sz::Image hard;
+    {
+        std::string error;
+        const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+        check(d3d9 != nullptr, "Direct3D 9 device " + error);
+        if (!d3d9) return;
+        hard = show(*d3d9);
+    }
+    const auto soft = sz::make_soft_renderer(window.handle());
+    const sz::Image image = show(*soft);
+    check(differences(hard, image) == 0, "same picture, differing pixels " + std::to_string(differences(hard, image)));
+    check(image.width == 320 && image.pixels[0] == source.pixels[0] && image.pixels[320 + 1] == source.pixels[302] &&
+              image.pixels[319] == sz::kTestBackground,
+          "one pixel to one pixel, the rest stays cleared");
+}

@@ -1,6 +1,7 @@
 #include "platform/window.h"
 
 #include <windows.h>
+#include <windowsx.h>
 
 #include <stdexcept>
 
@@ -12,8 +13,26 @@ namespace {
 constexpr wchar_t kClass[] = L"re-slavezero";
 constexpr wchar_t kClosed[] = L"closed";
 
+constexpr wchar_t kOwnPointer[] = L"own pointer";
+
 LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    auto* input = reinterpret_cast<std::vector<Input>*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     switch (message) {
+        case WM_MOUSEMOVE:
+        case WM_LBUTTONDOWN:
+            if (input)
+                input->push_back({message == WM_MOUSEMOVE ? Input::Kind::Move : Input::Kind::Click,
+                                  GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), 0});
+            return 0;
+        case WM_KEYDOWN:
+            if (input) input->push_back({Input::Kind::Key, 0, 0, static_cast<int>(wparam)});
+            return 0;
+        case WM_SETCURSOR:
+            if (LOWORD(lparam) == HTCLIENT && GetPropW(window, kOwnPointer)) {
+                SetCursor(nullptr);
+                return TRUE;
+            }
+            return DefWindowProcW(window, message, wparam, lparam);
         case WM_ERASEBKGND:
             return 1;  // every frame covers the whole client area
         case WM_CLOSE:
@@ -57,6 +76,7 @@ Window::Window(const wchar_t* title, int width, int height) {
     handle_ = CreateWindowExW(0, kClass, title, style, at, at, outer.right - outer.left, outer.bottom - outer.top,
                               nullptr, nullptr, instance, nullptr);
     if (!handle_) throw std::runtime_error("cannot create the window");
+    SetWindowLongPtrW(handle_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&input_));
     if (background)
         SetWindowPos(handle_, HWND_BOTTOM, re::kBackgroundPos, re::kBackgroundPos, 0, 0,
                      SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
@@ -65,6 +85,8 @@ Window::Window(const wchar_t* title, int width, int height) {
 }
 
 Window::~Window() {
+    SetWindowLongPtrW(handle_, GWLP_USERDATA, 0);
+    RemovePropW(handle_, kOwnPointer);
     RemovePropW(handle_, kClosed);
     DestroyWindow(handle_);
 }
@@ -76,6 +98,16 @@ bool Window::pump() {
         DispatchMessageW(&message);
     }
     return !GetPropW(handle_, kClosed);
+}
+
+std::vector<Input> Window::take_input() {
+    std::vector<Input> out;
+    out.swap(input_);
+    return out;
+}
+
+void Window::hide_cursor() {
+    SetPropW(handle_, kOwnPointer, reinterpret_cast<HANDLE>(1));
 }
 
 }  // namespace sz
