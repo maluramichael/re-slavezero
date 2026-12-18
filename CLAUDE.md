@@ -1,0 +1,28 @@
+# re-slavezero
+
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Stand: Exploration, noch keine Engine.
+
+## Regeln
+
+- Basisbranch `master`, nur eigene Dateien per Pfad committen (`git add <pfade>`). Keine Merge-Commits, kein Force-Push.
+- Alles Eingecheckte ist für die Veröffentlichung gedacht, auch diese Datei: keine Zugangsdaten, Rechnernamen, internen Adressen oder Benutzerpfade (Playbook Abschnitt 33). Was nicht raus soll, liegt unter `.local/` oder in `CLAUDE.local.md`.
+- Keine Personen nennen oder erwähnen (außer `LICENSE`, `NOTICE`, Git-Autor).
+- `origin` ist der eigene Server. Nach GitHub wird erst nach ausdrücklicher Freigabe gepusht.
+- Nie einchecken: Spieldateien, Abbilder, entpackte Archive, Exes, DLLs, Speicherabbilder, nachgebauter Code aus den Original-Programmen.
+- `docs/` auf Deutsch mit echten Umlauten, ohne Em-Dashes. README, LICENSE und THIRD_PARTY.md englisch. Belegt und vermutet trennen.
+- Python nur über `uv run --no-project python -I`.
+- Such-, Build- und Parallelläufe setzen eine harte Speichergrenze: in Python `guard.limit()` aus `tools/guard.py`.
+- Prozesse nur über die eigene PID beenden, nie nach Namensmuster.
+
+## Wo was liegt
+
+| | |
+|---|---|
+| Plan, Meilenstein 1 | `docs/plan.md` |
+| Daten, Formate, Original-Programm | `docs/exploration.md` |
+| Missionen, Waffen, Gegner | `docs/spielwissen.md` |
+| Fremde Projekte und Lizenzen | `docs/quellen.md` |
+| Container prüfen | `tools/formats.py` |
+| Tests | `uv run --no-project python -I tools/test_formats.py`, `.../guard.py` |
+
+Gemeinsames Handbuch im Nachbarordner `../re-playbook` (`HANDBUCH.md`, `templates/`).
