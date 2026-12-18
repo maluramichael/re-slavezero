@@ -28,8 +28,7 @@
   "player_animation_between_keys",
   "player_keys_from_the_options_file",
   "player_moves_on_a_course",
-  "player_walks_m01_a",
-  "zz_replay"
+  "player_walks_m01_a"
  ],
  "progress": {
   "mission_archives": [
