@@ -8,7 +8,7 @@
   "project": "re-slavezero",
   "targets": ["Windows"],
   "approach": "Own C++ engine written from the file formats and observed behaviour, with no code from the original programs; reads the player's own copy of the game data.",
-  "notes": "Main menu works and the player mech walks and jumps through the first mission; no enemies or weapons yet. All levels can be viewed with a free camera.",
+  "notes": "Main menu works; in the first mission the player mech walks, jumps and fights enemies. No mission flow or sound yet. All levels can be viewed with a free camera.",
   "links": [{ "label": "Website", "url": "https://malura.de/en/projects/re-slavezero" }],
   "help": ["playtesting", "bug reports"],
   "maintainers": [{ "name": "maluramichael", "link": "https://github.com/maluramichael" }],
