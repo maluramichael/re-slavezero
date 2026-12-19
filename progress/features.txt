@@ -20,7 +20,8 @@ Graphics | Any resolution, scaling, fullscreen | -
 
 Interface | Main menu and new game | menu_screens,menu_picture_like_original,app_autopilot_new_game_and_quit
 Interface | HUD: health, ammunition and sight | battle_hud_shows_the_arms
-Interface | HUD: boss bars and arrows | -
+Interface | HUD: generator health bar | battle_generator_has_a_health_bar
+Interface | HUD: boss arrows | -
 Interface | Options and key bindings | -
 Interface | Original key bindings from szOptions.ini | player_keys_from_the_options_file
 Interface | Modern mouse and keyboard controls | player_keys_from_the_options_file
@@ -44,6 +45,7 @@ Combat | Difficulty levels | -
 
 Missions | Triggers, counters, timers and paths | battle_triggers_send_out_enemies,battle_level_numbers
 Missions | Doors, collapsing buildings and blockers | battle_door_opens_on_its_trigger,battle_building_breaks
+Missions | Level change, victory and defeat | battle_autopilot_beats_m01_a,battle_won_after_the_last_generator,battle_death_loses_the_mission
 Missions | Mission messages | -
 Missions | Mission 1: Comm Tower | -
 Missions | Mission 2: Lower City | -

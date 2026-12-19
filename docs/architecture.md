@@ -2,7 +2,8 @@
 
 An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
 the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, lets the
-player mech walk, jump and fight through the first mission (a new game, or `-level m01_a`), and shows any level with
+player mech walk, jump and fight through the first mission (a new game, or `-level m01_a`) up to victory or defeat,
+and shows any level with
 a free camera (`-level <mission> -camera x,y,z,yaw,pitch`).
 
 ## Layers
@@ -28,7 +29,7 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 |---|---|
 | `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
 | `engine/scene` | `Scene`: one mission or region turned into faces in world coordinates; `Camera`. No `windows.h` |
-| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow and first person cameras; `collision`: `World`, the level's triangles in a grid plus the balls of vehicles; `controls`: keys and mouse from `szOptions.ini`; `battle`: weapons, enemies, shots, damage, pickups and destructibles; `messages`: hands the level's numbers round among `ztrigger`, `zcounter`, `ztimer` and the enemies; `zpath`: the route an enemy walks; `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`: doors, falling buildings, blockers and gunships, run by `battle`; `whud`: draws health, ammunition and sight into an `Image`; `autopilot`: plays a fight with key and mouse input. No windows |
+| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow and first person cameras; `collision`: `World`, the level's triangles in a grid plus the balls of vehicles; `controls`: keys and mouse from `szOptions.ini`; `battle`: weapons, enemies, shots, damage, pickups and destructibles; `messages`: hands the level's numbers round among `ztrigger`, `zcounter`, `ztimer` and the enemies; `zpath`: the route an enemy walks; `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`: doors, falling buildings, blockers and gunships, run by `battle`; `zfma`, `zlevel`, `wgamescript`: the director scenes, the change of level and the end of a mission; `zdestructible`: the generators' health bar; `zendtext`: the words of the screen after a mission; `whud`: draws health, ammunition, sight, messages and those screens into an `Image`; `autopilot`: plays a fight with key and mouse input. No windows |
 | `engine/menu` | `Menu`: screens, selection, drawing into a 640x480 `Image`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`) |
