@@ -256,6 +256,7 @@ RE_TEST_DATA(level_all_regions_and_textures_load) {
 // Draws nothing, keeps what it is told to draw.
 struct Recorder : sz::Renderer {
     std::vector<int> alphas;
+    int brightest = 0;  // green of the light added to any corner
     std::vector<sz::Vertex> corners;
 
     const char* name() const override { return "recorder"; }
@@ -266,6 +267,9 @@ struct Recorder : sz::Renderer {
     void polygon(const sz::Vertex* vertices, int count, const sz::Surface& surface) override {
         alphas.push_back(surface.blend == sz::Blend::Opaque ? 255 : surface.alpha);
         corners.insert(corners.end(), vertices, vertices + count);
+        for (int i = 0; i < count; ++i)
+            brightest = std::max(
+                brightest, static_cast<int>(vertices[i].add >> 8 & 255));
     }
     void picture(const sz::Image&) override {}
     void end_frame(sz::Image*) override {}
@@ -280,6 +284,30 @@ Recorder menu_at(const sz::Scene& scene, Recorder recorder, double seconds) {
     check(eye != nullptr, "a camera for the menu");
     if (eye) scene.draw(recorder, sz::camera_from(eye->matrix), 640, 480, seconds);
     return recorder;
+}
+
+// The thunderstorm of m14_a lights what has no light map; the first mission has none.
+RE_TEST_DATA(level_m14_a_lightning_lights_the_walls) {
+    check(!sz::Scene(game_dir, "m01_a").lightning(), "a thunderstorm in m01_a");
+    sz::Scene scene(game_dir, "m14_a");
+    const sz::Lightning* storm = scene.lightning();
+    if (!storm) return check(false, "no thunderstorm in m14_a");
+    double dark = 0.001, flash = 0;
+    sz::Vec3 colour;
+    while (flash < 60 && !sz::flash_at(*storm, flash, colour)) flash += 0.01;
+    check(flash >= storm->least && flash < 60, "first flash after " + std::to_string(flash) + " s");
+    Recorder empty;
+    scene.upload(empty);
+    const sz::Vec3 middle = scene.middle();
+    const auto brightest = [&](double seconds) {
+        Recorder recorder = empty;
+        for (float yaw = 0; yaw < 360; yaw += 90)
+            scene.draw(recorder, sz::camera_at(middle, yaw, -30), 640, 480, seconds);
+        return recorder.brightest;
+    };
+    const int before = brightest(dark), during = brightest(flash);
+    check(before == 0 && during >= 178,
+          "brightest corner " + std::to_string(before) + " without, " + std::to_string(during) + " in the flash");
 }
 
 // Neon signs flicker: opacity keys of their models (record 110).

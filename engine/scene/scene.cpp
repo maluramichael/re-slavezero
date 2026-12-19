@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <set>
@@ -300,6 +301,16 @@ struct Scene::Loader {
             if (moves && moves(instance)) taken.insert(of.stand);
         }
         for (const Instance& instance : region.instances) {
+            // The weather object 4100 is the one a mission starts with (assumed); word 13 == 0 turns lightning on,
+            // then come the pattern and, in words 16 and 17, the least and most seconds between two flashes.
+            if (instance.script == "zweather" && word(instance, 0) == 4100 && instance.properties.size() >= 72 &&
+                word(instance, 13) == 0) {
+                Lightning& storm = scene.lightning_;
+                const uint32_t least = word(instance, 16), most = word(instance, 17);
+                std::memcpy(&storm.least, &least, 4);
+                std::memcpy(&storm.most, &most, 4);
+                storm.pattern = static_cast<int>(std::min(word(instance, 14), 4u));
+            }
             scene.instances_.push_back(instance);
             if (taken.count(&instance)) continue;
             const bool moves_it = moves && moves(instance);
@@ -531,6 +542,27 @@ std::vector<Ball> Scene::balls(const std::string& name) {
     return out;
 }
 
+bool flash_at(const Lightning& lightning, double seconds, Vec3& colour) {
+    // The five sequences of the original, a colour per frame: 1 white, 0 pale blue. A frame is taken as 1/30 s.
+    static constexpr const char* kPatterns[] = {"11", "00", "1111", "0000", "0101"};
+    const char* pattern = kPatterns[std::min(std::max(lightning.pattern, 0), 4)];
+    const double frames = static_cast<double>(std::strlen(pattern));
+    if (lightning.least <= 0 || lightning.most < lightning.least) return false;
+    // The pauses are random in the original; here the same every run, so that pictures can be repeated.
+    // ponytail: walks all flashes since the start, a few thousand after an hour.
+    double start = 0;
+    for (uint32_t i = 1; start <= seconds; ++i) {
+        const uint32_t dice = (i * 2654435761u) >> 16;
+        start += lightning.least + (lightning.most - lightning.least) * (static_cast<double>(dice) / 65535);
+        const double frame = (seconds - start) * 30;
+        if (frame >= 0 && frame < frames) {
+            colour = pattern[static_cast<int>(frame)] == '1' ? Vec3{1, 1, 1} : Vec3{0.7f, 0.7f, 1};
+            return true;
+        }
+    }
+    return false;
+}
+
 void Scene::upload(Renderer& renderer) {
     renderer.drop_textures();
     handles_.clear();
@@ -547,7 +579,10 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
     struct Corner {
         float x, y, z, u, v, lu, lv, lamp;
+        float red, green, blue;  // of the corner in a flash of lightning
     };
+    Vec3 flash = {};
+    const bool lightning = lightning_.most > 0 && flash_at(lightning_, seconds, flash);
     std::vector<Corner> polygon, clipped;
     std::vector<Vertex> vertices;
 
@@ -562,7 +597,8 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             const float t = da / (da - db);
             const auto mix = [t](float from, float to) { return from + (to - from) * t; };
             clipped.push_back({mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.u, b.u), mix(a.v, b.v),
-                               mix(a.lu, b.lu), mix(a.lv, b.lv), mix(a.lamp, b.lamp)});
+                               mix(a.lu, b.lu), mix(a.lv, b.lv), mix(a.lamp, b.lamp), mix(a.red, b.red),
+                               mix(a.green, b.green), mix(a.blue, b.blue)});
         }
         polygon.swap(clipped);
     };
@@ -583,13 +619,25 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         if (face.hidden || alpha == 0) return;
         if (!face.two_sided && dot(face.normal, minus(camera.position, points_[face.first].at)) <= 0) return;
         polygon.clear();
+        const bool flashed = lightning && face.shaded;
+        // A face seen from both sides is only lit while the seen side looks up.
+        const bool from_below =
+            face.two_sided &&
+            (face.normal.z < 0) == (dot(face.normal, minus(camera.position, points_[face.first].at)) > 0);
         for (size_t i = face.first; i < face.first + face.count; ++i) {
             const Point& p = points_[i];
             const Vec3 to = minus(p.at, camera.position);
             // The original adds max(0, -x) of the normal in view space to each vertex of the player's figure.
             const float lamp = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;
-            polygon.push_back(
-                {dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv, lamp});
+            // In a flash the base light is the flash, at least half; what looks up gets three times that instead.
+            Vec3 lit = {};
+            if (flashed) {
+                const float up = from_below ? 0 : face.two_sided ? std::abs(p.normal.z) : p.normal.z;
+                lit = up > 0 ? Vec3{flash.x * up * 3, flash.y * up * 3, flash.z * up * 3}
+                             : Vec3{std::max(flash.x, 0.5f), std::max(flash.y, 0.5f), std::max(flash.z, 0.5f)};
+            }
+            polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu,
+                               p.lv, lamp, lit.x, lit.y, lit.z});
         }
         // The near plane and the four sides of the view, one pixel wider than the picture.
         clip([](const Corner& c) { return c.z - kNear; });
@@ -604,8 +652,16 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             const float depth = kNear / c.z;
             // The original samples at whole pixel coordinates: its picture lies half a pixel further right and down.
             const auto white = static_cast<uint32_t>(std::lround(std::min(c.lamp, 1.0f) * 255));
+            uint32_t add = white * 0x010101u;
+            if (flashed) {
+                const float half = alpha < 255 || face.surface.blend != Blend::Opaque ? 0.5f : 1.0f;
+                const auto channel = [&](float light) {
+                    return static_cast<uint32_t>(std::lround(std::min(std::min(light, 1.0f) * half + c.lamp, 1.0f) * 255));
+                };
+                add = channel(c.red) << 16 | channel(c.green) << 8 | channel(c.blue);
+            }
             vertices.push_back({middle_x + 0.5f + c.x / c.z * focal, middle_y + 0.5f - c.y / c.z * focal, depth, c.u,
-                                c.v - scroll, c.lu, c.lv, white * 0x010101u});
+                                c.v - scroll, c.lu, c.lv, add});
         }
         Surface surface = face.surface;
         surface.texture = handles_[face.texture + static_cast<int>(tick % images_[face.texture].frames)];
@@ -618,6 +674,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             surface.blend = Blend::Alpha;
             if (surface.depth == Depth::TestAndWrite) surface.depth = Depth::Test;
         }
+        if (flashed) surface.shade = 0;  // the corners carry all of the light
         renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
     };
 
