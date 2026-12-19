@@ -32,6 +32,8 @@ public:
     Screen screen() const { return screen_; }
     const std::string& selected_label() const;
     bool quit() const { return quit_; }
+    // Whether the mission screen came up to load the saved game.
+    bool loading() const { return loading_; }
 
 private:
     struct Entry {
@@ -56,7 +58,7 @@ private:
     Screen screen_ = Screen::Main;
     int selected_ = 0;
     int mouse_x_ = kWidth / 2, mouse_y_ = kHeight / 2;
-    bool quit_ = false;
+    bool quit_ = false, loading_ = false;
 };
 
 }  // namespace sz

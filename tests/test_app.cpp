@@ -88,9 +88,15 @@ BOOL CALLBACK of_process(HWND window, LPARAM to) {
 }
 
 // The game reports every screen and selection in its log.
-bool logged(const std::string& line) {
+bool logged(const std::string& line, int times = 1) {
+    const auto found = [&] {
+        const std::string log = content(exe_dir() + "slavezero.log");
+        int count = 0;
+        for (size_t at = log.find(line); at != std::string::npos; at = log.find(line, at + 1)) ++count;
+        return count >= times;
+    };
     const ULONGLONG begin = GetTickCount();
-    while (content(exe_dir() + "slavezero.log").find(line) == std::string::npos) {
+    while (!found()) {
         if (GetTickCount() - begin > 30000) return false;
         Sleep(20);
     }
@@ -211,6 +217,12 @@ RE_TEST_DATA(app_player_walks) {
 // Started without anything but the game folder, the program shows the menu; mouse moves and keys go to its window as
 // messages, the way Windows delivers real input.
 RE_TEST_DATA(app_autopilot_new_game_and_quit) {
+    // The game is DPI aware: without this, on a scaled desktop Windows scales the pointer positions posted to it.
+    // Loaded by name, as the game does: it does not exist on XP.
+    using SetAware = BOOL(WINAPI*)();
+    if (const auto aware =
+            reinterpret_cast<SetAware>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDPIAware")))
+        aware();
     DeleteFileA((exe_dir() + "slavezero.log").c_str());
     const PROCESS_INFORMATION process = start_game("-data \"" + game_dir + "\" -background");
     check(logged("screen: main New Game"), "starts in the main menu");
@@ -225,8 +237,20 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
         key(VK_RETURN);
         check(logged("screen: mission"), "the mission starts");
+        // Saved while playing, then loaded right away and, after leaving, from the menu.
+        check(logged("level m01_a: "), "the level is there");
+        key(VK_F5);
+        check(logged("game saved: m01_a, "), "F5 saves");
+        key(VK_F9);
+        check(logged("game loaded: m01_a, "), "F9 loads");
         key(VK_ESCAPE);
         check(logged("mission left"), "Esc leads back to the menu");
+        move(320, 188);
+        check(logged("screen: main Load Game"), "the pointer selects load game");
+        key(VK_RETURN);
+        check(logged("game loaded: m01_a, ", 2), "the saved game starts");
+        key(VK_ESCAPE);
+        check(logged("mission left", 2), "and Esc leads back from it");
         move(320, 335);
         check(logged("screen: main Quit"), "the pointer selects quit");
         key(VK_RETURN);

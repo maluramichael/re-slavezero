@@ -178,6 +178,8 @@ public:
     void send(uint32_t number) { messages_.send(number); }
     // The key in strings.dat of what the player just picked up, for three seconds; empty otherwise.
     const std::string& message() const { return message_; }
+    // Shows a text of strings.dat the same way.
+    void say(const char* key);
     // Whether this pickup would be taken: health and ammunition only when needed.
     bool wanted(const Pickup& pickup) const;
 

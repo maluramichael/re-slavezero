@@ -47,6 +47,12 @@ void Player::look(float yaw, float pitch) {
     pitch_ = std::max(-kPitchLimit, std::min(kPitchLimit, pitch_ + pitch));
 }
 
+void Player::face(float yaw, float pitch) {
+    looked_ += std::remainder(yaw - yaw_, 360.0f);
+    yaw_ = yaw;
+    pitch_ = pitch;
+}
+
 void Player::act(const char* animation, float ticks) {
     change(animation);
     speed_ = 1;

@@ -8,6 +8,7 @@ add_library(slavezero_engine STATIC
   game/collision.cpp
   game/controls.cpp
   game/messages.cpp
+  game/savegame.cpp
   game/wcamera.cpp
   game/whud.cpp
   game/zcounter.cpp

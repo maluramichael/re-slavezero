@@ -137,6 +137,13 @@ RE_TEST_DATA(menu_screens) {
     at(sz::Screen::Difficulty, "Easy");
     menu.activate();
     at(sz::Screen::Mission, "");
+    check(!menu.loading(), "a new game loads nothing");
+    menu.back();
+    menu.move(320, 188);
+    at(sz::Screen::Main, "Load Game");
+    menu.activate();
+    at(sz::Screen::Mission, "");
+    check(menu.loading(), "load game asks for the saved one");
     sz::Image empty;
     menu.render(empty, true);
     check(std::all_of(empty.pixels.begin(), empty.pixels.end(), [](uint32_t p) { return p == 0; }), "empty mission");

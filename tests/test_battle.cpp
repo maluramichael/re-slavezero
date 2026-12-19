@@ -1,7 +1,10 @@
-// The fight and the flow of the first mission in the engine alone, no window: the rules one by one, then the autopilot
-// with the keys and the mouse from the start of m01_a until m01_b is loaded.
+// The fight and the flow of the first mission in the engine alone, no window: the rules one by one, the autopilot with
+// the keys and the mouse from the start of the mission to victory, and saved games.
+#include <windows.h>
+
 #include <cmath>
 #include <cstdio>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -11,6 +14,7 @@
 #include "game/collision.h"
 #include "game/controls.h"
 #include "game/messages.h"
+#include "game/savegame.h"
 #include "game/wcamera.h"
 #include "game/whud.h"
 #include "game/zendtext.h"
@@ -20,6 +24,13 @@
 using re::test::check;
 
 namespace {
+
+std::string exe_dir() {
+    char path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
+    const std::string exe(path, length);
+    return exe.substr(0, exe.find_last_of('\\') + 1);
+}
 
 // A level of the first mission as the engine plays it, without a window.
 struct Mission {
@@ -54,48 +65,21 @@ struct Mission {
     sz::Battle battle;
 };
 
-}  // namespace
-
-RE_TEST_DATA(battle_autopilot_beats_m01_a) {
-    Mission mission(game_dir);
-    sz::Scene& scene = mission.scene;
-    sz::World& world = mission.world;
-    sz::Battle& battle = mission.battle;
-    const sz::Instance* start = scene.find("player_start_1");
-    check(start != nullptr, "start of the player");
-    if (!start) return;
-    // 39 placed ones and five commandos for each of the three deploy_troops of the APCs' paths.
-    check(battle.enemies().size() == 54 && battle.pickups().size() == 51,
-          "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
-              std::to_string(battle.pickups().size()));
-
-    check(scene.balls("v_m99_live").size() == 1 && std::abs(scene.balls("v_m99_live")[0].radius - 23.4f) < 0.1f,
-          "the tank is in the way with one ball of 23.4");
+// The autopilot plays a section as the game does, every step written down, until `done` or until it has had nothing
+// to do for `patience` steps.
+template <class Done, class Each>
+void pilot_through(Mission& mission, sz::Player& player, sz::Save& save, int most, int patience, const Done& done,
+                   const Each& each) {
     const sz::Controls controls("", true);
     sz::Autopilot pilot(controls);
-    sz::Player player(start->matrix);
-    player.step(world, {});
-    // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it. Three hyenas wait
-    // for a number nothing in this section sends. Commandos of an APC that was shot first never get out.
-    const auto beatable = [](const sz::Enemy& enemy) {
-        return !(enemy.script == "zcommando" && enemy.away) && enemy.name != "h_a_piranha24" &&
-               enemy.name != "h_v_hyena07" && enemy.name != "h_v_hyena08" && enemy.name != "h_v_hyena09";
-    };
-    const auto left = [&] {
-        size_t count = 0;
-        for (const sz::Enemy& enemy : battle.enemies()) count += enemy.dead < 0 && beatable(enemy);
-        return count;
-    };
-    int step = 0;
+    sz::Battle& battle = mission.battle;
     size_t alive = battle.alive();
-    // The last thing it walks into starts the scene that loads the next mission: with nothing left to do it waits.
-    for (int waited = 0; step < 30 * 60 * 20 && battle.next_level().empty() && waited < 300; ++step) {
+    for (int step = 0, waited = 0; step < most && !done() && waited < patience; ++step) {
         waited += pilot.given_up();
-        const sz::Pad pad = pilot.given_up() ? sz::Pad{} : pilot.step(world, player, battle);
+        const sz::Pad pad = pilot.given_up() ? sz::Pad{} : pilot.step(mission.world, player, battle);
         player.look(controls.yaw(pad.dx), controls.pitch(pad.dy));
-        const sz::Keys keys = battle.dead() ? sz::Keys{} : controls.keys(pad.held);
-        player.step(world, keys);
-        battle.step(world, player, keys);
+        save.step(mission.world, player, battle, controls.keys(pad.held));
+        each();
         if (battle.alive() != alive || step % 900 == 0) {
             alive = battle.alive();
             const sz::Vec3& p = player.position();
@@ -104,70 +88,126 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
                         battle.arms().ammo[1], battle.arms().ammo[2], battle.dead(), p.x, p.y, p.z);
         }
     }
-    for (const sz::Enemy& enemy : battle.enemies())
+}
+
+// A player at the start of a level, as the game puts them there.
+sz::Player at_start(Mission& mission) {
+    const sz::Instance* start = mission.scene.find("player_start_1");
+    if (!start) throw std::runtime_error("no start of the player");
+    sz::Player player(start->matrix);
+    player.step(mission.world, {});
+    return player;
+}
+
+// Saved, read back and played again, a section is where it was, down to every enemy.
+void check_saved(const std::string& game_dir, const sz::Save& save, const Mission& mission, const sz::Player& player) {
+    const std::string path = exe_dir() + "battle.sav";
+    sz::Save back;
+    check(save.write(path) && back.read(path), "saved and read: " + save.level());
+    if (back.level() != save.level()) return;
+    Mission again(game_dir, back.level());
+    again.battle.carry(back.carried());
+    sz::Player other = at_start(again);
+    check(back.replay(again.world, other, again.battle), "ends where it did: " + back.level());
+    const sz::Vec3 &a = player.position(), &b = other.position();
+    check(a.x == b.x && a.y == b.y && a.z == b.z && player.yaw() == other.yaw(), "the player to the bit");
+    const sz::Battle &was = mission.battle, &is = again.battle;
+    check(was.arms().health == is.arms().health && was.arms().ammo[0] == is.arms().ammo[0] &&
+              was.arms().ammo[1] == is.arms().ammo[1] && was.arms().ammo[2] == is.arms().ammo[2],
+          "health and ammunition");
+    check(was.outcome() == is.outcome() && was.next_level() == is.next_level() && was.alive() == is.alive(),
+          "where the mission stands");
+    size_t same = 0;
+    for (size_t i = 0; i < was.enemies().size(); ++i) {
+        const sz::Enemy &one = was.enemies()[i], &two = is.enemies()[i];
+        same += one.position.x == two.position.x && one.position.y == two.position.y && one.health == two.health;
+    }
+    check(same == was.enemies().size(),
+          "every enemy: " + std::to_string(same) + " of " + std::to_string(was.enemies().size()));
+    std::remove(path.c_str());
+}
+
+}  // namespace
+
+// The whole first mission with the keys and the mouse: from the start of m01_a until m01_b is loaded, and there the
+// generators, the mini boss and what its death opens, to victory.
+RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
+    Mission mission(game_dir);
+    sz::Scene& scene = mission.scene;
+    sz::Battle& battle = mission.battle;
+    // 39 placed ones and five commandos for each of the three deploy_troops of the APCs' paths.
+    check(battle.enemies().size() == 54 && battle.pickups().size() == 51,
+          "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
+              std::to_string(battle.pickups().size()));
+    check(scene.balls("v_m99_live").size() == 1 && std::abs(scene.balls("v_m99_live")[0].radius - 23.4f) < 0.1f,
+          "the tank is in the way with one ball of 23.4");
+    sz::Player player = at_start(mission);
+    sz::Save first(std::string("m01_a"), battle.arms(), false);
+    // The last thing it walks into starts the scene that loads the next section: with nothing left to do it waits.
+    pilot_through(mission, player, first, 30 * 60 * 20, 300, [&] { return !battle.next_level().empty(); }, [] {});
+    // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it. Three hyenas wait
+    // for a number nothing in this section sends. Commandos of an APC that was shot first never get out.
+    const auto beatable = [](const sz::Enemy& enemy) {
+        return !(enemy.script == "zcommando" && enemy.away) && enemy.name != "h_a_piranha24" &&
+               enemy.name != "h_v_hyena07" && enemy.name != "h_v_hyena08" && enemy.name != "h_v_hyena09";
+    };
+    size_t left = 0;
+    for (const sz::Enemy& enemy : battle.enemies()) {
+        left += enemy.dead < 0 && beatable(enemy);
         if (enemy.dead < 0)
             std::printf("  left: %s %s at %.0f %.0f %.0f waits %u away %d\n", enemy.script.c_str(), enemy.name.c_str(),
                         enemy.position.x, enemy.position.y, enemy.position.z, enemy.waits, enemy.away);
-    check(left() == 0, "all enemies beaten, the hyenas among them: " + std::to_string(left()) + " left");
+    }
+    check(left == 0, "all enemies beaten, the hyenas among them: " + std::to_string(left) + " left");
     check(battle.next_level() == "m01_b", "m01_b follows: '" + battle.next_level() + "'");
     if (battle.next_level().empty()) return;
+    check_saved(game_dir, first, mission, player);
 
     // What the player carries comes along.
     Mission next(game_dir, battle.next_level());
     next.battle.carry(battle.arms());
-    check(next.scene.find("player_start_1") != nullptr, "m01_b has a start for the player");
     check(next.battle.arms().health == battle.arms().health && next.battle.arms().ammo[0] == battle.arms().ammo[0] &&
               next.battle.arms().plasma == battle.arms().plasma &&
               next.battle.arms().iron_roar == battle.arms().iron_roar,
           "health, ammunition and weapons are carried over");
+    sz::Player there = at_start(next);
+    sz::Save second(battle.next_level(), next.battle.arms(), false);
+    bool bar = false;
+    // Once nothing is left that it can get at, the last scene is still to come: up to two minutes of it.
+    pilot_through(
+        next, there, second, 30 * 60 * 15, 30 * 120, [&] { return next.battle.outcome() != sz::Outcome::Playing; },
+        [&] { bar |= next.enemy("h_miniboss_titan").meter.shown; });
+    check(next.enemy("h_miniboss_titan").dead >= 0, "the titan is beaten");
+    check(bar, "its health bar was shown");
+    check(!next.enemy("h_miniboss_titan").meter.shown, "and is gone with it");
+    check(!next.battle.doors().empty() && !next.battle.doors()[0].door.blocks(), "its death opened the door");
+    check(next.battle.outcome() == sz::Outcome::Won, "the mission is won");
+    check_saved(game_dir, second, next, there);
 }
 
-// Through the second section with the keys and the mouse: the generators, the mini boss and what its death opens.
-RE_TEST_DATA(battle_autopilot_beats_the_titan) {
-    Mission mission(game_dir, "m01_b");
-    sz::Scene& scene = mission.scene;
-    sz::World& world = mission.world;
-    sz::Battle& battle = mission.battle;
-    const sz::Instance* start = scene.find("player_start_1");
-    check(start != nullptr, "start of the player");
-    if (!start) return;
-    const sz::Controls controls("", true);
-    sz::Autopilot pilot(controls);
-    sz::Player player(start->matrix);
-    player.step(world, {});
-    // What the autopilot leaves the first mission with (the test above), as the game carries it over.
-    sz::Arms carried = battle.arms();
-    carried.iron_roar = true;
-    carried.ammo[sz::kSlug] = 7;
-    carried.ammo[sz::kMissile] = 35;
-    battle.carry(carried);
-
-    size_t alive = battle.alive();
-    bool bar = false;
-    int step = 0;
-    // Once nothing is left that it can get at, the last scene is still to come: up to two minutes of it.
-    for (int waited = 0; step < 30 * 60 * 15 && battle.outcome() == sz::Outcome::Playing && waited < 30 * 120; ++step) {
-        waited += pilot.given_up();
-        const sz::Pad pad = pilot.given_up() ? sz::Pad{} : pilot.step(world, player, battle);
-        player.look(controls.yaw(pad.dx), controls.pitch(pad.dy));
-        const sz::Keys keys = battle.dead() ? sz::Keys{} : controls.keys(pad.held);
-        player.step(world, keys);
-        battle.step(world, player, keys);
-        bar |= mission.enemy("h_miniboss_titan").meter.shown;
-        if (battle.alive() != alive || step % 900 == 0) {
-            alive = battle.alive();
-            const sz::Vec3& p = player.position();
-            std::printf("  %5.1f s: %zu enemies, health %.0f, ammo %d %d %d, titan %.0f, at %.0f %.0f %.0f\n",
-                        static_cast<double>(step) / 30, alive, battle.arms().health, battle.arms().ammo[0],
-                        battle.arms().ammo[1], battle.arms().ammo[2], mission.enemy("h_miniboss_titan").health, p.x,
-                        p.y, p.z);
-        }
+// Without game data: a saved game comes back as written, and a file that is none is refused.
+RE_TEST(battle_save_file) {
+    const std::string path = exe_dir() + "unit.sav";
+    sz::Arms arms;
+    arms.health = 37.5f;
+    arms.ammo[sz::kMissile] = 3;
+    arms.ammo_max[sz::kMissile] = 50;
+    arms.plasma = true;
+    check(sz::Save("m01_b", arms, true).write(path), "written");
+    sz::Save back;
+    check(back.read(path) && back.level() == "m01_b" && back.first_person() && back.steps() == 0, "read");
+    check(back.carried().health == 37.5f && back.carried().ammo[sz::kMissile] == 3 &&
+              back.carried().ammo_max[sz::kMissile] == 50 && back.carried().plasma && !back.carried().iron_roar,
+          "with what the player carried");
+    check(sz::Save("m01_a", arms, false).write(path) && back.read(path) && back.level() == "m01_a",
+          "written over the one before");
+    for (const char* wrong : {"", "something else", "slavezero-save 2\nm01_a 0\n", "slavezero-save 1\n..\\x 0\n",
+                              "slavezero-save 1\nm01_a 0\n100 1 1 1 1 1 1 0 0 0 0\n0 0 0 100\n5\n1 0 0\n"}) {
+        std::ofstream(path, std::ios::binary | std::ios::trunc) << wrong;
+        check(!back.read(path), std::string("refused: ") + wrong);
     }
-    check(mission.enemy("h_miniboss_titan").dead >= 0, "the titan is beaten");
-    check(bar, "its health bar was shown");
-    check(!mission.enemy("h_miniboss_titan").meter.shown, "and is gone with it");
-    check(!battle.doors().empty() && !battle.doors()[0].door.blocks(), "its death opened the door");
-    check(battle.outcome() == sz::Outcome::Won, "the mission is won");
+    check(back.level() == "m01_a", "what was read stays");
+    std::remove(path.c_str());
 }
 
 RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {
@@ -229,6 +269,15 @@ RE_TEST_DATA(battle_generator_has_a_health_bar) {
     mission.battle.step(mission.world, player, {});
     mission.battle.step(mission.world, player, {});
     check(!generator->meter.shown, "hidden when the generator is gone");
+
+    // The words of a saved and a loaded game are the installation's own.
+    for (const char* key :
+         {"SAVE_GAME_MESSAGE", "QUICK_SAVE_GAME_MESSAGE", "QUICK_LOAD_GAME_MESSAGE", "SAVE_GAME_FAILURE_MESSAGE"}) {
+        mission.battle.say(key);
+        sz::Image words = before;
+        hud.draw_events(words, mission.battle);
+        check(words.pixels != before.pixels, std::string("on the picture: ") + key);
+    }
 }
 
 RE_TEST_DATA(battle_won_after_the_last_generator) {

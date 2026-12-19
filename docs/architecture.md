@@ -2,8 +2,8 @@
 
 An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
 the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, lets the
-player mech walk, jump and fight through the first mission (a new game, or `-level m01_a`) up to victory or defeat,
-and shows any level with
+player mech walk, jump and fight through the first mission (a new game, or `-level m01_a`) up to victory or defeat, saves and
+loads it, and shows any level with
 a free camera (`-level <mission> -camera x,y,z,yaw,pitch`).
 
 ## Layers
@@ -29,7 +29,7 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 |---|---|
 | `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
 | `engine/scene` | `Scene`: one mission or region turned into faces in world coordinates; `Camera`. No `windows.h` |
-| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow and first person cameras; `collision`: `World`, the level's triangles in a grid plus the balls of vehicles; `controls`: keys and mouse from `szOptions.ini`; `battle`: weapons, enemies, shots, damage, pickups and destructibles; `messages`: hands the level's numbers round among `ztrigger`, `zcounter`, `ztimer` and the enemies; `zpath`: the route an enemy walks; `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`: doors, falling buildings, blockers and gunships, run by `battle`; `ztitan`: the mind of the mini boss; `zwalker`, `ztraffic`: the walker and the cars along their paths; `zfma`, `zlevel`, `wgamescript`: the director scenes, the change of level and the end of a mission; `zdestructible`: the generators' health bar; `zendtext`: the words of the screen after a mission; `whud`: draws health, ammunition, sight, messages and those screens into an `Image`; `autopilot`: plays a fight with key and mouse input. No windows |
+| `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow and first person cameras; `collision`: `World`, the level's triangles in a grid plus the balls of vehicles; `controls`: keys and mouse from `szOptions.ini`; `battle`: weapons, enemies, shots, damage, pickups and destructibles; `messages`: hands the level's numbers round among `ztrigger`, `zcounter`, `ztimer` and the enemies; `zpath`: the route an enemy walks; `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`: doors, falling buildings, blockers and gunships, run by `battle`; `ztitan`: the mind of the mini boss; `zwalker`, `ztraffic`: the walker and the cars along their paths; `zfma`, `zlevel`, `wgamescript`: the director scenes, the change of level and the end of a mission; `zdestructible`: the generators' health bar; `zendtext`: the words of the screen after a mission; `whud`: draws health, ammunition, sight, messages and those screens into an `Image`; `autopilot`: plays a fight with key and mouse input; `savegame`: one saved game, the start of a section and every step's input since. No windows (saving uses `MoveFileExA`) |
 | `engine/menu` | `Menu`: screens, selection, drawing into a 640x480 `Image`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`) |
@@ -43,6 +43,11 @@ keeps their models for posing, and `Battle::enter` adds the walls of destructibl
 `World` so they can be removed again (and the walls of a ruin added). Doors and buildings keep their light maps: the
 `Scene` makes an actor of each when it loads (`actor_of`, `fell`). Triggers, counters, timers and paths come from `Scene::placed()`, hidden objects included. Each step of 1/30 s: keys (or `Autopilot::step`, which returns the same keys and mouse counts), `Player::step`,
 `Battle::step`, then `Battle::visuals` says where to pose what.
+
+`sz::Save::step` runs the two steps and writes the input down. A step depends on nothing but the state before it and
+the input (own random numbers, no clock), so loading a game plays the section's steps again without drawing. Anything
+new that a step depends on must keep it so: `battle_autopilot_plays_the_first_mission` compares a loaded game with the
+played one.
 
 ## The renderer contract
 

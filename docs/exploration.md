@@ -189,7 +189,7 @@ Stand 18.12.2026, gemessen an Bildern des Originals (`oracle.md`), umgesetzt in 
 - Farben (`zButton.dll`, an Pixeln geprüft): gewählt (0,2 | 0,9 | 0), nicht gewählt (0 | 0,25 | 0), Hilfetext (0,2 | 1 | 0), Frage rot. Der Wechsel geht je Bild um ein Drittel zum Ziel.
 - Maus wählt, Enter löst aus. Neues Spiel führt zur Schwierigkeit (Easy, Medium, Hard, Back), Beenden fragt nach (vorgewählt "No"). Die Tafel dahinter ist die Farbe aus `i_menu_dialogback.tex`.
 - Logo und Rechtszeile sind im Original Objekte der Szene; die Engine zeichnet `i_logo_infogrames_small.tex` und `i_legal.tex` flach an den gemessenen Stellen.
-- Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Load Game", "Multiplayer" und die drei Seiten der Optionen sind ohne Funktion.
+- Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Multiplayer" und die drei Seiten der Optionen sind ohne Funktion. "Load Game" lädt den einen Spielstand (Abschnitt "Speichern und Laden").
 
 ## Spielfigur, Kollision und Kamera
 
@@ -324,7 +324,27 @@ Ablauf der ersten Mission: In `m01_a` schickt ein Auslöser die 13, der Regisseu
 - Lage und Maße von Balken, Endtext und Todeszeilen sind nach Augenmaß gesetzt, nicht am Original gemessen.
 - Sieg: Der Endtext liegt über dem stehenden Bild, nach Feuer oder zehn Sekunden geht es ins Hauptmenü, `m02_a` wird nicht geladen.
 - Niederlage: Drei Sekunden nach dem Tod führt Feuer ins Hauptmenü.
-- Von den HUD-Meldungen des Originals zeigt die Engine die beim Aufnehmen von Beute.
+- Von den HUD-Meldungen des Originals zeigt die Engine die beim Aufnehmen von Beute, beim Speichern und beim Laden.
+
+## Speichern und Laden
+
+Stand 19.12.2026, umgesetzt in `engine/game/savegame`.
+
+Aus dem Original (belegt, aus den Skript-DLLs, dem Programm und `strings.dat` gelesen):
+
+- `wGameScript.dll` speichert und lädt schnell über die Datei `sz_quicksave.slz`. Die Abfrage verlangt Strg und die Taste `0x36` zum Speichern, `0x37` zum Laden.
+- Dazu gibt es eine Liste mit benannten Plätzen (`savegame%02d.slz`, `zListBox.dll`) samt Rückfrage vor dem Überschreiben.
+- Meldungen: `SAVE_GAME_MESSAGE`, `QUICK_SAVE_GAME_MESSAGE`, `QUICK_LOAD_GAME_MESSAGE`, `SAVE_GAME_FAILURE_MESSAGE`.
+
+So macht es die Engine:
+
+- Ein Spielstand `slavezero.sav` neben dem Programm. Strg+6 speichert, Strg+7 lädt (dass die Codes Windows-Tastencodes sind, ist angenommen), mit modernen Tasten auch F5 und F9. "Load Game" im Hauptmenü lädt ihn.
+- Von selbst gespeichert wird, wenn ein neuer Abschnitt erreicht ist. Tot oder auf dem Endbild wird nicht gespeichert.
+- In der Datei stehen der Anfang des Abschnitts (Level, Waffen, Munition, Leben, Ansicht) und je Schritt die Eingaben: Tasten und Blickrichtung. Beim Laden spielt die Engine sie ohne Bild erneut ab. Das geht, weil ein Schritt nur vom Stand davor und den Eingaben abhängt (eigene Zufallszahlen, keine Uhr). So braucht kein Objekt eigenen Speichercode, und neues Verhalten ist von selbst dabei.
+- Endet das Abspielen nicht an der gespeicherten Stelle und mit dem gespeicherten Leben, beginnt der Abschnitt von vorn. Das trifft Spielstände, die eine ältere Fassung der Engine geschrieben hat.
+- Grenze: Das Laden dauert umso länger, je länger der Abschnitt gespielt wurde.
+
+Fehlt gegenüber dem Original: das Menü im Spiel und die Liste der Plätze (#5455). Die Dateien des Originals liest die Engine nicht.
 
 ## Kampf
 
@@ -368,7 +388,7 @@ Vereinfacht oder angenommen:
 - Der Schienenschuss ist ein sehr schnelles Geschoss statt eines Strahls. Die fünf Feuerstreifen fallen im Kreuz um den Spieler, mit angenommener Schwerkraft.
 - Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus und sind nicht abzuschießen. Der Lader geht seinen Weg hin und zurück.
 
-Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (35 aus der Leveldatei, die Hyenas eingeschlossen, und jeden abgesetzten Commando) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg (`battle_autopilot_beats_the_titan`, mit den Waffen, die er aus `m01_a` mitbringt). In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_plays_the_first_mission` spielt die ganze Mission am Stück und verlangt, dass er alle erreichbaren Gegner besiegt (35 aus der Leveldatei, die Hyenas eingeschlossen, und jeden abgesetzten Commando) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg, mit den Waffen, die er aus `m01_a` mitbringt. Danach lädt er beide Abschnitte aus einem Spielstand und vergleicht Figur, Vorrat und jeden Gegner. In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
 
 ## Offen
 

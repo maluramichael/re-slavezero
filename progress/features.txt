@@ -5,7 +5,7 @@
 
 Data | Read the ZIP archives and chunk containers of all missions | assets_zip_stored_and_deflated,assets_missions_all
 Data | Decode all textures | level_all_regions_and_textures_load
-Data | Read the game values (.dat) and texts | battle_autopilot_beats_m01_a
+Data | Read the game values (.dat) and texts | battle_autopilot_plays_the_first_mission
 Data | Read levels (.reg) and models (.con) | level_readers,level_all_regions_and_textures_load,level_every_mission_builds
 
 Graphics | Direct3D 9 renderer with software fallback | gfx_soft_top_left,gfx_d3d9_matches_soft
@@ -32,25 +32,25 @@ Player | First person view | player_moves_on_a_course
 Player | Fist and stomp | battle_weapons_on_a_floor
 Player | Picking up and throwing objects | -
 
-Combat | Ballistic weapons | battle_autopilot_beats_m01_a
+Combat | Ballistic weapons | battle_autopilot_plays_the_first_mission
 Combat | Energy weapons | battle_weapons_on_a_floor
 Combat | Shoulder rockets | battle_weapons_on_a_floor
 Combat | Missile lock-on | -
 Combat | Pickups and repairs | battle_weapons_on_a_floor
-Combat | Enemy sentinels and vehicles of the first mission | battle_autopilot_beats_m01_a
+Combat | Enemy sentinels and vehicles of the first mission | battle_autopilot_plays_the_first_mission
 Combat | Troop carriers set down commandos, paths wait when blocked and chain | battle_apc_deploys_troops,battle_path_waits_and_goes_on
 Combat | Infantry and aircraft | -
-Combat | Destructible buildings and objects | battle_building_breaks,battle_autopilot_beats_m01_a
-Combat | Mini boss of the first mission (Titan) | battle_autopilot_beats_the_titan
+Combat | Destructible buildings and objects | battle_building_breaks,battle_autopilot_plays_the_first_mission
+Combat | Mini boss of the first mission (Titan) | battle_autopilot_plays_the_first_mission
 Combat | Walkers and traffic along their paths | battle_cars_drive_and_the_walker_dies_of_a_shot
 Combat | Bosses | -
 Combat | Difficulty levels | -
 
 Missions | Triggers, counters, timers and paths | battle_triggers_send_out_enemies,battle_level_numbers
 Missions | Doors, collapsing buildings and blockers | battle_door_opens_on_its_trigger,battle_building_breaks
-Missions | Level change, victory and defeat | battle_autopilot_beats_m01_a,battle_won_after_the_last_generator,battle_death_loses_the_mission
+Missions | Level change, victory and defeat | battle_autopilot_plays_the_first_mission,battle_won_after_the_last_generator,battle_death_loses_the_mission
 Missions | Mission messages | -
-Missions | Mission 1: Comm Tower | -
+Missions | Mission 1: Comm Tower | battle_autopilot_plays_the_first_mission
 Missions | Mission 2: Lower City | -
 Missions | Mission 3: Lab Attack | -
 Missions | Mission 4: Sewer War | -
@@ -63,7 +63,7 @@ Missions | Mission 12: Exo Rescue | -
 Missions | Mission 13: Dmat Rifle | -
 Missions | Mission 14: Upper City | -
 Missions | Mission 15: Apocalypse and ending | -
-Missions | Save and load | -
+Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mission,app_autopilot_new_game_and_quit,menu_screens
 
 Sound | Effects, ambience and speech (.wav, .wv2) | -
 Sound | Music | -

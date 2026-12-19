@@ -4,12 +4,15 @@
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
 // the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front),
 // right mouse rockets, F stomps, C changes to the energy weapon. A mission that is over leads to the next one, or
-// after victory or death back to the menu (-level: the program ends).
+// after victory or death back to the menu (-level: the program ends). Ctrl+6 saves the game and Ctrl+7 loads it, as in
+// the original (modern controls: F5 and F9 too); it is also saved when a section of a mission is reached. There is one
+// saved game, slavezero.sav next to the program; "Load Game" in the menu takes it.
 // -autopilot lets the engine's autopilot play instead; it plays the first <seconds> without drawing, then on the screen
-// (or one frame with -shot), in the first mission only. -controls classic takes the file as it is; modern (default)
-// also jumps with space and looks up when the mouse goes up. With -camera a free camera flies instead: W A S D move,
-// space and C up and down, arrows and the mouse turn, + and - change the speed, Enter logs where it is. -shot draws one
-// frame off screen, writes it and ends; exit code 1 if that fails. Messages go to slavezero.log next to the program.
+// (or one frame with -shot), through every section of the first mission. -controls classic takes the file as it is;
+// modern (default) also jumps with space and looks up when the mouse goes up. With -camera a free camera flies instead:
+// W A S D move, space and C up and down, arrows and the mouse turn, + and - change the speed, Enter logs where it is.
+// -shot draws one frame off screen, writes it and ends; exit code 1 if that fails. Messages go to slavezero.log next to
+// the program.
 #include <windows.h>
 
 #include <algorithm>
@@ -33,6 +36,7 @@
 #include "game/battle.h"
 #include "game/collision.h"
 #include "game/controls.h"
+#include "game/savegame.h"
 #include "game/wcamera.h"
 #include "game/whud.h"
 #include "game/zplayer.h"
@@ -300,11 +304,33 @@ struct Stage {
     std::map<std::string, std::vector<int>> shots;
 };
 
+std::string save_path() {
+    return exe_folder() + "slavezero.sav";
+}
+
+// The saved game, if there is one.
+std::unique_ptr<sz::Save> saved_game() {
+    auto save = std::make_unique<sz::Save>();
+    if (!save->read(save_path())) {
+        re::log_line("no saved game");
+        return nullptr;
+    }
+    return save;
+}
+
+void write_save(const sz::Save& save, sz::Battle& battle, const char* message) {
+    const bool written = save.write(save_path());
+    re::log_line(written ? "game saved: %s, %zu steps" : "cannot save the game: %s, %zu steps", save.level().c_str(),
+                 save.steps());
+    battle.say(written ? message : "SAVE_GAME_FAILURE_MESSAGE");
+}
+
 // The player in a mission, until it is over, until Esc or until the window closes. The game runs in steps of a
 // thirtieth of a second; between two of them the mech and the camera are drawn on the way. `level` is the name of the
-// mission, `autopilot` the seconds the autopilot still plays unseen. Returns the mission that follows, empty: none.
+// mission, `autopilot` the seconds the autopilot still plays unseen. A `load` is played again first; quick load puts
+// one there. Returns the mission that follows or is to be loaded, empty: none.
 std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const std::string& level,
-                 const Options& options, float& autopilot, const std::string& game) {
+                 const Options& options, float& autopilot, const std::string& game, std::unique_ptr<sz::Save>& load) {
     const sz::Instance* start = stage.scene.find(kStart);
     if (!start) throw std::runtime_error("the mission has no start for the player");
     sz::World world(stage.scene.solid());
@@ -314,8 +340,21 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
         [&](size_t object) { return stage.scene.ruin_of(object); });
     const sz::Controls controls = read_controls(game, options.modern);
     sz::Player player(start->matrix);
-    player.set_first_person(controls.first_person());
+    const bool first_person = load ? load->first_person() : controls.first_person();
+    player.set_first_person(first_person);
     player.step(world, {});  // onto the floor
+    sz::Save save(level, stage.battle.arms(), first_person);
+    if (load) {
+        if (!load->replay(world, player, stage.battle)) {
+            re::log_line("saved game no longer fits: back to the start of %s", level.c_str());
+            load->rewind();
+            return level;
+        }
+        save = std::move(*load);
+        load.reset();
+        re::log_line("game loaded: %s, %zu steps", level.c_str(), save.steps());
+        stage.battle.say("QUICK_LOAD_GAME_MESSAGE");
+    }
     sz::Vec3 before = player.position();
     size_t alive = stage.battle.alive();
     bool dead = false;
@@ -337,8 +376,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
             if (ended > 300 || (ended > 30 && held.fire)) ended = 1 << 20;
             return;
         }
-        player.step(world, stage.battle.dead() ? sz::Keys{} : held);
-        stage.battle.step(world, player, held);
+        save.step(world, player, stage.battle, held);
         if (stage.battle.alive() != alive) re::log_line("enemies left: %zu", alive = stage.battle.alive());
         if (stage.battle.dead() && !dead) re::log_line("player died");
         dead = stage.battle.dead();
@@ -391,6 +429,14 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
             } else if (input.kind == sz::Input::Kind::Key) {
                 held.insert(input.key);
                 if (input.key == VK_ESCAPE) return {};
+                const bool ctrl = held.count(VK_CONTROL) != 0;
+                if (((ctrl && input.key == '6') || (options.modern && input.key == VK_F5)) && !stage.battle.dead() &&
+                    !over())
+                    write_save(save, stage.battle, "QUICK_SAVE_GAME_MESSAGE");
+                if ((ctrl && input.key == '7') || (options.modern && input.key == VK_F9)) {
+                    load = saved_game();
+                    if (load) return load->level();
+                }
                 if (input.key == VK_RETURN)
                     re::log_line("player %.2f,%.2f,%.2f,%.2f,%.2f", player.position().x, player.position().y,
                                  player.position().z, player.yaw(), player.pitch());
@@ -419,12 +465,14 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
     return {};
 }
 
-// The mission `level` and those that follow it, with what the player carries, until one is over or left.
+// The mission `level` and those that follow it, with what the player carries, until one is over or left. `load`: the
+// saved game it goes on from.
 void campaign(sz::Window& window, sz::Renderer& renderer, std::string level, const Options& options,
-              const std::string& game) {
+              const std::string& game, std::unique_ptr<sz::Save> load = nullptr) {
     float autopilot = options.autopilot;
     std::unique_ptr<sz::Arms> carried;
     while (!level.empty()) {
+        if (load) carried = std::make_unique<sz::Arms>(load->carried());
         sz::Scene scene(game, level, "", sz::battle_moves);
         if (!scene.find(kStart)) throw std::runtime_error("the mission has no start for the player");
         Stage stage(scene, game);
@@ -432,9 +480,13 @@ void campaign(sz::Window& window, sz::Renderer& renderer, std::string level, con
         scene.upload(renderer);
         re::log_line("level %s: %zu faces", level.c_str(), scene.faces());
         for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
-        level = play(window, renderer, stage, level, options, autopilot, game);
-        carried.reset(new sz::Arms(stage.battle.arms()));
-        autopilot = -1;  // it finds its way through the first mission only
+        // Reached by playing: saved, so that death or Esc do not lead back to the first section.
+        if (carried && !load) {
+            const sz::Controls controls = read_controls(game, options.modern);
+            write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
+        }
+        level = play(window, renderer, stage, level, options, autopilot, game, load);
+        carried = std::make_unique<sz::Arms>(stage.battle.arms());
     }
 }
 
@@ -503,10 +555,15 @@ int run(const Options& options) {
             report(menu, last);
         }
         if (menu.screen() == sz::Screen::Mission) {
-            // ponytail: every new game is the first mission; the campaign and the difficulty come later.
-            campaign(window, *renderer, "m01_a", options, game);
-            re::log_line("mission left");
-            scene.upload(*renderer);
+            std::unique_ptr<sz::Save> load;
+            if (menu.loading()) load = saved_game();
+            if (!menu.loading() || load) {
+                // ponytail: every new game is the first mission; the campaign and the difficulty come later.
+                const std::string level = load ? load->level() : "m01_a";
+                campaign(window, *renderer, level, options, game, std::move(load));
+                re::log_line("mission left");
+                scene.upload(*renderer);
+            }
             menu.back();
             report(menu, last);
         }

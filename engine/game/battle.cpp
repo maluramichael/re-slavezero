@@ -1083,6 +1083,11 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
     }
 }
 
+void Battle::say(const char* key) {
+    message_ = key;
+    message_steps_ = kMessage;
+}
+
 bool Battle::wanted(const Pickup& pickup) const {
     if (pickup.taken) return false;
     for (const Prop& prop : props_)
@@ -1102,8 +1107,7 @@ void Battle::collect(const Player& player) {
             !wanted(pickup))
             continue;
         pickup.taken = true;
-        message_ = pickup.model;
-        message_steps_ = kMessage;
+        say(pickup.model.c_str());
         const auto more = [&](Ammo kind) {
             arms_.ammo[kind] = std::min(arms_.ammo[kind] + ammo_pickup_[kind], arms_.ammo_max[kind]);
         };

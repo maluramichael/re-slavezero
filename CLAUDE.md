@@ -1,6 +1,6 @@
 # re-slavezero
 
-Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: In der ersten Mission läuft, springt und kämpft der Spieler-Mech und die erste Mission läuft bis Sieg oder Niederlage (Schritte 1 bis 6 und Teile 7a bis 7c von `docs/plan.md`), noch ohne Titan, Kamerafahrten und Ton.
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: Die erste Mission läuft vom Start bis Sieg oder Niederlage, mit Speichern und Laden (Schritte 1 bis 7 von `docs/plan.md`), noch ohne Kamerafahrten und Ton.
 
 ## Regeln
 

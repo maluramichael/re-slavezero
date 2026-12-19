@@ -61,9 +61,9 @@ Schritt 7 ist in Teile zerlegt, jeder wartet auf den vorigen:
 | 7b | #5395 | `zDoor`, `zBuilding`, `zHyena`, `zAnimPlayer` | Tests je Objekt, Autopilot besiegt auch die Hyenas |
 | 7c | #5396 | Generatoren, `zLevel`, Meldungen, Sieg, Niederlage, Wechsel nach `m01_b` | Autopilot kommt von `m01_a` nach `m01_b` |
 | 7d | #5397 | Titan (`zTitan`), `zWalker` | Autopilot besiegt den Titan |
-| Rest | #5385 | Speichern und Laden, Autopilot spielt die ganze Mission | Test über die ganze Mission |
+| Rest | #5385 | Speichern und Laden, Autopilot spielt die ganze Mission | `battle_autopilot_plays_the_first_mission` |
 
-Noch ohne Karte: die Kamerafahrten in der Mission (`zFMA`), zum Durchspielen nicht nötig. #5385 legt sie an.
+Zum Durchspielen nicht nötig und nicht Teil von Schritt 7: die Kamerafahrten in der Mission (`zFMA`, #5454) sowie Menü im Spiel und Liste der Speicherplätze (#5455).
 
 Schritt 8 legt danach die Zerlegung für `m02` bis `m15` an.
 

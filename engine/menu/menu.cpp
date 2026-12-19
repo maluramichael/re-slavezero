@@ -163,12 +163,17 @@ void Menu::activate() {
     const std::string label = selected_label();
     switch (screen_) {
         case Screen::Main:
-            // Load Game and Multiplayer have nothing behind them yet.
+            // Multiplayer has nothing behind it yet. Load Game takes the one saved game, the original has a list.
             if (label == "New Game") show(Screen::Difficulty);
+            if (label == "Load Game") {
+                loading_ = true;
+                show(Screen::Mission);
+            }
             if (label == "Options") show(Screen::Options);
             if (label == "Quit") show(Screen::Confirm);
             break;
         case Screen::Difficulty:
+            loading_ = false;
             show(label == "Back" ? Screen::Main : Screen::Mission);
             break;
         case Screen::Options:

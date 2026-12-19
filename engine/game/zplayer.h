@@ -34,6 +34,8 @@ public:
 
     // The mouse, at any time: degrees, positive turns left and looks up.
     void look(float yaw, float pitch);
+    // As look(), but to these angles to the bit: a saved game plays the same.
+    void face(float yaw, float pitch);
     void step(const World& world, const Keys& keys);
     // Shows this animation for `ticks` in place of the one of its movement: a punch, a stomp, dying.
     void act(const char* animation, float ticks);
