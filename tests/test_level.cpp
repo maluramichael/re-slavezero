@@ -184,6 +184,19 @@ double same(const sz::Image& a, const sz::Image& b, const std::vector<Area>& lef
 
 }  // namespace
 
+RE_TEST(level_opacity_and_scroll) {
+    sz::Track track;
+    check(sz::track_opacity(track, 5) == 1, "opaque without keys");
+    track.fades = {{0, 0, 0, 0.25f}, {120, 0, 0, 0.75f}};
+    check(sz::track_opacity(track, 0) == 0.25f && sz::track_opacity(track, 200) == 0.75f, "the ends hold");
+    check(sz::track_opacity(track, 60) == 0.5f, "flat tangents meet in the middle");
+    track.fades[0].out = 1;
+    check(sz::track_opacity(track, 60) == 0.625f, "the tangent bends the curve");
+    check(sz::scroll_offset(0x408, 1536) == 0.5f && sz::scroll_offset(0x11, 64) == 0.25f &&
+              sz::scroll_offset(0x20, 80) == 0.25f && sz::scroll_offset(0x485, 80) == 0,
+          "three speeds, chosen by the flags");
+}
+
 RE_TEST(level_readers) {
     sz::Templates templates;
     Bytes con = one_template();
@@ -238,6 +251,72 @@ RE_TEST_DATA(level_all_regions_and_textures_load) {
         } catch (const std::runtime_error& error) {
             check(false, entry.name + ": " + error.what());
         }
+}
+
+// Draws nothing, keeps what it is told to draw.
+struct Recorder : sz::Renderer {
+    std::vector<int> alphas;
+    std::vector<sz::Vertex> corners;
+
+    const char* name() const override { return "recorder"; }
+    bool begin_frame(uint32_t) override { return true; }
+    void draw(const sz::Triangle*, size_t) override {}
+    int add_texture(int, int, const uint32_t*) override { return textures_++; }
+    void drop_textures() override { textures_ = 0; }
+    void polygon(const sz::Vertex* vertices, int count, const sz::Surface& surface) override {
+        alphas.push_back(surface.blend == sz::Blend::Opaque ? 255 : surface.alpha);
+        corners.insert(corners.end(), vertices, vertices + count);
+    }
+    void picture(const sz::Image&) override {}
+    void end_frame(sz::Image*) override {}
+
+private:
+    int textures_ = 0;
+};
+
+// What the menu scene draws `seconds` after the start.
+Recorder menu_at(const sz::Scene& scene, Recorder recorder, double seconds) {
+    const sz::Instance* eye = scene.find("menu_start_1");
+    check(eye != nullptr, "a camera for the menu");
+    if (eye) scene.draw(recorder, sz::camera_from(eye->matrix), 640, 480, seconds);
+    return recorder;
+}
+
+// Neon signs flicker: opacity keys of their models (record 110).
+RE_TEST_DATA(level_m01_a_signs_flicker) {
+    sz::Scene scene(game_dir, "m01_a");
+    Recorder empty;
+    scene.upload(empty);
+    const sz::Instance* sign = scene.find("sign_klieg_live");
+    if (!sign) return check(false, "no sign in m01_a");
+    const auto alphas = [&](double seconds) {  // of everything seen around the sign, from both sides
+        Recorder recorder = empty;
+        const float x = sign->matrix.m[12], y = sign->matrix.m[13], z = sign->matrix.m[14];
+        scene.draw(recorder, sz::camera_at({x - 100, y, z}, 0, 0), 640, 480, seconds);
+        scene.draw(recorder, sz::camera_at({x + 100, y, z}, 180, 0), 640, 480, seconds);
+        std::sort(recorder.alphas.begin(), recorder.alphas.end());
+        return recorder.alphas;
+    };
+    const std::vector<int> start = alphas(0), later = alphas(1);
+    check(!start.empty() && start != later, "the opacity stands still");
+    check(alphas(600) != alphas(601), "the flicker does not start over");
+}
+
+// Object flag 0x8: the texture wanders down once in 1024 ticks of 1/120 s.
+RE_TEST_DATA(level_menu_water_wanders) {
+    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu");
+    Recorder empty;
+    scene.upload(empty);
+    const std::vector<sz::Vertex> start = menu_at(scene, empty, 0).corners,
+                                  later = menu_at(scene, empty, 512.0 / 120).corners;
+    size_t wandered = 0;
+    for (const sz::Vertex& a : start)
+        for (const sz::Vertex& b : later)
+            if (a.x == b.x && a.y == b.y && a.u == b.u && std::abs(a.v - b.v - 0.5f) < 0.001f) {
+                ++wandered;
+                break;
+            }
+    check(wandered > 0, "no texture wanders");
 }
 
 // The mech is lit by the light map under it (message 0x40a of the original).

@@ -98,6 +98,9 @@ struct Scene::Loader {
     std::map<std::string, int> images;  // by texture name
     std::set<std::string> absent;
     bool (*moves)(const Instance&) = nullptr;
+    // Of the instance being added: its flags and, without a script, the animation it plays by itself.
+    uint32_t flags = 0;
+    std::string animation = {};
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
 
     int image(const std::string& name) {
@@ -173,14 +176,15 @@ struct Scene::Loader {
             face.sky = sky;
             face.hidden = false;
             face.lx = face.ly = face.width = face.height = 0;
-            const uint32_t flags = scene.images_[face.texture].flags;
-            if (flags & (kTexAlpha | kTexAdditive)) face.surface.blend = Blend::Alpha;
+            const uint32_t texture = scene.images_[face.texture].flags;
+            if (texture & (kTexAlpha | kTexAdditive)) face.surface.blend = Blend::Alpha;
             // The texture and the polygon can each take half of the opacity away.
-            float alpha = 255;
-            if (flags & kTexHalf) alpha /= 2;
-            if (polygon.flags & kPolygonHalfAlpha) alpha /= 2;
-            face.surface.alpha = static_cast<uint8_t>(alpha);
-            if (alpha < 255 && face.surface.blend == Blend::Opaque) face.surface.blend = Blend::Alpha;
+            face.share = (texture & kTexHalf ? 0.5f : 1.0f) * (polygon.flags & kPolygonHalfAlpha ? 0.5f : 1.0f);
+            face.surface.alpha = static_cast<uint8_t>(face.share * 255);
+            if (face.surface.alpha < 255) face.surface.blend = Blend::Alpha;
+            face.scroll = flags & (kInstanceScrollSlow | kInstanceScroll | kInstanceScrollFast);
+            const auto track = model.tracks.find(animation);
+            if (track != model.tracks.end() && !track->second.fades.empty()) face.flicker = &track->second;
             const bool opaque = face.surface.blend == Blend::Opaque;
             face.surface.depth = sky ? Depth::Off : opaque ? Depth::TestAndWrite : Depth::Test;
             const bool fullbright = (polygon.flags & kPolygonFullbright) != 0;
@@ -327,7 +331,14 @@ struct Scene::Loader {
             }
             if (hidden) continue;
             int shadow = instance.shadow;
+            flags = instance.flags;
+            // Decoration keeps still: the tanks of the menu have opacity keys and the original draws them without.
+            const Model* animated =
+                instance.script.empty() && !(instance.flags & kInstanceDecoration) ? animated_part(*model) : nullptr;
+            animation = animated ? animated->first_animation : std::string();
             add(*model, instance.matrix, region, shadow, sky);
+            flags = 0;
+            animation.clear();
         }
     }
 };
@@ -381,6 +392,11 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
             if (polygon.count < 3) continue;
             Face& face = faces_[face_at++];
             face.hidden = flash;
+            const auto track = model.tracks.find(animation);
+            float ticks = time;
+            if (track != model.tracks.end() && loop && track->second.length > 0)
+                ticks = std::fmod(ticks, track->second.length);
+            face.opacity = track != model.tracks.end() ? track_opacity(track->second, ticks) : 1.0f;
             face.normal = rotate(polygon.normal, world);
             face.middle = {};
             for (uint32_t i = 0; i < polygon.count; ++i) {
@@ -525,6 +541,7 @@ void Scene::upload(Renderer& renderer) {
 void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds) const {
     // ponytail: every animated texture runs at the original's starting speed; its scripts can change that.
     const auto tick = static_cast<uint64_t>(seconds * 15);
+    const auto ticks = static_cast<uint64_t>(seconds * 120);  // of the game's clock
     const float focal = static_cast<float>(std::max(width, height)) / 2;
     const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
     // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
@@ -550,8 +567,20 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         polygon.swap(clipped);
     };
 
+    // The opacity of a face now, 255: as it was built.
+    const auto opacity = [&](const Face& face) {
+        float value = face.opacity;
+        if (face.flicker) {
+            const float length = face.flicker->length;
+            value = track_opacity(*face.flicker,
+                                  length > 0 ? static_cast<float>(std::fmod(seconds * 120, length)) : 0.0f);
+        }
+        return value < 1 ? static_cast<int>(value * face.share * 255.0f) : 255;
+    };
+
     const auto paint = [&](const Face& face) {
-        if (face.hidden) return;
+        const int alpha = opacity(face);
+        if (face.hidden || alpha == 0) return;
         if (!face.two_sided && dot(face.normal, minus(camera.position, points_[face.first].at)) <= 0) return;
         polygon.clear();
         for (size_t i = face.first; i < face.first + face.count; ++i) {
@@ -570,16 +599,25 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         clip([&](const Corner& c) { return c.z * (middle_y + 1) - c.y * focal; });
         if (polygon.size() < 3) return;
         vertices.clear();
+        const float scroll = scroll_offset(face.scroll, ticks);
         for (const Corner& c : polygon) {
             const float depth = kNear / c.z;
             // The original samples at whole pixel coordinates: its picture lies half a pixel further right and down.
             const auto white = static_cast<uint32_t>(std::lround(std::min(c.lamp, 1.0f) * 255));
             vertices.push_back({middle_x + 0.5f + c.x / c.z * focal, middle_y + 0.5f - c.y / c.z * focal, depth, c.u,
-                                c.v, c.lu, c.lv, white * 0x010101u});
+                                c.v - scroll, c.lu, c.lv, white * 0x010101u});
         }
         Surface surface = face.surface;
         surface.texture = handles_[face.texture + static_cast<int>(tick % images_[face.texture].frames)];
         surface.light = face.light < 0 ? -1 : handles_[face.light];
+        if (alpha < 255) {
+            surface.alpha = static_cast<uint8_t>(alpha);
+            // Seen through it is drawn like any surface that shows through: half as bright without a light map.
+            if (surface.blend == Blend::Opaque && face.shaded)
+                surface.shade = 0x010101u * (((surface.shade & 0xFF) + 1) / 2);
+            surface.blend = Blend::Alpha;
+            if (surface.depth == Depth::TestAndWrite) surface.depth = Depth::Test;
+        }
         renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
     };
 
@@ -589,7 +627,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         if (face.sky) paint(face);
     for (const Face& face : faces_) {
         if (face.sky) continue;
-        if (face.surface.blend == Blend::Opaque)
+        if (face.surface.blend == Blend::Opaque && opacity(face) == 255)
             paint(face);
         else
             seen_through.emplace_back(dot(minus(face.middle, camera.position), camera.forward), &face);

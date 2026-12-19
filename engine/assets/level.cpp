@@ -56,8 +56,9 @@ constexpr size_t kBallSize = 20;
 
 // Record 104 names the animations of a part and says which keys of 105 (turns) and 106 (moves) and which events of
 // 108 belong to each.
-void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& events, Model& out) {
-    constexpr size_t kEntry = 128, kTurn = 36, kMove = 40, kEvent = 68;
+void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& events,
+                 const Record& fades, Model& out) {
+    constexpr size_t kEntry = 128, kTurn = 36, kMove = 40, kEvent = 68, kFade = 16;
     for (size_t i = 0; i + kEntry <= table.size; i += kEntry) {
         const uint8_t* at = table.data + i;
         Track track;
@@ -85,6 +86,16 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
             const uint8_t* event = events.data + k * kEvent;
             track.events.push_back({f32(event), name(event + 4, kEvent - 4)});
         }
+        const size_t fade_count = u32(at + 72), fade_first = u32(at + 76);
+        if (fade_count) {  // a part without opacity keys has anything in `fade_first`
+            if (fade_first > fades.size / kFade || fade_count > fades.size / kFade - fade_first)
+                throw std::runtime_error("broken animation: " + out.name);
+            for (size_t k = fade_first; k < fade_first + fade_count; ++k) {
+                const uint8_t* key = fades.data + k * kFade;
+                track.fades.push_back({f32(key), f32(key + 4), f32(key + 8), f32(key + 12)});
+            }
+        }
+        if (i == 0) out.first_animation = name(at, kName);
         out.tracks.emplace(name(at, kName), std::move(track));
     }
 }
@@ -93,7 +104,7 @@ Model model(const uint8_t* data, size_t size) {
     Model out;
     const uint8_t* textures = nullptr;
     size_t textures_size = 0;
-    Record table, turns, moves, events;
+    Record table, turns, moves, events, fades;
     for (const Record& record : records(data, size)) {
         const uint8_t* at = record.data;
         if (record.type == kStatic || record.type == kAnimated) {
@@ -110,6 +121,8 @@ Model model(const uint8_t* data, size_t size) {
             moves = record;
         } else if (record.type == 108) {
             events = record;
+        } else if (record.type == 110) {
+            fades = record;
         } else if (record.type == 116) {
             for (size_t i = 0; i + kBallSize <= record.size; i += kBallSize)
                 if (u32(at + i + 16) & 1) out.balls.push_back({vec3(at + i), f32(at + i + 12)});
@@ -144,7 +157,7 @@ Model model(const uint8_t* data, size_t size) {
         if ((i + 1) * kName <= textures_size) polygon.texture = name(textures + i * kName, kName);
         if (polygon.texture.empty()) polygon.texture = "phoney64";  // as the original
     }
-    read_tracks(table, turns, moves, events, out);
+    read_tracks(table, turns, moves, events, fades, out);
     return out;
 }
 
@@ -165,6 +178,28 @@ const Model* animated_part(const Model& model) {
     for (const Model& child : model.children)
         if (const Model* found = animated_part(child)) return found;
     return nullptr;
+}
+
+float track_opacity(const Track& track, float time) {
+    const std::vector<FadeKey>& keys = track.fades;
+    if (keys.empty()) return 1;
+    size_t next = 0;
+    while (next < keys.size() && keys[next].time < time) ++next;
+    if (next == 0) return std::max(keys.front().value, 0.0f);
+    if (next == keys.size()) return std::max(keys.back().value, 0.0f);
+    const FadeKey &a = keys[next - 1], &b = keys[next];
+    const float t = b.time > a.time ? (time - a.time) / (b.time - a.time) : 1.0f, t2 = t * t, t3 = t2 * t;
+    const float value = (2 * t3 - 3 * t2 + 1) * a.value + (3 * t2 - 2 * t3) * b.value + (t3 - 2 * t2 + t) * a.out +
+                        (t3 - t2) * b.in;
+    return std::max(value, 0.0f);
+}
+
+float scroll_offset(uint32_t flags, uint64_t ticks) {
+    const uint64_t period = flags & kInstanceScrollSlow   ? 1024
+                            : flags & kInstanceScroll     ? 256
+                            : flags & kInstanceScrollFast ? 64
+                                                          : 0;
+    return period ? static_cast<float>(ticks % period) / static_cast<float>(period) : 0.0f;
 }
 
 void events_between(const Track& track, float from, float to, std::vector<std::string>& out) {

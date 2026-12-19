@@ -52,8 +52,13 @@ struct Event {
     float time = 0;    // ticks
     std::string name;  // lower case
 };
+// The opacity of a part, 0 to 1: how neon signs flicker. A Hermite spline with the tangents `in` and `out`.
+struct FadeKey {
+    float time = 0, in = 0, out = 0, value = 1;
+};
 struct Track {
     float length = 0;  // of the animation, in ticks
+    std::vector<FadeKey> fades;
     std::vector<TurnKey> turns;
     std::vector<MoveKey> moves;
     std::vector<Event> events;
@@ -74,12 +79,16 @@ struct Model {
     std::vector<Ball> balls;
     std::vector<Model> children;
     std::map<std::string, Track> tracks;  // by animation name, lower case
+    std::string first_animation;          // the one the file names first, the one an object without script plays
 };
 
 // By name in lower case.
 using Templates = std::map<std::string, Model>;
 
 constexpr uint32_t kInstanceHidden = 0x40;
+constexpr uint32_t kInstanceDecoration = 0x80;  // nothing bumps into it
+// The textures of the object wander, each at its own speed (scroll_offset).
+constexpr uint32_t kInstanceScrollSlow = 0x8, kInstanceScroll = 0x10, kInstanceScrollFast = 0x20;
 // No walls and floors for the player: what moves (0x4), decoration (0x80) and water (0x400).
 constexpr uint32_t kInstancePassable = 0x4 | 0x80 | 0x400;
 // Hidden with this: stops only enemies, as their block boxes and ramps.
@@ -141,6 +150,13 @@ struct Fade {
     float weight = 1;
 };
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
+
+// The opacity `time` ticks into the animation of the track; 1 without keys. Never below 0.
+float track_opacity(const Track& track, float time);
+
+// How far the textures of an object with these flags have wandered `ticks` after the start: 0 to below 1, to be added
+// to the v of the file.
+float scroll_offset(uint32_t flags, uint64_t ticks);
 
 // Adds all templates of a .con file (one or many, one after another); the first of a name stays.
 void read_templates(const std::vector<uint8_t>& con, Templates& out);
