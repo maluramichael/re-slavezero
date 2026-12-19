@@ -59,13 +59,7 @@ float field(const Instance& instance, size_t index, float fallback) {
     std::memcpy(&value, instance.properties.data() + index * 4, 4);
     return value > 0 && value < 1e5f ? value : fallback;
 }
-uint32_t word(const Instance& instance, size_t index) {
-    uint32_t value = 0;
-    if ((index + 1) * 4 <= instance.properties.size()) std::memcpy(&value, instance.properties.data() + index * 4, 4);
-    return value;
-}
-
-// Where the path an object names leads (its zpath object); nullptr: it names none.
+// The zpath object an object names; nullptr: it names none.
 const Instance* path_of(const Instance& instance, const std::function<const Instance*(const std::string&)>& find) {
     const std::vector<uint8_t>& p = instance.properties;
     for (size_t at = 0; at + 4 <= p.size(); at += 4) {
@@ -83,6 +77,10 @@ bool is_enemy(const std::string& script) {
            script == "zfirefly";
 }
 
+bool is_pickup(const std::string& script) {
+    return script == "zpickup" || script == "zironroar" || script == "zplasma200";
+}
+
 // How far along from -> to the standing cylinder of `radius` and `height` with its middle at `middle` is met, 0 to 1;
 // more than 1: not at all.
 float meets(const Vec3& from, const Vec3& to, const Vec3& middle, float radius, float height) {
@@ -98,7 +96,8 @@ float meets(const Vec3& from, const Vec3& to, const Vec3& middle, float radius, 
 
 bool battle_moves(const Instance& instance) {
     const std::string& s = instance.script;
-    return is_enemy(s) || s == "zpickup" || s == "zironroar" || s == "zplasma200" || s == "zdestructible";
+    // Triggers are never drawn: their script hides them.
+    return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger";
 }
 
 const std::vector<std::string>& Battle::shot_models() {
@@ -109,7 +108,9 @@ const std::vector<std::string>& Battle::shot_models() {
 }
 
 Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
-               const std::function<const Instance*(const std::string&)>& find) {
+               const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed,
+               const std::function<const Model*(const std::string&)>& model) {
+    if (model) messages_ = Messages(placed, model);
     // Speeds in the file are units a step of the original's thirty a second.
     avenger_ = {number(dat, "zAvenger", "BulletDamage"), number(dat, "zAvenger", "BulletSpeed")};
     avenger_.delay = number(dat, "zAvenger", "FireDelayS");
@@ -147,10 +148,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         const Matrix& m = instance.matrix;
         const Vec3 position = {m.m[12], m.m[13], m.m[14]};
         const float yaw = std::atan2(m.m[1], m.m[0]) / kRadians;
-        if (!is_enemy(instance.script)) {
-            pickups_.push_back({instance.name, position, yaw, false});
-            continue;
-        }
+        if (is_pickup(instance.script)) pickups_.push_back({instance.name, position, yaw, false});
+        if (!is_enemy(instance.script)) continue;
         Enemy enemy;
         enemy.model = instance.name;
         enemy.name = instance.object;
@@ -163,7 +162,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
 
         Mind mind;
         const auto read = [&](const char* section, const char* key) { return number(dat, section, key); };
+        // The words of each script that hold the number it waits for and the one it sends when it dies.
+        size_t wakes = 0, dies = 0;
         if (instance.script == "zpiranha") {
+            wakes = 14, dies = 15;
             // The second value picks the sort, as the script does.
             const uint32_t sort = word(instance, 1);
             const char* s = sort == 0   ? "zPiranha (Industrial)"
@@ -187,6 +189,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.fire = "a_pirahna_shoot_idle";
             mind.death = "a_pirahna_death1";
         } else if (instance.script == "zsentinel1") {
+            wakes = 23, dies = 24;
             const char* s = "zSentinel1 (Industrial)";
             enemy.health = read(s, "Health");
             mind.gun = {read(s, "Missile Damage"), read(s, "Missile Start Speed")};
@@ -216,6 +219,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.fire = "regulator_weapon_fire";
             mind.death = "regulator_death1";
         } else if (instance.script == "ztank") {
+            wakes = 11, dies = 22;
             enemy.health = read("zTank", "Health");
             mind.gun = {read("zTank", "Shot Damage"), read("zTank", "Shot Speed")};
             mind.gun.gravity = read("zTank", "Shot Gravity");
@@ -228,6 +232,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.speed = read("zTank", "Pursuit Speed Min") / kStepsPerSecond;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
         } else if (instance.script == "zapc") {
+            wakes = 14;
             enemy.health = read("zAPC", "Health");
             // The file has no delay and no speed for its gun: assumed.
             mind.gun = {read("zAPC", "Shot Damage"), 6};
@@ -240,6 +245,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.speed = 2;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "hover";
         } else {
+            wakes = 4, dies = 5;
             enemy.health = read("zFireFly", "Health");
             mind.gun = {read("zFireFly", "Shot Damage"), read("zFireFly", "Shot Speed")};
             mind.shot = "w_dmat_bullet";
@@ -258,12 +264,13 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.flies = true;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "firefly_idle";
         }
-        if (const Instance* path = path_of(instance, find)) {
-            enemy.way = {path->matrix.m[12], path->matrix.m[13], path->matrix.m[14]};
-            // Two paths of the first mission lead below the world: who waits under the floor for one never comes.
-            if (position.z <= 0 && enemy.way.z <= 0) continue;
-            enemy.coming = true;
-        }
+        enemy.waits = word(instance, wakes);
+        mind.last_words = dies ? word(instance, dies) : 0;
+        const Instance* path = path_of(instance, find);
+        const Model* route = path && model ? model(path->name) : nullptr;
+        if (route) mind.path = ZPath(*path, *route);
+        // Who has a path waits at its start; where the level file puts them is outside the level.
+        if (mind.path) enemy.position = mind.path.at(0);
         mind.animation = mind.idle;
         enemies_.push_back(enemy);
         minds_.push_back(mind);
@@ -330,6 +337,8 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     if (enemy.health > 0) return;
     enemy.dead = 0;
     enemy.velocity = {};
+    enemy.coming = false;
+    if (mind.last_words) messages_.send(mind.last_words);
     mind.animation = mind.death;
     mind.time = 0;
     mind.loop = false;
@@ -408,7 +417,53 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     }
 }
 
-// ponytail: straight at the player once seen; the original has paths, cover, kneeling and dodging.
+// The scripts' orders to all: whoever waits for a number that came sets out.
+void Battle::hear(const Player& player) {
+    const Vec3 feet = player.position();
+    for (const uint32_t number : messages_.step(dead() ? nullptr : &feet)) {
+        for (size_t i = 0; number != 0 && i < enemies_.size(); ++i) {
+            Enemy& enemy = enemies_[i];
+            if (enemy.waits != number || enemy.dead >= 0) continue;
+            enemy.waits = 0;
+            enemy.awake = true;
+            enemy.coming = static_cast<bool>(minds_[i].path);
+            minds_[i].walked = 0;
+        }
+    }
+}
+
+// Along the path, in the time its animation gives; walkers keep to the floor where there is one. ponytail: through
+// whatever stands there, and without the original's chaining of paths (path_next_), which the first mission has not.
+void Battle::walk(const World& world, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    const float from = mind.walked;
+    mind.walked += 4;
+    const bool arrived = mind.walked >= mind.path.length();
+    Vec3 to = mind.path.at(mind.walked);
+    float height = 0;
+    if (!mind.flies && world.floor(to.x, to.y, to.z + kEnemyStepUp, 4, height) && height > to.z - kEnemyDrop)
+        to.z = height;
+    const Vec3 step = minus(to, enemy.position);
+    const bool moves = flat(to, enemy.position) > 0.1f;
+    if (moves) enemy.yaw = std::atan2(step.y, step.x) / kRadians;
+    enemy.velocity = length(step) < 50 ? step : Vec3{};  // a jump out of hiding is no speed
+    enemy.position = to;
+    const char* animation = moves ? mind.forward : mind.idle;
+    if (mind.animation != animation) {
+        mind.animation = animation;
+        mind.time = 0;
+    }
+    std::vector<std::string> events;
+    mind.path.events(from, arrived ? 1e9f : mind.walked, events);
+    enemy.coming = !arrived;
+    for (const std::string& event : events) {
+        if (const uint32_t number = event_number(event)) messages_.send(number);
+        if (event == "path_halt") enemy.coming = false;
+    }
+}
+
+// ponytail: straight at the player once seen; the original has cover, kneeling and dodging.
 void Battle::think(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
@@ -421,19 +476,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
     const float distance = flat(enemy.position, player.position());
     const bool sees = !dead() && length(minus(target, eye)) < mind.sight && world.ray(eye, target) >= 1;
-    if (sees) enemy.awake = true;
-    // ponytail: it sets out when the player could be seen from where its path ends, and goes there straight through
-    // the walls of the box it waits in; the original's rule for this is not read out yet.
-    if (enemy.coming && !enemy.awake && !dead()) {
-        const Vec3 spot = {enemy.way.x, enemy.way.y, enemy.way.z + enemy.height * 0.8f};
-        // ponytail: being seen there stands in for the level's triggers (step 7).
-        const bool passing = flat(target, enemy.way) < 400 && std::fabs(target.z - enemy.way.z) < 250;
-        if (passing || (length(minus(target, spot)) < std::max(mind.sight, 400.0f) && world.ray(spot, target) >= 1)) {
-            // Those that wait to go to the same place set out together.
-            for (Enemy& other : enemies_)
-                if (other.coming && flat(other.way, enemy.way) < 100) other.awake = true;
-        }
-    }
+    if (sees && !enemy.waits) enemy.awake = true;
     const auto show = [&](const char* animation) {
         if (mind.animation == animation) return;
         mind.animation = animation;
@@ -444,20 +487,8 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         show(mind.idle);
         return;
     }
-
     if (enemy.coming) {
-        const Vec3 to = minus(enemy.way, enemy.position);
-        const float left = length(to);
-        // Who waits under the floor is at its place at once, the others run or fly there.
-        if (left <= mind.speed || enemy.position.z <= 0) {
-            enemy.position = enemy.way;
-            enemy.coming = false;
-        } else {
-            enemy.position = plus(enemy.position, to, mind.speed / left);
-            enemy.yaw = std::atan2(to.y, to.x) / kRadians;
-        }
-        enemy.velocity = {};
-        show(mind.forward);
+        walk(world, index);
         return;
     }
 
@@ -615,24 +646,14 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
         }
         prop.part = world.add(corners);
     }
-    // A path can end inside a wall; whoever waits for the same place shows where there is room.
-    const auto walled = [&](const Vec3& at) {
-        const Vec3 p = {at.x, at.y, at.z + 4};
-        return world.ray(p, {p.x + 8, p.y, p.z}) < 1 || world.ray(p, {p.x - 8, p.y, p.z}) < 1 ||
-               world.ray(p, {p.x, p.y + 8, p.z}) < 1 || world.ray(p, {p.x, p.y - 8, p.z}) < 1;
-    };
-    for (Enemy& enemy : enemies_) {
-        if (!enemy.coming) continue;
-        bool moved = false;
-        for (const Enemy& other : enemies_)
-            if (!moved && walled(enemy.way) && other.coming && flat(other.way, enemy.way) < 100 && !walled(other.way)) {
-                enemy.way = other.way;
-                moved = true;
-            }
-        // Some end just under the street: whoever goes there stands on it.
-        float floor = 0;
-        if (!moved && world.floor(enemy.way.x, enemy.way.y, enemy.way.z + 40, 2, floor) && floor > enemy.way.z)
-            enemy.way.z = floor;
+    // Some paths start just under the street: who waits there stands on it.
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        Enemy& enemy = enemies_[i];
+        float height = 0;
+        if (minds_[i].path && !minds_[i].flies &&
+            world.floor(enemy.position.x, enemy.position.y, enemy.position.z + kEnemyStepUp, 4, height) &&
+            height > enemy.position.z - kEnemyDrop)
+            enemy.position.z = height;
     }
 }
 
@@ -684,6 +705,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         arm(world, player, keys);
         collect(player);
     }
+    hear(player);
     for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
     place_balls(world);
     fly_shots(world, player);

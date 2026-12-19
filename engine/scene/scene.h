@@ -47,6 +47,10 @@ public:
     // Its balls that stop the player, in its own coordinates.
     std::vector<Ball> balls(const std::string& model);
     const std::vector<Instance>& moving() const { return moving_; }
+    // Every placed object, hidden ones included.
+    const std::vector<Instance>& placed() const { return instances_; }
+    // The template of this name, nullptr: none. It lives as long as the scene.
+    const Model* model(const std::string& name);
     // The walls of moving()[object], as solid().
     const std::vector<Vec3>& solid_of(size_t object) const { return moving_solid_[object]; }
 

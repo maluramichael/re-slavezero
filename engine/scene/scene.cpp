@@ -387,6 +387,10 @@ void Scene::hide(int actor) {
     for (size_t i = a.first; i < a.first + a.count; ++i) faces_[i].hidden = true;
 }
 
+const Model* Scene::model(const std::string& name) {
+    return loader_->find(lower(name));
+}
+
 Box Scene::box(const std::string& name) {
     const Model* model = loader_->find(lower(name));
     Box out;

@@ -108,11 +108,13 @@ Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101
 | 120 | Texturname je Polygon, 32 Bytes; leer heißt `phoney64` |
 | 104, 105, 106 | Animationen des Teils (unten) |
 | 116 | Kugeln je 20 Bytes: Mitte (3 `float`), Radius, `u32` Flags; mit Flag `0x1` steht eine Kugel der Figur im Weg |
-| 107 bis 115, 121, 125 | offen |
+| 108 | Ereignisse der Animationen je 68 Bytes: Zeit (`float`, in Takten), Name (64 Bytes) |
+| 107, 109 bis 115, 121, 125 | offen |
 
 Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht damit wie im Original):
 
 - Satz 104: je Animation 128 Bytes. Name (32 Bytes), ab 36 Länge (`float`, in Takten), ab 40 Zahl und erster Schlüssel der Verschiebungen (106), ab 48 dasselbe für die Drehungen (105).
+- Satz 104 nennt ab 80 auch Zahl und erstes Ereignis (108) der Animation.
 - Satz 105: Drehschlüssel je 36 Bytes: Zeit, Quaternion (x, y, z, w), Stützpunkt der Kurve (ein zweites Quaternion). Satz 106: Verschiebungen je 40 Bytes: Zeit, ankommende Tangente, abgehende Tangente, Lage (je 3 `float`). Die Lage steht also ab Byte 28.
 - Drehung und Verschiebung kommen auf die Lage des Teils aus Satz 103: `Teil = Drehung x Lage`, dazu die Verschiebung.
 - Zwischen zwei Schlüsseln rechnet das Original Drehungen mit `squad` (`slerp(slerp(q0, q1, t), slerp(s0, s1, t), 2t(1-t))`) und Verschiebungen als Hermite-Kurve. Die Engine ebenso.
@@ -224,6 +226,45 @@ Noch anders als im Original: Die äußeren Panzerplatten erscheinen dort an jede
 
 Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
 
+## Auslöser
+
+Stand 19.12.2026, umgesetzt in `engine/game/` (`messages`, `ztrigger`, `zcounter`, `ztimer`, `zpath`, die Gegner in `battle`).
+
+### Belegt (aus den Skript-DLLs und dem Programm gelesen)
+
+Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Zahl an alle, jedes vergleicht sie mit Wörtern seiner eigenen Eigenschaften (je 4 Bytes, ab 0 gezählt).
+
+| Skript | Wörter |
+|---|---|
+| `zTrigger` | 0 immer wieder (ungleich 0), 1 wie oft noch, 2 gesendete Zahl, 3 Zahl, die ihn einschaltet (bis dahin ist er aus), 4 Zahl, die ihn ausschaltet |
+| `zCounter` | 0 gehörte Zahl, 1 wie oft, 2 gesendete Zahl, 3 danach von vorn |
+| `zTimer` | 0 Zahl, die ihn startet, 1 Zahl, die ihn anhält, 2 Art (0 einmal, 2 anhaltbar und wieder startbar) |
+| `zPath` | 0 Art des Wegs (1 oder 2), nur für die Skripte, die fragen |
+
+- Ein Auslöser feuert beim Hineingehen (Berührung `0x3ff`, im Bild davor keine) und versteckt sein Objekt. Sein Raum ist die Kugel seines Modells (Satz 116).
+- Zähler und Zeitgeber enden bei den Zahlen 17001 und 17004.
+- Ein Zeitgeber spielt die Animation seines Modells. Bei jedem Ereignis `trigger_<Zahl>` darin schickt er diese Zahl.
+- Ein Weg ist die Animation des Modells des Wegobjekts: Verschiebungen ab null und Ereignisse (`path_halt`, `path_weapon_ready`, `trigger_<Zahl>`, `deploy_troops` und weitere). Er beginnt am Ort des Wegobjekts: beim Levelstart setzt `InitPathFollowing` einen Gegner ohne Elternobjekt an den Anfang seines Wegs, und kommt seine Zahl, legt das Skript das Wegobjekt an die Stelle des Gegners und folgt ihm.
+- Die Lage eines Gegners mit Weg in der Leveldatei ist ein Parkplatz außerhalb des Levels (in `m01_a` ohne Boden darunter), die Lage seines Wegobjekts liegt auf dem Boden oder, für die Gegner, die von unten auftauchen, so tief darunter, dass der Weg sie hinaufbringt.
+- Jedes Gegnerskript wartet auf eine Zahl und schickt beim Tod eine:
+
+| Skript | wartet auf Wort | schickt beim Tod Wort |
+|---|---|---|
+| `zPiranha` | 14 | 15 |
+| `zFireFly` | 4 | 5 |
+| `zSentinel1` | 23 | 24 |
+| `zTank` | 11 | 22 (liegt hinter seinen 22 Wörtern, also nichts) |
+| `zAPC` | 14 | keines |
+
+### Vermutet oder vereinfacht
+
+- Nur der Spieler löst aus. Er zählt als stehender Zylinder gegen die Kugel, das Original prüft die Kugeln seines Modells.
+- Die Engine stellt jeden Gegner mit Weg an dessen Anfang. Gelesen ist der Aufruf beim Levelstart für `zFireFly` und `zTank`, für die anderen spricht, dass ihre Plätze in der Datei außerhalb des Levels liegen.
+- Die Arten 1 und 3 der Zeitgeber kommen in `m01_a` nicht vor, die Engine behandelt sie wie 0.
+- Wer auf eine Zahl wartet, reagiert nicht auf Sicht, nur auf seine Zahl oder einen Treffer.
+- Die Gegner folgen dem Weg durch alles hindurch (das Original hält die Zeit an, solange etwas im Weg ist). Verkettete Wege (`path_next_`) gibt es in der ersten Mission nicht und sind nicht gebaut, `deploy_troops` setzt keine Truppen ab.
+- Zahlen, die von zerstörten Generatoren und Gebäuden kommen dürften, schickt noch niemand (Schritte 7b und 7c): wer auf sie wartet, wird erst durch einen Treffer wach.
+
 ## Kampf
 
 Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). Die Werte für Schaden, Tempo, Munition, Leben der Gegner und die Plätze der Anzeige liest die Engine zur Laufzeit aus `SlaveZero.dat` (`[zPlayer]`, `[zAvenger]`, `[zIronRoar]`, `[zPlasma200]`, `[zShrieker]`, `[zPiranha (...)]`, `[zSentinel1 (...)]`, `[zTank]`, `[zAPC]`, `[zFireFly]`, `[wHud]`). Fehlt ein Wert, bricht sie mit Meldung ab. Die Tempowerte in der Datei sind Einheiten je Bild (30 je Sekunde), die Verzögerungen Sekunden.
@@ -231,19 +272,18 @@ Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). D
 Aus den Daten gelesen (belegt):
 
 - Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
-- Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften wartet und läuft zu dessen Lage.
+- Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften steht am Anfang dieses Wegs und läuft ihn, wenn seine Zahl kommt (Abschnitt "Auslöser").
 - Beute sind `zpickup`, `zironroar`, `zplasma200`; zerstörbare Objekte `zdestructible`, ihr Leben steht im ersten Wort (vermutet).
 
 Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 
 - Gegner drehen sich zum Spieler, halten ihren Abstand und schießen. Ohne Sicht bleiben sie stehen. Keine Deckung, kein Knien, kein Ausweichen, keine Wegsuche.
-- Wartende Gegner brechen auf, sobald der Spieler vom Ziel ihres Wegs aus zu sehen ist oder dort nah vorbeiläuft. Im Original tun das vermutet die Auslöser der Karte (Schritt 7).
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste). In der Hand des Mechs ist keine Waffe zu sehen.
 - Keine Hyenas, keine Lenkraketen, keine Explosionen und Partikel, keine zerstörbaren Gebäude.
-- Von den 32 Gegnern in `m01_a` fehlen zwei, die samt Ziel ihres Wegs unter der Welt liegen. Einer (`h_a_piranha24`) steht außerhalb des Levels über dem Nichts und ist nicht zu treffen.
+- Einer der 32 Gegner in `m01_a` (`h_a_piranha24`) steht außerhalb des Levels über dem Nichts und ist nicht zu treffen.
 
-Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (30, in gut vier Minuten Spielzeit).
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (31, in rund zwei Minuten Spielzeit).
 
 ## Offen
 

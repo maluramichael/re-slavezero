@@ -9,6 +9,7 @@
 #include "game/battle.h"
 #include "game/collision.h"
 #include "game/controls.h"
+#include "game/messages.h"
 #include "game/whud.h"
 #include "re/test.h"
 #include "scene/scene.h"
@@ -25,8 +26,9 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
     const sz::Dat dat = sz::read_dat(tables.read("SlaveZero.dat"));
     sz::Battle battle(
         dat, scene.moving(), [&](const std::string& model) { return scene.box(model); },
-        [&](const std::string& name) { return scene.find(name); });
-    check(battle.enemies().size() == 30 && battle.pickups().size() == 51,
+        [&](const std::string& name) { return scene.find(name); }, scene.placed(),
+        [&](const std::string& name) { return scene.model(name); });
+    check(battle.enemies().size() == 32 && battle.pickups().size() == 51,
           "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
               std::to_string(battle.pickups().size()));
 
@@ -63,6 +65,80 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
     size_t left = 0;
     for (const sz::Enemy& enemy : battle.enemies()) left += enemy.dead < 0 && enemy.name != "h_a_piranha24";
     check(left == 0, "all enemies beaten: " + std::to_string(left) + " left");
+}
+
+// The player walks into triggers of the mission: who waits for their numbers sets out, at once or by a timer.
+RE_TEST_DATA(battle_triggers_send_out_enemies) {
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    sz::World world(scene.solid());
+    sz::ZipArchive tables(std::string(game_dir) + "/Data/dat.zip");
+    sz::Battle battle(
+        sz::read_dat(tables.read("SlaveZero.dat")), scene.moving(),
+        [&](const std::string& model) { return scene.box(model); },
+        [&](const std::string& name) { return scene.find(name); }, scene.placed(),
+        [&](const std::string& name) { return scene.model(name); });
+    battle.enter(world, [&](size_t object) { return scene.solid_of(object); });
+    const auto enemy = [&](const std::string& name) -> const sz::Enemy& {
+        for (const sz::Enemy& e : battle.enemies())
+            if (e.name == name) return e;
+        throw std::runtime_error("no enemy " + name);
+    };
+    // Where the player is put into the ball of a trigger, and how long the level takes from there.
+    const auto walk_in = [&](const std::string& trigger, int steps) {
+        const sz::Instance* at = scene.find(trigger);
+        if (!at) throw std::runtime_error("no trigger " + trigger);
+        sz::Player player({at->matrix.m[12], at->matrix.m[13], at->matrix.m[14]}, 0);
+        for (int i = 0; i < steps; ++i) battle.step(world, player, {});
+    };
+    const sz::Vec3 guard = enemy("h_piranha_guard01").position, tank = enemy("h_tank_little_01").position;
+    check(enemy("h_piranha_guard01").waits != 0 && !enemy("h_piranha_guard01").coming, "the guard waits");
+
+    walk_in("h_trigger_60014", 30);
+    const sz::Enemy& out = enemy("h_piranha_guard01");
+    check(out.awake && std::hypot(out.position.x - guard.x, out.position.y - guard.y) > 20, "the guard set out");
+    check(enemy("h_tank_little_01").position.x == tank.x && enemy("h_tank_little_01").waits != 0, "the tank waits");
+
+    walk_in("h_trigger_60000", 60);  // by way of a timer
+    const sz::Enemy& rolling = enemy("h_tank_little_01");
+    check(rolling.awake && std::hypot(rolling.position.x - tank.x, rolling.position.y - tank.y) > 20,
+          "the tank set out");
+}
+
+// Without game data: who hears which number, and what follows.
+RE_TEST(battle_level_numbers) {
+    const auto object = [](const char* model, const char* script, std::initializer_list<uint32_t> words) {
+        sz::Instance out;
+        out.name = model;
+        out.script = script;
+        for (const uint32_t word : words)
+            for (int byte = 0; byte < 4; ++byte) out.properties.push_back(static_cast<uint8_t>(word >> 8 * byte));
+        return out;
+    };
+    sz::Model ball, clock;
+    ball.balls.push_back({{}, 10});
+    sz::Track track;
+    track.length = 12;
+    track.events = {{0, "trigger_7"}, {10, "trigger_8"}, {11, "path_halt"}};
+    clock.tracks.emplace("time", track);
+    // The trigger sends 2, the counter wants two of those for 3, the timer starts at 3.
+    const std::vector<sz::Instance> placed = {object("ball", "ztrigger", {0, 2, 2, 0, 0}),
+                                              object("", "zcounter", {2, 2, 3, 0}),
+                                              object("clock", "ztimer", {3, 0, 0})};
+    sz::Messages messages(placed, [&](const std::string& name) { return name == "ball" ? &ball : &clock; });
+    const sz::Vec3 inside, outside{100, 0, 0};
+    const auto sent = [&](const sz::Vec3& feet, int steps) {
+        std::vector<uint32_t> out;
+        for (int i = 0; i < steps; ++i)
+            for (const uint32_t number : messages.step(&feet)) out.push_back(number);
+        return out;
+    };
+    using Numbers = std::vector<uint32_t>;
+    check(sent(outside, 1).empty(), "nothing by itself");
+    check(sent(inside, 3) == Numbers{2}, "once when entered");
+    check(sent(outside, 1).empty() && sent(inside, 6) == Numbers({2, 3, 7, 8}), "the second time the rest follows");
+    check(sent(outside, 1).empty() && sent(inside, 1).empty(), "used up");
+    messages.send(3);
+    check(sent(outside, 6) == Numbers{3}, "a timer runs once");
 }
 
 // Without game data: a floor, a piranha in front of the player and two things to pick up.

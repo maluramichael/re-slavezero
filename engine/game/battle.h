@@ -1,6 +1,7 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zbullet, zpickup, zpiranha, zsentinel1, ztank, zapc and
-// zfirefly; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md).
+// zfirefly; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Enemies that wait
+// for a number of the level (game/messages.h) set out on their path when it comes.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -10,6 +11,8 @@
 #include "assets/level.h"
 #include "assets/menu_data.h"
 #include "game/collision.h"
+#include "game/messages.h"
+#include "game/zpath.h"
 #include "game/zplayer.h"
 #include "scene/scene.h"
 
@@ -35,8 +38,8 @@ struct Enemy {
     float yaw = 0, health = 0, radius = 16, height = 40;
     int dead = -1;  // steps since it died, -1: alive
     bool awake = false;
-    bool coming = false;  // waits to be seen at `way`, the end of its path, or is on the way there
-    Vec3 way;
+    uint32_t waits = 0;   // for this number of the level, 0: not
+    bool coming = false;  // on its path
     Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
 };
 
@@ -89,9 +92,11 @@ struct Aim {
 
 class Battle {
 public:
-    // `moving` is Scene::moving(), `box` gives the size of a template, `find` is Scene::find().
+    // `moving` is Scene::moving(), `box` gives the size of a template, `find` is Scene::find(). `placed` is
+    // Scene::placed() and `model` Scene::model(): without them the level has no triggers and no paths.
     Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
-           const std::function<const Instance*(const std::string&)>& find);
+           const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed = {},
+           const std::function<const Model*(const std::string&)>& model = {});
 
     // Puts the walls of the props into the world; before the first step(). `solid` is Scene::solid_of(), `balls` is
     // Scene::balls(), without it no vehicle is in the way.
@@ -107,6 +112,7 @@ public:
     const std::vector<Enemy>& enemies() const { return enemies_; }
     const std::vector<Pickup>& pickups() const { return pickups_; }
     const std::vector<Shot>& shots() const { return shots_; }
+    const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
     size_t broken() const;
     std::vector<Visual> visuals() const;
@@ -139,11 +145,16 @@ private:
         std::string animation;
         bool loop = true;
         std::vector<Ball> balls;  // of a vehicle, in its own coordinates
+        ZPath path;
+        float walked = 0;         // ticks on the path
+        uint32_t last_words = 0;  // the number it sends when it dies, 0: none
     };
 
     void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
     void think(const World& world, const Player& player, size_t index);
+    void walk(const World& world, size_t index);
+    void hear(const Player& player);
     void fly_shots(const World& world, const Player& player);
     void collect(const Player& player);
     void damage(size_t enemy, float amount, const Player& player);
@@ -155,6 +166,7 @@ private:
     std::vector<Pickup> pickups_;
     std::vector<Prop> props_;
     std::vector<Shot> shots_;
+    Messages messages_;
     Arms arms_;
     Gun avenger_, iron_roar_, plasma_, shrieker_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;

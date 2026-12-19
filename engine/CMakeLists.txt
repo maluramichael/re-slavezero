@@ -7,9 +7,14 @@ add_library(slavezero_engine STATIC
   game/battle.cpp
   game/collision.cpp
   game/controls.cpp
+  game/messages.cpp
   game/wcamera.cpp
   game/whud.cpp
+  game/zcounter.cpp
+  game/zpath.cpp
   game/zplayer.cpp
+  game/ztimer.cpp
+  game/ztrigger.cpp
   gfx/canvas.cpp
   gfx/d3d9_renderer.cpp
   gfx/renderer.cpp

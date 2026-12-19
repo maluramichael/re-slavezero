@@ -54,9 +54,10 @@ constexpr uint32_t kStatic = 100, kAnimated = 101;
 constexpr size_t kName = 32, kMatrix = 64, kPolygonSize = 40, kVertexSize = 24, kCornerSize = 12;
 constexpr size_t kBallSize = 20;
 
-// Record 104 names the animations of a part and says which keys of 105 (turns) and 106 (moves) belong to each.
-void read_tracks(const Record& table, const Record& turns, const Record& moves, Model& out) {
-    constexpr size_t kEntry = 128, kTurn = 36, kMove = 40;
+// Record 104 names the animations of a part and says which keys of 105 (turns) and 106 (moves) and which events of
+// 108 belong to each.
+void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& events, Model& out) {
+    constexpr size_t kEntry = 128, kTurn = 36, kMove = 40, kEvent = 68;
     for (size_t i = 0; i + kEntry <= table.size; i += kEntry) {
         const uint8_t* at = table.data + i;
         Track track;
@@ -77,6 +78,13 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
             const uint8_t* key = moves.data + k * kMove;
             track.moves.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
         }
+        const size_t event_count = u32(at + 80), event_first = u32(at + 84);
+        if (event_first > events.size / kEvent || event_count > events.size / kEvent - event_first)
+            throw std::runtime_error("broken animation: " + out.name);
+        for (size_t k = event_first; k < event_first + event_count; ++k) {
+            const uint8_t* event = events.data + k * kEvent;
+            track.events.push_back({f32(event), name(event + 4, kEvent - 4)});
+        }
         out.tracks.emplace(name(at, kName), std::move(track));
     }
 }
@@ -85,7 +93,7 @@ Model model(const uint8_t* data, size_t size) {
     Model out;
     const uint8_t* textures = nullptr;
     size_t textures_size = 0;
-    Record table, turns, moves;
+    Record table, turns, moves, events;
     for (const Record& record : records(data, size)) {
         const uint8_t* at = record.data;
         if (record.type == kStatic || record.type == kAnimated) {
@@ -100,6 +108,8 @@ Model model(const uint8_t* data, size_t size) {
             turns = record;
         } else if (record.type == 106) {
             moves = record;
+        } else if (record.type == 108) {
+            events = record;
         } else if (record.type == 116) {
             for (size_t i = 0; i + kBallSize <= record.size; i += kBallSize)
                 if (u32(at + i + 16) & 1) out.balls.push_back({vec3(at + i), f32(at + i + 12)});
@@ -131,7 +141,7 @@ Model model(const uint8_t* data, size_t size) {
         if ((i + 1) * kName <= textures_size) polygon.texture = name(textures + i * kName, kName);
         if (polygon.texture.empty()) polygon.texture = "phoney64";  // as the original
     }
-    read_tracks(table, turns, moves, out);
+    read_tracks(table, turns, moves, events, out);
     return out;
 }
 
@@ -140,6 +150,23 @@ Model model(const uint8_t* data, size_t size) {
 std::string lower(std::string text) {
     for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return text;
+}
+
+uint32_t word(const Instance& instance, size_t index) {
+    const bool there = (index + 1) * 4 <= instance.properties.size();
+    return there ? u32(instance.properties.data() + index * 4) : 0;
+}
+
+const Model* animated_part(const Model& model) {
+    if (!model.tracks.empty()) return &model;
+    for (const Model& child : model.children)
+        if (const Model* found = animated_part(child)) return found;
+    return nullptr;
+}
+
+void events_between(const Track& track, float from, float to, std::vector<std::string>& out) {
+    for (const Event& event : track.events)
+        if (event.time >= from && event.time < to) out.push_back(event.name);
 }
 
 Matrix multiply(const Matrix& first, const Matrix& then) {

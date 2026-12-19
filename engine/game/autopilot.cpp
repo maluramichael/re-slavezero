@@ -145,15 +145,9 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         return near < 400 ? near - 100000 : flat(start_, enemies[i].position);
     };
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
-    const auto reaches = [&](const Vec3& feet, size_t i) {
-        const Enemy& enemy = enemies[i];
-        if (can_hit(world, feet, i, battle)) return true;
-        // Or where one that waits would be seen.
-        const Vec3 spot = {enemy.way.x, enemy.way.y, enemy.way.z + enemy.height * 0.8f};
-        return enemy.coming && !enemy.awake && flat(feet, spot) < 380 && std::fabs(feet.z - enemy.way.z) < 200;
-    };
-    // What is needed first, then an enemy, then something in the way, and last an enemy even down a pit.
-    for (const int wish : {0, 1, 2, 3}) {
+    // What is needed first, then an enemy, then something in the way, then a trigger that may bring more enemies,
+    // and last an enemy even down a pit.
+    for (const int wish : {0, 1, 2, 4, 3}) {
         if (wish == 0 && !hurt && !dry) continue;
         std::unordered_map<int, std::pair<int, Edge>> came;  // node -> from, edge
         std::deque<int> open = {path_from_};
@@ -169,12 +163,14 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     (is_health(pickup) ? hurt : dry) && leads_on(world, at))
                     found = at;
             for (size_t i = 0; wish % 2 && at != path_from_ && i < rank; ++i)
-                if (reaches(feet, order[i]) && (wish == 3 || leads_on(world, at))) {
+                if (can_hit(world, feet, order[i], battle) && (wish == 3 || leads_on(world, at))) {
                     found = at;
                     rank = i;
                 }
             for (const Prop& prop : battle.props())
                 if (found < 0 && wish == 2 && can_break(world, feet, prop) && leads_on(world, at)) found = at;
+            for (const ZTrigger& trigger : battle.triggers())
+                if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
             expand(world, at);
             for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
                 if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&

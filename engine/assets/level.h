@@ -47,10 +47,16 @@ struct MoveKey {
     float time = 0;
     Vec3 offset, in, out;
 };
+// A name at a moment of an animation; the scripts act on it.
+struct Event {
+    float time = 0;    // ticks
+    std::string name;  // lower case
+};
 struct Track {
     float length = 0;  // of the animation, in ticks
     std::vector<TurnKey> turns;
     std::vector<MoveKey> moves;
+    std::vector<Event> events;
 };
 
 // A ball of a model that stops the player, as vehicles have them.
@@ -89,6 +95,14 @@ struct Instance {
     std::string script, object;
     std::vector<uint8_t> properties;
 };
+
+// Word `index` of an object's values, 0: it has none there.
+uint32_t word(const Instance& instance, size_t index);
+
+// The first part of a model that has animations, itself included; nullptr: none.
+const Model* animated_part(const Model& model);
+// Adds the names of the events from `from` to before `to`, both ticks into the animation.
+void events_between(const Track& track, float from, float to, std::vector<std::string>& out);
 
 // Light map of one polygon: width x height texels and the place of each of its corners on it.
 struct Shadow {

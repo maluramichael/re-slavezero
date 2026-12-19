@@ -40,7 +40,8 @@ Combat | Destructible buildings and objects | -
 Combat | Bosses | -
 Combat | Difficulty levels | -
 
-Missions | Triggers, paths, counters, doors and messages | -
+Missions | Triggers, counters, timers and paths | battle_triggers_send_out_enemies,battle_level_numbers
+Missions | Doors, collapsing buildings and mission messages | -
 Missions | Mission 1: Comm Tower | -
 Missions | Mission 2: Lower City | -
 Missions | Mission 3: Lab Attack | -

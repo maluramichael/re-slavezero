@@ -232,7 +232,8 @@ struct Stage {
         : scene(into),
           battle(
               read_tables(game), scene.moving(), [&](const std::string& model) { return scene.box(model); },
-              [&](const std::string& name) { return scene.find(name); }),
+              [&](const std::string& name) { return scene.find(name); }, scene.placed(),
+              [&](const std::string& name) { return scene.model(name); }),
           hud(game) {
         player = scene.spawn(kActor);
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
