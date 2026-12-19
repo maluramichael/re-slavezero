@@ -260,6 +260,58 @@ RE_TEST_DATA(level_every_mission_builds) {
         }
 }
 
+// The player's mech alone, far below the level and on a floor without light: how many of its pixels are brighter
+// than `bright`, with or without a weapon in the hand. `picture` gets the frame.
+size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Image& picture) {
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game, "m01_a");
+    const int mech = scene.spawn("a_slave0_live");
+    const int weapon = scene.spawn("w_avenger_gun");
+    scene.upload(*renderer);
+    const sz::Vec3 feet = {1247, -2896, -100000};
+    const sz::Camera camera = sz::camera_at({feet.x - 90, feet.y, feet.z + 45}, 0, 0);
+    const auto frame = [&] {
+        sz::Image image;
+        if (renderer->begin_frame(0)) {
+            scene.draw(*renderer, camera, 640, 480);
+            renderer->end_frame(&image);
+        }
+        return image;
+    };
+    const sz::Image empty = frame();
+    sz::Matrix place;
+    place.m[12] = feet.x;
+    place.m[13] = feet.y;
+    place.m[14] = feet.z;
+    if (gun) scene.hold(mech, "a_slave0_live_point_weap_master", weapon);
+    scene.pose(mech, place, "", 0, true);
+    scene.light(mech, 0);
+    picture = frame();
+    size_t count = 0;
+    for (size_t i = 0; i < picture.pixels.size() && i < empty.pixels.size(); ++i)
+        count += picture.pixels[i] != empty.pixels[i] && static_cast<int>(picture.pixels[i] >> 8 & 255) > bright;
+    return count;
+}
+
+// The original adds a white light from the left of the camera: the armour plates stay bright on a black floor.
+RE_TEST_DATA(level_mech_plates_shine) {
+    sz::Image picture;
+    const size_t bright = mech_pixels(game_dir, nullptr, 120, picture);
+    check(bright > 500, "bright pixels of the mech " + std::to_string(bright));
+}
+
+RE_TEST_DATA(level_mech_holds_its_weapon) {
+    sz::Image empty_handed, armed;
+    mech_pixels(game_dir, nullptr, 0, empty_handed);
+    mech_pixels(game_dir, "w_avenger_gun", 0, armed);
+    size_t changed = 0;
+    for (size_t i = 0; i < armed.pixels.size() && i < empty_handed.pixels.size(); ++i)
+        changed += armed.pixels[i] != empty_handed.pixels[i];
+    check(changed > 200 && changed < 20000, "the gun is on the picture, pixels " + std::to_string(changed));
+}
+
 // What the engine spends on a frame of a large level, looking around from the player's start. Only prints: the
 // numbers depend on the machine. The wait for the screen (end_frame) is left out.
 RE_TEST_DATA(level_frame_times) {

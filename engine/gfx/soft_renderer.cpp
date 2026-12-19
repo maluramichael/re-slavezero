@@ -162,9 +162,14 @@ private:
         const float x[3] = {a.x, b.x, c.x}, y[3] = {a.y, b.y, c.y};
         const Pixels& texture = textures_[surface.texture];
         const Pixels* light = surface.light >= 0 ? &textures_[surface.light] : nullptr;
+        float shade[3][3];  // red, green, blue of each corner, half a step up so that cutting off rounds
+        for (int i = 0; i < 3; ++i) {
+            const uint32_t color = corner_shade(surface.shade, corner[i]->add);
+            for (int k = 0; k < 3; ++k) shade[i][k] = static_cast<float>(color >> (16 - 8 * k) & 255) + 0.5f;
+        }
         raster(x, y, frame_.width, frame_.height, [&](int col, int row, const float* weight) {
             const size_t at = static_cast<size_t>(row) * frame_.width + col;
-            float depth = 0, u = 0, v = 0, lu = 0, lv = 0;
+            float depth = 0, u = 0, v = 0, lu = 0, lv = 0, red = 0, green = 0, blue = 0;
             for (int i = 0; i < 3; ++i) {
                 const float w = weight[i] * corner[i]->depth;
                 depth += w;
@@ -172,13 +177,18 @@ private:
                 v += w * corner[i]->v;
                 lu += w * corner[i]->lu;
                 lv += w * corner[i]->lv;
+                red += w * shade[i][0];
+                green += w * shade[i][1];
+                blue += w * shade[i][2];
             }
             if (surface.depth != Depth::Off && depth < depth_[at]) return;
             if (surface.depth == Depth::TestAndWrite) depth_[at] = depth;
             const float distance = 1.0f / depth;
             int argb[4];
             sample(texture, u * distance, v * distance, true, argb);
-            for (int i = 1; i < 4; ++i) argb[i] = (argb[i] * (surface.shade >> (24 - 8 * i) & 255) + 127) / 255;
+            const float tint[3] = {red, green, blue};
+            for (int i = 1; i < 4; ++i)
+                argb[i] = (argb[i] * std::min(static_cast<int>(tint[i - 1] * distance), 255) + 127) / 255;
             if (light) {
                 int lit[4];
                 sample(*light, lu * distance, lv * distance, false, lit);

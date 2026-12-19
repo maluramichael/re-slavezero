@@ -67,8 +67,8 @@ struct Ball {
 
 struct Model {
     std::string name;
-    Matrix matrix;  // of a child: its place in the parent; of a whole template: not used
-    std::vector<Vec3> vertices;
+    Matrix matrix;                        // of a child: its place in the parent; of a whole template: not used
+    std::vector<Vec3> vertices, normals;  // normals by vertex
     std::vector<Corner> corners;
     std::vector<Polygon> polygons;
     std::vector<Ball> balls;

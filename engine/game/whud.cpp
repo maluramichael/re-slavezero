@@ -1,6 +1,7 @@
 #include "game/whud.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -10,8 +11,9 @@
 namespace sz {
 namespace {
 
-constexpr float kTextX = 0.625f, kTextY = 0.625f * 4 / 3;
-constexpr uint32_t kColor = 0x33FF00, kLow = 0xFF0000, kWhite = 0xFFFFFF;
+// As wHud.dll draws its numbers: green or red at three quarters, the ammunition half as big as the health.
+constexpr float kAmmoScale = 0.5f, kHealthScale = 1.0f, kOpacity = 0.75f;
+constexpr uint32_t kColor = 0x00FF00, kLow = 0xFF0000, kWhite = 0xFFFFFF;
 
 void icon(Image& out, const Texture& texture, float x, float y, uint32_t color) {
     const float w = static_cast<float>(texture.width), h = static_cast<float>(texture.height);
@@ -54,18 +56,23 @@ void Hud::draw(Image& out, const Arms& arms, bool target) const {
     out.width = 640;
     out.height = 480;
     out.pixels.assign(static_cast<size_t>(out.width) * out.height, kClear);
-    const auto line = [&](const Texture& picture, int x, int y, int value, bool low) {
-        const uint32_t color = low ? kLow : kColor;
-        icon(out, picture, static_cast<float>(x), static_cast<float>(y), kWhite);
-        draw_text(out, glyphs_, font_, std::to_string(value), static_cast<float>(x + picture.width + 6),
-                  static_cast<float>(y) + static_cast<float>(picture.height) / 2, kTextX, kTextY, color);
+    // Places relative to the icon: the number right of it, the maximum behind that and a little lower.
+    const auto number = [&](const std::string& text, int x, int y, float scale, bool low) {
+        const float height = static_cast<float>(font_.height) * scale * 4 / 3;
+        draw_text(out, glyphs_, font_, text, static_cast<float>(x), static_cast<float>(y) + height / 2, scale,
+                  scale * 4 / 3, low ? kLow : kColor, kOpacity);
     };
-    // Weapons not carried show no ammunition.
-    for (int i = 0; i < kAmmoKinds; ++i)
-        if (i != kEnergy || arms.plasma)
-            line(ammo_[i], ammo_x_[i], ammo_y_[i], arms.ammo[i], arms.ammo[i] < ammo_low_[i]);
+    for (int i = 0; i < kAmmoKinds; ++i) {
+        const int x = ammo_x_[i], y = ammo_y_[i];
+        char value[16];
+        std::snprintf(value, sizeof(value), "%3d", arms.ammo[i]);
+        icon(out, ammo_[i], static_cast<float>(x), static_cast<float>(y), kWhite);
+        number(value, x + 36, y + 5, kAmmoScale, arms.ammo[i] < ammo_low_[i]);
+        number("/" + std::to_string(arms.ammo_max[i]), x + 75, y + 10, kAmmoScale, false);
+    }
     const int health = static_cast<int>(std::ceil(arms.health));
-    line(health_, health_x_, health_y_, health, health < health_low_);
+    icon(out, health_, static_cast<float>(health_x_), static_cast<float>(health_y_), kWhite);
+    number(std::to_string(health), health_x_ + 36, health_y_, kHealthScale, health < health_low_);
     icon(out, sight_, static_cast<float>(out.width - sight_.width) / 2,
          static_cast<float>(out.height - sight_.height) / 2, target ? kLow : kWhite);
 }

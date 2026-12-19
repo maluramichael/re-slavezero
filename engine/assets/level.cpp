@@ -123,7 +123,10 @@ Model model(const uint8_t* data, size_t size) {
                 out.polygons.push_back(polygon);
             }
         } else if (record.type == 118) {
-            for (size_t i = 0; i + kVertexSize <= record.size; i += kVertexSize) out.vertices.push_back(vec3(at + i));
+            for (size_t i = 0; i + kVertexSize <= record.size; i += kVertexSize) {
+                out.vertices.push_back(vec3(at + i));
+                out.normals.push_back(vec3(at + i + 12));
+            }
         } else if (record.type == 119) {
             for (size_t i = 0; i + kCornerSize <= record.size; i += kCornerSize)
                 out.corners.push_back({f32(at + i), f32(at + i + 4), u32(at + i + 8)});

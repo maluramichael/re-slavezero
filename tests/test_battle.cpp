@@ -216,4 +216,15 @@ RE_TEST_DATA(battle_hud_shows_the_arms) {
     arms.health = 10;
     hud.draw(low, arms, false);
     check(full.width == 640 && full.height == 480 && full.pixels != low.pixels, "health is on the picture");
+
+    // As in the original, all three rows stand there from the start, each with what fits in.
+    sz::Image more;
+    arms.health = 100;
+    arms.ammo[sz::kEnergy] += 1;
+    hud.draw(more, arms, false);
+    check(!arms.plasma && more.pixels != full.pixels, "the energy row without its weapon");
+    arms.ammo[sz::kEnergy] -= 1;
+    arms.ammo_max[sz::kSlug] = 300;
+    hud.draw(more, arms, false);
+    check(more.pixels != full.pixels, "the maximum is on the picture");
 }

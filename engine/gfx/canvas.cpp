@@ -35,7 +35,7 @@ void fill_rect(Image& target, int x, int y, int width, int height, uint32_t colo
 }
 
 void draw_texture(Image& target, const Texture& texture, float u, float v, float uw, float vh, float x, float y,
-                  float w, float h, uint32_t color) {
+                  float w, float h, uint32_t color, float opacity) {
     if (w <= 0 || h <= 0) return;
     const int left = std::max(0, static_cast<int>(std::ceil(x)));
     const int right = std::min(target.width, static_cast<int>(std::ceil(x + w)));
@@ -46,7 +46,7 @@ void draw_texture(Image& target, const Texture& texture, float u, float v, float
         for (int col = left; col < right; ++col) {
             float argb[4];
             sample(texture, u + (static_cast<float>(col) - x) / w * uw, ty, argb);
-            const float alpha = argb[0] / 255.0f;
+            const float alpha = argb[0] / 255.0f * opacity;
             if (alpha <= 0) continue;
             uint32_t& pixel = target.pixels[static_cast<size_t>(row) * target.width + col];
             // What lies below the picture still shows through only as far as this texel lets it.
@@ -62,14 +62,14 @@ void draw_texture(Image& target, const Texture& texture, float u, float v, float
 }
 
 void draw_text(Image& target, const Texture& glyphs, const Font& font, const std::string& text, float x, float y,
-               float sx, float sy, uint32_t color) {
+               float sx, float sy, uint32_t color, float opacity) {
     const float height = static_cast<float>(font.height);
     for (const char c : text) {
         const Glyph& glyph = font.glyphs[static_cast<uint8_t>(c)];
         const float wide = static_cast<float>(c == ' ' ? font.space : glyph.width);
         if (c != ' ' && glyph.width > 0)
             draw_texture(target, glyphs, static_cast<float>(glyph.x), static_cast<float>(glyph.y), wide, height, x,
-                         y - height * sy / 2, wide * sx, height * sy, color);
+                         y - height * sy / 2, wide * sx, height * sy, color, opacity);
         x += wide * sx;
     }
 }

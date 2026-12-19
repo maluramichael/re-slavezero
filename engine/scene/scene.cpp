@@ -201,6 +201,7 @@ struct Scene::Loader {
                 const Corner& corner = model.corners[polygon.first + i];
                 Point point;
                 point.at = transform(model.vertices[corner.vertex], place);
+                point.normal = rotate(model.normals[corner.vertex], place);
                 point.u = corner.u;
                 point.v = 1.0f - corner.v;  // .tex files hold the bottom row first
                 if (lit) {
@@ -304,18 +305,23 @@ int Scene::spawn(const std::string& name) {
 
 void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
                  const Fade& from) {
-    size_t face_at = actors_.at(static_cast<size_t>(actor)).first;
+    const Actor& self = actors_.at(static_cast<size_t>(actor));
+    size_t face_at = self.first;
     // The same order as Loader::add: the faces of a part, then its children.
-    const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& model, const Matrix& world) {
+    const std::function<void(const Model&, const Matrix&, bool)> walk = [&](const Model& model, const Matrix& world,
+                                                                            bool flash) {
+        if (self.held >= 0 && model.name == self.grip) pose(self.held, world, "", 0, true);
         for (const Polygon& polygon : model.polygons) {
             if (polygon.count < 3) continue;
             Face& face = faces_[face_at++];
-            face.hidden = false;
+            face.hidden = flash;
             face.normal = rotate(polygon.normal, world);
             face.middle = {};
             for (uint32_t i = 0; i < polygon.count; ++i) {
-                const Vec3 at = transform(model.vertices[model.corners[polygon.first + i].vertex], world);
+                const uint32_t vertex = model.corners[polygon.first + i].vertex;
+                const Vec3 at = transform(model.vertices[vertex], world);
                 points_[face.first + i].at = at;
+                points_[face.first + i].normal = rotate(model.normals[vertex], world);
                 face.middle.x += at.x / static_cast<float>(polygon.count);
                 face.middle.y += at.y / static_cast<float>(polygon.count);
                 face.middle.z += at.z / static_cast<float>(polygon.count);
@@ -325,10 +331,12 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
             PartPose pose = part_pose(child, animation, time, loop);
             if (from.weight < 1)
                 pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
-            walk(child, multiply(part_place(child, pose), world));
+            walk(child, multiply(part_place(child, pose), world),
+                 flash || (self.carried && (child.name.find("flash") != std::string::npos ||
+                                            child.name.find("muzzle") != std::string::npos)));
         }
     };
-    walk(*actors_[static_cast<size_t>(actor)].model, place);
+    walk(*self.model, place, false);
 }
 
 // As the original: the floor's polygon is measured along x and y, not by its corners on the light map.
@@ -379,7 +387,19 @@ void Scene::light(int actor, uint32_t floor) {
     // the original's pictures (docs/exploration.md).
     for (const int shift : {16, 8, 0}) shade |= std::min((floor >> shift & 255) + kUnlit / 2u, 255u) << shift;
     for (size_t i = a.first; i < a.first + a.count; ++i)
-        if (faces_[i].shaded) faces_[i].surface.shade = shade;
+        if (faces_[i].shaded) {
+            faces_[i].surface.shade = shade;
+            faces_[i].camera_lit = true;
+        }
+    if (a.held >= 0) light(a.held, floor);
+}
+
+void Scene::hold(int actor, const std::string& part, int thing) {
+    Actor& a = actors_.at(static_cast<size_t>(actor));
+    if (a.held >= 0 && a.held != thing) hide(a.held);
+    a.grip = part;
+    a.held = thing;
+    actors_.at(static_cast<size_t>(thing)).carried = true;
 }
 
 void Scene::hide(int actor) {
@@ -434,7 +454,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
     // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
     struct Corner {
-        float x, y, z, u, v, lu, lv;
+        float x, y, z, u, v, lu, lv, lamp;
     };
     std::vector<Corner> polygon, clipped;
     std::vector<Vertex> vertices;
@@ -450,7 +470,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             const float t = da / (da - db);
             const auto mix = [t](float from, float to) { return from + (to - from) * t; };
             clipped.push_back({mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z), mix(a.u, b.u), mix(a.v, b.v),
-                               mix(a.lu, b.lu), mix(a.lv, b.lv)});
+                               mix(a.lu, b.lu), mix(a.lv, b.lv), mix(a.lamp, b.lamp)});
         }
         polygon.swap(clipped);
     };
@@ -462,8 +482,10 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         for (size_t i = face.first; i < face.first + face.count; ++i) {
             const Point& p = points_[i];
             const Vec3 to = minus(p.at, camera.position);
+            // The original adds max(0, -x) of the normal in view space to each vertex of the player's figure.
+            const float lamp = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;
             polygon.push_back(
-                {dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv});
+                {dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv, lamp});
         }
         // The near plane and the four sides of the view, one pixel wider than the picture.
         clip([](const Corner& c) { return c.z - kNear; });
@@ -476,8 +498,9 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         for (const Corner& c : polygon) {
             const float depth = kNear / c.z;
             // The original samples at whole pixel coordinates: its picture lies half a pixel further right and down.
+            const auto white = static_cast<uint32_t>(std::lround(std::min(c.lamp, 1.0f) * 255));
             vertices.push_back({middle_x + 0.5f + c.x / c.z * focal, middle_y + 0.5f - c.y / c.z * focal, depth, c.u,
-                                c.v, c.lu, c.lv});
+                                c.v, c.lu, c.lv, white * 0x010101u});
         }
         Surface surface = face.surface;
         surface.texture = handles_[face.texture + static_cast<int>(tick % images_[face.texture].frames)];

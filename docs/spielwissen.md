@@ -167,7 +167,7 @@ Quellen: Handbuch (s. o.), Dateiliste der DC-Fassung , [PS]
 - Autos und Stahlträger aufheben und werfen, Träger auch als Keule. Kleine Gebäude mit der Faust zerstören, darin liegen Pickups.
 - Stampfen ist eine eigene Angriffsart.
 - Pickups nur, wenn gebraucht. Kleine Reparatur +20, große füllt auf (+100).
-- Munition laut [PS]: Raketenkiste +20, Gurt +90, Energie +70 (unbestätigt). Maxima laut Trainer-Angaben: 300 / 100 / 50 (unbestätigt).
+- Munition laut [PS]: Raketenkiste +20, Gurt +90, Energie +70 (unbestätigt). Maxima: 300 / 100 / 50 (belegt, Anzeige des Originals und `[zPlayer]`).
 - Schwierigkeit: Easy, Medium, Hard (eigene Werte-Dateien).
 - Speichern nur auf Level- bzw. Abschnittsanfang. DC: 2 VMU-Blöcke.
 

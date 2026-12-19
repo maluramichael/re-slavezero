@@ -35,7 +35,18 @@ inline float snap16(float v) {
 struct Vertex {
     float x, y, depth;
     float u, v, lu, lv;
+    uint32_t add = 0;  // 0x00RRGGBB, light of this corner on top of Surface::shade
 };
+
+// The colour of a corner: both together, each channel up to white.
+inline uint32_t corner_shade(uint32_t shade, uint32_t add) {
+    uint32_t out = 0;
+    for (int shift = 0; shift < 24; shift += 8) {
+        const uint32_t sum = (shade >> shift & 255) + (add >> shift & 255);
+        out |= (sum < 255 ? sum : 255) << shift;
+    }
+    return out;
+}
 
 enum class Blend : uint8_t { Opaque, Alpha };
 enum class Depth : uint8_t { TestAndWrite, Test, Off };

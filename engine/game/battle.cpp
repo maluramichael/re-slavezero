@@ -132,7 +132,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     const char* kMax[kAmmoKinds] = {"Max Slug Ammo", "Max Energy Ammo", "Max Missile Ammo"};
     const char* kPickup[kAmmoKinds] = {"Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"};
     for (int i = 0; i < kAmmoKinds; ++i) {
-        ammo_max_[i] = static_cast<int>(number(dat, "zPlayer", kMax[i]));
+        arms_.ammo_max[i] = static_cast<int>(number(dat, "zPlayer", kMax[i]));
         ammo_pickup_[i] = static_cast<int>(number(dat, "zPlayer", kPickup[i]));
     }
 
@@ -664,9 +664,9 @@ size_t Battle::broken() const {
 bool Battle::wanted(const Pickup& pickup) const {
     if (pickup.taken) return false;
     if (pickup.model == "p_health_partial" || pickup.model == "p_health_full") return arms_.health < 100;
-    if (pickup.model == "p_ammo_slug") return arms_.ammo[kSlug] < ammo_max_[kSlug];
-    if (pickup.model == "p_ammo_energy") return arms_.ammo[kEnergy] < ammo_max_[kEnergy];
-    if (pickup.model == "p_ammo_missile") return arms_.ammo[kMissile] < ammo_max_[kMissile];
+    if (pickup.model == "p_ammo_slug") return arms_.ammo[kSlug] < arms_.ammo_max[kSlug];
+    if (pickup.model == "p_ammo_energy") return arms_.ammo[kEnergy] < arms_.ammo_max[kEnergy];
+    if (pickup.model == "p_ammo_missile") return arms_.ammo[kMissile] < arms_.ammo_max[kMissile];
     return true;  // a weapon
 }
 
@@ -679,7 +679,7 @@ void Battle::collect(const Player& player) {
             continue;
         pickup.taken = true;
         const auto more = [&](Ammo kind) {
-            arms_.ammo[kind] = std::min(arms_.ammo[kind] + ammo_pickup_[kind], ammo_max_[kind]);
+            arms_.ammo[kind] = std::min(arms_.ammo[kind] + ammo_pickup_[kind], arms_.ammo_max[kind]);
         };
         if (pickup.model == "p_health_partial") arms_.health = std::min(arms_.health + 20, 100.0f);
         if (pickup.model == "p_health_full") arms_.health = 100;

@@ -27,9 +27,14 @@ enum Ammo { kSlug, kEnergy, kMissile, kAmmoKinds };
 struct Arms {
     float health = 100;
     int ammo[kAmmoKinds] = {100, 20, 20};
+    int ammo_max[kAmmoKinds] = {};
     bool iron_roar = false;  // in place of the Avenger
     bool plasma = false;     // the Plasma 200 is picked up
     bool energy_in_hand = false;
+    // The model of the weapon in the hand.
+    const char* gun() const {
+        return energy_in_hand ? "w_plasma200_gun" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun";
+    }
 };
 
 struct Enemy {
@@ -170,7 +175,7 @@ private:
     Arms arms_;
     Gun avenger_, iron_roar_, plasma_, shrieker_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
-    int ammo_max_[kAmmoKinds] = {}, ammo_pickup_[kAmmoKinds] = {};
+    int ammo_pickup_[kAmmoKinds] = {};
     int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0;
     int dead_ = -1, deaths_ = 0, steps_ = 0;
     bool switch_held_ = false;

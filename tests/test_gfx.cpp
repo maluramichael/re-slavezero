@@ -109,6 +109,14 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
         sz::Surface tinted{texture};
         tinted.shade = 0x80FF40;
         quad(240, 20, 32, 32, 1, tinted);
+        // Light of the corners on top of the shade, up to white.
+        sz::Surface dim{texture};
+        dim.shade = 0x404040;
+        const sz::Vertex lit[4] = {{240, 60, 1, 0, 0, 0, 0, 0x404040},
+                                   {272, 60, 1, 1, 0, 0, 0, 0x404040},
+                                   {272, 92, 1, 1, 1, 0, 0, 0xFFFFFF},
+                                   {240, 92, 1, 0, 1, 0, 0, 0xFFFFFF}};
+        renderer.polygon(lit, 4, dim);
         renderer.end_frame(&image);
         return image;
     };
@@ -137,6 +145,7 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
           "nearly the same picture, pixels off " + std::to_string(off) + ", far off " + std::to_string(far_off));
     const auto at = [&](int x, int y) { return image.pixels[static_cast<size_t>(y) * 320 + x]; };
     check(at(21, 21) == 0x2060C0 && at(25, 21) == 0xFF8040, "texture 1:1 on the wall");
+    check(at(241, 60) == 0x103162, "shade and corner light add up: " + std::to_string(at(241, 60)));
     check(at(245, 21) == 0x808010, "shaded channel by channel");
     check(at(45, 45) == at(21 + 24 % 8, 21 + 24 % 8), "the nearer wall covers what is drawn after it");
 }

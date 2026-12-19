@@ -222,7 +222,7 @@ Wackeln beim Aufsetzen (`zPlayer.dll`, `wCamera.dll`): Fällt die Figur schnelle
 
 Aus dem Code gelesen: Vor dem Zeichnen fragt das Original die Figur nach ihrem Grundlicht (Nachricht `0x40a`, `RetrieveAmbientLightLevel` bei `0x4254d0`). Es ist der Bildpunkt der Lichtkarte unter ihr (Lage im Rechteck der Bodenfläche entlang x und y) plus die 0,1 des Levels, und es ersetzt für die Eckpunkte der Figur das Grundlicht. Die Engine rechnet genauso (`Scene::floor_light`, `Scene::light`), in der Luft bleibt das Licht des letzten Bodens. Gemessen am Start von `m01_a`: ohne Verdopplung, anders als bei den Flächen des Levels. Der mittlere Farbfehler an der Figur sinkt gegenüber der festen Helligkeit von 27 auf 23, auf den abgewandten Flächen von 21 auf 9.
 
-Noch anders als im Original: Die äußeren Panzerplatten erscheinen dort an jeder Stelle fast weiß, in der Engine nur so hell wie der Rest. Woher das kommt, ist offen (vermutet: eine Lichtquelle, die mit der Figur wandert). Gegner haben weiter eine feste Helligkeit.
+Dazu kommt ein weißes Licht, das fest links von der Kamera steht (belegt: Code bei `0x424870` und Messung der Eckpunktfarben im laufenden Original). Je Eckpunkt wird die Normale in den Kameraraum gedreht, zu jedem Farbkanal kommt `max(0, -x)` hinzu (x zeigt nach rechts), begrenzt auf 1. Deshalb erscheinen die nach links zeigenden Panzerplatten fast weiß. Das Original schaltet es je Objekt ein (Objektflag `0x02000000`), für die Figur ist es an. Die Engine rechnet genauso, auch für die Waffe in der Hand (am Bild verglichen). Gegner haben weiter eine feste Helligkeit und kein Kameralicht (ob das Original es ihnen gibt, ist nicht geprüft).
 
 Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
 
@@ -275,11 +275,16 @@ Aus den Daten gelesen (belegt):
 - Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften steht am Anfang dieses Wegs und läuft ihn, wenn seine Zahl kommt (Abschnitt "Auslöser").
 - Beute sind `zpickup`, `zironroar`, `zplasma200`; zerstörbare Objekte `zdestructible`, ihr Leben steht im ersten Wort (vermutet).
 
+Am Original verglichen (belegt):
+
+- Die Waffe in der Hand ist das Modell `w_avenger_gun`, `w_ironroar_gun` oder `w_plasma200_gun` am Teil `a_slave0_live_point_weap_master`. Teile für das Mündungsfeuer zeichnet die Engine nicht, es gibt noch keines beim Schießen.
+- Anzeige (`wHud.dll`): Alle drei Munitionszeilen stehen von Anfang an da, auch die der Energiewaffe ohne Waffe. Rechts vom Symbol bei (36, 5) der Vorrat (`%3d`), bei (75, 10) das Maximum (`/%d`) aus `[zPlayer] Max * Ammo`, beides in halber Schriftgröße. Das Leben steht bei (36, 0) in voller Größe. Grün `0x00FF00` oder rot, zu drei Vierteln deckend.
+
 Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 
 - Gegner drehen sich zum Spieler, halten ihren Abstand und schießen. Ohne Sicht bleiben sie stehen. Keine Deckung, kein Knien, kein Ausweichen, keine Wegsuche.
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
-- Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste). In der Hand des Mechs ist keine Waffe zu sehen.
+- Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
 - Keine Hyenas, keine Lenkraketen, keine Explosionen und Partikel, keine zerstörbaren Gebäude.
 - Einer der 32 Gegner in `m01_a` (`h_a_piranha24`) steht außerhalb des Levels über dem Nichts und ist nicht zu treffen.
 

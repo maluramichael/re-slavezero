@@ -42,6 +42,9 @@ public:
     void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
               const Fade& from = {});
     void hide(int actor);
+    // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
+    // in the hand. What was held there before is hidden. Muzzle flashes of a held thing are not drawn.
+    void hold(int actor, const std::string& part, int thing);
     // Size of a template; empty box: no such template.
     Box box(const std::string& model);
     // Its balls that stop the player, in its own coordinates.
@@ -78,6 +81,7 @@ private:
     struct Point {
         Vec3 at;
         float u, v, lu, lv;
+        Vec3 normal = {};  // of the model's vertex, for the camera light
     };
     struct Face {
         size_t first, count;  // in points_
@@ -86,12 +90,16 @@ private:
         Surface surface;
         bool two_sided, sky, hidden;
         bool shaded;                // without light map and not full bright
+        bool camera_lit = false;    // the player's figure: a white light that stays left of the camera
         int lx, ly, width, height;  // of the light map in its page
     };
     struct Loader;
     struct Actor {
         const Model* model;
-        size_t first, count;  // in faces_
+        size_t first, count;    // in faces_
+        std::string grip = {};  // the part that carries `held`
+        int held = -1;          // actor, -1: nothing
+        bool carried = false;   // is held: no muzzle flashes
     };
 
     std::vector<Instance> instances_, moving_;
