@@ -11,6 +11,8 @@
 #include "game/wcamera.h"
 #include "game/zanimplayer.h"
 #include "game/zbuilding.h"
+#include "game/ztraffic.h"
+#include "game/zwalker.h"
 
 namespace sz {
 namespace {
@@ -25,6 +27,11 @@ constexpr int kShotLife = 150;  // steps
 constexpr int kStayDead = 90;   // steps until fire leaves the death screen (Stay Dead Time=3)
 constexpr int kMessage = 90;    // steps a message stays
 constexpr int kCorpse = 90;     // steps a destroyed vehicle or flyer stays
+// The titan: how fast it walks and turns (both assumed), how far it sees, and how fast its rail flies, which in the
+// original is there at once.
+constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kRailSpeed = 150;
+// The titan's streaks rise this high (zTitanCluster Height in SlaveZero.dat) and fall this fast (assumed).
+constexpr float kStreakFall = 0.5f;
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -78,11 +85,11 @@ const Instance* path_of(const Instance& instance, const std::function<const Inst
 
 bool is_enemy(const std::string& script) {
     return script == "zpiranha" || script == "zsentinel1" || script == "ztank" || script == "zapc" ||
-           script == "zfirefly" || script == "zhyena";
+           script == "zfirefly" || script == "zhyena" || script == "ztitan";
 }
 
 bool is_pickup(const std::string& script) {
-    return script == "zpickup" || script == "zironroar" || script == "zplasma200";
+    return script == "zpickup" || script == "zironroar" || script == "zplasma200" || script == "zstonedog";
 }
 
 // How far along from -> to the standing cylinder of `radius` and `height` with its middle at `middle` is met, 0 to 1;
@@ -111,13 +118,13 @@ bool battle_moves(const Instance& instance) {
     // Triggers are never drawn: their script hides them. Of the animation players only the unseen ones are walls that
     // go away, the others stay part of the picture.
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
-           (s == "zanimplayer" && (instance.flags & kInstanceHidden) != 0);
+           s == "zwalker" || s == "ztraffic" || (s == "zanimplayer" && (instance.flags & kInstanceHidden) != 0);
 }
 
 const std::vector<std::string>& Battle::shot_models() {
-    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet",  "w_plasma200_bullet",
-                                                     "w_shrieker_bullet",  "w_dmat_bullet",      "w_stonedog_bullet",
-                                                     "w_m99_bullet",       "w_firestreak_bullet"};
+    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet",   "w_plasma200_bullet",
+                                                     "w_shrieker_bullet",  "w_dmat_bullet",       "w_stonedog_bullet",
+                                                     "w_m99_bullet",       "w_firestreak_bullet", "w_titan_firestreak"};
     return kModels;
 }
 
@@ -142,6 +149,16 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     shrieker_.delay = number(dat, "zShrieker", "FireDelay");
     shrieker_.splash = number(dat, "zShrieker", "MissileSplatterDamage");
     shrieker_.splash_radius = number(dat, "zShrieker", "MissileSplatterRadius");
+
+    // Only a level that has the gun needs its values.
+    for (const Instance& instance : moving) {
+        if (instance.script != "zstonedog") continue;
+        stone_dog_ = {number(dat, "zStoneDog", "MissileDamageDumb"), number(dat, "zStoneDog", "missilespeed")};
+        stone_dog_.delay = number(dat, "zStoneDog", "FireDelay");
+        stone_dog_.splash = number(dat, "zStoneDog", "MissileSplatterDamage");
+        stone_dog_.splash_radius = number(dat, "zStoneDog", "MissileSplatterRadius");
+        break;
+    }
 
     punch_damage_ = number(dat, "zPlayer", "Punch Hand Damage");
     punch_range_ = number(dat, "zPlayer", "Punch Hand Range");
@@ -187,6 +204,21 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         const Matrix& m = instance.matrix;
         const Vec3 position = {m.m[12], m.m[13], m.m[14]};
         const float yaw = std::atan2(m.m[1], m.m[0]) / kRadians;
+        if (instance.script == "zwalker" || instance.script == "ztraffic") {
+            Mover mover;
+            mover.model = instance.name;
+            mover.walker = instance.script == "zwalker";
+            mover.position = position;
+            mover.yaw = yaw;
+            ZPath route;
+            const Instance* path = path_of(instance, find);
+            const Model* way = path && model ? model(path->name) : nullptr;
+            if (way) route = ZPath(*path, *way);
+            if (route) mover.position = route.at(0);
+            movers_.push_back(mover);
+            routes_.push_back(route);
+            continue;
+        }
         if (is_pickup(instance.script)) pickups_.push_back({instance.name, position, yaw, false});
         if (!is_enemy(instance.script)) continue;
         Enemy enemy;
@@ -283,6 +315,18 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.keep_near = 80;
             mind.speed = 2;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "hover";
+        } else if (instance.script == "ztitan") {
+            mind.titan = ZTitan(instance, dat, model ? model(instance.name) : nullptr);
+            enemy.health = mind.titan.health;
+            enemy.meter.on = mind.titan.bar_on;
+            enemy.meter.off = mind.titan.bar_off;
+            enemy.meter.texture = "i_hud_boss0";
+            mind.shot = "w_titan_firestreak";
+            mind.death_radius = mind.titan.death_radius;
+            mind.death_damage = mind.titan.death_damage;
+            mind.idle = "a_titan_idle";
+            mind.forward = "a_titan_walkforward";
+            mind.death = "a_titan_death";
         } else if (instance.script == "zhyena") {
             wakes = 17;
             mind.hyena = ZHyena(instance);
@@ -317,8 +361,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.flies = true;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "firefly_idle";
         }
-        enemy.waits = word(instance, wakes);
-        mind.last_words = dies ? word(instance, dies) : 0;
+        const bool boss = instance.script == "ztitan";
+        enemy.waits = boss ? mind.titan.wakes : word(instance, wakes);
+        mind.last_words = boss ? mind.titan.dies : dies ? word(instance, dies) : 0;
+        enemy.full = enemy.health;
         const Instance* path = path_of(instance, find);
         const Model* route = path && model ? model(path->name) : nullptr;
         if (route) mind.path = ZPath(*path, *route);
@@ -327,6 +373,17 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         mind.animation = mind.idle;
         enemies_.push_back(enemy);
         minds_.push_back(mind);
+    }
+    for (size_t i = 0; i < movers_.size(); ++i) {
+        size_t before = 0, all = 0;
+        for (size_t j = 0; j < movers_.size(); ++j) {
+            if (length(minus(routes_[j] ? routes_[j].at(0) : Vec3{}, routes_[i] ? routes_[i].at(0) : Vec3{})) > 1)
+                continue;
+            before += j < i;
+            ++all;
+        }
+        movers_[i].number = before;
+        movers_[i].of_path = std::max<size_t>(all, 1);
     }
 }
 
@@ -385,10 +442,14 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
 void Battle::damage(size_t index, float amount, const Player& player) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
-    if (!enemy.there()) return;
+    const bool boss = enemy.script == "ztitan";
+    if (!enemy.there() || (boss && mind.titan.shelled())) return;
     enemy.awake = true;
     enemy.health -= amount;
-    if (enemy.health > 0) return;
+    if (enemy.health > 0) {
+        if (boss && !enemy.coming) mind.titan.hit(true);
+        return;
+    }
     enemy.dead = 0;
     enemy.velocity = {};
     enemy.coming = false;
@@ -466,8 +527,10 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     }
     if (rocket && arms_.ammo[kMissile] > 0) {
         --arms_.ammo[kMissile];
-        shoot("w_shrieker_bullet", shoulder, lead(shoulder, shrieker_), shrieker_, true);
-        rocket_wait_ = steps(shrieker_.delay);
+        const Gun& launcher = arms_.stone_dog ? stone_dog_ : shrieker_;
+        shoot(arms_.stone_dog ? "w_stonedog_bullet" : "w_shrieker_bullet", shoulder, lead(shoulder, launcher), launcher,
+              true);
+        rocket_wait_ = steps(launcher.delay);
     }
 }
 
@@ -485,6 +548,10 @@ void Battle::hear(const Player& player) {
         }
         for (Prop& prop : props_)
             if (prop.falls_to == number) prop.health = 0;
+        for (Enemy& enemy : enemies_) {
+            if (enemy.meter.on == number) enemy.meter.shown = true;
+            if (enemy.meter.off == number) enemy.meter.shown = false;
+        }
         for (Door& door : doors_) door.door.receive(number);
         for (size_t i = 0; i < enemies_.size(); ++i) {
             Enemy& enemy = enemies_[i];
@@ -563,6 +630,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     }
     if (enemy.away) return;
     if (enemy.script == "zhyena") return fly(world, player, index);
+    if (enemy.script == "ztitan") return titan(world, player, index);
     const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
     const float distance = flat(enemy.position, player.position());
@@ -640,6 +708,94 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     }
 }
 
+// The titan's mind is ZTitan; here it moves, and its weapons fly.
+void Battle::titan(const World& world, const Player& player, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    if (enemy.coming) return walk(world, index);
+    if (!enemy.awake || dead()) {
+        enemy.velocity = {};
+        return;
+    }
+    const Vec3 feet = player.position();
+    const Vec3 target = {feet.x, feet.y, feet.z + kPlayerHeight / 2};
+    const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.6f};
+    const float wanted = std::atan2(target.y - eye.y, target.x - eye.x) / kRadians;
+    ZTitan::Sight sight;
+    sight.distance = flat(enemy.position, feet);
+    sight.sees = length(minus(target, eye)) < kTitanSight && world.ray(eye, target) >= 1;
+    sight.ahead = std::fabs(turn_of(wanted - enemy.yaw)) < 55;  // zTitan Max Rail Yaw
+    const ZTitan::Deed deed = mind.titan.step(sight, between(0, 1));
+
+    if (deed.turn) enemy.yaw += std::max(-kTitanTurn, std::min(kTitanTurn, turn_of(wanted - enemy.yaw)));
+    const Vec3 before = enemy.position;
+    if (deed.walk) {
+        const Vec3 move = {std::cos(wanted * kRadians) * kTitanSpeed, std::sin(wanted * kRadians) * kTitanSpeed, 0};
+        const Vec3 to = world.slide(enemy.position, move, {18}, 16);
+        float height = 0;
+        if (world.floor(to.x, to.y, enemy.position.z + kEnemyStepUp, 4, height) &&
+            height > enemy.position.z - kEnemyDrop)
+            enemy.position = {to.x, to.y, height};
+    }
+    enemy.velocity = minus(enemy.position, before);
+    enemy.shielded = mind.titan.shelled();
+    mind.animation = mind.titan.animation();
+    mind.time = mind.titan.time();
+    mind.loop = mind.titan.loops();
+
+    if (deed.lock) mind.locked = target;
+    if (deed.sabre) arms_.health -= mind.titan.sabre_damage;
+    if (deed.rail) {
+        const Vec3 way = minus(mind.locked, eye);
+        const float far = std::max(length(way), 1.0f);
+        shoot("w_firestreak_bullet", eye, plus(eye, way, 1000 / far), {mind.titan.rail_damage, kRailSpeed}, false);
+    }
+    if (!deed.streaks) return;
+    // Five streaks high up and down around the player.
+    const float kAround[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (const float* around : kAround) {
+        const float spread = 2 * mind.titan.streak_radius;
+        const Vec3 to = {target.x + around[0] * spread, target.y + around[1] * spread, feet.z};
+        const float up = std::sqrt(2 * kStreakFall * 150);
+        const float steps = (up + std::sqrt(up * up + 2 * kStreakFall * std::max(eye.z - to.z, 0.0f))) / kStreakFall;
+        Shot shot;
+        shot.model = mind.shot;
+        shot.position = eye;
+        shot.velocity = {(to.x - eye.x) / steps, (to.y - eye.y) / steps, up};
+        shot.speed = length(shot.velocity);
+        shot.gravity = -kStreakFall;
+        shot.damage = mind.titan.streak_damage;
+        shot.splash = mind.titan.streak_splash;
+        shot.splash_radius = mind.titan.streak_radius;
+        shots_.push_back(shot);
+    }
+}
+
+// Walkers and cars along their paths.
+void Battle::drive(const World& world, const Player& player, size_t index) {
+    Mover& mover = movers_[index];
+    const ZPath& route = routes_[index];
+    if (mover.dead >= 0) {
+        ++mover.dead;
+        return;
+    }
+    if (!route) return;
+    const Vec3 before = mover.position;
+    if (mover.walker) {
+        const bool hurries = !dead() && flat(mover.position, player.position()) < ZWalker::kClose &&
+                             world.ray({mover.position.x, mover.position.y, mover.position.z + 20},
+                                       {player.position().x, player.position().y, player.position().z + 45}) >= 1;
+        mover.driven += 4 * (hurries ? ZWalker::kRun : 1);
+        mover.position = route.at(ZWalker::along(mover.driven, route.length()));
+    } else {
+        mover.driven += 4;
+        mover.position = route.at(ZTraffic::along(mover.driven, route.length(), mover.number, mover.of_path));
+    }
+    const Vec3 step = minus(mover.position, before);
+    // The jump back to the start of a round is no heading.
+    if (flat(mover.position, before) > 0.05f && length(step) < 50) mover.yaw = std::atan2(step.y, step.x) / kRadians;
+}
+
 void Battle::fly_shots(const World& world, const Player& player) {
     const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     for (Shot& shot : shots_) {
@@ -672,6 +828,20 @@ void Battle::fly_shots(const World& world, const Player& player) {
             }
         }
         ++shot.age;
+        bool struck = false;  // a walker: any hit destroys it
+        for (Mover& mover : movers_) {
+            if (!shot.mine || !mover.walker || mover.dead >= 0) continue;
+            const float at =
+                meets(shot.position, next, {mover.position.x, mover.position.y, mover.position.z + 20}, 14, 44);
+            if (at > 1 || at > first) continue;
+            mover.dead = 0;
+            struck = true;
+            break;
+        }
+        if (struck) {
+            shot.gone = true;
+            continue;
+        }
         if (hit < 0 && wall >= 1) {
             shot.position = next;
             shot.gone = shot.age > kShotLife;
@@ -807,6 +977,7 @@ void Battle::collect(const Player& player) {
         if (pickup.model == "p_ammo_energy") more(kEnergy);
         if (pickup.model == "p_ammo_missile") more(kMissile);
         if (pickup.model == "w_ironroar_gun") arms_.iron_roar = true;
+        if (pickup.model == "w_stonedog_gun") arms_.stone_dog = true;
         if (pickup.model == "w_plasma200_gun") arms_.plasma = true;
     }
 }
@@ -822,6 +993,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     }
     hear(player);
     for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
+    for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
     place_balls(world);
     fly_shots(world, player);
     shift(world);
@@ -841,6 +1013,14 @@ std::vector<Visual> Battle::visuals() const {
                        !enemy.away && (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse)});
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
+    for (const Mover& mover : movers_) {
+        const float time = 4.0f * static_cast<float>(mover.dead >= 0 ? mover.dead : steps_);
+        out.push_back({mover.position, mover.yaw,
+                       !mover.walker     ? ""
+                       : mover.dead >= 0 ? "walker_death"
+                                         : "walker_walk",
+                       mover.walker ? time : 0, mover.dead < 0, mover.dead < kCorpse});
+    }
     return out;
 }
 

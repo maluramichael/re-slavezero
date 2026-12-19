@@ -92,22 +92,25 @@ void Hud::line(Image& out, const std::string& text, float y, float scale, uint32
 void Hud::draw_events(Image& out, const Battle& battle) {
     const auto message = texts_.find(battle.message());
     if (message != texts_.end()) line(out, message->second, 120, 0.5f, kColor);
-    for (const Prop& prop : battle.props()) {
-        if (!prop.meter.shown || prop.gone) continue;
-        auto label = meters_.find(prop.meter.texture);
+    const auto bar = [&](const HealthMeter& meter, float share) {
+        auto label = meters_.find(meter.texture);
         if (label == meters_.end()) {
             ZipArchive textures(game_ + "/Data/textures.zip");
-            label = meters_.emplace(prop.meter.texture, read_tex(textures.read(prop.meter.texture + ".tex"))).first;
+            label = meters_.emplace(meter.texture, read_tex(textures.read(meter.texture + ".tex"))).first;
         }
         const float width = static_cast<float>(label->second.width), left = (static_cast<float>(out.width) - width) / 2;
-        const float share = std::max(0.0f, prop.health / prop.full);
+        share = std::max(0.0f, share);
         icon(out, label->second, left, 12, kWhite);
         draw_texture(out, bar_, 0, 0, static_cast<float>(bar_.width), static_cast<float>(bar_.height), left,
                      12 + static_cast<float>(label->second.height), width * share, static_cast<float>(bar_.height),
                      share < 0.333f   ? kLow
                      : share < 0.667f ? kHalf
                                       : kColor);
-    }
+    };
+    for (const Prop& prop : battle.props())
+        if (prop.meter.shown && !prop.gone) bar(prop.meter, prop.health / prop.full);
+    for (const Enemy& enemy : battle.enemies())
+        if (enemy.meter.shown && enemy.dead < 0) bar(enemy.meter, enemy.health / enemy.full);
     if (!battle.dead()) return;
     const char* kLines[] = {"Player Death Line1", "Player Death Line2", "Player Death Line3"};
     for (int i = 0; i < 3; ++i)

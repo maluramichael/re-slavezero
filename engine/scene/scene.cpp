@@ -370,7 +370,9 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
         if (region.empty() ? name.find("menuincluderegion") != std::string::npos : name != lower(region) + ".reg")
             continue;
         level.read(name, data);
-        loader.add(read_region(data), name == "r_00_sky.reg");
+        // The sky and the skylines beside it ("r_00dave_skystuff") are a backdrop: drawn behind all and no wall, or a
+        // tower of the skyline shuts a street of m01_b.
+        loader.add(read_region(data), name == "r_00_sky.reg" || name.find("skystuff") != std::string::npos);
         any = true;
     }
     if (!any) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));

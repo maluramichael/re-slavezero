@@ -121,6 +121,84 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
           "health, ammunition and weapons are carried over");
 }
 
+// Through the second section with the keys and the mouse: the generators, the mini boss and what its death opens.
+RE_TEST_DATA(battle_autopilot_beats_the_titan) {
+    Mission mission(game_dir, "m01_b");
+    sz::Scene& scene = mission.scene;
+    sz::World& world = mission.world;
+    sz::Battle& battle = mission.battle;
+    const sz::Instance* start = scene.find("player_start_1");
+    check(start != nullptr, "start of the player");
+    if (!start) return;
+    const sz::Controls controls("", true);
+    sz::Autopilot pilot(controls);
+    sz::Player player(start->matrix);
+    player.step(world, {});
+    // What the autopilot leaves the first mission with (the test above), as the game carries it over.
+    sz::Arms carried = battle.arms();
+    carried.iron_roar = true;
+    carried.ammo[sz::kSlug] = 7;
+    carried.ammo[sz::kMissile] = 35;
+    battle.carry(carried);
+
+    size_t alive = battle.alive();
+    bool bar = false;
+    int step = 0;
+    // Once nothing is left that it can get at, the last scene is still to come: up to two minutes of it.
+    for (int waited = 0; step < 30 * 60 * 15 && battle.outcome() == sz::Outcome::Playing && waited < 30 * 120; ++step) {
+        waited += pilot.given_up();
+        const sz::Pad pad = pilot.given_up() ? sz::Pad{} : pilot.step(world, player, battle);
+        player.look(controls.yaw(pad.dx), controls.pitch(pad.dy));
+        const sz::Keys keys = battle.dead() ? sz::Keys{} : controls.keys(pad.held);
+        player.step(world, keys);
+        battle.step(world, player, keys);
+        bar |= mission.enemy("h_miniboss_titan").meter.shown;
+        if (battle.alive() != alive || step % 900 == 0) {
+            alive = battle.alive();
+            const sz::Vec3& p = player.position();
+            std::printf("  %5.1f s: %zu enemies, health %.0f, ammo %d %d %d, titan %.0f, at %.0f %.0f %.0f\n",
+                        static_cast<double>(step) / 30, alive, battle.arms().health, battle.arms().ammo[0],
+                        battle.arms().ammo[1], battle.arms().ammo[2], mission.enemy("h_miniboss_titan").health, p.x,
+                        p.y, p.z);
+        }
+    }
+    check(mission.enemy("h_miniboss_titan").dead >= 0, "the titan is beaten");
+    check(bar, "its health bar was shown");
+    check(!mission.enemy("h_miniboss_titan").meter.shown, "and is gone with it");
+    check(!battle.doors().empty() && !battle.doors()[0].door.blocks(), "its death opened the door");
+    check(battle.outcome() == sz::Outcome::Won, "the mission is won");
+}
+
+RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {
+    Mission mission(game_dir, "m01_b");
+    sz::Battle& battle = mission.battle;
+    const std::vector<sz::Mover> before = battle.movers();
+    sz::Player away({0, 0, 5000}, 0);
+    for (int i = 0; i < 90; ++i) battle.step(mission.world, away, {});
+    size_t cars = 0, moved = 0, walker = before.size();
+    for (size_t i = 0; i < battle.movers().size(); ++i) {
+        const sz::Mover& mover = battle.movers()[i];
+        if (mover.walker) walker = i;
+        cars += !mover.walker;
+        moved += std::hypot(mover.position.x - before[i].position.x, mover.position.y - before[i].position.y) > 10;
+    }
+    check(cars == 17 && moved == before.size(), "17 cars and a walker, all under way: " + std::to_string(cars) +
+                                                    " cars, " + std::to_string(moved) + " moved");
+    check(walker < before.size(), "the walker");
+    if (walker >= before.size()) return;
+
+    // The player a few steps beside it, holding the trigger.
+    sz::Keys fire;
+    fire.fire = true;
+    for (int i = 0; i < 90 && battle.movers()[walker].dead < 0; ++i) {
+        const sz::Vec3 at = battle.movers()[walker].position;
+        sz::Player player({at.x - 50, at.y, at.z}, 0);
+        player.look(0, -12);
+        battle.step(mission.world, player, fire);
+    }
+    check(battle.movers()[walker].dead >= 0, "a hit destroys it");
+}
+
 RE_TEST_DATA(battle_generator_has_a_health_bar) {
     Mission mission(game_dir);
     const sz::Prop* generator = nullptr;

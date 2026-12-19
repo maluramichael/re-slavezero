@@ -1,6 +1,7 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
-// the scripts zavenger, zshrieker, zironroar, zplasma200, zbullet, zpickup, zpiranha, zsentinel1, ztank, zapc,
-// zfirefly, zhyena and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel and wgamescript; values from
+// the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
+// zapc, zfirefly, zhyena, ztitan and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript,
+// zwalker and ztraffic; values from
 // SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who waits for a number of the level
 // (game/messages.h) acts when it comes.
 #pragma once
@@ -20,6 +21,7 @@
 #include "game/zlevel.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
+#include "game/ztitan.h"
 #include "scene/scene.h"
 
 namespace sz {
@@ -38,6 +40,7 @@ struct Arms {
     int ammo[kAmmoKinds] = {100, 20, 20};
     int ammo_max[kAmmoKinds] = {};
     bool iron_roar = false;  // in place of the Avenger
+    bool stone_dog = false;  // its missiles in place of the Shrieker's
     bool plasma = false;     // the Plasma 200 is picked up
     bool energy_in_hand = false;
     // The model of the weapon in the hand.
@@ -52,9 +55,12 @@ struct Enemy {
     float yaw = 0, health = 0, radius = 16, height = 40;
     int dead = -1;  // steps since it died, -1: alive
     bool awake = false;
-    uint32_t waits = 0;   // for this number of the level, 0: not
-    bool coming = false;  // on its path
-    bool away = false;    // not in the level: a hyena before its number, or flown off
+    uint32_t waits = 0;     // for this number of the level, 0: not
+    bool coming = false;    // on its path
+    bool away = false;      // not in the level: a hyena before its number, or flown off
+    float full = 1;         // the health it starts with
+    HealthMeter meter;      // the bar of a boss
+    bool shielded = false;  // nothing hurts it: the titan in its shell
     bool there() const { return dead < 0 && !away; }
     Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
 };
@@ -66,13 +72,24 @@ struct Pickup {
     bool taken = false;
 };
 
-// Something to draw: one for each enemy, then one for each pickup, in their order.
+// Something to draw: one for each enemy, then one for each pickup, then one for each mover, in their order.
 struct Visual {
     Vec3 position;
     float yaw = 0;
     std::string animation;
     float time = 0;  // ticks
     bool loop = true, shown = true;
+};
+
+// What goes its way without fighting: a walker (zWalker) or a car (zTraffic).
+struct Mover {
+    std::string model;
+    bool walker = false;
+    Vec3 position;
+    float yaw = 0;
+    float driven = 0;                // ticks
+    size_t number = 0, of_path = 1;  // of the cars of one path
+    int dead = -1;                   // a walker: steps since it was hit, -1: whole
 };
 
 // A thing that stands in the way until it is shot to pieces or its number comes: zDestructible, zBuilding and, without
@@ -142,6 +159,7 @@ public:
     const Arms& arms() const { return arms_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
     const std::vector<Pickup>& pickups() const { return pickups_; }
+    const std::vector<Mover>& movers() const { return movers_; }
     const std::vector<Shot>& shots() const { return shots_; }
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
@@ -190,6 +208,8 @@ private:
         float walked = 0;         // ticks on the path
         uint32_t last_words = 0;  // the number it sends when it dies, 0: none
         ZHyena hyena;
+        ZTitan titan;
+        Vec3 locked;  // where the titan's rail gun points
     };
 
     void place_balls(World& world) const;
@@ -197,6 +217,8 @@ private:
     void think(const World& world, const Player& player, size_t index);
     void walk(const World& world, size_t index);
     void fly(const World& world, const Player& player, size_t index);
+    void titan(const World& world, const Player& player, size_t index);
+    void drive(const World& world, const Player& player, size_t index);
     void shift(World& world);
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player);
@@ -208,13 +230,15 @@ private:
     std::vector<Enemy> enemies_;
     std::vector<Mind> minds_;  // of enemies_
     std::vector<Pickup> pickups_;
+    std::vector<Mover> movers_;
+    std::vector<ZPath> routes_;  // of movers_
     std::vector<Prop> props_;
     std::vector<Door> doors_;
     size_t changes_ = 0;
     std::vector<Shot> shots_;
     Messages messages_;
     Arms arms_;
-    Gun avenger_, iron_roar_, plasma_, shrieker_;
+    Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
     int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0;

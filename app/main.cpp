@@ -240,6 +240,7 @@ struct Stage {
         for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"}) guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
+        for (const sz::Mover& mover : battle.movers()) things.push_back(scene.spawn(mover.model));
         // Buildings stand in the scene already, blockers are not seen.
         for (const sz::Prop& prop : battle.props()) {
             const sz::Instance& instance = scene.moving()[prop.moving];

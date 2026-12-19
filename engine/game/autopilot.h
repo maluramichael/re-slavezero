@@ -48,7 +48,7 @@ private:
     bool plan(const World& world, const Player& player, const Battle& battle);
     void look(Pad& pad, const Player& player, float yaw, float pitch) const;
     bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
-    static bool can_break(const World& world, const Vec3& feet, const Prop& prop);
+    static bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle);
 
     float yaw_count_, pitch_count_;  // degrees a count of the mouse turns
     std::vector<Node> nodes_;
@@ -63,8 +63,10 @@ private:
     Vec3 goal_said_;
     Vec3 start_;  // where the level began
     size_t target_ = 0;
-    size_t broken_ = 0;  // props gone when the way net was made
-    int firing_ = 0;     // steps at the target without hurting it
+    size_t broken_ = 0;                 // props gone when the way net was made
+    int firing_ = 0;                    // steps at the target without hurting it
+    int missed_ = 0;                    // steps with the crosshair beside what it wants to break
+    std::set<const Prop*> left_alone_;  // what it could not get the crosshair onto
     float target_health_ = 0;
     std::unordered_map<size_t, float> range_;  // how close it has to get, by enemy; smaller after misses
 };

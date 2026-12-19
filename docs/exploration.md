@@ -91,7 +91,7 @@ Verweissatz: ab Byte 16 steht die Nummer der ersten Lichtkarte des Objekts, -1 o
 
 Kopf einer Lichtkarte: `u32` Lage der Bildpunkte in `u16`-Schritten, ab Byte 4 vier Paare (u, v) aus `float` für die Ecken, Byte 44 die Größe (obere vier Bit log2 der Breite, untere log2 der Höhe), Byte 45 Flags (offen). Bildpunkte sind ARGB1555. Welches Paar zu welcher Ecke gehört, wenn ein Polygon mehr als vier hat, ist offen (die Engine zählt reihum).
 
-`r_00_sky.reg` ist der Himmel, er wird zuerst und ohne Tiefe gezeichnet (vermutet). Regionen mit `MenuIncludeRegion` im Namen sind die Menütafeln, sie liegen abseits des Levels.
+`r_00_sky.reg` ist der Himmel, er wird zuerst und ohne Tiefe gezeichnet (vermutet). Ebenso behandelt die Engine die Kulissen daneben (`r_00dave_skystuff.reg` in `m01_b`) und lässt durch sie hindurchgehen: eines ihrer Hochhäuser steht sonst quer über einer Straße des Levels (vermutet, nicht am Original verglichen). Regionen mit `MenuIncludeRegion` im Namen sind die Menütafeln, sie liegen abseits des Levels.
 
 ### Modelle (`.con`)
 
@@ -265,7 +265,7 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Eine Tür hört ihre Zahl: zu spielt sie `door_open`, offen `door_close`, beim Schließen kehrt sie an derselben Stelle um, beim Öffnen hört sie nicht.
 - Eine Hyena hat 1 Leben, wartet unsichtbar, folgt dann ihrem Weg und verschwindet an dessen Ende. In Reichweite und mit Sicht feuert sie eine Salve aus `Num Fire Streaks` Geschossen (`zFirestreak`, 2 Schaden je Treffer), danach Pause zwischen `Shot Delay Min` und `Max` (`[zHyena]` in `SlaveZero.dat`).
 
-- Ein Auslöser feuert beim Hineingehen (Berührung `0x3ff`, im Bild davor keine) und versteckt sein Objekt. Sein Raum ist die Kugel seines Modells (Satz 116).
+- Ein Auslöser feuert beim Hineingehen (Berührung `0x3ff`, im Bild davor keine) und versteckt sein Objekt. Sein Raum ist die Kugel seines Modells (Satz 116). Manche haben keine, sondern sind eine flache Fläche quer über den Weg (`s_invisimeshline02` vor der Arena in `m01_b`): dort nimmt die Engine den Quader um die Ecken der Fläche.
 - Zähler und Zeitgeber enden bei den Zahlen 17001 und 17004.
 - Ein Zeitgeber spielt die Animation seines Modells. Bei jedem Ereignis `trigger_<Zahl>` darin schickt er diese Zahl.
 - Ein Weg ist die Animation des Modells des Wegobjekts: Verschiebungen ab null und Ereignisse (`path_halt`, `path_weapon_ready`, `trigger_<Zahl>`, `deploy_troops` und weitere). Er beginnt am Ort des Wegobjekts: beim Levelstart setzt `InitPathFollowing` einen Gegner ohne Elternobjekt an den Anfang seines Wegs, und kommt seine Zahl, legt das Skript das Wegobjekt an die Stelle des Gegners und folgt ihm.
@@ -321,11 +321,11 @@ Ablauf der ersten Mission: In `m01_a` schickt ein Auslöser die 13, der Regisseu
 
 ## Kampf
 
-Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). Die Werte für Schaden, Tempo, Munition, Leben der Gegner und die Plätze der Anzeige liest die Engine zur Laufzeit aus `SlaveZero.dat` (`[zPlayer]`, `[zAvenger]`, `[zIronRoar]`, `[zPlasma200]`, `[zShrieker]`, `[zPiranha (...)]`, `[zSentinel1 (...)]`, `[zTank]`, `[zAPC]`, `[zFireFly]`, `[wHud]`). Fehlt ein Wert, bricht sie mit Meldung ab. Die Tempowerte in der Datei sind Einheiten je Bild (30 je Sekunde), die Verzögerungen Sekunden.
+Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). Die Werte für Schaden, Tempo, Munition, Leben der Gegner und die Plätze der Anzeige liest die Engine zur Laufzeit aus `SlaveZero.dat` (`[zPlayer]`, `[zAvenger]`, `[zIronRoar]`, `[zPlasma200]`, `[zShrieker]`, `[zPiranha (...)]`, `[zSentinel1 (...)]`, `[zTank]`, `[zAPC]`, `[zFireFly]`, `[zTitan (...)]`, `[zStoneDog]`, `[wHud]`). Fehlt ein Wert, bricht sie mit Meldung ab. Die Tempowerte in der Datei sind Einheiten je Bild (30 je Sekunde), die Verzögerungen Sekunden.
 
 Aus den Daten gelesen (belegt):
 
-- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`, `zhyena`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
+- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`, `zhyena`, `ztitan`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
 - Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften steht am Anfang dieses Wegs und läuft ihn, wenn seine Zahl kommt (Abschnitt "Auslöser").
 - Beute sind `zpickup`, `zironroar`, `zplasma200`; zerstörbare Objekte `zdestructible`, ihr Leben steht im ersten Wort (vermutet).
 
@@ -342,7 +342,26 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Keine Lenkraketen, keine Explosionen und Partikel.
 - Von den 39 Gegnern in `m01_a` steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie.
 
-Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (35, die Hyenas eingeschlossen) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. Gebäude lässt er stehen. In `m01_b` steuert er in der App nicht weiter.
+### Zweiter Abschnitt: Titan, Lader, Verkehr
+
+Stand 19.12.2026, umgesetzt in `ztitan`, `zwalker.h`, `ztraffic.h` und `battle`.
+
+Aus den Skript-DLLs, der Leveldatei und `SlaveZero.dat` gelesen (belegt):
+
+- `zTitan`, Wörter: 0 Sorte (0 Polizei, sonst Militär), 1 Sichtweite der Kanone, 7 ab diesem Abstand läuft er hinterher, 8 so nah bleibt er stehen, 9 Zahl, auf die er wartet, 10 Zahl beim Tod (in `m01_b` die 6005 der Tür `h_door`), 22 und 23 Zahlen, die den Lebensbalken `i_hud_boss0` ein- und ausschalten. Mit Balken gilt `Mini Boss Health` statt `Health`.
+- Er wartet unter der Straße am Anfang seines Wegs und kommt auf seine Zahl herauf. Der Schienenschuss folgt dem Spieler bis zum Ereignis `stop_tracking` der Animation `a_titan_fireweap_antic`, danach steht die Richtung fest. Näher als `Hand Attack Range` schlägt er mit dem Säbel (Ereignis `hand_attack_hit`).
+- Ein Treffer lässt ihn zucken (höchstens alle 240 Takte). Ist er dann nicht schussbereit, schließt er seinen Schild (`a_titan_shellup`): darin ist er unverwundbar und wirft nach `Cluster Shot Delay` fünf Feuerstreifen im Bogen (Scheitelhöhe 150, `[zTitanCluster]`).
+- Stirbt er, spielt er `a_titan_death`, schickt seine Zahl und schadet allem im `Death Radius`.
+- `zWalker` läuft seinen Weg, rennt mit doppeltem Tempo, wenn der Spieler näher als 80 ist und gesehen wird, und geht an jedem Treffer zugrunde.
+- `zStoneDog` ersetzt die Raketen durch seine ungelenkten (`MissileDamageDumb`, `missilespeed`, Splitter aus `[zStoneDog]`).
+
+Vereinfacht oder angenommen:
+
+- Schrittweite des Titan 2 und Drehung 3 Grad je Schritt: die Animation trägt keine Bewegung.
+- Der Schienenschuss ist ein sehr schnelles Geschoss statt eines Strahls. Die fünf Feuerstreifen fallen im Kreuz um den Spieler, mit angenommener Schwerkraft.
+- Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus und sind nicht abzuschießen. Der Lader geht seinen Weg hin und zurück.
+
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (35, die Hyenas eingeschlossen) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg (`battle_autopilot_beats_the_titan`, mit den Waffen, die er aus `m01_a` mitbringt). In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
 
 ## Offen
 

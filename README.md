@@ -15,14 +15,15 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-The main menu works, and the first mission runs from its start through the level change to victory or defeat. It has no sound and no cut scenes yet, and its boss is missing. What exists:
+The main menu works, and the first mission runs from its start through the level change to victory or defeat. It has no sound and no cut scenes yet. What exists:
 
 - the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, in front of its 3D scene, compared with pictures of the original
 - walking, turning, strafing and jumping with collision, the follow camera and the mech's animations; speed and jump height measured against the original
 - the original key bindings from `szOptions.ini`, with modern mouse and keyboard controls by default
 - fighting in the first mission: machine gun, energy weapon, rockets, fist and stomp, enemies that shoot back, pickups, destructible objects and the HUD, with values from your copy of the game. Enemy behaviour is simplified
 - the flow of the first mission: triggers, doors, collapsing buildings, generators with a health bar, the change to the second level, the screens for victory and death
-- an autopilot that beats the first section's reachable enemies and reaches the second level, with the same key and mouse input a player has
+- the mini boss of the first mission with its rail gun, sabre and shield, plus the walker and the cars in the second level
+- an autopilot that plays the first mission to victory in two runs, one per level, with the same key and mouse input a player has
 - the levels of all missions with textures, light maps and models, also seen through a free camera
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels

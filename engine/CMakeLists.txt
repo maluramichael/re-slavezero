@@ -17,6 +17,7 @@ add_library(slavezero_engine STATIC
   game/zpath.cpp
   game/zplayer.cpp
   game/ztimer.cpp
+  game/ztitan.cpp
   game/ztrigger.cpp
   gfx/canvas.cpp
   gfx/d3d9_renderer.cpp

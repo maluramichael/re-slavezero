@@ -14,8 +14,19 @@ namespace {
 constexpr float kDegrees = 180 / 3.14159265f;
 constexpr float kCell = 32, kBand = 24;  // nodes of the way net: one in such a box
 constexpr float kRange = 320, kMuzzle = 45;
+constexpr float kPunch = 40;                       // without ammunition only the fist is left
 constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;  // VK_LBUTTON, VK_RBUTTON
 
+bool armed(const Arms& arms) {
+    return arms.ammo[kSlug] > 0 || arms.ammo[kMissile] > 0 || (arms.plasma && arms.ammo[kEnergy] > 0);
+}
+// ponytail: thresholds tuned on m01_a; fetching sooner drags it to pickups it cannot come back from.
+bool is_hurt(const Arms& arms) {
+    return arms.health < 30;
+}
+bool is_dry(const Arms& arms) {
+    return arms.ammo[kSlug] < 25 && arms.ammo[kMissile] < 5;
+}
 float flat(const Vec3& a, const Vec3& b) {
     return std::hypot(a.x - b.x, a.y - b.y);
 }
@@ -27,6 +38,17 @@ float heading(const Vec3& from, const Vec3& to) {
 }
 bool is_health(const Pickup& pickup) {
     return pickup.model == "p_health_full" || pickup.model == "p_health_partial";
+}
+// Whether something needed now is shut inside this building.
+bool shuts_in(const Prop& prop, const Battle& battle) {
+    for (const Pickup& pickup : battle.pickups()) {
+        if (pickup.taken || !prop.holds(pickup.position, 1)) continue;
+        if (is_health(pickup)
+                ? is_hurt(battle.arms())
+                : is_dry(battle.arms()) && (pickup.model == "p_ammo_slug" || pickup.model == "p_ammo_missile"))
+            return true;
+    }
+    return false;
 }
 bool near_pickup(const Vec3& feet, const Pickup& pickup) {
     return flat(feet, pickup.position) < 26 && pickup.position.z - feet.z > -30 && pickup.position.z - feet.z < 70;
@@ -108,16 +130,17 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     const Vec3 middle = enemy.middle();
     const float distance = flat(feet, middle);
     const auto found = range_.find(index);
-    if (distance > (found == range_.end() ? kRange : found->second)) return false;
+    const float range = found == range_.end() ? kRange : found->second;
+    if (distance > (armed(battle.arms()) ? range : kPunch)) return false;
     if (std::fabs(middle.z - feet.z - 60) > distance * 1.7f + 40) return false;  // too steep to look at
     const Vec3 hand = {feet.x, feet.y, feet.z + kMuzzle}, head = {feet.x, feet.y, feet.z + 68};
     return world.ray(hand, middle) >= 1 && world.ray(head, middle) >= 1;
 }
 
-bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop) {
+bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) {
     const Vec3 middle = prop.middle(), hand = {feet.x, feet.y, feet.z + kMuzzle};
-    // Buildings are no one's way: it leaves them standing.
-    if (prop.gone || !prop.shootable || prop.building || flat(feet, middle) > kRange ||
+    // Buildings are no one's way: it leaves them standing, unless one shuts in what it needs.
+    if (prop.gone || !prop.shootable || (prop.building && !shuts_in(prop, battle)) || flat(feet, middle) > kRange ||
         std::fabs(middle.z - hand.z) > flat(feet, middle))
         return false;
     const float share = world.ray(hand, middle);
@@ -132,8 +155,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     jumping_ = false;
     age_ = 0;
     const Arms& arms = battle.arms();
-    // ponytail: thresholds tuned on m01_a; fetching sooner drags it to pickups it cannot come back from.
-    const bool hurt = arms.health < 30, dry = arms.ammo[kSlug] < 25 && arms.ammo[kMissile] < 5;
+    const bool hurt = is_hurt(arms), dry = is_dry(arms);
     // From where it really stands, which the node of its box may not be.
     path_from_ = static_cast<int>(nodes_.size());
     nodes_.push_back({player.position(), {}, false});
@@ -148,11 +170,12 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         return near < 400 ? near - 100000 : flat(start_, enemies[i].position);
     };
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
-    // What is needed first, then an enemy, then something in the way, then a trigger that may bring more enemies,
-    // and last an enemy even down a pit.
-    for (const int wish : {0, 1, 2, 4, 3}) {
-        if (wish == 0 && !hurt && !dry) continue;
-        std::unordered_map<int, std::pair<int, Edge>> came;  // node -> from, edge
+    // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
+    // trigger that may bring more enemies, and last an enemy even down a pit.
+    for (const int wish : {0, 6, 1, 2, 4, 3}) {
+        if ((wish == 0 || wish == 6) && !hurt && !dry) continue;
+        if ((wish == 2 || wish == 6) && !armed(arms)) continue;  // nothing to break it with
+        std::unordered_map<int, std::pair<int, Edge>> came;      // node -> from, edge
         std::deque<int> open = {path_from_};
         came[path_from_] = {-1, {}};
         int found = -1;
@@ -171,7 +194,9 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     rank = i;
                 }
             for (const Prop& prop : battle.props())
-                if (found < 0 && wish == 2 && can_break(world, feet, prop) && leads_on(world, at)) found = at;
+                if (found < 0 && (wish == 2 || (wish == 6 && prop.building)) && !left_alone_.count(&prop) &&
+                    can_break(world, feet, prop, battle) && leads_on(world, at))
+                    found = at;
             for (const ZTrigger& trigger : battle.triggers())
                 if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
             expand(world, at);
@@ -183,7 +208,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         if (found < 0) continue;
         for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
         std::reverse(path_.begin(), path_.end());
-        breaking_ = wish == 2;
+        breaking_ = wish == 2 || wish == 6;
         return true;
     }
     return false;
@@ -208,12 +233,11 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     const bool energy = arms.plasma && arms.ammo[kEnergy] > 0;
-    const bool armed = arms.ammo[kSlug] > 0 || arms.ammo[kMissile] > 0 || energy;
     if (energy && arms.energy_in_hand != (arms.ammo[kSlug] == 0) && steps_ % 2) pad.held.insert('C');
 
     // The nearest enemy it can hit from here.
     int target = -1;
-    for (size_t i = 0; armed && !jumping_ && player.state() != Player::State::Air && i < battle.enemies().size(); ++i)
+    for (size_t i = 0; !jumping_ && player.state() != Player::State::Air && i < battle.enemies().size(); ++i)
         if (battle.enemies()[i].there() && can_hit(world, feet, i, battle) &&
             (target < 0 || flat(feet, battle.enemies()[i].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
@@ -236,7 +260,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         const float yaw = heading(camera.position, to);
         look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
         const float distance = flat(feet, enemy.position);
-        if (battle.aim(world, player).enemy >= 0 || distance < 60) {
+        // Into the shell of the titan it would only waste what it has.
+        if (!enemy.shielded && (battle.aim(world, player).enemy >= 0 || distance < 60)) {
             pad.held.insert(kKeyFire);
             if (distance > 90 || (arms.ammo[kSlug] == 0 && !energy)) pad.held.insert(kKeyRocket);
         }
@@ -263,13 +288,18 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     }
     if (breaking_) {
         for (const Prop& prop : battle.props()) {
-            if (!armed || !can_break(world, feet, prop)) continue;
+            if (!armed(arms) || left_alone_.count(&prop) || !can_break(world, feet, prop, battle)) continue;
             const Camera camera = steady_camera(world, player, feet);
             const Vec3 to = prop.middle();
             look(pad, player, heading(camera.position, to),
                  std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
-            if (prop.holds(battle.aim(world, player).point, 3))
+            if (prop.holds(battle.aim(world, player).point, 3)) {
                 pad.held.insert(arms.ammo[kSlug] > 0 ? kKeyFire : kKeyRocket);
+                missed_ = 0;
+            } else if (++missed_ > 90) {  // the crosshair never gets onto it: a small light high up
+                left_alone_.insert(&prop);
+                missed_ = 0;
+            }
             return pad;
         }
         breaking_ = false;

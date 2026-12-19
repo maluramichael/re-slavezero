@@ -21,7 +21,17 @@ ZTrigger::ZTrigger(const Instance& instance, const Ball& ball)
     enabled_ = on_ == 0;
 }
 
+ZTrigger::ZTrigger(const Instance& instance, const Vec3& low, const Vec3& high) : ZTrigger(instance, Ball{}) {
+    low_ = low;
+    high_ = high;
+}
+
 bool ZTrigger::holds(const Vec3& feet) const {
+    if (ball_.radius <= 0) {
+        const float x = std::max(low_.x, std::min(feet.x, high_.x)) - feet.x;
+        const float y = std::max(low_.y, std::min(feet.y, high_.y)) - feet.y;
+        return x * x + y * y <= kPlayerRadius * kPlayerRadius && feet.z <= high_.z && feet.z + kPlayerHeight >= low_.z;
+    }
     const float z = std::max(feet.z, std::min(ball_.at.z, feet.z + kPlayerHeight));
     const float dx = feet.x - ball_.at.x, dy = feet.y - ball_.at.y, dz = z - ball_.at.z;
     const float reach = ball_.radius + kPlayerRadius;
