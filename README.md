@@ -39,8 +39,8 @@ Taken from the engine with `tools/shots.ps1`. The pictures show data of the orig
 | | |
 |---|---|
 | ![Main menu in front of its 3D scene](docs/images/menu.jpg)<br>Main menu in front of its 3D scene | ![Comm Tower, where the mission starts](docs/images/m01-start.jpg)<br>Comm Tower, where the mission starts |
-| ![Comm Tower, camera of the opening](docs/images/m01-scene.jpg)<br>Comm Tower, camera of the opening | ![Lab Attack, seen with the free camera](docs/images/m03.jpg)<br>Lab Attack, seen with the free camera |
-| ![Embryos, seen with the free camera](docs/images/m08.jpg)<br>Embryos, seen with the free camera | ![Dropships, seen with the free camera](docs/images/m11.jpg)<br>Dropships, seen with the free camera |
+| ![Comm Tower, camera of the opening](docs/images/m01-scene.jpg)<br>Comm Tower, camera of the opening | ![Lab Attack, where the mission starts](docs/images/m03.jpg)<br>Lab Attack, where the mission starts |
+| ![Embryos, where the mission starts](docs/images/m08.jpg)<br>Embryos, where the mission starts | ![Dropships, where the mission starts](docs/images/m11.jpg)<br>Dropships, where the mission starts |
 <!-- gallery:end -->
 
 ## Requirements

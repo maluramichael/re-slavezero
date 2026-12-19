@@ -2,6 +2,6 @@
 menu       | Main menu in front of its 3D scene   |
 m01-start  | Comm Tower, where the mission starts | -level m01_a -camera 1247.3,-2975.05,298,90,0
 m01-scene  | Comm Tower, camera of the opening    | -level m01_a -camera 4858.56,1042.16,-2.2,148.1,0
-m03        | Lab Attack, seen with the free camera | -level m03_a
-m08        | Embryos, seen with the free camera    | -level m08_a
-m11        | Dropships, seen with the free camera  | -level m11_a
+m03        | Lab Attack, where the mission starts | -level m03_a
+m08        | Embryos, where the mission starts | -level m08_a
+m11        | Dropships, where the mission starts | -level m11_a
