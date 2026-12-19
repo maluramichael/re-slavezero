@@ -7,6 +7,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "assets/zip.h"
 #include "game/wcamera.h"
 #include "game/zanimplayer.h"
 #include "game/zbuilding.h"
@@ -21,7 +22,8 @@ constexpr float kEnemyTurn = 6;  // degrees a step
 constexpr float kEnemyStepUp = 25, kEnemyDrop = 40;
 constexpr float kReach = 2000;  // as far as the player aims
 constexpr int kShotLife = 150;  // steps
-constexpr int kStayDead = 90;   // steps until the player stands up again (Stay Dead Time=3)
+constexpr int kStayDead = 90;   // steps until fire leaves the death screen (Stay Dead Time=3)
+constexpr int kMessage = 90;    // steps a message stays
 constexpr int kCorpse = 90;     // steps a destroyed vehicle or flyer stays
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
@@ -96,6 +98,14 @@ float meets(const Vec3& from, const Vec3& to, const Vec3& middle, float radius, 
 
 }  // namespace
 
+Dat battle_tables(const std::string& game) {
+    ZipArchive tables(game + "/Data/dat.zip");
+    Dat dat = read_dat(tables.read("SlaveZero.dat"));
+    const Dat destructibles = read_dat(tables.read("szDestructible.dat"));
+    dat.insert(destructibles.begin(), destructibles.end());
+    return dat;
+}
+
 bool battle_moves(const Instance& instance) {
     const std::string& s = instance.script;
     // Triggers are never drawn: their script hides them. Of the animation players only the unseen ones are walls that
@@ -115,6 +125,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed,
                const std::function<const Model*(const std::string&)>& model) {
     if (model) messages_ = Messages(placed, model);
+    for (const Instance& instance : placed)
+        // A second object of the script lies in every level and waits for no number.
+        if (instance.script == "zlevel" && zlevel(instance).ends != 0) level_ = zlevel(instance);
+    if (level_.starts) messages_.send(level_.starts);
     // Speeds in the file are units a step of the original's thirty a second.
     avenger_ = {number(dat, "zAvenger", "BulletDamage"), number(dat, "zAvenger", "BulletSpeed")};
     avenger_.delay = number(dat, "zAvenger", "FireDelayS");
@@ -154,6 +168,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.shootable = word(instance, 1) != 0;
                 prop.sends = word(instance, 2);
                 prop.falls_to = word(instance, 3);
+                prop.meter = health_meter(instance, dat);
             } else if (instance.script == "zbuilding") {
                 const ZBuilding building(instance);
                 prop.health = building.health;
@@ -165,6 +180,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.falls_to = ZAnimPlayer(instance).hears;
             }
             prop.health = std::max(prop.health, 1.0f);
+            prop.full = prop.health;
             props_.push_back(prop);
             continue;
         }
@@ -460,6 +476,13 @@ void Battle::hear(const Player& player) {
     const Vec3 feet = player.position();
     for (const uint32_t number : messages_.step(dead() ? nullptr : &feet)) {
         if (number == 0) continue;
+        if (number == level_.ends) next_level_ = level_.next;
+        if (outcome_ == Outcome::Playing && number == kMissionWon) outcome_ = Outcome::Won;
+        if (outcome_ == Outcome::Playing && number == kMissionLost) outcome_ = Outcome::Lost;
+        for (Prop& prop : props_) {
+            if (prop.meter.on == number) prop.meter.shown = true;
+            if (prop.meter.off == number) prop.meter.shown = false;
+        }
         for (Prop& prop : props_)
             if (prop.falls_to == number) prop.health = 0;
         for (Door& door : doors_) door.door.receive(number);
@@ -773,6 +796,8 @@ void Battle::collect(const Player& player) {
             !wanted(pickup))
             continue;
         pickup.taken = true;
+        message_ = pickup.model;
+        message_steps_ = kMessage;
         const auto more = [&](Ammo kind) {
             arms_.ammo[kind] = std::min(arms_.ammo[kind] + ammo_pickup_[kind], arms_.ammo_max[kind]);
         };
@@ -787,15 +812,9 @@ void Battle::collect(const Player& player) {
 }
 
 void Battle::step(World& world, Player& player, const Keys& keys) {
-    if (start_.empty()) start_.push_back(player);
     ++steps_;
-    if (dead() && ++dead_ > kStayDead) {
-        const bool view = player.first_person();
-        player = start_.front();
-        player.set_first_person(view);
-        arms_.health = 100;
-        dead_ = -1;
-    }
+    if (message_steps_ > 0 && --message_steps_ == 0) message_.clear();
+    if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
     if (!dead()) {
         arm(world, player, keys);
         collect(player);
@@ -808,7 +827,6 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (!dead() && arms_.health <= 0) {
         arms_.health = 0;
         dead_ = 0;
-        ++deaths_;
         player.act("slave0_death", static_cast<float>(kStayDead * 4));
     }
 }

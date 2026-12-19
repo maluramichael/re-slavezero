@@ -1,5 +1,6 @@
 // The level's scripts talk in numbers: one sends one, and everyone who waits for it acts (docs/exploration.md,
-// "Auslöser"). This hands them round among zTrigger, zCounter and zTimer; the enemies take theirs from step().
+// "Auslöser"). This hands them round among zTrigger, zCounter, zTimer and the directors of zFMA; the enemies take
+// theirs from step().
 #pragma once
 #include <cstdint>
 #include <functional>

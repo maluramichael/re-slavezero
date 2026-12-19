@@ -1,11 +1,13 @@
 #include "game/whud.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
 
 #include "assets/zip.h"
+#include "game/zendtext.h"
 #include "gfx/canvas.h"
 
 namespace sz {
@@ -13,7 +15,7 @@ namespace {
 
 // As wHud.dll draws its numbers: green or red at three quarters, the ammunition half as big as the health.
 constexpr float kAmmoScale = 0.5f, kHealthScale = 1.0f, kOpacity = 0.75f;
-constexpr uint32_t kColor = 0x00FF00, kLow = 0xFF0000, kWhite = 0xFFFFFF;
+constexpr uint32_t kColor = 0x00FF00, kLow = 0xFF0000, kWhite = 0xFFFFFF, kHalf = 0xFFFF00;
 
 void icon(Image& out, const Texture& texture, float x, float y, uint32_t color) {
     const float w = static_cast<float>(texture.width), h = static_cast<float>(texture.height);
@@ -22,7 +24,7 @@ void icon(Image& out, const Texture& texture, float x, float y, uint32_t color) 
 
 }  // namespace
 
-Hud::Hud(const std::string& game) {
+Hud::Hud(const std::string& game) : game_(game) {
     ZipArchive textures(game + "/Data/textures.zip");
     ZipArchive tables(game + "/Data/dat.zip");
     glyphs_ = read_tex(textures.read("i_font_menu.tex"));
@@ -32,6 +34,8 @@ Hud::Hud(const std::string& game) {
     ammo_[kMissile] = read_tex(textures.read("i_hud_ammo_rockets.tex"));
     sight_ = read_tex(textures.read("I_reticule_pip.tex"));
     font_ = read_font(read_file(game + "/Data/i_font_menu.txt"));
+    bar_ = read_tex(textures.read("i_hud_bosshealth.tex"));
+    texts_ = read_dat(tables.read("strings.dat"))["English"];
 
     Dat dat = read_dat(tables.read("SlaveZero.dat"));
     const auto read = [&](const std::string& key, int& value) {
@@ -75,6 +79,51 @@ void Hud::draw(Image& out, const Arms& arms, bool target) const {
     number(std::to_string(health), health_x_ + 36, health_y_, kHealthScale, health < health_low_);
     icon(out, sight_, static_cast<float>(out.width - sight_.width) / 2,
          static_cast<float>(out.height - sight_.height) / 2, target ? kLow : kWhite);
+}
+
+void Hud::line(Image& out, const std::string& text, float y, float scale, uint32_t color) const {
+    float width = 0;
+    for (const char c : text)
+        width += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width) * scale;
+    draw_text(out, glyphs_, font_, text, (static_cast<float>(out.width) - width) / 2, y, scale, scale * 4 / 3, color);
+}
+
+// Where these stand is taken by eye: the original draws them from its program, not from a table.
+void Hud::draw_events(Image& out, const Battle& battle) {
+    const auto message = texts_.find(battle.message());
+    if (message != texts_.end()) line(out, message->second, 120, 0.5f, kColor);
+    for (const Prop& prop : battle.props()) {
+        if (!prop.meter.shown || prop.gone) continue;
+        auto label = meters_.find(prop.meter.texture);
+        if (label == meters_.end()) {
+            ZipArchive textures(game_ + "/Data/textures.zip");
+            label = meters_.emplace(prop.meter.texture, read_tex(textures.read(prop.meter.texture + ".tex"))).first;
+        }
+        const float width = static_cast<float>(label->second.width), left = (static_cast<float>(out.width) - width) / 2;
+        const float share = std::max(0.0f, prop.health / prop.full);
+        icon(out, label->second, left, 12, kWhite);
+        draw_texture(out, bar_, 0, 0, static_cast<float>(bar_.width), static_cast<float>(bar_.height), left,
+                     12 + static_cast<float>(label->second.height), width * share, static_cast<float>(bar_.height),
+                     share < 0.333f   ? kLow
+                     : share < 0.667f ? kHalf
+                                      : kColor);
+    }
+    if (!battle.dead()) return;
+    const char* kLines[] = {"Player Death Line1", "Player Death Line2", "Player Death Line3"};
+    for (int i = 0; i < 3; ++i)
+        line(out, texts_[kLines[i]], 190.0f + static_cast<float>(i) * 40, i ? 0.6f : 1.2f, i ? kWhite : kLow);
+}
+
+void Hud::draw_end(Image& out, const std::string& level, bool won) const {
+    out.width = 640;
+    out.height = 480;
+    out.pixels.assign(static_cast<size_t>(out.width) * out.height, 0x60000000);
+    float y = 120;
+    int i = 0;
+    for (const std::string& text : end_text(texts_, level, won)) {
+        line(out, text, y, i < 2 ? 1.0f : 0.5f, i < 2 ? (won ? kColor : kLow) : kWhite);
+        y += i++ < 2 ? 40.0f : 24.0f;
+    }
 }
 
 }  // namespace sz

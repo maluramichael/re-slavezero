@@ -1,5 +1,5 @@
-// The fight of the first mission in the engine alone, no window: the rules one by one, then the autopilot against all
-// its enemies with the keys and the mouse.
+// The fight and the flow of the first mission in the engine alone, no window: the rules one by one, then the autopilot
+// with the keys and the mouse from the start of m01_a until m01_b is loaded.
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -13,6 +13,7 @@
 #include "game/messages.h"
 #include "game/wcamera.h"
 #include "game/whud.h"
+#include "game/zendtext.h"
 #include "re/test.h"
 #include "scene/scene.h"
 
@@ -20,23 +21,20 @@ using re::test::check;
 
 namespace {
 
-// The first mission as the engine plays it, without a window.
+// A level of the first mission as the engine plays it, without a window.
 struct Mission {
-    explicit Mission(const std::string& game_dir)
-        : scene(game_dir, "m01_a", "", sz::battle_moves),
+    explicit Mission(const std::string& game_dir, const std::string& level = "m01_a")
+        : scene(game_dir, level, "", sz::battle_moves),
           world(scene.solid()),
           battle(
-              tables(game_dir), scene.moving(), [this](const std::string& model) { return scene.box(model); },
+              sz::battle_tables(game_dir), scene.moving(),
+              [this](const std::string& model) { return scene.box(model); },
               [this](const std::string& name) { return scene.find(name); }, scene.placed(),
               [this](const std::string& name) { return scene.model(name); }) {
         battle.enter(
             world, [this](size_t object) { return scene.solid_of(object); },
             [this](const std::string& model) { return scene.balls(model); },
             [this](size_t object) { return scene.ruin_of(object); });
-    }
-    static sz::Dat tables(const std::string& game_dir) {
-        sz::ZipArchive archive(game_dir + "/Data/dat.zip");
-        return sz::read_dat(archive.read("SlaveZero.dat"));
     }
     const sz::Enemy& enemy(const std::string& name) const {
         for (const sz::Enemy& e : battle.enemies())
@@ -89,8 +87,10 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
     };
     int step = 0;
     size_t alive = battle.alive();
-    for (; step < 30 * 60 * 20 && left() > 0 && !pilot.given_up(); ++step) {
-        const sz::Pad pad = pilot.step(world, player, battle);
+    // The last thing it walks into starts the scene that loads the next mission: with nothing left to do it waits.
+    for (int waited = 0; step < 30 * 60 * 20 && battle.next_level().empty() && waited < 300; ++step) {
+        waited += pilot.given_up();
+        const sz::Pad pad = pilot.given_up() ? sz::Pad{} : pilot.step(world, player, battle);
         player.look(controls.yaw(pad.dx), controls.pitch(pad.dy));
         const sz::Keys keys = battle.dead() ? sz::Keys{} : controls.keys(pad.held);
         player.step(world, keys);
@@ -98,9 +98,9 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
         if (battle.alive() != alive || step % 900 == 0) {
             alive = battle.alive();
             const sz::Vec3& p = player.position();
-            std::printf("  %5.1f s: %zu enemies, health %.0f, ammo %d %d %d, deaths %d, at %.0f %.0f %.0f\n",
+            std::printf("  %5.1f s: %zu enemies, health %.0f, ammo %d %d %d, dead %d, at %.0f %.0f %.0f\n",
                         static_cast<double>(step) / 30, alive, battle.arms().health, battle.arms().ammo[0],
-                        battle.arms().ammo[1], battle.arms().ammo[2], battle.deaths(), p.x, p.y, p.z);
+                        battle.arms().ammo[1], battle.arms().ammo[2], battle.dead(), p.x, p.y, p.z);
         }
     }
     for (const sz::Enemy& enemy : battle.enemies())
@@ -108,6 +108,89 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
             std::printf("  left: %s %s at %.0f %.0f %.0f waits %u away %d\n", enemy.script.c_str(), enemy.name.c_str(),
                         enemy.position.x, enemy.position.y, enemy.position.z, enemy.waits, enemy.away);
     check(left() == 0, "all enemies beaten, the hyenas among them: " + std::to_string(left()) + " left");
+    check(battle.next_level() == "m01_b", "m01_b follows: '" + battle.next_level() + "'");
+    if (battle.next_level().empty()) return;
+
+    // What the player carries comes along.
+    Mission next(game_dir, battle.next_level());
+    next.battle.carry(battle.arms());
+    check(next.scene.find("player_start_1") != nullptr, "m01_b has a start for the player");
+    check(next.battle.arms().health == battle.arms().health && next.battle.arms().ammo[0] == battle.arms().ammo[0] &&
+              next.battle.arms().plasma == battle.arms().plasma &&
+              next.battle.arms().iron_roar == battle.arms().iron_roar,
+          "health, ammunition and weapons are carried over");
+}
+
+RE_TEST_DATA(battle_generator_has_a_health_bar) {
+    Mission mission(game_dir);
+    const sz::Prop* generator = nullptr;
+    for (const sz::Prop& prop : mission.battle.props())
+        if (prop.meter.on != 0) generator = &prop;
+    check(generator != nullptr, "a thing with a health bar");
+    if (!generator) return;
+    check(generator->meter.on == 5108 && generator->meter.off == 5109 && generator->sends == 3 && generator->full == 50,
+          "the first generator as szDestructible.dat and the level describe it");
+    sz::Player player({0, 0, 5000}, 0);
+    check(!generator->meter.shown, "hidden at first");
+    mission.battle.send(2);  // the counter in front of it turns this into 5108
+    mission.battle.step(mission.world, player, {});
+    mission.battle.step(mission.world, player, {});
+    check(generator->meter.shown, "shown once its number came");
+
+    sz::Hud hud(game_dir);
+    sz::Image over;
+    hud.draw(over, mission.battle.arms(), false);
+    const sz::Image before = over;
+    hud.draw_events(over, mission.battle);
+    check(over.pixels != before.pixels, "the bar is in the picture");
+    hud.draw_end(over, "m01_b", true);
+    check(over.pixels.size() == 640 * 480 && over.pixels[0] == 0x60000000, "the end screen darkens the picture");
+
+    mission.battle.send(3);
+    mission.battle.step(mission.world, player, {});
+    mission.battle.step(mission.world, player, {});
+    check(!generator->meter.shown, "hidden when the generator is gone");
+}
+
+RE_TEST_DATA(battle_won_after_the_last_generator) {
+    Mission mission(game_dir, "m01_b");
+    int last = 0;
+    for (const sz::Prop& prop : mission.battle.props()) last += prop.sends == 9 && prop.meter.on == 5112;
+    check(last == 1, "the third generator sends 9");
+    sz::Player player({0, 0, 5000}, 0);
+    mission.battle.send(9);  // what it sends when it goes: a timer, then the director of the last scene
+    int steps = 0;
+    while (mission.battle.outcome() == sz::Outcome::Playing && steps < 30 * 120) {
+        mission.battle.step(mission.world, player, {});
+        ++steps;
+    }
+    check(mission.battle.outcome() == sz::Outcome::Won, "won");
+    check(steps > 30 * 30, "after the last scene: " + std::to_string(steps) + " steps");
+
+    sz::ZipArchive archive(game_dir + "/Data/dat.zip");
+    const auto texts = sz::read_dat(archive.read("strings.dat")).at("English");
+    const std::vector<std::string> lines = sz::end_text(texts, "m01_b", true);
+    check(lines.size() > 4 && lines[0] == "mission 01" && lines[1] == "success" &&
+              lines[3].rfind("The Comm Array", 0) == 0,
+          "the words of the installation for mission 1");
+}
+
+RE_TEST_DATA(battle_death_loses_the_mission) {
+    Mission mission(game_dir);
+    sz::Player player({0, 0, 5000}, 0);
+    sz::Keys fire;
+    fire.fire = true;
+    sz::Arms arms = mission.battle.arms();
+    arms.health = 0;
+    mission.battle.carry(arms);
+    mission.battle.step(mission.world, player, fire);
+    check(mission.battle.dead(), "dead at no health");
+    for (int i = 0; i < 60; ++i) mission.battle.step(mission.world, player, fire);
+    check(mission.battle.outcome() == sz::Outcome::Playing, "fire does nothing for three seconds");
+    for (int i = 0; i < 90; ++i) mission.battle.step(mission.world, player, {});
+    check(mission.battle.dead() && mission.battle.outcome() == sz::Outcome::Playing, "the death screen waits for fire");
+    mission.battle.step(mission.world, player, fire);
+    check(mission.battle.outcome() == sz::Outcome::Lost, "lost");
 }
 
 // The player walks into triggers of the mission: who waits for their numbers sets out, at once or by a timer.

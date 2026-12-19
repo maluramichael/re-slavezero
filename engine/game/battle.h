@@ -1,8 +1,8 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zbullet, zpickup, zpiranha, zsentinel1, ztank, zapc,
-// zfirefly, zhyena and zdestructible, and drives zdoor, zbuilding and zanimplayer; values from SlaveZero.dat and the
-// level, behaviour simplified (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it
-// comes.
+// zfirefly, zhyena and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel and wgamescript; values from
+// SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who waits for a number of the level
+// (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -13,8 +13,11 @@
 #include "assets/menu_data.h"
 #include "game/collision.h"
 #include "game/messages.h"
+#include "game/wgamescript.h"
+#include "game/zdestructible.h"
 #include "game/zdoor.h"
 #include "game/zhyena.h"
+#include "game/zlevel.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
 #include "scene/scene.h"
@@ -23,6 +26,9 @@ namespace sz {
 
 // The level's objects this module runs: the scene leaves them out of the still picture.
 bool battle_moves(const Instance& instance);
+
+// SlaveZero.dat and szDestructible.dat of the installation in one: what Battle reads.
+Dat battle_tables(const std::string& game);
 
 enum Ammo { kSlug, kEnergy, kMissile, kAmmoKinds };
 
@@ -80,6 +86,8 @@ struct Prop {
     bool shootable = true, building = false;
     uint32_t sends = 0, falls_to = 0;  // the number it sends when it goes and the one that takes it away, 0: none
     std::vector<Vec3> ruin;            // walls of what it leaves behind
+    float full = 1;                    // the health it starts with
+    HealthMeter meter;
 
     Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
     // Whether a point lies on it, or within `margin`.
@@ -127,7 +135,7 @@ public:
                const std::function<std::vector<Vec3>(size_t)>& ruin = {});
 
     // One step of a thirtieth of a second, after the player's own. While dead() the player takes no keys; after three
-    // seconds it stands at its start again.
+    // seconds fire ends the mission as lost.
     void step(World& world, Player& player, const Keys& keys);
 
     Aim aim(const World& world, const Player& player) const;
@@ -143,7 +151,15 @@ public:
     std::vector<Visual> visuals() const;
     size_t alive() const;
     bool dead() const { return dead_ >= 0; }
-    int deaths() const { return deaths_; }
+    Outcome outcome() const { return outcome_; }
+    // The mission that follows, once zLevel has been told to load it; empty before.
+    const std::string& next_level() const { return next_level_; }
+    // What the player carried out of the mission before.
+    void carry(const Arms& arms) { arms_ = arms; }
+    // A number of the level, as if a script had sent it.
+    void send(uint32_t number) { messages_.send(number); }
+    // The key in strings.dat of what the player just picked up, for three seconds; empty otherwise.
+    const std::string& message() const { return message_; }
     // Whether this pickup would be taken: health and ammunition only when needed.
     bool wanted(const Pickup& pickup) const;
 
@@ -202,9 +218,11 @@ private:
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
     int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0;
-    int dead_ = -1, deaths_ = 0, steps_ = 0;
+    int dead_ = -1, steps_ = 0, message_steps_ = 0;
+    ZLevel level_;
+    Outcome outcome_ = Outcome::Playing;
+    std::string next_level_, message_;
     bool switch_held_ = false;
-    std::vector<Player> start_;  // the player as it entered, one
     uint32_t random_ = 1;
 };
 

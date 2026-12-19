@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 
+#include "game/zfma.h"
+
 namespace sz {
 namespace {
 
@@ -19,6 +21,11 @@ uint32_t event_number(const std::string& event) {
 Messages::Messages(const std::vector<Instance>& placed, const std::function<const Model*(const std::string&)>& model) {
     for (const Instance& instance : placed) {
         if (instance.script == "zcounter") counters_.emplace_back(instance);
+        if (instance.script == "zfma" && word(instance, kFmaSort) == kFmaDirector) {
+            const Model* found = model(instance.name);
+            if (const Track* track = found ? director_track(*found) : nullptr)
+                timers_.emplace_back(*track, word(instance, kFmaStarts));
+        }
         if (instance.script != "ztrigger" && instance.script != "ztimer") continue;
         const Model* found = model(instance.name);
         if (!found) continue;
