@@ -12,6 +12,8 @@
   "assets_zip_stored_and_deflated",
   "battle_autopilot_beats_m01_a",
   "battle_hud_shows_the_arms",
+  "battle_level_numbers",
+  "battle_triggers_send_out_enemies",
   "battle_weapons_on_a_floor",
   "gfx_d3d9_matches_soft",
   "gfx_picture_same_in_both_renderers",
