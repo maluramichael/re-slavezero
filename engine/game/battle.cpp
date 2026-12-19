@@ -813,7 +813,8 @@ void Battle::collect(const Player& player) {
 
 void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
-    if (message_steps_ > 0 && --message_steps_ == 0) message_.clear();
+    if (message_steps_ > 0) message_steps_--;
+    if (message_steps_ == 0) message_.clear();
     if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
     if (!dead()) {
         arm(world, player, keys);

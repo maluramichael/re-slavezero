@@ -4,12 +4,12 @@
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
 // the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front),
 // right mouse rockets, F stomps, C changes to the energy weapon. A mission that is over leads to the next one, or
-// after victory or death back to the menu (-level: the program ends). The autopilot plays the first mission only. -autopilot lets the engine's autopilot play
-// instead; it plays the first <seconds> without drawing, then on the screen (or one frame with -shot). -controls
-// classic takes the file as it is; modern (default) also jumps with space and looks up when the mouse goes up. With
-// -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change
-// the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
-// Messages go to slavezero.log next to the program.
+// after victory or death back to the menu (-level: the program ends).
+// -autopilot lets the engine's autopilot play instead; it plays the first <seconds> without drawing, then on the screen
+// (or one frame with -shot), in the first mission only. -controls classic takes the file as it is; modern (default)
+// also jumps with space and looks up when the mouse goes up. With -camera a free camera flies instead: W A S D move,
+// space and C up and down, arrows and the mouse turn, + and - change the speed, Enter logs where it is. -shot draws one
+// frame off screen, writes it and ends; exit code 1 if that fails. Messages go to slavezero.log next to the program.
 #include <windows.h>
 
 #include <algorithm>
@@ -332,7 +332,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
         before = player.position();
         if (over()) {
             // The world stands still. Fire after a second, or ten seconds, lead on.
-            if (++ended > 300 || (ended > 30 && held.fire)) ended = 1 << 20;
+            ++ended;
+            if (ended > 300 || (ended > 30 && held.fire)) ended = 1 << 20;
             return;
         }
         player.step(world, stage.battle.dead() ? sz::Keys{} : held);
