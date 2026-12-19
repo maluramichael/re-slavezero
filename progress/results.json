@@ -11,6 +11,8 @@
   "assets_zip_rejects_broken_files",
   "assets_zip_stored_and_deflated",
   "battle_autopilot_beats_m01_a",
+  "battle_building_breaks",
+  "battle_door_opens_on_its_trigger",
   "battle_hud_shows_the_arms",
   "battle_level_numbers",
   "battle_triggers_send_out_enemies",
