@@ -68,9 +68,11 @@ public:
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;
     // Takes a copy of width x height pixels 0xAARRGGBB, both sides powers of two; the handle counts from 0.
-    virtual int add_texture(int width, int height, const uint32_t* pixels) = 0;
+    // With `levels` above 1 the smaller ones follow in `pixels`, each side halved down to 1: what is drawn smaller
+    // than the texture takes the nearest of them (mipmaps).
+    virtual int add_texture(int width, int height, const uint32_t* pixels, int levels = 1) = 0;
     virtual void drop_textures() = 0;
-    // Convex polygon, textures filtered bilinearly.
+    // Convex polygon, textures filtered bilinearly within a level.
     virtual void polygon(const Vertex* vertices, int count, const Surface& surface) = 0;
     // Puts the picture over the top left of the frame, one pixel to one pixel.
     virtual void picture(const Image& image) = 0;

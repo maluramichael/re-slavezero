@@ -257,19 +257,21 @@ RE_TEST_DATA(level_all_regions_and_textures_load) {
 struct Recorder : sz::Renderer {
     std::vector<int> alphas;
     int brightest = 0;  // green of the light added to any corner
+    int most_levels = 0;
     std::vector<sz::Vertex> corners;
 
     const char* name() const override { return "recorder"; }
     bool begin_frame(uint32_t) override { return true; }
     void draw(const sz::Triangle*, size_t) override {}
-    int add_texture(int, int, const uint32_t*) override { return textures_++; }
+    int add_texture(int, int, const uint32_t*, int levels) override {
+        most_levels = std::max(most_levels, levels);
+        return textures_++;
+    }
     void drop_textures() override { textures_ = 0; }
     void polygon(const sz::Vertex* vertices, int count, const sz::Surface& surface) override {
         alphas.push_back(surface.blend == sz::Blend::Opaque ? 255 : surface.alpha);
         corners.insert(corners.end(), vertices, vertices + count);
-        for (int i = 0; i < count; ++i)
-            brightest = std::max(
-                brightest, static_cast<int>(vertices[i].add >> 8 & 255));
+        for (int i = 0; i < count; ++i) brightest = std::max(brightest, static_cast<int>(vertices[i].add >> 8 & 255));
     }
     void picture(const sz::Image&) override {}
     void end_frame(sz::Image*) override {}
@@ -301,13 +303,21 @@ RE_TEST_DATA(level_m14_a_lightning_lights_the_walls) {
     const sz::Vec3 middle = scene.middle();
     const auto brightest = [&](double seconds) {
         Recorder recorder = empty;
-        for (float yaw = 0; yaw < 360; yaw += 90)
-            scene.draw(recorder, sz::camera_at(middle, yaw, -30), 640, 480, seconds);
+        for (int quarter = 0; quarter < 4; ++quarter)
+            scene.draw(recorder, sz::camera_at(middle, 90.0f * static_cast<float>(quarter), -30), 640, 480, seconds);
         return recorder.brightest;
     };
     const int before = brightest(dark), during = brightest(flash);
     check(before == 0 && during >= 178,
           "brightest corner " + std::to_string(before) + " without, " + std::to_string(during) + " in the flash");
+}
+
+// The textures bring their smaller levels along: windows seen at a flat angle stop flickering.
+RE_TEST_DATA(level_textures_have_smaller_levels) {
+    sz::Scene scene(game_dir, "m01_a");
+    Recorder recorder;
+    scene.upload(recorder);
+    check(recorder.most_levels >= 7, "most levels of a texture " + std::to_string(recorder.most_levels));
 }
 
 // Neon signs flicker: opacity keys of their models (record 110).
@@ -485,7 +495,7 @@ RE_TEST_CASE_(level_m01_a_like_original, true, SLAVEZERO_ORACLE) {
         moved.position.x += 20;
         const double right = same(engine, original, left_out), wrong = same(picture(moved), original, left_out);
         std::printf("  m01_a %s: %.1f %% like the original, %.1f %% from 20 units aside\n", name, right, wrong);
-        check(right >= 95 && right > wrong + 10, std::string(name) + ": " + std::to_string(right));
+        check(right >= 98.5 && right > wrong + 10, std::string(name) + ": " + std::to_string(right));
     }
 }
 

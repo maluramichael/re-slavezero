@@ -34,23 +34,37 @@ Texture read_tex(const std::vector<uint8_t>& data, int frame) {
     out.height = static_cast<int>(height);
     out.flags = flags;
     out.frames = static_cast<int>(std::max(1u, std::min(frames, kMaxFrames)));
-    out.pixels.resize(static_cast<size_t>(width) * height);
-    for (uint32_t row = 0; row < height; ++row) {
-        const uint8_t* from =
-            &data[kHeader + frame * step + static_cast<size_t>(height - 1 - row) * width * bytes];  // bottom first
-        uint32_t* to = &out.pixels[static_cast<size_t>(row) * width];
-        for (uint32_t col = 0; col < width; ++col) {
-            if (bytes == 1) {
-                to[col] = 0xFF000000u | from[col] * 0x010101u;
-            } else if (bytes == 4) {
-                to[col] = u32(from + col * 4);
-            } else {
-                const uint32_t v = u16(from + col * 2);
-                const auto wide = [](uint32_t five) { return five << 3 | five >> 2; };
-                to[col] = ((v & 0x8000) ? 0xFF000000u : 0u) | wide(v >> 10 & 31) << 16 | wide(v >> 5 & 31) << 8 |
-                          wide(v & 31);
+    // Appends the w x h pixels that lie `at` bytes into the file, their rows bottom first.
+    const auto decode = [&](size_t at, uint32_t w, uint32_t h, std::vector<uint32_t>& into) {
+        const size_t start = into.size();
+        into.resize(start + static_cast<size_t>(w) * h);
+        for (uint32_t row = 0; row < h; ++row) {
+            const uint8_t* from = &data[at + static_cast<size_t>(h - 1 - row) * w * bytes];
+            uint32_t* to = &into[start + static_cast<size_t>(row) * w];
+            for (uint32_t col = 0; col < w; ++col) {
+                if (bytes == 1) {
+                    to[col] = 0xFF000000u | from[col] * 0x010101u;
+                } else if (bytes == 4) {
+                    to[col] = u32(from + col * 4);
+                } else {
+                    const uint32_t v = u16(from + col * 2);
+                    const auto wide = [](uint32_t five) { return five << 3 | five >> 2; };
+                    to[col] = ((v & 0x8000) ? 0xFF000000u : 0u) | wide(v >> 10 & 31) << 16 | wide(v >> 5 & 31) << 8 |
+                              wide(v & 31);
+                }
             }
         }
+    };
+    size_t at = kHeader + frame * step;
+    decode(at, width, height, out.pixels);
+    at += static_cast<size_t>(width) * height * bytes;
+    for (uint32_t w = width, h = height; (flags & kMips) && (w > 1 || h > 1);) {
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+        if (data.size() - at < static_cast<size_t>(w) * h * bytes) break;  // a file without all its levels
+        decode(at, w, h, out.smaller);
+        at += static_cast<size_t>(w) * h * bytes;
+        ++out.levels;
     }
     return out;
 }

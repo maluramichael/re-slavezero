@@ -107,13 +107,13 @@ private:
         int texture, light;  // index in images_, -1: no light map
         Surface surface;
         bool two_sided, sky, hidden;
-        bool shaded;                // without light map and not full bright
-        bool camera_lit = false;    // the player's figure: a white light that stays left of the camera
-        uint32_t scroll = 0;        // instance flags that make the texture wander
+        bool shaded;                     // without light map and not full bright
+        bool camera_lit = false;         // the player's figure: a white light that stays left of the camera
+        uint32_t scroll = 0;             // instance flags that make the texture wander
         const Track* flicker = nullptr;  // opacity that loops by itself
         float opacity = 1;               // as the last pose() left it
         float share = 1;                 // of the opacity that texture and polygon leave: each can take half
-        int lx, ly, width, height;  // of the light map in its page
+        int lx, ly, width, height;       // of the light map in its page
     };
     struct Loader;
     struct Actor {

@@ -36,7 +36,7 @@ Innen stehen verschachtelte Sätze `u32 Typ | u32 Länge | Daten`, die Länge z�
 
 ### Texturen (`.tex`), Aufbau belegt
 
-`u32 Breite | u32 Höhe | u32 Bilder | u32 Flags`, danach je Bild alle Bildpunkte. Flags: `0x8` Verkleinerungsstufen (bis die kürzere Seite 1 ist), `0x200` 32 Bit, `0x800` 8 Bit, sonst 16 Bit. Damit passt die Größe aller 1552 Dateien auf das Byte (`tools/formats.py`). Die Zeilen stehen von unten nach oben (belegt an Schrift und Logos).
+`u32 Breite | u32 Höhe | u32 Bilder | u32 Flags`, danach je Bild alle Bildpunkte. Flags: `0x8` Verkleinerungsstufen (je Seite halbiert, bis beide 1 sind), `0x200` 32 Bit, `0x800` 8 Bit, sonst 16 Bit. Damit passt die Größe aller 1552 Dateien auf das Byte (`tools/formats.py`). Die Zeilen stehen von unten nach oben (belegt an Schrift und Logos).
 
 Farbformate: 32 Bit sind die Bytes B, G, R, A (belegt), `0x80` ist ARGB1555 (belegt an `i_menu_dialogback.tex`). `0x800` ist 8 Bit Graustufe. Weitere Formate kommen in den Daten nicht vor. Flags zum Mischen: `0x1` Alpha, `0x4` addieren, `0x40` halbe Deckung.
 
@@ -109,7 +109,8 @@ Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101
 | 104, 105, 106 | Animationen des Teils (unten) |
 | 116 | Kugeln je 20 Bytes: Mitte (3 `float`), Radius, `u32` Flags; mit Flag `0x1` steht eine Kugel der Figur im Weg |
 | 108 | Ereignisse der Animationen je 68 Bytes: Zeit (`float`, in Takten), Name (64 Bytes) |
-| 107, 109 bis 115, 121, 125 | offen |
+| 110 | Schlüssel der Deckkraft je 16 Bytes: Zeit, ankommende Tangente, abgehende Tangente, Deckkraft (je `float`); Zahl im Animationssatz ab 72, erster ab 76 |
+| 107, 109, 111 bis 115, 121, 125 | offen |
 
 Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht damit wie im Original):
 
@@ -119,6 +120,8 @@ Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht dami
 - Drehung und Verschiebung kommen auf die Lage des Teils aus Satz 103: `Teil = Drehung x Lage`, dazu die Verschiebung.
 - Zwischen zwei Schlüsseln rechnet das Original Drehungen mit `squad` (`slerp(slerp(q0, q1, t), slerp(s0, s1, t), 2t(1-t))`) und Verschiebungen als Hermite-Kurve. Die Engine ebenso.
 - Beim Wechsel der Animation blendet das Original über (Aufrufe von `ChangeAnim` in `zPlayer.dll`: 5 bis 70 Takte, meist 20). Die Engine blendet aus der angehaltenen alten Haltung: 20 Takte, seitwärts 15, Landen, Fallen und Stampfen 10.
+
+Deckkraft (Flackern der Neonschilder), aus dem Programm gelesen (`0x4025c0`, `0x405254`, `0x431fc0`, `0x423240`): zwischen zwei Schlüsseln Hermite, davor und danach der Wert am Rand. Ein Objekt spielt ab dem Bauen die erste Animation seines Modells. Die Deckkraft kommt auf die halbe Deckung aus Textur- und Polygonflag obendrauf, ein Teil mit 0 wird nicht gezeichnet. Die Engine lässt Zierde (Objektflag `0x80`) stillhalten: die Tanks im Menü haben solche Schlüssel und sehen im Original nicht durchscheinend aus (gemessen; welche Stelle im Programm das bewirkt, ist offen).
 
 Die Matrix der Wurzel ist die Lage beim Bauen und wird nicht angewandt, es gilt die des Objekts. Ein Kind liegt relativ zum Elternteil: `Welt = Kind x Eltern` (Zeilenvektoren).
 
@@ -133,8 +136,19 @@ Aus dem Zeichencode (`0x423070`, `0x423240`) gelesen: Texturflag `0x1` mischt na
 Gemessen an Bildern des Originals (`oracle.md`):
 
 - Flächen mit Lichtkarte: Textur x Lichtkarte, ohne Verdopplung.
-- Flächen ohne Lichtkarte und ohne Flag `0x10` beleuchtet das Original je Eckpunkt (`0x4347f0`): Grundlicht 0,1, dazu die Lichtquellen, die gerade leben (Skripte, Explosionen). Deckende Flächen erscheinen doppelt so hell (0,2), durchsichtige nicht (0,1). Die Engine rechnet nur das Grundlicht.
+- Flächen ohne Lichtkarte und ohne Flag `0x10` beleuchtet das Original je Eckpunkt (`0x4347f0`): Grundlicht 0,1, dazu einen Blitz, falls gerade einer leuchtet (unten). Deckende Flächen erscheinen doppelt so hell (0,2), durchsichtige nicht (0,1).
 - In den Missionsdaten steht keine Liste fester Lichtquellen (vermutet: das feste Licht steckt ganz in den Lichtkarten).
+- Zur Laufzeit gibt es außer dem Blitz keine Lichtquellen: unter den 369 Einträgen der Skriptfunktionen legt keine eine an, und sonst schreibt nichts in das Licht der Eckpunkte. Explosionen beleuchten also nichts.
+
+Wandernde Texturen (`0x434b10`): Objektflags `0x8`, `0x10`, `0x20` ziehen von `v` der Datei die Zeit in Takten ab, ein Umlauf dauert 1024, 256 oder 64 Takte. Sind mehrere gesetzt, gilt das kleinste Flag.
+
+### Gewitter
+
+Aus `zWeather.dll` und dem Programm gelesen (`0x43e1ab`, `0x424920`). Ein Objekt mit Skript `zweather` und Nummer 4100 schaltet das Wetter. Seine Werte als `u32`: Wort 13 gleich 0 schaltet den Blitz ein, Wort 14 wählt das Muster (0 bis 4), Wörter 16 und 17 sind kürzeste und längste Pause in Sekunden (`float`). Muster aus Bildern zu 1 (weiß) und 0 (bläulich): `11`, `00`, `1111`, `0000`, `0101`. Dazu ein Donner aus vier Klängen.
+
+Ein Blitz beleuchtet nur Flächen ohne Lichtkarte: nach oben zeigende mit dem Dreifachen mal dem Anteil der Normale nach oben, alle anderen mit mindestens 0,5 der Farbe.
+
+Eingeschaltet ist er in `m14_a` von Beginn an; in `M07_B` und `m15_c` erst durch Auslöser, die die Engine noch nicht kennt. In `m01_a` gibt es keinen. Annahmen der Engine: Ein Bild des Musters dauert 1/30 s, die Pausen folgen fest aus der Nummer des Blitzes, der Donner fehlt (noch kein Ton).
 
 ### Gebäude
 
@@ -144,7 +158,9 @@ Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenig
 
 Eine `.tex`-Datei trägt im Kopf die Zahl ihrer Bilder, die Bilder folgen aufeinander, bei Flag `0x8` jedes mit seinen Verkleinerungsstufen. Das Original startet jede mit 15 Bildern je Sekunde (`0x4051da`, Wechsel in `0x403520`); Skripte können das Tempo ändern (vermutet).
 
-Offen: das Flackern der Neonschilder (Deckkraft-Animation im Modell, Datensatz 110), wandernde Texturen (Objektflags `0x8`, `0x10`, `0x20`), Verkleinerungsstufen, Nebel.
+Verkleinerungsstufen: `d3d.dll` des Originals nimmt die gespeicherten Stufen und je Bildpunkt die nächste (`D3DTFP_POINT`, mit einer Option in den Einstellungen linear; gelesen ab `0x100065b6`). Die Engine tut das in beiden Renderern. Der Software-Renderer bestimmt die Stufe aus der längeren Achse der Ellipse, die ein Bildpunkt in der Textur abdeckt; das liegt am nächsten an Direct3D 9 auf der geprüften Grafikkarte. Damit gleichen die Bilder aus `m01_a` dem Original zu 99,8 % (Start) und 99,2 % (nach einem Lauf), ohne waren es 97,6 % und 97,7 %.
+
+Offen: Nebel.
 
 ### Kamera
 

@@ -59,6 +59,10 @@ the level's visibility data (`level_frame_times` prints the times).
 chip interpolates and filters with its own precision: at most 1 % of the pixels may differ by more than 3 of 255, at
 most 0.1 % by more than 48. On the reference machine it is exact. The same holds for the menu screenshot.
 
+A texture may bring smaller levels along (`add_texture` with `levels`), and both renderers take the nearest one per pixel.
+Where the levels meet, a graphics chip picks with its own shortcut, so `gfx_mipmaps_d3d9_matches_soft` allows 5 % of the
+pixels of a floor with one colour per level to differ.
+
 `Renderer::picture` lays an `Image` over the frame one to one (`gfx_picture_same_in_both_renderers`); the high byte of
 a pixel says how much of the frame shows through. The menu is composed that way, so filtering and blending are the same
 everywhere.

@@ -566,8 +566,12 @@ bool flash_at(const Lightning& lightning, double seconds, Vec3& colour) {
 void Scene::upload(Renderer& renderer) {
     renderer.drop_textures();
     handles_.clear();
-    for (const Texture& image : images_)
-        handles_.push_back(renderer.add_texture(image.width, image.height, image.pixels.data()));
+    std::vector<uint32_t> chain;
+    for (const Texture& image : images_) {
+        chain = image.pixels;
+        chain.insert(chain.end(), image.smaller.begin(), image.smaller.end());
+        handles_.push_back(renderer.add_texture(image.width, image.height, chain.data(), image.levels));
+    }
 }
 
 void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds) const {
@@ -608,8 +612,8 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         float value = face.opacity;
         if (face.flicker) {
             const float length = face.flicker->length;
-            value = track_opacity(*face.flicker,
-                                  length > 0 ? static_cast<float>(std::fmod(seconds * 120, length)) : 0.0f);
+            value =
+                track_opacity(*face.flicker, length > 0 ? static_cast<float>(std::fmod(seconds * 120, length)) : 0.0f);
         }
         return value < 1 ? static_cast<int>(value * face.share * 255.0f) : 255;
     };
@@ -636,8 +640,8 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                 lit = up > 0 ? Vec3{flash.x * up * 3, flash.y * up * 3, flash.z * up * 3}
                              : Vec3{std::max(flash.x, 0.5f), std::max(flash.y, 0.5f), std::max(flash.z, 0.5f)};
             }
-            polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu,
-                               p.lv, lamp, lit.x, lit.y, lit.z});
+            polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv,
+                               lamp, lit.x, lit.y, lit.z});
         }
         // The near plane and the four sides of the view, one pixel wider than the picture.
         clip([](const Corner& c) { return c.z - kNear; });
@@ -656,7 +660,8 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             if (flashed) {
                 const float half = alpha < 255 || face.surface.blend != Blend::Opaque ? 0.5f : 1.0f;
                 const auto channel = [&](float light) {
-                    return static_cast<uint32_t>(std::lround(std::min(std::min(light, 1.0f) * half + c.lamp, 1.0f) * 255));
+                    return static_cast<uint32_t>(
+                        std::lround(std::min(std::min(light, 1.0f) * half + c.lamp, 1.0f) * 255));
                 };
                 add = channel(c.red) << 16 | channel(c.green) << 8 | channel(c.blue);
             }

@@ -129,9 +129,14 @@ public:
         device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(count), points.data(), sizeof(Point));
     }
 
-    int add_texture(int width, int height, const uint32_t* pixels) override {
-        textures_.push_back(texture(width, height));
-        fill(textures_.back().get(), width, height, pixels, 0);
+    int add_texture(int width, int height, const uint32_t* pixels, int levels) override {
+        textures_.push_back(texture(width, height, levels));
+        for (int i = 0; i < levels; ++i) {
+            fill(textures_.back().get(), i, width, height, pixels, 0);
+            pixels += static_cast<size_t>(width) * height;
+            width = std::max(1, width / 2);
+            height = std::max(1, height / 2);
+        }
         return static_cast<int>(textures_.size()) - 1;
     }
 
@@ -168,12 +173,12 @@ public:
         while (height < image.height) height *= 2;
         if (!overlay_ || width != overlay_width_ || height != overlay_height_) {
             device_->SetTexture(0, nullptr);
-            overlay_ = texture(width, height);
+            overlay_ = texture(width, height, 1);
             overlay_width_ = width;
             overlay_height_ = height;
         }
         if (!overlay_) return;
-        fill(overlay_.get(), image.width, image.height, image.pixels.data(), image.width);
+        fill(overlay_.get(), 0, image.width, image.height, image.pixels.data(), image.width);
         const float w = static_cast<float>(image.width), h = static_cast<float>(image.height);
         const float u = w / static_cast<float>(width), v = h / static_cast<float>(height);
         const Point points[4] = {{-0.5f, -0.5f, 0, 1, 0xFFFFFFFF, 0, 0, 0, 0},
@@ -206,21 +211,21 @@ private:
         batch_.clear();
     }
 
-    Com<IDirect3DTexture9> texture(int width, int height) {
+    Com<IDirect3DTexture9> texture(int width, int height, int levels) {
         IDirect3DTexture9* raw = nullptr;
         // Managed: survives a device reset.
-        if (FAILED(device_->CreateTexture(width, height, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &raw, nullptr)))
+        if (FAILED(device_->CreateTexture(width, height, levels, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &raw, nullptr)))
             return nullptr;
         return Com<IDirect3DTexture9>(raw);
     }
 
-    static void fill(IDirect3DTexture9* to, int width, int height, const uint32_t* pixels, int stride) {
+    static void fill(IDirect3DTexture9* to, int level, int width, int height, const uint32_t* pixels, int stride) {
         D3DLOCKED_RECT locked = {};
-        if (!to || FAILED(to->LockRect(0, &locked, nullptr, 0))) return;
+        if (!to || FAILED(to->LockRect(level, &locked, nullptr, 0))) return;
         for (int row = 0; row < height; ++row)
             std::memcpy(static_cast<uint8_t*>(locked.pBits) + row * locked.Pitch,
                         pixels + static_cast<size_t>(row) * (stride ? stride : width), static_cast<size_t>(width) * 4);
-        to->UnlockRect(0);
+        to->UnlockRect(level);
     }
 
     void state(IDirect3DTexture9* first, IDirect3DTexture9* light, Blend blend, Depth depth,
@@ -230,6 +235,8 @@ private:
         for (DWORD stage = 0; stage < 2; ++stage) {
             device_->SetSamplerState(stage, D3DSAMP_MAGFILTER, filter);
             device_->SetSamplerState(stage, D3DSAMP_MINFILTER, filter);
+            // The nearest level, as the original without its trilinear option.
+            device_->SetSamplerState(stage, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
         }
         device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);

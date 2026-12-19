@@ -189,8 +189,8 @@ float track_opacity(const Track& track, float time) {
     if (next == keys.size()) return std::max(keys.back().value, 0.0f);
     const FadeKey &a = keys[next - 1], &b = keys[next];
     const float t = b.time > a.time ? (time - a.time) / (b.time - a.time) : 1.0f, t2 = t * t, t3 = t2 * t;
-    const float value = (2 * t3 - 3 * t2 + 1) * a.value + (3 * t2 - 2 * t3) * b.value + (t3 - 2 * t2 + t) * a.out +
-                        (t3 - t2) * b.in;
+    const float value =
+        (2 * t3 - 3 * t2 + 1) * a.value + (3 * t2 - 2 * t3) * b.value + (t3 - 2 * t2 + t) * a.out + (t3 - t2) * b.in;
     return std::max(value, 0.0f);
 }
 

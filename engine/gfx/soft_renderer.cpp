@@ -104,8 +104,16 @@ public:
         for (size_t i = 0; i < count; ++i) fill(triangles[i]);
     }
 
-    int add_texture(int width, int height, const uint32_t* pixels) override {
-        textures_.push_back({width, height, {pixels, pixels + static_cast<size_t>(width) * height}});
+    int add_texture(int width, int height, const uint32_t* pixels, int levels) override {
+        std::vector<Pixels> texture;
+        for (int i = 0; i < levels; ++i) {
+            const size_t size = static_cast<size_t>(width) * height;
+            texture.push_back({width, height, {pixels, pixels + size}});
+            pixels += size;
+            width = std::max(1, width / 2);
+            height = std::max(1, height / 2);
+        }
+        textures_.push_back(std::move(texture));
         return static_cast<int>(textures_.size()) - 1;
     }
 
@@ -160,8 +168,29 @@ private:
     void textured(const Vertex& a, const Vertex& b, const Vertex& c, const Surface& surface) {
         const Vertex* corner[3] = {&a, &b, &c};
         const float x[3] = {a.x, b.x, c.x}, y[3] = {a.y, b.y, c.y};
-        const Pixels& texture = textures_[surface.texture];
-        const Pixels* light = surface.light >= 0 ? &textures_[surface.light] : nullptr;
+        const std::vector<Pixels>& texture = textures_[surface.texture];
+        const Pixels* light = surface.light >= 0 ? &textures_[surface.light].front() : nullptr;
+        // u/w, v/w and 1/w change evenly over the screen: their slopes along x and y tell how many texels a step of
+        // one pixel crosses, and with that the level.
+        float slope[3][2] = {};
+        if (texture.size() > 1) {
+            float sx[3], sy[3];
+            for (int i = 0; i < 3; ++i) {
+                sx[i] = snap16(x[i]);
+                sy[i] = snap16(y[i]);
+            }
+            const float x1 = sx[1] - sx[0], x2 = sx[2] - sx[0], y1 = sy[1] - sy[0], y2 = sy[2] - sy[0];
+            const float area = x1 * y2 - x2 * y1;
+            if (area == 0) return;
+            for (int k = 0; k < 3; ++k) {
+                const auto value = [&](int i) {
+                    return corner[i]->depth * (k == 0 ? corner[i]->u : k == 1 ? corner[i]->v : 1.0f);
+                };
+                const float one = value(1) - value(0), two = value(2) - value(0);
+                slope[k][0] = (one * y2 - two * y1) / area;
+                slope[k][1] = (two * x1 - one * x2) / area;
+            }
+        }
         float shade[3][3];  // red, green, blue of each corner, half a step up so that cutting off rounds
         for (int i = 0; i < 3; ++i) {
             const uint32_t color = corner_shade(surface.shade, corner[i]->add);
@@ -185,7 +214,24 @@ private:
             if (surface.depth == Depth::TestAndWrite) depth_[at] = depth;
             const float distance = 1.0f / depth;
             int argb[4];
-            sample(texture, u * distance, v * distance, true, argb);
+            size_t level = 0;
+            if (texture.size() > 1) {
+                // Texels crossed by a step of one pixel to the right and one down.
+                float du[2], dv[2];
+                for (int axis = 0; axis < 2; ++axis) {
+                    du[axis] = (slope[0][axis] - u * distance * slope[2][axis]) * distance *
+                               static_cast<float>(texture[0].width);
+                    dv[axis] = (slope[1][axis] - v * distance * slope[2][axis]) * distance *
+                               static_cast<float>(texture[0].height);
+                }
+                // The longer axis of the ellipse that a pixel covers in the texture, squared.
+                const float a = du[0] * du[0] + du[1] * du[1], c = dv[0] * dv[0] + dv[1] * dv[1];
+                const float b = du[0] * dv[0] + du[1] * dv[1];
+                const float crossed = (a + c) * 0.5f + std::sqrt((a - c) * (a - c) * 0.25f + b * b);
+                // The nearest level: n from 2^(n - 1/2) texels per pixel on.
+                for (float from = 2; level + 1 < texture.size() && crossed >= from; from *= 4) ++level;
+            }
+            sample(texture[level], u * distance, v * distance, true, argb);
             const float tint[3] = {red, green, blue};
             for (int i = 1; i < 4; ++i)
                 argb[i] = (argb[i] * std::min(static_cast<int>(tint[i - 1] * distance), 255) + 127) / 255;
@@ -210,7 +256,7 @@ private:
     HWND window_;
     Image frame_;
     std::vector<float> depth_;
-    std::vector<Pixels> textures_;
+    std::vector<std::vector<Pixels>> textures_;  // the levels of each, the largest first
 };
 
 }  // namespace

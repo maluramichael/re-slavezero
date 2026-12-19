@@ -76,6 +76,50 @@ RE_TEST(gfx_d3d9_matches_soft) {
 // A wall 1:1 to its texture, a floor leading away with a light map, something behind the wall, and both ways to let
 // the floor show through. Exact equality is not to be had here: the chip interpolates and filters with its own
 // precision, so single pixels may differ by a little.
+// A floor that leads away, its texture with a colour for each level: the far part takes the smaller ones.
+RE_TEST(gfx_mipmaps_d3d9_matches_soft) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    const uint32_t colours[] = {0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu, 0xFFFFFF00u,
+                                0xFF00FFFFu, 0xFFFF00FFu, 0xFFFFFFFFu};
+    std::vector<uint32_t> chain;
+    for (int level = 0; level < 7; ++level) chain.insert(chain.end(), (64 >> level) * (64 >> level), colours[level]);
+    const auto draw = [&](sz::Renderer& renderer) {
+        const int texture = renderer.add_texture(64, 64, chain.data(), 7);
+        sz::Image image;
+        if (!renderer.begin_frame(0)) return image;
+        const sz::Vertex floor[4] = {{145, 40, 0.1f, 0, 0, 0, 0},
+                                     {175, 40, 0.1f, 4, 0, 0, 0},
+                                     {310, 230, 1, 4, 4, 0, 0},
+                                     {10, 230, 1, 0, 4, 0, 0}};
+        renderer.polygon(floor, 4, {texture});
+        renderer.end_frame(&image);
+        return image;
+    };
+    sz::Image hard;
+    {
+        std::string error;
+        const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+        check(d3d9 != nullptr, "Direct3D 9 device " + error);
+        if (!d3d9) return;
+        hard = draw(*d3d9);
+    }
+    const auto soft = sz::make_soft_renderer(window.handle());
+    const sz::Image image = draw(*soft);
+    check(image.width == 320 && hard.width == 320, "two pictures");
+    if (image.width != 320 || hard.width != 320) return;
+    size_t drawn = 0, off = 0;
+    for (size_t i = 0; i < image.pixels.size(); ++i) {
+        drawn += image.pixels[i] != 0;
+        off += image.pixels[i] != hard.pixels[i];
+    }
+    // The bands meet within a row or two of each other.
+    check(off * 20 <= drawn, "same levels, pixels off " + std::to_string(off) + " of " + std::to_string(drawn));
+    const auto at = [&](int x, int y) { return image.pixels[static_cast<size_t>(y) * 320 + x]; };
+    check(at(160, 228) == 0xFF0000, "the largest level nearest: " + std::to_string(at(160, 228)));
+    check(at(160, 45) != 0xFF0000 && at(160, 45) != 0x00FF00, "a small level far away: " + std::to_string(at(160, 45)));
+}
+
 RE_TEST(gfx_textured_d3d9_matches_soft) {
     sz::Window window(L"test", 320, 240);
     window.pump();

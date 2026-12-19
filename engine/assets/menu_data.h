@@ -13,9 +13,11 @@ constexpr uint32_t kTexAlpha = 0x1, kTexAdditive = 0x4, kTexHalf = 0x40;
 
 struct Texture {
     int width = 0, height = 0;
-    std::vector<uint32_t> pixels;  // 0xAARRGGBB, rows from the top
-    uint32_t flags = 0;            // of the .tex file, see kTex...
-    int frames = 1;                // of the .tex file, above 1: animated
+    std::vector<uint32_t> pixels;   // 0xAARRGGBB, rows from the top
+    uint32_t flags = 0;             // of the .tex file, see kTex...
+    int frames = 1;                 // of the .tex file, above 1: animated
+    std::vector<uint32_t> smaller;  // the smaller levels of the file behind each other, the largest first
+    int levels = 1;                 // of them and `pixels` together
 };
 
 // Section name to key to value, texts in Latin-1.
