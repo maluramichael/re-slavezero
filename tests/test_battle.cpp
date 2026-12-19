@@ -129,6 +129,24 @@ void check_saved(const std::string& game_dir, const sz::Save& save, const Missio
 
 }  // namespace
 
+#if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
+// Under AddressSanitizer and on the debug heap a step takes many times as long, and the whole mission runs past the
+// time limit of a case. These builds play the first ten seconds of each section, saved and played again.
+RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
+    sz::Arms carried;
+    for (const std::string level : {"m01_a", "m01_b"}) {
+        Mission mission(game_dir, level);
+        if (level == "m01_b") mission.battle.carry(carried);
+        sz::Player player = at_start(mission);
+        sz::Save save(level, mission.battle.arms(), false);
+        const size_t before = mission.battle.alive();
+        pilot_through(mission, player, save, 30 * 10, 300, [] { return false; }, [] {});
+        check(mission.battle.alive() < before, "the autopilot fights in " + level);
+        check_saved(game_dir, save, mission, player);
+        carried = mission.battle.arms();
+    }
+}
+#else
 // The whole first mission with the keys and the mouse: from the start of m01_a until m01_b is loaded, and there the
 // generators, the mini boss and what its death opens, to victory.
 RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
@@ -184,6 +202,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     check(next.battle.outcome() == sz::Outcome::Won, "the mission is won");
     check_saved(game_dir, second, next, there);
 }
+#endif
 
 // Without game data: a saved game comes back as written, and a file that is none is refused.
 RE_TEST(battle_save_file) {
