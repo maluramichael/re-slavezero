@@ -171,7 +171,7 @@ RE_TEST_DATA(battle_building_breaks) {
     bool found = false;
     for (int way = 0; way < 64 && !found; ++way) {
         const float yaw = static_cast<float>(way % 16) * 22.5f, radians = yaw * 3.14159265f / 180;
-        const float away = 120.0f + 40.0f * static_cast<float>(way / 16);
+        const float away = 120.0f + 40.0f * static_cast<float>(way - way % 16) / 16;
         sz::Vec3 from = {middle.x - std::cos(radians) * away, middle.y - std::sin(radians) * away, 0};
         if (!mission.world.floor(from.x, from.y, middle.z, 4, from.z)) continue;
         player = sz::Player(from, yaw);

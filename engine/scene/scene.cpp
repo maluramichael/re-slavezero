@@ -244,7 +244,7 @@ struct Scene::Loader {
             if (ends_with(other.name, "_static") && other.flags == ((building.flags & 0xFF000000u) | 1u))
                 out.stand = &other;
         if (!out.stand) return out;
-        float nearest = 24 * 24;  // they are placed by hand, a few units apart
+        float nearest = 40 * 40;  // they are placed by hand, up to 32 units apart
         for (const Instance& other : region.instances) {
             if (!ends_with(other.name, "_husk")) continue;
             const float x = out.stand->matrix.m[12] - other.matrix.m[12],
@@ -273,7 +273,10 @@ struct Scene::Loader {
         model = of.ruin ? find(of.ruin->name) : nullptr;
         if (model) {
             if (!passable(*of.ruin, sky)) solid(*model, of.ruin->matrix, thing.ruin);
-            thing.ruin_actor = place(*model, *of.ruin, region, sky);
+            // Its light maps were made with the building standing over it and are black: it is drawn without them.
+            Instance bare = *of.ruin;
+            bare.shadow = -1;
+            thing.ruin_actor = place(*model, bare, region, sky);
             scene.hide(thing.ruin_actor);
         }
         scene.moving_.push_back(building);

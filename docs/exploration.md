@@ -228,7 +228,7 @@ Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP`
 
 ## Auslöser
 
-Stand 19.12.2026, umgesetzt in `engine/game/` (`messages`, `ztrigger`, `zcounter`, `ztimer`, `zpath`, die Gegner in `battle`).
+Stand 19.12.2026, umgesetzt in `engine/game/` (`messages`, `ztrigger`, `zcounter`, `ztimer`, `zpath`, `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`, die Gegner in `battle`).
 
 ### Belegt (aus den Skript-DLLs und dem Programm gelesen)
 
@@ -240,6 +240,14 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 | `zCounter` | 0 gehörte Zahl, 1 wie oft, 2 gesendete Zahl, 3 danach von vorn |
 | `zTimer` | 0 Zahl, die ihn startet, 1 Zahl, die ihn anhält, 2 Art (0 einmal, 2 anhaltbar und wieder startbar) |
 | `zPath` | 0 Art des Wegs (1 oder 2), nur für die Skripte, die fragen |
+| `zDoor` | 0 öffnet bei Benutzung, 1 Zahl, die sie umschaltet, 2 nicht von selbst schließen, 3 Sekunden offen |
+| `zBuilding` | 0 Leben, 1 Zahl beim Einsturz, 2 Zahl, die es einstürzen lässt |
+| `zDestructible` | 0 Leben, 1 kann beschädigt werden, 2 Zahl bei der Zerstörung, 3 Zahl, die es zerstört |
+| `zAnimPlayer` | 0 gehörte Zahl, 1 bei 0 verschwindet das Objekt nach der Animation, ab 3 Name der Animation, 11 setzt beim Start die Flags `0x500` |
+| `zHyena` | 14 Reichweite, 15 Streuung zur Seite, 16 Streuung in der Höhe, 17 Zahl, auf die sie wartet |
+
+- Eine Tür hört ihre Zahl: zu spielt sie `door_open`, offen `door_close`, beim Schließen kehrt sie an derselben Stelle um, beim Öffnen hört sie nicht.
+- Eine Hyena hat 1 Leben, wartet unsichtbar, folgt dann ihrem Weg und verschwindet an dessen Ende. In Reichweite und mit Sicht feuert sie eine Salve aus `Num Fire Streaks` Geschossen (`zFirestreak`, 2 Schaden je Treffer), danach Pause zwischen `Shot Delay Min` und `Max` (`[zHyena]` in `SlaveZero.dat`).
 
 - Ein Auslöser feuert beim Hineingehen (Berührung `0x3ff`, im Bild davor keine) und versteckt sein Objekt. Sein Raum ist die Kugel seines Modells (Satz 116).
 - Zähler und Zeitgeber enden bei den Zahlen 17001 und 17004.
@@ -263,7 +271,13 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Die Arten 1 und 3 der Zeitgeber kommen in `m01_a` nicht vor, die Engine behandelt sie wie 0.
 - Wer auf eine Zahl wartet, reagiert nicht auf Sicht, nur auf seine Zahl oder einen Treffer.
 - Die Gegner folgen dem Weg durch alles hindurch (das Original hält die Zeit an, solange etwas im Weg ist). Verkettete Wege (`path_next_`) gibt es in der ersten Mission nicht und sind nicht gebaut, `deploy_troops` setzt keine Truppen ab.
-- Zahlen, die von zerstörten Generatoren und Gebäuden kommen dürften, schickt noch niemand (Schritte 7b und 7c): wer auf sie wartet, wird erst durch einen Treffer wach.
+- Der erste Generator in `m01_a` ist ein `zDestructible` und schickt bei der Zerstörung die 3: daraufhin hebt sich die unsichtbare Sperre `s_invisblocker` und drei Hyenas kommen. Die 19, auf die drei weitere Hyenas warten, schickt in `m01_a` niemand.
+- Was ein Skript bewegt (Tür, sichtbares zerstörbares Objekt, Sperre), hält die Figur auf, auch mit dem Flag `0x4`, das es aus den festen Wänden des Levels nimmt. Dass die Sperre trotz der Flags `0x500` aufhält, ist aus dem Levelaufbau geschlossen, nicht gelesen.
+- Zu einem `zBuilding` gehört das stehende Gebäude mit dem Namensende `_static` und derselben Nummer im obersten Byte der Flags, dazu die nächste Ruine `_husk` (höchstens 40 Einheiten entfernt, manche Gebäude haben keine). Die Ruine zeichnet die Engine ohne ihre Lichtkarten, die schwarz sind.
+- Was in einem stehenden Gebäude liegt (Beute innerhalb seines Quaders), ist erst nach dem Einsturz zu nehmen. Einstürzen ist sofort: keine Animation, keine Explosion, kein weggeschleudertes Teil.
+- Türen öffnen nur auf ihre Zahl, nicht durch Berührung, und schließen nicht von selbst. Die Sperre verschwindet sofort, statt sich zu heben. Eine abgeschossene Hyena fällt zu Boden, ohne Drehung und Explosion.
+- Das Tempo der Hyena-Geschosse (`startspeed` in `[zFirestreak]`) liest die Engine als Einheiten je Tick (120 je Sekunde).
+- Wer auf eine Zahl wartet, die erst Missionsablauf (Schritt 7c) schickt, wird nur durch einen Treffer wach.
 
 ## Kampf
 
@@ -271,7 +285,7 @@ Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). D
 
 Aus den Daten gelesen (belegt):
 
-- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
+- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`, `zhyena`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
 - Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften steht am Anfang dieses Wegs und läuft ihn, wenn seine Zahl kommt (Abschnitt "Auslöser").
 - Beute sind `zpickup`, `zironroar`, `zplasma200`; zerstörbare Objekte `zdestructible`, ihr Leben steht im ersten Wort (vermutet).
 
@@ -285,10 +299,10 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Gegner drehen sich zum Spieler, halten ihren Abstand und schießen. Ohne Sicht bleiben sie stehen. Keine Deckung, kein Knien, kein Ausweichen, keine Wegsuche.
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
-- Keine Hyenas, keine Lenkraketen, keine Explosionen und Partikel, keine zerstörbaren Gebäude.
-- Einer der 32 Gegner in `m01_a` (`h_a_piranha24`) steht außerhalb des Levels über dem Nichts und ist nicht zu treffen.
+- Keine Lenkraketen, keine Explosionen und Partikel.
+- Von den 39 Gegnern in `m01_a` steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie.
 
-Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (31, in rund zwei Minuten Spielzeit).
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (35, die Hyenas eingeschlossen). Gebäude lässt er stehen.
 
 ## Offen
 
