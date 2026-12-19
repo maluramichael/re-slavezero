@@ -11,6 +11,7 @@ add_library(slavezero_engine STATIC
   game/wcamera.cpp
   game/whud.cpp
   game/zcounter.cpp
+  game/zdoor.cpp
   game/zpath.cpp
   game/zplayer.cpp
   game/ztimer.cpp

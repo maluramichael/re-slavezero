@@ -116,7 +116,10 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
 
 bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop) {
     const Vec3 middle = prop.middle(), hand = {feet.x, feet.y, feet.z + kMuzzle};
-    if (prop.gone || flat(feet, middle) > kRange || std::fabs(middle.z - hand.z) > flat(feet, middle)) return false;
+    // Buildings are no one's way: it leaves them standing.
+    if (prop.gone || !prop.shootable || prop.building || flat(feet, middle) > kRange ||
+        std::fabs(middle.z - hand.z) > flat(feet, middle))
+        return false;
     const float share = world.ray(hand, middle);
     return prop.holds({hand.x + (middle.x - hand.x) * share, hand.y + (middle.y - hand.y) * share,
                        hand.z + (middle.z - hand.z) * share},
@@ -138,7 +141,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     const std::vector<Enemy>& enemies = battle.enemies();
     std::vector<size_t> order;
     for (size_t i = 0; i < enemies.size(); ++i)
-        if (enemies[i].dead < 0) order.push_back(i);
+        if (enemies[i].there()) order.push_back(i);
     // What is close by is finished first, or a way back to it may be missing later.
     const auto far = [&](size_t i) {
         const float near = flat(player.position(), enemies[i].position);
@@ -211,7 +214,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     // The nearest enemy it can hit from here.
     int target = -1;
     for (size_t i = 0; armed && !jumping_ && player.state() != Player::State::Air && i < battle.enemies().size(); ++i)
-        if (battle.enemies()[i].dead < 0 && can_hit(world, feet, i, battle) &&
+        if (battle.enemies()[i].there() && can_hit(world, feet, i, battle) &&
             (target < 0 || flat(feet, battle.enemies()[i].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
             target = static_cast<int>(i);
@@ -248,7 +251,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
 
     // Nothing to shoot: what stands in the way, if it is at hand.
     // The way net is of no use any more once something that stood in the way is gone.
-    size_t gone = battle.broken();
+    size_t gone = battle.changes();
     for (const Enemy& enemy : battle.enemies())
         gone += enemy.dead >= 0 && (enemy.script == "ztank" || enemy.script == "zapc" || enemy.script == "zfirefly");
     if (gone != broken_) {

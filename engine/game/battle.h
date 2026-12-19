@@ -1,7 +1,8 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
-// the scripts zavenger, zshrieker, zironroar, zplasma200, zbullet, zpickup, zpiranha, zsentinel1, ztank, zapc and
-// zfirefly; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Enemies that wait
-// for a number of the level (game/messages.h) set out on their path when it comes.
+// the scripts zavenger, zshrieker, zironroar, zplasma200, zbullet, zpickup, zpiranha, zsentinel1, ztank, zapc,
+// zfirefly, zhyena and zdestructible, and drives zdoor, zbuilding and zanimplayer; values from SlaveZero.dat and the
+// level, behaviour simplified (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it
+// comes.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -12,6 +13,8 @@
 #include "assets/menu_data.h"
 #include "game/collision.h"
 #include "game/messages.h"
+#include "game/zdoor.h"
+#include "game/zhyena.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
 #include "scene/scene.h"
@@ -45,6 +48,8 @@ struct Enemy {
     bool awake = false;
     uint32_t waits = 0;   // for this number of the level, 0: not
     bool coming = false;  // on its path
+    bool away = false;    // not in the level: a hyena before its number, or flown off
+    bool there() const { return dead < 0 && !away; }
     Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
 };
 
@@ -64,13 +69,17 @@ struct Visual {
     bool loop = true, shown = true;
 };
 
-// A thing that stands in the way until it is shot to pieces (zDestructible).
+// A thing that stands in the way until it is shot to pieces or its number comes: zDestructible, zBuilding and, without
+// ever being shot, the blockers of zAnimPlayer.
 struct Prop {
     size_t moving = 0;  // index in Scene::moving()
     Vec3 low, high;     // around its walls
     float health = 1;
     int part = -1;  // in the World
     bool gone = false;
+    bool shootable = true, building = false;
+    uint32_t sends = 0, falls_to = 0;  // the number it sends when it goes and the one that takes it away, 0: none
+    std::vector<Vec3> ruin;            // walls of what it leaves behind
 
     Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
     // Whether a point lies on it, or within `margin`.
@@ -78,6 +87,14 @@ struct Prop {
         return point.x > low.x - margin && point.x < high.x + margin && point.y > low.y - margin &&
                point.y < high.y + margin && point.z > low.z - margin && point.z < high.z + margin;
     }
+};
+
+// A door of the level: Scene::actor_of(moving) draws it.
+struct Door {
+    size_t moving = 0;  // index in Scene::moving()
+    ZDoor door;
+    std::vector<Vec3> walls;
+    int part = -1;  // in the World, -1: open
 };
 
 struct Shot {
@@ -103,10 +120,11 @@ public:
            const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed = {},
            const std::function<const Model*(const std::string&)>& model = {});
 
-    // Puts the walls of the props into the world; before the first step(). `solid` is Scene::solid_of(), `balls` is
-    // Scene::balls(), without it no vehicle is in the way.
+    // Puts the walls of props and doors into the world; before the first step(). `solid` is Scene::solid_of(), `balls`
+    // is Scene::balls(), without it no vehicle is in the way, `ruin` is Scene::ruin_of().
     void enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid,
-               const std::function<std::vector<Ball>(const std::string&)>& balls = {});
+               const std::function<std::vector<Ball>(const std::string&)>& balls = {},
+               const std::function<std::vector<Vec3>(size_t)>& ruin = {});
 
     // One step of a thirtieth of a second, after the player's own. While dead() the player takes no keys; after three
     // seconds it stands at its start again.
@@ -119,7 +137,9 @@ public:
     const std::vector<Shot>& shots() const { return shots_; }
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
-    size_t broken() const;
+    const std::vector<Door>& doors() const { return doors_; }
+    // Counts up whenever walls of the level go or come.
+    size_t changes() const { return changes_; }
     std::vector<Visual> visuals() const;
     size_t alive() const;
     bool dead() const { return dead_ >= 0; }
@@ -153,12 +173,15 @@ private:
         ZPath path;
         float walked = 0;         // ticks on the path
         uint32_t last_words = 0;  // the number it sends when it dies, 0: none
+        ZHyena hyena;
     };
 
     void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
     void think(const World& world, const Player& player, size_t index);
     void walk(const World& world, size_t index);
+    void fly(const World& world, const Player& player, size_t index);
+    void shift(World& world);
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player);
     void collect(const Player& player);
@@ -170,6 +193,8 @@ private:
     std::vector<Mind> minds_;  // of enemies_
     std::vector<Pickup> pickups_;
     std::vector<Prop> props_;
+    std::vector<Door> doors_;
+    size_t changes_ = 0;
     std::vector<Shot> shots_;
     Messages messages_;
     Arms arms_;

@@ -8,6 +8,8 @@
 #include <stdexcept>
 
 #include "game/wcamera.h"
+#include "game/zanimplayer.h"
+#include "game/zbuilding.h"
 
 namespace sz {
 namespace {
@@ -74,7 +76,7 @@ const Instance* path_of(const Instance& instance, const std::function<const Inst
 
 bool is_enemy(const std::string& script) {
     return script == "zpiranha" || script == "zsentinel1" || script == "ztank" || script == "zapc" ||
-           script == "zfirefly";
+           script == "zfirefly" || script == "zhyena";
 }
 
 bool is_pickup(const std::string& script) {
@@ -96,14 +98,16 @@ float meets(const Vec3& from, const Vec3& to, const Vec3& middle, float radius, 
 
 bool battle_moves(const Instance& instance) {
     const std::string& s = instance.script;
-    // Triggers are never drawn: their script hides them.
-    return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger";
+    // Triggers are never drawn: their script hides them. Of the animation players only the unseen ones are walls that
+    // go away, the others stay part of the picture.
+    return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
+           (s == "zanimplayer" && (instance.flags & kInstanceHidden) != 0);
 }
 
 const std::vector<std::string>& Battle::shot_models() {
-    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet", "w_plasma200_bullet",
-                                                     "w_shrieker_bullet",  "w_dmat_bullet",     "w_stonedog_bullet",
-                                                     "w_m99_bullet"};
+    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet",  "w_plasma200_bullet",
+                                                     "w_shrieker_bullet",  "w_dmat_bullet",      "w_stonedog_bullet",
+                                                     "w_m99_bullet",       "w_firestreak_bullet"};
     return kModels;
 }
 
@@ -138,10 +142,29 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
 
     for (size_t i = 0; i < moving.size(); ++i) {
         const Instance& instance = moving[i];
-        if (instance.script == "zdestructible") {
+        if (instance.script == "zdoor") {
+            doors_.push_back({i, ZDoor(instance, model ? model(instance.name) : nullptr), {}, -1});
+            continue;
+        }
+        if (instance.script == "zdestructible" || instance.script == "zbuilding" || instance.script == "zanimplayer") {
             Prop prop;
             prop.moving = i;
-            prop.health = static_cast<float>(std::max(word(instance, 0), 1u));
+            if (instance.script == "zdestructible") {
+                prop.health = static_cast<float>(word(instance, 0));
+                prop.shootable = word(instance, 1) != 0;
+                prop.sends = word(instance, 2);
+                prop.falls_to = word(instance, 3);
+            } else if (instance.script == "zbuilding") {
+                const ZBuilding building(instance);
+                prop.health = building.health;
+                prop.sends = building.sends;
+                prop.falls_to = building.falls_to;
+                prop.building = true;
+            } else {
+                prop.shootable = false;
+                prop.falls_to = ZAnimPlayer(instance).hears;
+            }
+            prop.health = std::max(prop.health, 1.0f);
             props_.push_back(prop);
             continue;
         }
@@ -244,6 +267,20 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.keep_near = 80;
             mind.speed = 2;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "hover";
+        } else if (instance.script == "zhyena") {
+            wakes = 17;
+            mind.hyena = ZHyena(instance);
+            enemy.health = ZHyena::kHealth;
+            enemy.away = true;
+            // A streak's speed is units a tick.
+            mind.gun = {ZHyena::kStreakDamage, read("zFirestreak", "startspeed") * 4};
+            mind.shot = "w_firestreak_bullet";
+            mind.delay_min = read("zHyena", "Shot Delay Min");
+            mind.delay_max = read("zHyena", "Shot Delay Max");
+            mind.burst_max = static_cast<int>(read("zHyena", "Num Fire Streaks"));
+            mind.sight = mind.hyena.range;
+            mind.flies = true;
+            mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
         } else {
             wakes = 4, dies = 5;
             enemy.health = read("zFireFly", "Health");
@@ -284,8 +321,9 @@ float Battle::between(float low, float high) {
 }
 
 size_t Battle::alive() const {
-    return static_cast<size_t>(
-        std::count_if(enemies_.begin(), enemies_.end(), [](const Enemy& e) { return e.dead < 0; }));
+    // A hyena that flew off is no longer to be fought, one that has not come yet is.
+    return static_cast<size_t>(std::count_if(enemies_.begin(), enemies_.end(),
+                                             [](const Enemy& e) { return e.dead < 0 && !(e.away && !e.waits); }));
 }
 
 Aim Battle::aim(const World& world, const Player& player) const {
@@ -295,7 +333,7 @@ Aim Battle::aim(const World& world, const Player& player) const {
     Aim aim;
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& enemy = enemies_[i];
-        if (enemy.dead >= 0) continue;
+        if (!enemy.there()) continue;
         const Vec3 to = minus(enemy.middle(), from);
         const float along = dot(to, camera.forward);
         if (along < 0 || along > nearest) continue;
@@ -331,7 +369,7 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
 void Battle::damage(size_t index, float amount, const Player& player) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
-    if (enemy.dead >= 0) return;
+    if (!enemy.there()) return;
     enemy.awake = true;
     enemy.health -= amount;
     if (enemy.health > 0) return;
@@ -376,7 +414,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
             const Enemy& enemy = enemies_[i];
             const Vec3 to = minus(enemy.position, feet);
             const float distance = std::hypot(to.x, to.y);
-            if (enemy.dead >= 0 || distance > punch_range_ + enemy.radius || std::fabs(to.z) > kPlayerHeight ||
+            if (!enemy.there() || distance > punch_range_ + enemy.radius || std::fabs(to.z) > kPlayerHeight ||
                 to.x * ahead.x + to.y * ahead.y < distance * 0.5f)
                 continue;
             static const char* const kPunches[] = {"slave0_hand_to_hand_1", "slave0_hand_to_hand_2",
@@ -421,11 +459,16 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
 void Battle::hear(const Player& player) {
     const Vec3 feet = player.position();
     for (const uint32_t number : messages_.step(dead() ? nullptr : &feet)) {
-        for (size_t i = 0; number != 0 && i < enemies_.size(); ++i) {
+        if (number == 0) continue;
+        for (Prop& prop : props_)
+            if (prop.falls_to == number) prop.health = 0;
+        for (Door& door : doors_) door.door.receive(number);
+        for (size_t i = 0; i < enemies_.size(); ++i) {
             Enemy& enemy = enemies_[i];
             if (enemy.waits != number || enemy.dead >= 0) continue;
             enemy.waits = 0;
             enemy.awake = true;
+            enemy.away = false;
             enemy.coming = static_cast<bool>(minds_[i].path);
             minds_[i].walked = 0;
         }
@@ -463,6 +506,26 @@ void Battle::walk(const World& world, size_t index) {
     }
 }
 
+// Along its path and away; with the player in range and in sight it fires a volley.
+void Battle::fly(const World& world, const Player& player, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    if (!mind.path) return;
+    const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    const bool sees =
+        !dead() && length(minus(target, enemy.middle())) < mind.sight && world.ray(enemy.middle(), target) >= 1;
+    mind.forward = mind.idle = sees ? "attack" : "idle";
+    walk(world, index);
+    enemy.away = mind.walked >= mind.path.length();
+    if (enemy.away || !sees || --mind.wait > 0) return;
+    for (int i = 0; i < mind.burst_max; ++i) {
+        const Vec3 at = {target.x + between(-mind.hyena.spread, mind.hyena.spread), target.y,
+                         target.z + between(-mind.hyena.rise, mind.hyena.rise)};
+        shoot(mind.shot, enemy.middle(), at, mind.gun, false);
+    }
+    mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
+}
+
 // ponytail: straight at the player once seen; the original has cover, kneeling and dodging.
 void Battle::think(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
@@ -470,8 +533,13 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     mind.time += 4;
     if (enemy.dead >= 0) {
         ++enemy.dead;
+        float below = 0;  // a shot gunship drops out of the air
+        if (enemy.script == "zhyena" && world.floor(enemy.position.x, enemy.position.y, enemy.position.z, 4, below))
+            enemy.position.z = std::max(below, enemy.position.z - static_cast<float>(enemy.dead));
         return;
     }
+    if (enemy.away) return;
+    if (enemy.script == "zhyena") return fly(world, player, index);
     const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
     const float distance = flat(enemy.position, player.position());
@@ -565,7 +633,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
         int hit = -1;  // the enemy, or any value from 0 for the player
         if (shot.mine) {
             for (size_t i = 0; i < enemies_.size(); ++i) {
-                if (enemies_[i].dead >= 0) continue;
+                if (!enemies_[i].there()) continue;
                 const float at =
                     meets(shot.position, next, enemies_[i].middle(), enemies_[i].radius + 2, enemies_[i].height + 4);
                 if (at <= 1 && at <= first) {
@@ -605,7 +673,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
         }
         if (shot.mine) {
             for (Prop& prop : props_) {
-                if (prop.gone) continue;
+                if (prop.gone || !prop.shootable) continue;
                 if (hit < 0 && prop.holds(end, 3))
                     prop.health -= shot.damage;
                 else if (shot.splash_radius > 0 && prop.holds(end, shot.splash_radius))
@@ -629,8 +697,32 @@ void Battle::place_balls(World& world) const {
     world.set_balls(std::move(balls));
 }
 
+// Takes away the walls of what is gone or open, and puts back those of what closes.
+void Battle::shift(World& world) {
+    for (Prop& prop : props_) {
+        if (prop.gone || prop.health > 0 || prop.part < 0) continue;
+        prop.gone = true;
+        world.remove(prop.part);
+        if (!prop.ruin.empty()) world.add(prop.ruin);
+        if (prop.sends) messages_.send(prop.sends);
+        ++changes_;
+    }
+    for (Door& door : doors_) {
+        door.door.step(4);
+        if (door.door.blocks() == (door.part >= 0)) continue;
+        if (door.part >= 0) {
+            world.remove(door.part);
+            door.part = -1;
+        } else {
+            door.part = world.add(door.walls);
+        }
+        ++changes_;
+    }
+}
+
 void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid,
-                   const std::function<std::vector<Ball>(const std::string&)>& balls) {
+                   const std::function<std::vector<Ball>(const std::string&)>& balls,
+                   const std::function<std::vector<Vec3>(size_t)>& ruin) {
     for (size_t i = 0; balls && i < enemies_.size(); ++i) {
         const std::string& script = enemies_[i].script;
         if (script == "ztank" || script == "zapc" || script == "zfirefly") minds_[i].balls = balls(enemies_[i].model);
@@ -645,6 +737,11 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
             prop.high = {std::max(prop.high.x, v.x), std::max(prop.high.y, v.y), std::max(prop.high.z, v.z)};
         }
         prop.part = world.add(corners);
+        if (ruin) prop.ruin = ruin(prop.moving);
+    }
+    for (Door& door : doors_) {
+        door.walls = solid(door.moving);
+        door.part = world.add(door.walls);
     }
     // Some paths start just under the street: who waits there stands on it.
     for (size_t i = 0; i < enemies_.size(); ++i) {
@@ -657,12 +754,10 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
     }
 }
 
-size_t Battle::broken() const {
-    return static_cast<size_t>(std::count_if(props_.begin(), props_.end(), [](const Prop& p) { return p.gone; }));
-}
-
 bool Battle::wanted(const Pickup& pickup) const {
     if (pickup.taken) return false;
+    for (const Prop& prop : props_)
+        if (prop.building && !prop.gone && prop.holds(pickup.position, 1)) return false;  // still shut inside
     if (pickup.model == "p_health_partial" || pickup.model == "p_health_full") return arms_.health < 100;
     if (pickup.model == "p_ammo_slug") return arms_.ammo[kSlug] < arms_.ammo_max[kSlug];
     if (pickup.model == "p_ammo_energy") return arms_.ammo[kEnergy] < arms_.ammo_max[kEnergy];
@@ -709,11 +804,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
     place_balls(world);
     fly_shots(world, player);
-    for (Prop& prop : props_) {
-        if (prop.gone || prop.health > 0 || prop.part < 0) continue;
-        prop.gone = true;
-        world.remove(prop.part);
-    }
+    shift(world);
     if (!dead() && arms_.health <= 0) {
         arms_.health = 0;
         dead_ = 0;
@@ -728,7 +819,7 @@ std::vector<Visual> Battle::visuals() const {
         const Enemy& enemy = enemies_[i];
         const Mind& mind = minds_[i];
         out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
-                       enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse});
+                       !enemy.away && (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse)});
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     return out;

@@ -222,44 +222,107 @@ struct Scene::Loader {
         for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky, unlit);
     }
 
-    // A building that can fall (script zbuilding) stands in its region up to three times: the object itself,
-    // "<name>_static" with light maps and "<name>_husk", its ruin. While it stands the original shows the static one.
-    // ponytail: buildings do not fall yet; once they do, the husk takes the place of the static one.
-    static bool unseen(const Region& region, const Instance& instance) {
-        const bool building = instance.script == "zbuilding";
-        if (!building && !ends_with(instance.name, "_husk")) return false;
+    // The faces of a placed object as an actor of its own, which can be posed and hidden.
+    int place(const Model& model, const Instance& instance, const Region& region, bool sky) {
+        Actor actor{&model, scene.faces_.size(), 0};
+        int shadow = instance.shadow;
+        add(model, instance.matrix, region, shadow, sky);
+        actor.count = scene.faces_.size() - actor.first;
+        scene.actors_.push_back(actor);
+        return static_cast<int>(scene.actors_.size()) - 1;
+    }
+
+    // A building that can fall (script zbuilding) stands in its region up to three times: the object itself, unseen,
+    // "<name>_static" with light maps, which shows while it stands, and "<name>_husk", its ruin.
+    struct Twins {
+        const Instance *stand = nullptr, *ruin = nullptr;
+    };
+    static Twins twins(const Region& region, const Instance& building) {
+        Twins out;
+        // The static one carries the building's number in the top byte of its flags.
+        for (const Instance& other : region.instances)
+            if (ends_with(other.name, "_static") && other.flags == ((building.flags & 0xFF000000u) | 1u))
+                out.stand = &other;
+        if (!out.stand) return out;
+        float nearest = 24 * 24;  // they are placed by hand, a few units apart
         for (const Instance& other : region.instances) {
-            const Instance &owner = building ? instance : other, &twin = building ? other : instance;
-            if (owner.script != "zbuilding" || twin.name != owner.name + (building ? "_static" : "_husk")) continue;
-            const float x = owner.matrix.m[12] - twin.matrix.m[12], y = owner.matrix.m[13] - twin.matrix.m[13];
-            const float z = owner.matrix.m[14] - twin.matrix.m[14];
-            if (x * x + y * y + z * z < 16 * 16) return true;  // they are placed by hand, a few units apart
+            if (!ends_with(other.name, "_husk")) continue;
+            const float x = out.stand->matrix.m[12] - other.matrix.m[12],
+                        y = out.stand->matrix.m[13] - other.matrix.m[13],
+                        z = out.stand->matrix.m[14] - other.matrix.m[14];
+            if (x * x + y * y + z * z >= nearest) continue;
+            nearest = x * x + y * y + z * z;
+            out.ruin = &other;
         }
-        return false;
+        return out;
+    }
+
+    static bool passable(const Instance& instance, bool sky) {
+        return sky || (instance.flags & kInstancePassable) != 0 ||
+               ((instance.flags & kInstanceHidden) != 0 && (instance.flags & kInstanceEnemiesOnly) != 0);
+    }
+
+    // A building the game moves: its static twin stands for it, the ruin waits unseen.
+    void add_building(const Instance& building, const Twins& of, const Region& region, bool sky) {
+        Moving thing;
+        const Model* model = find(of.stand->name);
+        if (model) {
+            if (!passable(*of.stand, sky)) solid(*model, of.stand->matrix, thing.solid);
+            thing.actor = place(*model, *of.stand, region, sky);
+        }
+        model = of.ruin ? find(of.ruin->name) : nullptr;
+        if (model) {
+            if (!passable(*of.ruin, sky)) solid(*model, of.ruin->matrix, thing.ruin);
+            thing.ruin_actor = place(*model, *of.ruin, region, sky);
+            scene.hide(thing.ruin_actor);
+        }
+        scene.moving_.push_back(building);
+        scene.moving_things_.push_back(std::move(thing));
     }
 
     void add(const Region& region, bool sky) {
+        // What stands for a building is not placed by itself.
+        std::map<const Instance*, Twins> buildings;
+        std::set<const Instance*> taken;
+        for (const Instance& instance : region.instances) {
+            if (instance.script != "zbuilding") continue;
+            const Twins of = twins(region, instance);
+            if (!of.stand) continue;
+            buildings[&instance] = of;
+            if (of.ruin) taken.insert(of.ruin);
+            if (moves && moves(instance)) taken.insert(of.stand);
+        }
         for (const Instance& instance : region.instances) {
             scene.instances_.push_back(instance);
+            if (taken.count(&instance)) continue;
+            const bool moves_it = moves && moves(instance);
+            const auto building = buildings.find(&instance);
+            if (building != buildings.end()) {
+                if (moves_it) add_building(instance, building->second, region, sky);
+                continue;  // in a still picture the static twin shows
+            }
             const bool hidden = (instance.flags & kInstanceHidden) != 0;
-            const bool passable = sky || (instance.flags & kInstancePassable) != 0 ||
-                                  (hidden && (instance.flags & kInstanceEnemiesOnly) != 0);
-            if (instance.name.empty() || (hidden && passable)) continue;
+            // What a script moves it also collides for, so flags that keep it out of the level's walls (0x4) do not
+            // count: what a door or a blocker keeps shut, and what is there to be shot to pieces.
+            const bool gate = moves_it && (instance.script == "zdoor" || instance.script == "zanimplayer" ||
+                                           (instance.script == "zdestructible" && !hidden));
+            const bool through = !gate && passable(instance, sky);
+            if (instance.name.empty() || (hidden && through)) continue;
             const Model* model = find(instance.name);
             if (!model) {
                 if (!hidden && absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
                 continue;
             }
-            const bool moving = !hidden && moves && moves(instance);
-            std::vector<Vec3> own;
-            if (!passable) solid(*model, instance.matrix, moving ? own : scene.solid_);
-            if (hidden) continue;
+            const bool moving = moves_it && (!hidden || gate);
+            Moving thing;
+            if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (moving) {
+                if (instance.script == "zdoor") thing.actor = place(*model, instance, region, sky);
                 scene.moving_.push_back(instance);
-                scene.moving_solid_.push_back(std::move(own));
+                scene.moving_things_.push_back(std::move(thing));
                 continue;
             }
-            if (unseen(region, instance)) continue;
+            if (hidden) continue;
             int shadow = instance.shadow;
             add(*model, instance.matrix, region, shadow, sky);
         }
@@ -345,7 +408,7 @@ bool Scene::floor_light(const Vec3& feet, uint32_t& color) const {
     const Face* found = nullptr;
     float best = -1e30f, low_x = 0, low_y = 0, high_x = 0, high_y = 0;
     for (const Face& face : faces_) {
-        if (face.light < 0 || face.normal.z < 0.5f) continue;
+        if (face.hidden || face.light < 0 || face.normal.z < 0.5f) continue;
         const Vec3& a = points_[face.first].at;
         const float z = a.z - (face.normal.x * (feet.x - a.x) + face.normal.y * (feet.y - a.y)) / face.normal.z;
         if (z > feet.z + 16 || z <= best) continue;
@@ -405,6 +468,15 @@ void Scene::hold(int actor, const std::string& part, int thing) {
 void Scene::hide(int actor) {
     const Actor& a = actors_.at(static_cast<size_t>(actor));
     for (size_t i = a.first; i < a.first + a.count; ++i) faces_[i].hidden = true;
+}
+
+void Scene::fell(size_t object) {
+    const Moving& thing = moving_things_.at(object);
+    if (moving_.at(object).script != "zbuilding" || thing.actor < 0) return;
+    hide(thing.actor);
+    if (thing.ruin_actor < 0) return;
+    const Actor& ruin = actors_[static_cast<size_t>(thing.ruin_actor)];
+    for (size_t i = ruin.first; i < ruin.first + ruin.count; ++i) faces_[i].hidden = false;
 }
 
 const Model* Scene::model(const std::string& name) {

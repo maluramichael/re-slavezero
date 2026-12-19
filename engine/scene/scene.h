@@ -54,8 +54,16 @@ public:
     const std::vector<Instance>& placed() const { return instances_; }
     // The template of this name, nullptr: none. It lives as long as the scene.
     const Model* model(const std::string& name);
-    // The walls of moving()[object], as solid().
-    const std::vector<Vec3>& solid_of(size_t object) const { return moving_solid_[object]; }
+    // The walls of moving()[object], as solid(); of a door, a blocker or a destructible they are there whatever its
+    // flags say, of a building those of its "_static" twin.
+    const std::vector<Vec3>& solid_of(size_t object) const { return moving_things_[object].solid; }
+    // A door or a building of moving() keeps its light maps and stands in the picture from the start: its actor for
+    // pose(), -1: neither.
+    int actor_of(size_t object) const { return moving_things_[object].actor; }
+    // The walls of the ruin a building of moving() leaves behind.
+    const std::vector<Vec3>& ruin_of(size_t object) const { return moving_things_[object].ruin; }
+    // Shows that ruin in place of the building; nothing for anything else.
+    void fell(size_t object);
 
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
@@ -103,7 +111,11 @@ private:
     };
 
     std::vector<Instance> instances_, moving_;
-    std::vector<std::vector<Vec3>> moving_solid_;  // by moving_
+    struct Moving {
+        std::vector<Vec3> solid, ruin;
+        int actor = -1, ruin_actor = -1;
+    };
+    std::vector<Moving> moving_things_;  // by moving_
     std::vector<Point> points_;
     std::vector<Face> faces_;
     std::vector<Texture> images_;

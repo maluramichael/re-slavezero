@@ -1,5 +1,6 @@
 // The fight of the first mission in the engine alone, no window: the rules one by one, then the autopilot against all
 // its enemies with the keys and the mouse.
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -10,40 +11,85 @@
 #include "game/collision.h"
 #include "game/controls.h"
 #include "game/messages.h"
+#include "game/wcamera.h"
 #include "game/whud.h"
 #include "re/test.h"
 #include "scene/scene.h"
 
 using re::test::check;
 
+namespace {
+
+// The first mission as the engine plays it, without a window.
+struct Mission {
+    explicit Mission(const std::string& game_dir)
+        : scene(game_dir, "m01_a", "", sz::battle_moves),
+          world(scene.solid()),
+          battle(
+              tables(game_dir), scene.moving(), [this](const std::string& model) { return scene.box(model); },
+              [this](const std::string& name) { return scene.find(name); }, scene.placed(),
+              [this](const std::string& name) { return scene.model(name); }) {
+        battle.enter(
+            world, [this](size_t object) { return scene.solid_of(object); },
+            [this](const std::string& model) { return scene.balls(model); },
+            [this](size_t object) { return scene.ruin_of(object); });
+    }
+    static sz::Dat tables(const std::string& game_dir) {
+        sz::ZipArchive archive(game_dir + "/Data/dat.zip");
+        return sz::read_dat(archive.read("SlaveZero.dat"));
+    }
+    const sz::Enemy& enemy(const std::string& name) const {
+        for (const sz::Enemy& e : battle.enemies())
+            if (e.name == name) return e;
+        throw std::runtime_error("no enemy " + name);
+    }
+    // The player is put into the ball of a trigger and stays there for that many steps.
+    void walk_in(const std::string& trigger, int steps) {
+        const sz::Instance* at = scene.find(trigger);
+        if (!at) throw std::runtime_error("no trigger " + trigger);
+        sz::Player player({at->matrix.m[12], at->matrix.m[13], at->matrix.m[14]}, 0);
+        for (int i = 0; i < steps; ++i) battle.step(world, player, {});
+    }
+
+    sz::Scene scene;
+    sz::World world;
+    sz::Battle battle;
+};
+
+}  // namespace
+
 RE_TEST_DATA(battle_autopilot_beats_m01_a) {
-    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    Mission mission(game_dir);
+    sz::Scene& scene = mission.scene;
+    sz::World& world = mission.world;
+    sz::Battle& battle = mission.battle;
     const sz::Instance* start = scene.find("player_start_1");
     check(start != nullptr, "start of the player");
     if (!start) return;
-    sz::World world(scene.solid());
-    sz::ZipArchive tables(std::string(game_dir) + "/Data/dat.zip");
-    const sz::Dat dat = sz::read_dat(tables.read("SlaveZero.dat"));
-    sz::Battle battle(
-        dat, scene.moving(), [&](const std::string& model) { return scene.box(model); },
-        [&](const std::string& name) { return scene.find(name); }, scene.placed(),
-        [&](const std::string& name) { return scene.model(name); });
-    check(battle.enemies().size() == 32 && battle.pickups().size() == 51,
+    check(battle.enemies().size() == 39 && battle.pickups().size() == 51,
           "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
               std::to_string(battle.pickups().size()));
 
-    battle.enter(
-        world, [&](size_t object) { return scene.solid_of(object); },
-        [&](const std::string& model) { return scene.balls(model); });
     check(scene.balls("v_m99_live").size() == 1 && std::abs(scene.balls("v_m99_live")[0].radius - 23.4f) < 0.1f,
           "the tank is in the way with one ball of 23.4");
     const sz::Controls controls("", true);
     sz::Autopilot pilot(controls);
     sz::Player player(start->matrix);
     player.step(world, {});
+    // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it. Three hyenas wait
+    // for a number nothing in this section sends.
+    const auto beatable = [](const sz::Enemy& enemy) {
+        return enemy.name != "h_a_piranha24" && enemy.name != "h_v_hyena07" && enemy.name != "h_v_hyena08" &&
+               enemy.name != "h_v_hyena09";
+    };
+    const auto left = [&] {
+        size_t count = 0;
+        for (const sz::Enemy& enemy : battle.enemies()) count += enemy.dead < 0 && beatable(enemy);
+        return count;
+    };
     int step = 0;
     size_t alive = battle.alive();
-    for (; step < 30 * 60 * 20 && battle.alive() > 1 && !pilot.given_up(); ++step) {
+    for (; step < 30 * 60 * 20 && left() > 0 && !pilot.given_up(); ++step) {
         const sz::Pad pad = pilot.step(world, player, battle);
         player.look(controls.yaw(pad.dx), controls.pitch(pad.dy));
         const sz::Keys keys = battle.dead() ? sz::Keys{} : controls.keys(pad.held);
@@ -59,37 +105,16 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
     }
     for (const sz::Enemy& enemy : battle.enemies())
         if (enemy.dead < 0)
-            std::printf("  left: %s %s at %.0f %.0f %.0f\n", enemy.script.c_str(), enemy.name.c_str(), enemy.position.x,
-                        enemy.position.y, enemy.position.z);
-    // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it.
-    size_t left = 0;
-    for (const sz::Enemy& enemy : battle.enemies()) left += enemy.dead < 0 && enemy.name != "h_a_piranha24";
-    check(left == 0, "all enemies beaten: " + std::to_string(left) + " left");
+            std::printf("  left: %s %s at %.0f %.0f %.0f waits %u away %d\n", enemy.script.c_str(), enemy.name.c_str(),
+                        enemy.position.x, enemy.position.y, enemy.position.z, enemy.waits, enemy.away);
+    check(left() == 0, "all enemies beaten, the hyenas among them: " + std::to_string(left()) + " left");
 }
 
 // The player walks into triggers of the mission: who waits for their numbers sets out, at once or by a timer.
 RE_TEST_DATA(battle_triggers_send_out_enemies) {
-    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
-    sz::World world(scene.solid());
-    sz::ZipArchive tables(std::string(game_dir) + "/Data/dat.zip");
-    sz::Battle battle(
-        sz::read_dat(tables.read("SlaveZero.dat")), scene.moving(),
-        [&](const std::string& model) { return scene.box(model); },
-        [&](const std::string& name) { return scene.find(name); }, scene.placed(),
-        [&](const std::string& name) { return scene.model(name); });
-    battle.enter(world, [&](size_t object) { return scene.solid_of(object); });
-    const auto enemy = [&](const std::string& name) -> const sz::Enemy& {
-        for (const sz::Enemy& e : battle.enemies())
-            if (e.name == name) return e;
-        throw std::runtime_error("no enemy " + name);
-    };
-    // Where the player is put into the ball of a trigger, and how long the level takes from there.
-    const auto walk_in = [&](const std::string& trigger, int steps) {
-        const sz::Instance* at = scene.find(trigger);
-        if (!at) throw std::runtime_error("no trigger " + trigger);
-        sz::Player player({at->matrix.m[12], at->matrix.m[13], at->matrix.m[14]}, 0);
-        for (int i = 0; i < steps; ++i) battle.step(world, player, {});
-    };
+    Mission mission(game_dir);
+    const auto enemy = [&](const std::string& name) -> const sz::Enemy& { return mission.enemy(name); };
+    const auto walk_in = [&](const std::string& trigger, int steps) { mission.walk_in(trigger, steps); };
     const sz::Vec3 guard = enemy("h_piranha_guard01").position, tank = enemy("h_tank_little_01").position;
     check(enemy("h_piranha_guard01").waits != 0 && !enemy("h_piranha_guard01").coming, "the guard waits");
 
@@ -102,6 +127,71 @@ RE_TEST_DATA(battle_triggers_send_out_enemies) {
     const sz::Enemy& rolling = enemy("h_tank_little_01");
     check(rolling.awake && std::hypot(rolling.position.x - tank.x, rolling.position.y - tank.y) > 20,
           "the tank set out");
+}
+
+// The door of the first section stands in the way until a trigger sends its number.
+RE_TEST_DATA(battle_door_opens_on_its_trigger) {
+    Mission mission(game_dir);
+    check(mission.battle.doors().size() == 1, "one door");
+    const sz::Instance* door = mission.scene.find("door_01");
+    check(door != nullptr && !mission.battle.doors().empty(), "door_01");
+    if (!door || mission.battle.doors().empty()) return;
+    const sz::Vec3 at = {door->matrix.m[12], door->matrix.m[13], door->matrix.m[14]};
+    // Straight through the middle of the opening between the frames, which is beside the middle of the panel.
+    const auto walk = [&] {
+        sz::Player player({at.x + 16, at.y - 60, at.z - 60}, 90);
+        sz::Keys keys;
+        keys.forward = true;
+        for (int i = 0; i < 90; ++i) player.step(mission.world, keys);
+        std::printf("  walked to %.0f %.0f %.0f\n", player.position().x, player.position().y, player.position().z);
+        return player.position().y;
+    };
+    check(walk() < at.y, "the shut door is in the way");
+    mission.walk_in("trigger_door_chunk", 40);
+    check(!mission.battle.doors()[0].door.blocks(), "it stands open");
+    check(walk() > at.y + 20, "and lets the player through");
+}
+
+// Rockets bring down a house; then what it held can be taken.
+RE_TEST_DATA(battle_building_breaks) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    const sz::Prop* house = nullptr;
+    const sz::Pickup* inside = nullptr;
+    for (const sz::Prop& prop : battle.props())
+        for (const sz::Pickup& pickup : battle.pickups())
+            if (!house && prop.building && pickup.model == "p_ammo_missile" && prop.holds(pickup.position, 1))
+                house = &prop, inside = &pickup;
+    check(house != nullptr, "a building with rockets in it");
+    if (!house) return;
+    const std::string name = mission.scene.moving()[house->moving].object;
+    // A place to stand from which the camera sees it.
+    const sz::Vec3 middle = house->middle();
+    sz::Player player({0, 0, 0}, 0);
+    bool found = false;
+    for (int way = 0; way < 64 && !found; ++way) {
+        const float yaw = static_cast<float>(way % 16) * 22.5f, radians = yaw * 3.14159265f / 180;
+        const float away = 120.0f + 40.0f * static_cast<float>(way / 16);
+        sz::Vec3 from = {middle.x - std::cos(radians) * away, middle.y - std::sin(radians) * away, 0};
+        if (!mission.world.floor(from.x, from.y, middle.z, 4, from.z)) continue;
+        player = sz::Player(from, yaw);
+        player.step(mission.world, {});
+        for (int i = 0; i < 4; ++i) {
+            const sz::Camera camera = sz::player_camera(mission.world, player, player.position());
+            const float pitch = std::atan2(middle.z - camera.position.z,
+                                           std::hypot(middle.x - camera.position.x, middle.y - camera.position.y));
+            player.look(0, pitch * 180 / 3.14159265f - player.pitch());
+        }
+        found = house->holds(battle.aim(mission.world, player).point, 3);
+    }
+    check(found, "a spot to shoot at " + name);
+    check(!battle.wanted(*inside), "shut inside");
+    sz::Keys keys;
+    keys.rockets = true;
+    const size_t changes = battle.changes();
+    for (int i = 0; i < 30 * 20 && !house->gone; ++i) battle.step(mission.world, player, keys);
+    check(house->gone && battle.changes() > changes, name + " fell");
+    check(battle.wanted(*inside), "what it held can be taken");
 }
 
 // Without game data: who hears which number, and what follows.

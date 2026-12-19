@@ -239,7 +239,11 @@ struct Stage {
         for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"}) guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
-        for (const sz::Prop& prop : battle.props()) props.push_back(scene.spawn(scene.moving()[prop.moving].name));
+        // Buildings stand in the scene already, blockers are not seen.
+        for (const sz::Prop& prop : battle.props()) {
+            const sz::Instance& instance = scene.moving()[prop.moving];
+            props.push_back(instance.script == "zdestructible" ? scene.spawn(instance.name) : -1);
+        }
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
     }
@@ -268,11 +272,15 @@ struct Stage {
         }
         for (size_t i = 0; i < props.size(); ++i) {
             const sz::Prop& prop = battle.props()[i];
+            if (prop.gone) scene.fell(prop.moving);
+            if (props[i] < 0) continue;
             if (prop.gone)
                 scene.hide(props[i]);
             else
                 scene.pose(props[i], scene.moving()[prop.moving].matrix, "", 0, true);
         }
+        for (const sz::Door& door : battle.doors())
+            scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);
         std::map<std::string, size_t> used;
         for (const sz::Shot& shot : battle.shots()) {
             const size_t i = used[shot.model]++;
@@ -303,7 +311,8 @@ void play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const Option
     sz::World world(stage.scene.solid());
     stage.battle.enter(
         world, [&](size_t object) { return stage.scene.solid_of(object); },
-        [&](const std::string& model) { return stage.scene.balls(model); });
+        [&](const std::string& model) { return stage.scene.balls(model); },
+        [&](size_t object) { return stage.scene.ruin_of(object); });
     const sz::Controls controls = read_controls(game, options.modern);
     sz::Player player(start->matrix);
     player.set_first_person(controls.first_person());
