@@ -1,12 +1,12 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
-// zapc, zfirefly, zhyena, ztitan and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript,
-// zwalker and ztraffic; values from
-// SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who waits for a number of the level
-// (game/messages.h) acts when it comes.
+// zapc, zcommando, zfirefly, zhyena, ztitan and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel,
+// wgamescript, zwalker and ztraffic; values from SlaveZero.dat and the level, behaviour simplified
+// (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -57,7 +57,7 @@ struct Enemy {
     bool awake = false;
     uint32_t waits = 0;     // for this number of the level, 0: not
     bool coming = false;    // on its path
-    bool away = false;      // not in the level: a hyena before its number, or flown off
+    bool away = false;      // not in the level: a hyena before its number or flown off, a commando still in its APC
     float full = 1;         // the health it starts with
     HealthMeter meter;      // the bar of a boss
     bool shielded = false;  // nothing hurts it: the titan in its shell
@@ -205,8 +205,13 @@ private:
         bool loop = true;
         std::vector<Ball> balls;  // of a vehicle, in its own coordinates
         ZPath path;
-        float walked = 0;         // ticks on the path
-        uint32_t last_words = 0;  // the number it sends when it dies, 0: none
+        float walked = 0;  // ticks on the path
+        std::string next;  // the path that follows this one, empty: none
+        // An APC: ticks since it was told to deploy (below 0: it is not), how long its doors take, who is still inside.
+        float unloading = -1, opens = 0, closes = 0;
+        std::vector<size_t> inside;
+        const char* act = nullptr;  // an animation that goes before the ones for moving and firing
+        uint32_t last_words = 0;    // the number it sends when it dies, 0: none
         ZHyena hyena;
         ZTitan titan;
         Vec3 locked;  // where the titan's rail gun points
@@ -215,7 +220,9 @@ private:
     void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
     void think(const World& world, const Player& player, size_t index);
-    void walk(const World& world, size_t index);
+    void walk(const World& world, const Player& player, size_t index);
+    bool in_the_way(const Player& player, size_t index, const Vec3& to) const;
+    void unload(const World& world, size_t index);
     void fly(const World& world, const Player& player, size_t index);
     void titan(const World& world, const Player& player, size_t index);
     void drive(const World& world, const Player& player, size_t index);
@@ -228,7 +235,8 @@ private:
     float between(float low, float high);
 
     std::vector<Enemy> enemies_;
-    std::vector<Mind> minds_;  // of enemies_
+    std::vector<Mind> minds_;               // of enemies_
+    std::map<std::string, ZPath> chained_;  // the paths others lead on to, by name
     std::vector<Pickup> pickups_;
     std::vector<Mover> movers_;
     std::vector<ZPath> routes_;  // of movers_

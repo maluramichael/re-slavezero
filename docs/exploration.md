@@ -244,7 +244,7 @@ Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP`
 
 ## Auslöser
 
-Stand 19.12.2026, umgesetzt in `engine/game/` (`messages`, `ztrigger`, `zcounter`, `ztimer`, `zpath`, `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`, die Gegner in `battle`).
+Stand 19.12.2026, umgesetzt in `engine/game/` (`messages`, `ztrigger`, `zcounter`, `ztimer`, `zpath`, `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`, die Gegner samt `zapc` und `zcommando` in `battle`).
 
 ### Belegt (aus den Skript-DLLs und dem Programm gelesen)
 
@@ -280,13 +280,20 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 | `zTank` | 11 | 22 (liegt hinter seinen 22 Wörtern, also nichts) |
 | `zAPC` | 14 | keines |
 
+- Ein Weg wartet, solange etwas im Weg ist: `FollowPath` (`SlaveZero.exe`, `0x42c060`) zählt die Zeit weiter, bewegt den Gegner mit Kollision und nimmt die Zeit zurück, wenn er sich nicht bewegt hat.
+- Verkettete Wege macht nicht das Programm, sondern die Skripte: `zFireFly` merkt sich beim Ereignis `path_next_<Name>` den Namen und folgt am Ende seines Wegs dem Weg dieses Namens. Solche Ereignisse gibt es ab der vierten Mission (`M04_B` bis `M09_C`), in der ersten nicht.
+- `zAPC` beim Ereignis `deploy_troops` (in `m01_a`, `m02_a`, `M07_A`): Ton, Animation `open`, danach fünf `a_commando` mit Skript `zcommando`, je 30 Einheiten entfernt und bis 45 Grad zur Seite, nach 360 Ticks Animation `close`. Der APC folgt dabei weiter seinem Weg.
+- `zCommando`: kein Lebenswert, jeder Treffer fällt ihn (`commando_fallback`). Salven von 3 bis 9 Schüssen im Abstand von 30 Ticks, dazwischen 120 bis 600 Ticks Pause, Schaden und Tempo aus `[zCommando]` in `SlaveZero.dat`. Er schießt bis 150 Einheiten und läuft nicht näher als 75 heran.
+
 ### Vermutet oder vereinfacht
 
 - Nur der Spieler löst aus. Er zählt als stehender Zylinder gegen die Kugel, das Original prüft die Kugeln seines Modells.
 - Die Engine stellt jeden Gegner mit Weg an dessen Anfang. Gelesen ist der Aufruf beim Levelstart für `zFireFly` und `zTank`, für die anderen spricht, dass ihre Plätze in der Datei außerhalb des Levels liegen.
 - Die Arten 1 und 3 der Zeitgeber kommen in `m01_a` nicht vor, die Engine behandelt sie wie 0.
 - Wer auf eine Zahl wartet, reagiert nicht auf Sicht, nur auf seine Zahl oder einen Treffer.
-- Die Gegner folgen dem Weg durch alles hindurch (das Original hält die Zeit an, solange etwas im Weg ist). Verkettete Wege (`path_next_`) gibt es in der ersten Mission nicht und sind nicht gebaut, `deploy_troops` setzt keine Truppen ab.
+- Im Weg stehen für die Engine nur der Spieler und andere Gegner, jeweils als stehender Zylinder. Wände prüft sie auf einem Weg nicht (Wege beginnen unter der Straße und steigen auf), Kisten und Gebäude auch nicht, Lader und Autos ebenfalls nicht.
+- Dass alle Skripte `path_next_` wie `zFireFly` behandeln, ist angenommen. Der Folgeweg beginnt an seinem eigenen Ort.
+- Die Commandos stehen auf der Seite, in die der APC blickt (dort liegt seine Rampe). Ihr Lauftempo (1,5 je Bild), ihre Sichtweite (600) und ihr Geschoss (`w_dmat_bullet`, ohne Fall) sind gesetzt. Ihr Blut und die Töne fehlen. Ein APC, der vorher zerstört wird, setzt niemanden ab.
 - Der erste Generator in `m01_a` ist ein `zDestructible` und schickt bei der Zerstörung die 3: daraufhin hebt sich die unsichtbare Sperre `s_invisblocker` und drei Hyenas kommen. Die 19, auf die drei weitere Hyenas warten, schickt in `m01_a` niemand.
 - Was ein Skript bewegt (Tür, sichtbares zerstörbares Objekt, Sperre), hält die Figur auf, auch mit dem Flag `0x4`, das es aus den festen Wänden des Levels nimmt. Dass die Sperre trotz der Flags `0x500` aufhält, ist aus dem Levelaufbau geschlossen, nicht gelesen.
 - Zu einem `zBuilding` gehört das stehende Gebäude mit dem Namensende `_static` und derselben Nummer im obersten Byte der Flags, dazu die nächste Ruine `_husk` (höchstens 40 Einheiten entfernt, manche Gebäude haben keine). Die Ruine zeichnet die Engine ohne ihre Lichtkarten, die schwarz sind.
@@ -325,7 +332,7 @@ Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). D
 
 Aus den Daten gelesen (belegt):
 
-- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`, `zhyena`, `ztitan`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
+- Gegner sind bewegliche Objekte mit Skript (`zpiranha`, `zsentinel1`, `ztank`, `zapc`, `zfirefly`, `zhyena`, `ztitan`, dazu die abgesetzten `zcommando`). Sichtweite und Abstände stehen in den Eigenschaften des Objekts (Zuordnung der Felder vermutet).
 - Ein Gegner mit dem Namen eines `zpath`-Objekts in den Eigenschaften steht am Anfang dieses Wegs und läuft ihn, wenn seine Zahl kommt (Abschnitt "Auslöser").
 - Beute sind `zpickup`, `zironroar`, `zplasma200`; zerstörbare Objekte `zdestructible`, ihr Leben steht im ersten Wort (vermutet).
 
@@ -340,7 +347,7 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
 - Keine Lenkraketen, keine Explosionen und Partikel.
-- Von den 39 Gegnern in `m01_a` steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie.
+- Von den 39 Gegnern, die in `m01_a` liegen, steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie. Dazu kommen bis zu 15 Commandos aus drei APCs.
 
 ### Zweiter Abschnitt: Titan, Lader, Verkehr
 
@@ -361,7 +368,7 @@ Vereinfacht oder angenommen:
 - Der Schienenschuss ist ein sehr schnelles Geschoss statt eines Strahls. Die fünf Feuerstreifen fallen im Kreuz um den Spieler, mit angenommener Schwerkraft.
 - Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus und sind nicht abzuschießen. Der Lader geht seinen Weg hin und zurück.
 
-Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (35, die Hyenas eingeschlossen) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg (`battle_autopilot_beats_the_titan`, mit den Waffen, die er aus `m01_a` mitbringt). In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_beats_m01_a` verlangt, dass er alle erreichbaren Gegner besiegt (35 aus der Leveldatei, die Hyenas eingeschlossen, und jeden abgesetzten Commando) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg (`battle_autopilot_beats_the_titan`, mit den Waffen, die er aus `m01_a` mitbringt). In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
 
 ## Offen
 

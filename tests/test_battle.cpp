@@ -64,7 +64,8 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
     const sz::Instance* start = scene.find("player_start_1");
     check(start != nullptr, "start of the player");
     if (!start) return;
-    check(battle.enemies().size() == 39 && battle.pickups().size() == 51,
+    // 39 placed ones and five commandos for each of the three deploy_troops of the APCs' paths.
+    check(battle.enemies().size() == 54 && battle.pickups().size() == 51,
           "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
               std::to_string(battle.pickups().size()));
 
@@ -75,10 +76,10 @@ RE_TEST_DATA(battle_autopilot_beats_m01_a) {
     sz::Player player(start->matrix);
     player.step(world, {});
     // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it. Three hyenas wait
-    // for a number nothing in this section sends.
+    // for a number nothing in this section sends. Commandos of an APC that was shot first never get out.
     const auto beatable = [](const sz::Enemy& enemy) {
-        return enemy.name != "h_a_piranha24" && enemy.name != "h_v_hyena07" && enemy.name != "h_v_hyena08" &&
-               enemy.name != "h_v_hyena09";
+        return !(enemy.script == "zcommando" && enemy.away) && enemy.name != "h_a_piranha24" &&
+               enemy.name != "h_v_hyena07" && enemy.name != "h_v_hyena08" && enemy.name != "h_v_hyena09";
     };
     const auto left = [&] {
         size_t count = 0;
@@ -290,6 +291,39 @@ RE_TEST_DATA(battle_triggers_send_out_enemies) {
           "the tank set out");
 }
 
+// An APC drives its path to deploy_troops: the doors open and five commandos stand around it.
+RE_TEST_DATA(battle_apc_deploys_troops) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    const sz::Instance* start = mission.scene.find("player_start_1");
+    check(start != nullptr, "start of the player");
+    if (!start) return;
+    sz::Player player(start->matrix);  // far from the APC: it does not see the player
+    const std::string name = "h_apc_little_03";
+    battle.send(mission.enemy(name).waits);
+    const auto out = [&] {
+        std::vector<const sz::Enemy*> there;
+        for (const sz::Enemy& enemy : battle.enemies())
+            if (enemy.script == "zcommando" && enemy.there()) there.push_back(&enemy);
+        return there;
+    };
+    const size_t before = battle.alive();
+    check(out().empty(), "nobody is out before");
+    int step = 0;
+    for (; step < 30 * 120 && out().empty(); ++step) battle.step(mission.world, player, {});
+    const sz::Enemy& apc = mission.enemy(name);
+    check(out().size() == 5, "five commandos after " + std::to_string(step) + " steps");
+    check(battle.alive() == before + 5, "they count as enemies now");
+    for (const sz::Enemy* commando : out())
+        check(std::hypot(commando->position.x - apc.position.x, commando->position.y - apc.position.y) < 60,
+              commando->name + " stands at the APC");
+    const size_t index = static_cast<size_t>(&apc - battle.enemies().data());
+    check(battle.visuals()[index].animation == "open", "the doors are open");
+    for (int i = 0; i < 30 * 8; ++i) battle.step(mission.world, player, {});
+    check(battle.visuals()[index].animation != "open" && battle.visuals()[index].animation != "close",
+          "and shut again: " + battle.visuals()[index].animation);
+}
+
 // The door of the first section stands in the way until a trigger sends its number.
 RE_TEST_DATA(battle_door_opens_on_its_trigger) {
     Mission mission(game_dir);
@@ -353,6 +387,70 @@ RE_TEST_DATA(battle_building_breaks) {
     for (int i = 0; i < 30 * 20 && !house->gone; ++i) battle.step(mission.world, player, keys);
     check(house->gone && battle.changes() > changes, name + " fell");
     check(battle.wanted(*inside), "what it held can be taken");
+}
+
+// Without game data: a path waits while the player is in the way, and path_next_ leads on to the next one.
+RE_TEST(battle_path_waits_and_goes_on) {
+    const auto object = [](const char* model, const char* script, float x) {
+        sz::Instance out;
+        out.name = out.object = model;
+        out.script = script;
+        out.matrix.m[0] = out.matrix.m[5] = out.matrix.m[10] = out.matrix.m[15] = 1;
+        out.matrix.m[12] = x;
+        return out;
+    };
+    // A second along the x axis, then by the event at its start on to the second path, along y.
+    const auto route = [](float x, float y, const char* event) {
+        sz::Track track;
+        track.length = 120;
+        track.moves = {{0, {}, {}, {}}, {120, {x, y, 0}, {}, {}}};
+        if (event) track.events = {{0, event}};
+        sz::Model out;
+        out.tracks.emplace("go", track);
+        return out;
+    };
+    const sz::Model first = route(100, 0, "path_next_walk_b"), second = route(0, 100, nullptr);
+    const sz::Instance walk_a = object("walk_a", "zpath", 0), walk_b = object("walk_b", "zpath", 100);
+    sz::Instance piranha = object("piranha", "zpiranha", 0);
+    // Word 2: the name of its path; word 14: the number it waits for.
+    piranha.properties.assign(64, 0);
+    for (int i = 0; i < 6; ++i) piranha.properties[8 + i] = static_cast<uint8_t>("walk_a"[i]);
+    piranha.properties[56] = 7;
+
+    sz::Dat dat;
+    const auto put = [&](const char* section, std::initializer_list<const char*> keys) {
+        for (const char* key : keys) dat[section][key] = "1";
+    };
+    put("zAvenger", {"BulletDamage", "BulletSpeed", "FireDelayS"});
+    put("zIronRoar", {"BulletDamage", "BulletSpeed", "FireDelay"});
+    put("zPlasma200", {"ShotDamage", "ShotStartSpeed", "FireDelay", "ShotMaxSpeed"});
+    put("zShrieker", {"MissileDamage", "MissileSpeed", "FireDelay", "MissileSplatterDamage", "MissileSplatterRadius"});
+    put("zPlayer",
+        {"Punch Hand Damage", "Punch Hand Range", "Stomp Radius", "Stomp Damage", "Max Slug Ammo", "Max Energy Ammo",
+         "Max Missile Ammo", "Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"});
+    put("zPiranha (Industrial)", {"Health", "Shot Damage", "Shot Speed", "Shot Delay Min", "Shot Delay Max",
+                                  "Death Radius", "Death Radius Damage"});
+    sz::Battle battle(
+        dat, {piranha}, [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
+        [&](const std::string& name) { return name == "walk_a"   ? &walk_a
+                                              : name == "walk_b" ? &walk_b
+                                                                 : nullptr; }, {},
+        [&](const std::string& name) { return name == "walk_a"   ? &first
+                                              : name == "walk_b" ? &second
+                                                                 : nullptr; });
+    sz::World world({{-500, -500, 0}, {500, -500, 0}, {500, 500, 0}, {-500, -500, 0}, {500, 500, 0}, {-500, 500, 0}});
+    const auto run = [&](sz::Player& player, int steps) {
+        for (int i = 0; i < steps; ++i) battle.step(world, player, {});
+        return battle.enemies()[0].position;
+    };
+    sz::Player in_the_way({60, 0, 0}, 0), gone({-400, -400, 0}, 0);
+    battle.send(7);
+    const sz::Vec3 held = run(in_the_way, 90);
+    check(held.x > 0 && held.x < 40, "stops short of the player: " + std::to_string(held.x));
+    check(battle.enemies()[0].coming, "and stays on its path");
+    const sz::Vec3 done = run(gone, 90);
+    check(std::fabs(done.x - 100) < 1 && std::fabs(done.y - 100) < 1,
+          "the end of the second path: " + std::to_string(done.x) + " " + std::to_string(done.y));
 }
 
 // Without game data: who hears which number, and what follows.

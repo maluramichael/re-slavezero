@@ -32,6 +32,10 @@ constexpr int kCorpse = 90;     // steps a destroyed vehicle or flyer stays
 constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kRailSpeed = 150;
 // The titan's streaks rise this high (zTitanCluster Height in SlaveZero.dat) and fall this fast (assumed).
 constexpr float kStreakFall = 0.5f;
+// zAPC: five commandos a deploy_troops, 30 units out within 45 degrees of its front; the doors stay open 360 ticks.
+constexpr int kSquad = 5;
+constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
+constexpr const char* kNextPath = "path_next_";
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -81,6 +85,14 @@ const Instance* path_of(const Instance& instance, const std::function<const Inst
         if (found && found->script == "zpath") return found;
     }
     return nullptr;
+}
+
+// The length of an animation in ticks, the longest of all parts that have it.
+float length_of(const Model& model, const char* animation) {
+    const auto found = model.tracks.find(animation);
+    float out = found == model.tracks.end() ? 0 : found->second.length;
+    for (const Model& child : model.children) out = std::max(out, length_of(child, animation));
+    return out;
 }
 
 bool is_enemy(const std::string& script) {
@@ -385,6 +397,66 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         movers_[i].number = before;
         movers_[i].of_path = std::max<size_t>(all, 1);
     }
+
+    // The paths the first ones lead on to, and who sits in the APCs that deploy troops on the way.
+    const size_t placed_enemies = enemies_.size();
+    for (size_t i = 0; i < placed_enemies; ++i) {
+        std::vector<std::string> events;
+        std::vector<std::string> seen;
+        if (minds_[i].path) minds_[i].path.events(0, 1e9f, events);
+        for (size_t e = 0; e < events.size(); ++e) {
+            if (events[e].rfind(kNextPath, 0) != 0) continue;
+            const std::string name = lower(events[e].substr(std::strlen(kNextPath)));
+            if (std::find(seen.begin(), seen.end(), name) != seen.end()) continue;
+            seen.push_back(name);
+            const Instance* path = find(name);
+            const Model* route = path && model ? model(path->name) : nullptr;
+            if (!route) continue;
+            const ZPath next(*path, *route);
+            if (!next) continue;
+            chained_[name] = next;
+            next.events(0, 1e9f, events);
+        }
+        if (enemies_[i].script != "zapc") continue;
+        const auto deploys = std::count(events.begin(), events.end(), "deploy_troops");
+        const Model* apc = model ? model(enemies_[i].model) : nullptr;
+        if (apc) {
+            minds_[i].opens = length_of(*apc, "open");
+            minds_[i].closes = length_of(*apc, "close");
+        }
+        for (long long n = 0; n < deploys * kSquad; ++n) {
+            Enemy enemy;
+            enemy.model = "a_commando";
+            enemy.name = enemies_[i].name + "_commando" + std::to_string(n);
+            enemy.script = "zcommando";
+            const Box size = box(enemy.model);
+            enemy.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 4.0f);
+            enemy.height = std::max(size.high.z - size.low.z, 16.0f);
+            enemy.health = enemy.full = 0.1f;  // the script has none: the first hit fells them
+            enemy.away = true;
+            Mind mind;
+            mind.gun = {number(dat, "zCommando", "Shot Damage"), number(dat, "zCommando", "Shot Speed")};
+            mind.shot = "w_dmat_bullet";
+            // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
+            mind.delay_min = 1;
+            mind.delay_max = 5;
+            mind.burst_delay_min = mind.burst_delay_max = 0.25f;
+            mind.burst_min = 3;
+            mind.burst_max = 9;
+            mind.keep_far = 150;
+            mind.keep_near = 75;
+            mind.sight = 600;   // the script looks for the player as far as the walls let it: assumed
+            mind.speed = 1.5f;  // assumed
+            mind.idle = "commando_idle";
+            mind.forward = mind.backward = "commando_walk";
+            mind.fire = "commando_shooting";
+            mind.death = "commando_fallback";
+            mind.animation = mind.idle;
+            minds_[i].inside.push_back(enemies_.size());
+            enemies_.push_back(enemy);
+            minds_.push_back(mind);
+        }
+    }
 }
 
 // The same numbers in every run: a fight can be repeated.
@@ -565,35 +637,97 @@ void Battle::hear(const Player& player) {
     }
 }
 
-// Along the path, in the time its animation gives; walkers keep to the floor where there is one. ponytail: through
-// whatever stands there, and without the original's chaining of paths (path_next_), which the first mission has not.
-void Battle::walk(const World& world, size_t index) {
+// Whether a step along the path would run into the player or another enemy.
+bool Battle::in_the_way(const Player& player, size_t index, const Vec3& to) const {
+    const Enemy& enemy = enemies_[index];
+    const auto hits = [&](const Vec3& feet, float radius, float height) {
+        const float apart = flat(to, feet);
+        return apart < enemy.radius + radius && apart < flat(enemy.position, feet) &&
+               std::fabs(to.z - feet.z) < std::max(enemy.height, height);
+    };
+    if (!dead() && hits(player.position(), kPlayerRadius, kPlayerHeight)) return true;
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        const Enemy& other = enemies_[i];
+        if (i != index && other.there() && !other.waits && hits(other.position, other.radius, other.height))
+            return true;
+    }
+    return false;
+}
+
+// Along the path, in the time its animation gives; walkers keep to the floor where there is one. As FollowPath of the
+// original, the time stands still while something is in the way.
+void Battle::walk(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
     const float from = mind.walked;
-    mind.walked += 4;
-    const bool arrived = mind.walked >= mind.path.length();
-    Vec3 to = mind.path.at(mind.walked);
+    const bool arrived = from + 4 >= mind.path.length();
+    Vec3 to = mind.path.at(from + 4);
     float height = 0;
     if (!mind.flies && world.floor(to.x, to.y, to.z + kEnemyStepUp, 4, height) && height > to.z - kEnemyDrop)
         to.z = height;
     const Vec3 step = minus(to, enemy.position);
-    const bool moves = flat(to, enemy.position) > 0.1f;
-    if (moves) enemy.yaw = std::atan2(step.y, step.x) / kRadians;
-    enemy.velocity = length(step) < 50 ? step : Vec3{};  // a jump out of hiding is no speed
-    enemy.position = to;
-    const char* animation = moves ? mind.forward : mind.idle;
+    bool moves = flat(to, enemy.position) > 0.1f;
+    const bool waits = moves && in_the_way(player, index, to);
+    moves = moves && !waits;
+    const char* animation = mind.act ? mind.act : moves ? mind.forward : mind.idle;
     if (mind.animation != animation) {
         mind.animation = animation;
         mind.time = 0;
     }
+    if (waits) {
+        enemy.velocity = {};
+        return;
+    }
+    mind.walked = from + 4;
+    if (moves) enemy.yaw = std::atan2(step.y, step.x) / kRadians;
+    enemy.velocity = length(step) < 50 ? step : Vec3{};  // a jump out of hiding is no speed
+    enemy.position = to;
     std::vector<std::string> events;
     mind.path.events(from, arrived ? 1e9f : mind.walked, events);
     enemy.coming = !arrived;
     for (const std::string& event : events) {
         if (const uint32_t number = event_number(event)) messages_.send(number);
         if (event == "path_halt") enemy.coming = false;
+        if (event == "deploy_troops" && !mind.inside.empty()) mind.unloading = 0;
+        if (event.rfind(kNextPath, 0) == 0) mind.next = lower(event.substr(std::strlen(kNextPath)));
     }
+    if (!arrived) return;
+    const auto next = chained_.find(mind.next);
+    mind.next.clear();
+    if (next == chained_.end()) return;
+    mind.path = next->second;
+    mind.walked = 0;
+    enemy.coming = true;
+}
+
+// zAPC told to deploy: the doors open, five commandos get out, a while later the doors shut.
+void Battle::unload(const World& world, size_t index) {
+    Mind& mind = minds_[index];
+    if (mind.unloading < 0) return;
+    const float before = mind.unloading;
+    mind.unloading += 4;
+    if (before <= mind.opens && mind.unloading > mind.opens) {
+        const Enemy& apc = enemies_[index];
+        for (int i = 0; i < kSquad && !mind.inside.empty(); ++i) {
+            Enemy& out = enemies_[mind.inside.back()];
+            mind.inside.pop_back();
+            out.yaw = apc.yaw + between(-kSquadSpread, kSquadSpread);
+            out.position = {apc.position.x + std::cos(out.yaw * kRadians) * kSquadAway,
+                            apc.position.y + std::sin(out.yaw * kRadians) * kSquadAway, apc.position.z};
+            float height = 0;
+            if (world.floor(out.position.x, out.position.y, apc.position.z + kEnemyStepUp, 4, height))
+                out.position.z = height;
+            out.away = false;
+            out.awake = true;
+        }
+    }
+    const float shut = mind.opens + kDoorsOpen;
+    mind.act = mind.unloading < shut ? "open" : "close";
+    mind.loop = false;
+    if (mind.unloading < shut + mind.closes) return;
+    mind.unloading = -1;
+    mind.act = nullptr;
+    mind.loop = true;
 }
 
 // Along its path and away; with the player in range and in sight it fires a volley.
@@ -605,7 +739,7 @@ void Battle::fly(const World& world, const Player& player, size_t index) {
     const bool sees =
         !dead() && length(minus(target, enemy.middle())) < mind.sight && world.ray(enemy.middle(), target) >= 1;
     mind.forward = mind.idle = sees ? "attack" : "idle";
-    walk(world, index);
+    walk(world, player, index);
     enemy.away = mind.walked >= mind.path.length();
     if (enemy.away || !sees || --mind.wait > 0) return;
     for (int i = 0; i < mind.burst_max; ++i) {
@@ -631,12 +765,14 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     if (enemy.away) return;
     if (enemy.script == "zhyena") return fly(world, player, index);
     if (enemy.script == "ztitan") return titan(world, player, index);
+    unload(world, index);
     const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
     const float distance = flat(enemy.position, player.position());
     const bool sees = !dead() && length(minus(target, eye)) < mind.sight && world.ray(eye, target) >= 1;
     if (sees && !enemy.waits) enemy.awake = true;
-    const auto show = [&](const char* animation) {
+    const auto show = [&](const char* wanted) {
+        const char* animation = mind.act ? mind.act : wanted;
         if (mind.animation == animation) return;
         mind.animation = animation;
         mind.time = 0;
@@ -647,7 +783,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         return;
     }
     if (enemy.coming) {
-        walk(world, index);
+        walk(world, player, index);
         return;
     }
 
@@ -712,7 +848,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
 void Battle::titan(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
-    if (enemy.coming) return walk(world, index);
+    if (enemy.coming) return walk(world, player, index);
     if (!enemy.awake || dead()) {
         enemy.velocity = {};
         return;

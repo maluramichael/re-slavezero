@@ -40,6 +40,7 @@ private:
         bool expanded = false;
         int failures = 0;  // ways into it that did not work when walked
         int leads_on = 0;  // 1: the way goes on from here, -1: a pit or a yard without a way out, 0: not tried
+        int sought = 0;    // times it was gone to for an enemy: one that never shows from there is given up
     };
 
     int node(const Vec3& at);

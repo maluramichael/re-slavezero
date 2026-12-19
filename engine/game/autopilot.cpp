@@ -130,7 +130,9 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     const Vec3 middle = enemy.middle();
     const float distance = flat(feet, middle);
     const auto found = range_.find(index);
-    const float range = found == range_.end() ? kRange : found->second;
+    // A hyena flies off at the end of its path: shot at from farther.
+    const float usual = enemy.script == "zhyena" ? 2 * kRange : kRange;
+    const float range = found == range_.end() ? usual : found->second;
     if (distance > (armed(battle.arms()) ? range : kPunch)) return false;
     if (std::fabs(middle.z - feet.z - 60) > distance * 1.7f + 40) return false;  // too steep to look at
     const Vec3 hand = {feet.x, feet.y, feet.z + kMuzzle}, head = {feet.x, feet.y, feet.z + 68};
@@ -188,7 +190,8 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                 if (found < 0 && wish == 0 && battle.wanted(pickup) && near_pickup(feet, pickup) &&
                     (is_health(pickup) ? hurt : dry) && leads_on(world, at))
                     found = at;
-            for (size_t i = 0; wish % 2 && at != path_from_ && i < rank; ++i)
+            for (size_t i = 0; wish % 2 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 8 && i < rank;
+                 ++i)
                 if (can_hit(world, feet, order[i], battle) && (wish == 3 || leads_on(world, at))) {
                     found = at;
                     rank = i;
@@ -206,6 +209,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     open.push_back(edge.to);
         }
         if (found < 0) continue;
+        if (wish % 2) ++nodes_[static_cast<size_t>(found)].sought;
         for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
         std::reverse(path_.begin(), path_.end());
         breaking_ = wish == 2 || wish == 6;
