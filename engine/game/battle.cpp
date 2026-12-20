@@ -36,6 +36,8 @@ constexpr float kStreakFall = 0.5f;
 constexpr int kSquad = 5;
 constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
 constexpr const char* kNextPath = "path_next_";
+// Numbers of the lasting noises; an enemy's engine is kEngineLoop and its index.
+constexpr int kGunLoop = 1, kStrafeLoop = 2, kEngineLoop = 100;
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -95,6 +97,31 @@ float length_of(const Model& model, const char* animation) {
     return out;
 }
 
+void events_of(const Model& model, const std::string& animation, float from, float to, std::vector<std::string>& out) {
+    const auto found = model.tracks.find(animation);
+    if (found != model.tracks.end()) events_between(found->second, from, to, out);
+    for (const Model& child : model.children) events_of(child, animation, from, to, out);
+}
+
+// The events the animation of a model has passed since the last call, over the end of its loop too.
+std::vector<std::string> passed(const Model* model, const std::string& animation, float time, bool loops,
+                                std::string& last, float& at) {
+    std::vector<std::string> out;
+    const float length = model ? length_of(*model, animation.c_str()) : 0;
+    const float now = length > 0 && loops ? std::fmod(time, length) : time;
+    const float from = last == animation ? at : 0;
+    last = animation;
+    at = now;
+    if (length <= 0) return out;
+    if (now >= from) {
+        events_of(*model, animation, from, now, out);
+    } else {
+        events_of(*model, animation, from, 1e9f, out);
+        events_of(*model, animation, 0, now, out);
+    }
+    return out;
+}
+
 bool is_enemy(const std::string& script) {
     return script == "zpiranha" || script == "zsentinel1" || script == "ztank" || script == "zapc" ||
            script == "zfirefly" || script == "zhyena" || script == "ztitan";
@@ -143,7 +170,9 @@ const std::vector<std::string>& Battle::shot_models() {
 Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
                const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed,
                const std::function<const Model*(const std::string&)>& model) {
+    dat_ = dat;
     if (model) messages_ = Messages(placed, model);
+    if (model) mech_ = model("a_slave0_live");
     for (const Instance& instance : placed)
         // A second object of the script lies in every level and waits for no number.
         if (instance.script == "zlevel" && zlevel(instance).ends != 0) level_ = zlevel(instance);
@@ -254,6 +283,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             const char* s = sort == 0   ? "zPiranha (Industrial)"
                             : sort == 1 ? "zPiranha (Police)"
                                         : "zPiranha (Military)";
+            mind.section = s;
             enemy.health = read(s, "Health");
             mind.gun = {read(s, "Shot Damage"), read(s, "Shot Speed")};
             mind.shot = "w_dmat_bullet";
@@ -274,6 +304,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         } else if (instance.script == "zsentinel1") {
             wakes = 23, dies = 24;
             const char* s = "zSentinel1 (Industrial)";
+            mind.section = s;
             enemy.health = read(s, "Health");
             mind.gun = {read(s, "Missile Damage"), read(s, "Missile Start Speed")};
             mind.gun.splash = read(s, "Missile Splatter Damage");
@@ -303,6 +334,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.death = "regulator_death1";
         } else if (instance.script == "ztank") {
             wakes = 11, dies = 22;
+            mind.section = "zTank";
             enemy.health = read("zTank", "Health");
             mind.gun = {read("zTank", "Shot Damage"), read("zTank", "Shot Speed")};
             mind.gun.gravity = read("zTank", "Shot Gravity");
@@ -316,6 +348,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
         } else if (instance.script == "zapc") {
             wakes = 14;
+            mind.section = "zAPC";
             enemy.health = read("zAPC", "Health");
             // The file has no delay and no speed for its gun: assumed.
             mind.gun = {read("zAPC", "Shot Damage"), 6};
@@ -328,6 +361,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.speed = 2;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "hover";
         } else if (instance.script == "ztitan") {
+            mind.section = "zTitan (Police)";
             mind.titan = ZTitan(instance, dat, model ? model(instance.name) : nullptr);
             enemy.health = mind.titan.health;
             enemy.meter.on = mind.titan.bar_on;
@@ -341,6 +375,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.death = "a_titan_death";
         } else if (instance.script == "zhyena") {
             wakes = 17;
+            mind.section = "zHyena";
             mind.hyena = ZHyena(instance);
             enemy.health = ZHyena::kHealth;
             enemy.away = true;
@@ -355,6 +390,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
         } else {
             wakes = 4, dies = 5;
+            mind.section = "zFireFly";
             enemy.health = read("zFireFly", "Health");
             mind.gun = {read("zFireFly", "Shot Damage"), read("zFireFly", "Shot Speed")};
             mind.shot = "w_dmat_bullet";
@@ -383,6 +419,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         // Who has a path waits at its start; where the level file puts them is outside the level.
         if (mind.path) enemy.position = mind.path.at(0);
         mind.animation = mind.idle;
+        mind.body = model ? model(instance.name) : nullptr;
         enemies_.push_back(enemy);
         minds_.push_back(mind);
     }
@@ -435,6 +472,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             enemy.health = enemy.full = 0.1f;  // the script has none: the first hit fells them
             enemy.away = true;
             Mind mind;
+            mind.section = "zCommando";
+            mind.body = model ? model(enemy.model) : nullptr;
             mind.gun = {number(dat, "zCommando", "Shot Damage"), number(dat, "zCommando", "Shot Speed")};
             mind.shot = "w_dmat_bullet";
             // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
@@ -520,7 +559,15 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     enemy.health -= amount;
     if (enemy.health > 0) {
         if (boss && !enemy.coming) mind.titan.hit(true);
+        const std::string hit = named(mind.section, "Hit Sound");
+        noise(hit.empty() ? named(mind.section, "Hit1 Sound") : hit, enemy.middle());
         return;
+    }
+    for (const char* key : {"Death Sound", "Explosion Sound", "Bomb Explosion Sound"}) {
+        const std::string last = named(mind.section, key);
+        if (last.empty()) continue;
+        noise(last, enemy.middle());
+        break;
     }
     enemy.dead = 0;
     enemy.velocity = {};
@@ -539,7 +586,14 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     hand_wait_ = std::max(hand_wait_ - 1, 0);
     rocket_wait_ = std::max(rocket_wait_ - 1, 0);
     stomp_wait_ = std::max(stomp_wait_ - 1, 0);
-    if (keys.switch_weapon && !switch_held_ && arms_.plasma) arms_.energy_in_hand = !arms_.energy_in_hand;
+    punched_ = std::max(punched_ - 1, 0);
+    const auto in_hand = [&] {
+        return arms_.energy_in_hand ? "zPlasma200" : arms_.iron_roar ? "zIronRoar" : "zAvenger";
+    };
+    if (keys.switch_weapon && !switch_held_ && arms_.plasma) {
+        arms_.energy_in_hand = !arms_.energy_in_hand;
+        noise(named(in_hand(), "ReadySound"), player.position(), true);
+    }
     switch_held_ = keys.switch_weapon;
 
     const float radians = player.yaw() * kRadians;
@@ -552,6 +606,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     if (keys.stomp && stomp_wait_ == 0 && player.state() != Player::State::Air) {
         player.act("slave0_stomp", 120);
         stomp_wait_ = 45;
+        noise(named("zPlayer", "LandSound"), feet, true);  // the script has no sound of its own for it (assumed)
         for (size_t i = 0; i < enemies_.size(); ++i)
             if (flat(enemies_[i].position, feet) < stomp_radius_ + enemies_[i].radius &&
                 std::fabs(enemies_[i].position.z - feet.z) < kEnemyStepUp)
@@ -570,12 +625,26 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
                                                    "slave0_hand_to_hand_3", "slave0_hand_to_hand_4"};
             player.act(kPunches[punches_++ % 4], 68);
             hand_wait_ = 17;
+            punched_ = 17;
+            noise("w_slave0_punch_hit", feet, true);
             damage(i, punch_damage_, player);
             break;
         }
     }
     const Vec3 shoulder = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle + 12};
     const Vec3 hand = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle};
+    // The slug guns sound as long as they are held, the others once a shot.
+    const bool firing = keys.fire && !arms_.energy_in_hand && arms_.ammo[kSlug] > 0 && punched_ == 0;
+    if (firing)
+        noise(named(in_hand(), "FireSoundLoop"), feet, true, kGunLoop);
+    else if (firing_)
+        noise(named(in_hand(), "FireSoundOutro"), feet, true);
+    firing_ = firing;
+    if (keys.fire && !fire_held_ && punched_ == 0 && arms_.ammo[arms_.energy_in_hand ? kEnergy : kSlug] == 0)
+        noise(named(in_hand(), "DrySound"), feet, true);
+    if (keys.rockets && !rocket_held_ && arms_.ammo[kMissile] == 0) noise(named("zShrieker", "DrySound"), feet, true);
+    fire_held_ = keys.fire;
+    rocket_held_ = keys.rockets;
     const bool fire = keys.fire && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0;
     if (!fire && !rocket) return;
     const Aim target = aim(world, player);
@@ -590,6 +659,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
         const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
         if (arms_.ammo[kind] > 0) {
             --arms_.ammo[kind];
+            if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
             shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
                   : arms_.iron_roar    ? "w_ironroar_bullet"
                                        : "w_avenger_bullet01",
@@ -599,6 +669,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     }
     if (rocket && arms_.ammo[kMissile] > 0) {
         --arms_.ammo[kMissile];
+        noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "FireSound"), shoulder, true);
         const Gun& launcher = arms_.stone_dog ? stone_dog_ : shrieker_;
         shoot(arms_.stone_dog ? "w_stonedog_bullet" : "w_shrieker_bullet", shoulder, lead(shoulder, launcher), launcher,
               true);
@@ -611,6 +682,7 @@ void Battle::hear(const Player& player) {
     const Vec3 feet = player.position();
     for (const uint32_t number : messages_.step(dead() ? nullptr : &feet)) {
         if (number == 0) continue;
+        numbers_.push_back(number);
         if (number == level_.ends) next_level_ = level_.next;
         if (outcome_ == Outcome::Playing && number == kMissionWon) outcome_ = Outcome::Won;
         if (outcome_ == Outcome::Playing && number == kMissionLost) outcome_ = Outcome::Lost;
@@ -706,7 +778,12 @@ void Battle::unload(const World& world, size_t index) {
     if (mind.unloading < 0) return;
     const float before = mind.unloading;
     mind.unloading += 4;
+    const float shut = mind.opens + kDoorsOpen;
+    const Vec3 heard = enemies_[index].middle();
+    if (before == 0) noise(named("zAPC", "Doors Open Sound"), heard);
+    if (before <= shut && mind.unloading > shut) noise(named("zAPC", "Doors Close Sound"), heard);
     if (before <= mind.opens && mind.unloading > mind.opens) {
+        noise(named("zAPC", "Deploy Sound"), heard);
         const Enemy& apc = enemies_[index];
         for (int i = 0; i < kSquad && !mind.inside.empty(); ++i) {
             Enemy& out = enemies_[mind.inside.back()];
@@ -721,7 +798,6 @@ void Battle::unload(const World& world, size_t index) {
             out.awake = true;
         }
     }
-    const float shut = mind.opens + kDoorsOpen;
     mind.act = mind.unloading < shut ? "open" : "close";
     mind.loop = false;
     if (mind.unloading < shut + mind.closes) return;
@@ -747,6 +823,7 @@ void Battle::fly(const World& world, const Player& player, size_t index) {
                          target.z + between(-mind.hyena.rise, mind.hyena.rise)};
         shoot(mind.shot, enemy.middle(), at, mind.gun, false);
     }
+    noise(named("zHyena", "Fire Streak Fire Sound"), enemy.middle());
     mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
 }
 
@@ -834,6 +911,8 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     // The shot takes a moment after the enemy turned to the player.
     if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
     shoot(mind.shot, eye, target, mind.gun, false);
+    const std::string bang = named(mind.section, "Fire Sound");
+    noise(bang.empty() ? named(mind.section, "Fire Sound Outro") : bang, eye);
     if (mind.burst > 1) {
         --mind.burst;
         mind.wait = static_cast<int>(between(mind.burst_delay_min, mind.burst_delay_max) * kStepsPerSecond);
@@ -879,8 +958,16 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     mind.time = mind.titan.time();
     mind.loop = mind.titan.loops();
 
-    if (deed.lock) mind.locked = target;
-    if (deed.sabre) arms_.health -= mind.titan.sabre_damage;
+    if (deed.lock) {
+        mind.locked = target;
+        noise(named(mind.section, "Rail Charge Sound"), eye);
+    }
+    if (deed.sabre) {
+        arms_.health -= mind.titan.sabre_damage;
+        noise(named(mind.section, "Hand Attack Sound"), eye);
+    }
+    if (deed.rail) noise(named(mind.section, "Rail Fire Sound"), eye);
+    if (deed.streaks) noise(named(mind.section, "Rocket Fire Sound"), eye);
     if (deed.rail) {
         const Vec3 way = minus(mind.locked, eye);
         const float far = std::max(length(way), 1.0f);
@@ -971,6 +1058,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
                 meets(shot.position, next, {mover.position.x, mover.position.y, mover.position.z + 20}, 14, 44);
             if (at > 1 || at > first) continue;
             mover.dead = 0;
+            noise("e_explosion_small_02", mover.position);
             struck = true;
             break;
         }
@@ -984,6 +1072,14 @@ void Battle::fly_shots(const World& world, const Player& player) {
             continue;
         }
         const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
+        if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet")
+            noise(named("zRocket", "ExplosionSound"), end);
+        else if (shot.model == "w_plasma200_bullet")
+            noise(named("zPlasmaBullet", "ExplosionSound"), end);
+        else if (shot.model == "w_titan_firestreak")
+            noise(named("zTitanCluster", "ExplosionSound"), end);
+        else if (hit < 0)
+            noise(named("zBullet", "Riccochet" + std::to_string(shot.age % 3 + 1) + "Sound"), end);
         if (hit >= 0) {
             if (shot.mine)
                 damage(static_cast<size_t>(hit), shot.damage, player);
@@ -1031,6 +1127,9 @@ void Battle::shift(World& world) {
     for (Prop& prop : props_) {
         if (prop.gone || prop.health > 0 || prop.part < 0) continue;
         prop.gone = true;
+        // zdestructible and zbuilding name no sound in the tables (assumed).
+        if (prop.building || prop.shootable)
+            noise(prop.building ? "e_explosion_big_01" : "e_explosion_small_01", prop.middle());
         world.remove(prop.part);
         if (!prop.ruin.empty()) world.add(prop.ruin);
         if (prop.sends) messages_.send(prop.sends);
@@ -1038,6 +1137,10 @@ void Battle::shift(World& world) {
     }
     for (Door& door : doors_) {
         door.door.step(4);
+        const bool opening = std::strcmp(door.door.animation(), "door_open") == 0;
+        if (opening != door.opening && !door.walls.empty())
+            noise(named("zDoor", opening ? "JawOpenIntroSound" : "JawCloseIntroSound"), door.walls.front());
+        door.opening = opening;
         if (door.door.blocks() == (door.part >= 0)) continue;
         if (door.part >= 0) {
             world.remove(door.part);
@@ -1086,6 +1189,7 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
 void Battle::say(const char* key) {
     message_ = key;
     message_steps_ = kMessage;
+    noise(named("wHud", "Show Message Sound"), {}, true);
 }
 
 bool Battle::wanted(const Pickup& pickup) const {
@@ -1107,6 +1211,8 @@ void Battle::collect(const Player& player) {
             !wanted(pickup))
             continue;
         pickup.taken = true;
+        const bool health = pickup.model.rfind("p_health", 0) == 0;
+        noise(named("zPickup", health ? "PickupHealthSound" : "PickupSound"), pickup.position, true);
         say(pickup.model.c_str());
         const auto more = [&](Ammo kind) {
             arms_.ammo[kind] = std::min(arms_.ammo[kind] + ammo_pickup_[kind], arms_.ammo_max[kind]);
@@ -1122,8 +1228,58 @@ void Battle::collect(const Player& player) {
     }
 }
 
+std::string Battle::named(const char* section, const std::string& key) const {
+    const auto found = dat_.find(section);
+    if (found == dat_.end()) return {};
+    const auto value = found->second.find(key);
+    return value == found->second.end() ? std::string() : value->second;
+}
+
+void Battle::noise(std::string name, const Vec3& at, bool own, int loop) {
+    if (!name.empty()) noises_.push_back({std::move(name), at, own, loop});
+}
+
+// The player's steps, jumps and strafing, as zPlayer sounds them.
+void Battle::move_noises(const Player& player) {
+    const Vec3& feet = player.position();
+    const auto own = [&](const char* key, int loop = 0) { noise(named("zPlayer", key), feet, true, loop); };
+    for (const std::string& event :
+         passed(mech_, player.animation(), player.animation_time(), player.animation_loops(), heard_, heard_at_)) {
+        if (event == "left_step") own("StepSoundLeft");
+        if (event == "right_step") own("StepSoundRight");
+    }
+    const auto strafes = [](Player::State s) {
+        return s == Player::State::StrafeLeft || s == Player::State::StrafeRight;
+    };
+    const Player::State now = player.state();
+    if (state_ == Player::State::Air && now != state_) own("LandSound");
+    if (strafes(now) && !strafes(state_)) own("StrafeIntroSound");
+    if (strafes(now)) own("StrafeLoopSound", kStrafeLoop);
+    if (strafes(state_) && !strafes(now)) own("StrafeOutroSound");
+    state_ = now;
+}
+
+// Engines and the steps of the enemies.
+void Battle::enemy_noises() {
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        const Enemy& enemy = enemies_[i];
+        Mind& mind = minds_[i];
+        if (!enemy.there() || enemy.waits) continue;
+        const int engine = kEngineLoop + static_cast<int>(i);
+        if (enemy.coming || enemy.script == "zhyena")
+            noise(named(mind.section, "Engine Sound"), enemy.middle(), false, engine);
+        noise(named(mind.section, "Fly Sound"), enemy.middle(), false, engine);
+        for (const std::string& event :
+             passed(mind.body, mind.animation, mind.time, mind.loop, mind.heard, mind.heard_at))
+            if (event.find("step") != std::string::npos) noise(named(mind.section, "Step Sound"), enemy.position);
+    }
+}
+
 void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
+    noises_.clear();
+    ouch_wait_ = std::max(ouch_wait_ - 1, 0);
+    const float health = arms_.health;
     if (message_steps_ > 0) message_steps_--;
     if (message_steps_ == 0) message_.clear();
     if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
@@ -1134,6 +1290,8 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     hear(player);
     for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
+    if (!dead()) move_noises(player);
+    enemy_noises();
     place_balls(world);
     fly_shots(world, player);
     shift(world);
@@ -1141,6 +1299,10 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         arms_.health = 0;
         dead_ = 0;
         player.act("slave0_death", static_cast<float>(kStayDead * 4));
+        noise(named("zPlayer", "DeathSound"), player.position(), true);
+    } else if (!dead() && arms_.health < health && ouch_wait_ == 0) {
+        noise(named("zPlayer", "Ouch Sound " + std::to_string(steps_ % 4 + 1)), player.position(), true);
+        ouch_wait_ = kStepsPerSecond;
     }
 }
 

@@ -1,0 +1,101 @@
+#include "assets/sound.h"
+
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+
+#include "assets/bytes.h"
+
+namespace sz {
+namespace {
+
+// The tables of IMA ADPCM.
+constexpr int kSteps[89] = {7,     8,     9,     10,    11,    12,    13,    14,    16,    17,    19,   21,    23,
+                            25,    28,    31,    34,    37,    41,    45,    50,    55,    60,    66,   73,    80,
+                            88,    97,    107,   118,   130,   143,   157,   173,   190,   209,   230,  253,   279,
+                            307,   337,   371,   408,   449,   494,   544,   598,   658,   724,   796,  876,   963,
+                            1060,  1166,  1282,  1411,  1552,  1707,  1878,  2066,  2272,  2499,  2749, 3024,  3327,
+                            3660,  4026,  4428,  4871,  5358,  5894,  6484,  7132,  7845,  8630,  9493, 10442, 11487,
+                            12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
+constexpr int kIndex[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+// The game reads so many bytes at a time; of a stereo file the first half of them is left, the second right.
+constexpr size_t kChunk = 500;
+
+struct Adpcm {
+    int value = 0, index = 0;
+    int16_t next(int code) {
+        const int step = kSteps[index];
+        int change = step >> 3;
+        if (code & 4) change += step;
+        if (code & 2) change += step >> 1;
+        if (code & 1) change += step >> 2;
+        value = std::max(-32768, std::min(32767, code & 8 ? value - change : value + change));
+        index = std::max(0, std::min(88, index + kIndex[code & 7]));
+        return static_cast<int16_t>(value);
+    }
+};
+
+Sound read_wv2(const std::vector<uint8_t>& data) {
+    constexpr size_t kHeader = 28;
+    constexpr uint32_t kAdpcm = 0xC0000001;
+    if (data.size() < kHeader || u32(&data[4]) != kAdpcm) throw std::runtime_error("not an ADPCM .wv2 file");
+    Sound out;
+    out.channels = u16(&data[12]);
+    out.rate = static_cast<int>(u32(&data[16]));
+    if (out.channels < 1 || out.channels > 2 || u16(&data[14]) != 16 || out.rate <= 0)
+        throw std::runtime_error("unknown .wv2 format");
+    const size_t most = std::min<size_t>(u32(&data[8]) / 2, (data.size() - kHeader) * 2);
+    out.samples.resize(most);
+    Adpcm state[2];
+    size_t at = 0;  // samples written
+    for (size_t from = kHeader; from < data.size() && at < most; from += kChunk) {
+        const size_t bytes = std::min(kChunk, data.size() - from) / static_cast<size_t>(out.channels);
+        for (int channel = 0; channel < out.channels; ++channel) {
+            const uint8_t* in = &data[from + bytes * static_cast<size_t>(channel)];
+            size_t to = at + static_cast<size_t>(channel);
+            for (size_t i = 0; i < bytes * 2 && to < most; ++i, to += static_cast<size_t>(out.channels))
+                out.samples[to] = state[channel].next(i % 2 ? in[i / 2] & 15 : in[i / 2] >> 4);  // high half first
+        }
+        at += bytes * 2 * static_cast<size_t>(out.channels);
+    }
+    out.samples.resize(std::min(at, most));
+    return out;
+}
+
+Sound read_wav(const std::vector<uint8_t>& data) {
+    Sound out;
+    int bits = 0;
+    for (size_t at = 12; at + 8 <= data.size();) {
+        const size_t size = std::min<size_t>(u32(&data[at + 4]), data.size() - at - 8);
+        const uint8_t* body = data.data() + at + 8;
+        if (std::memcmp(&data[at], "fmt ", 4) == 0 && size >= 16) {
+            out.channels = u16(body + 2);
+            out.rate = static_cast<int>(u32(body + 4));
+            bits = u16(body + 14);
+            if (u16(body) != 1 || out.channels < 1 || out.channels > 2 || out.rate <= 0 || (bits != 8 && bits != 16))
+                throw std::runtime_error("unknown .wav format");
+        } else if (std::memcmp(&data[at], "data", 4) == 0 && bits) {
+            if (bits == 16) {
+                out.samples.resize(size / 2);
+                std::memcpy(out.samples.data(), body, out.samples.size() * 2);
+            } else {
+                out.samples.resize(size);
+                for (size_t i = 0; i < size; ++i) out.samples[i] = static_cast<int16_t>((body[i] - 128) * 256);
+            }
+            return out;
+        }
+        at += 8 + size + (size & 1);
+    }
+    throw std::runtime_error("a .wav file without samples");
+}
+
+}  // namespace
+
+Sound read_sound(const std::vector<uint8_t>& data) {
+    if (data.size() >= 4 && std::memcmp(data.data(), "WAV2", 4) == 0) return read_wv2(data);
+    if (data.size() >= 12 && std::memcmp(data.data(), "RIFF", 4) == 0 && std::memcmp(&data[8], "WAVE", 4) == 0)
+        return read_wav(data);
+    throw std::runtime_error("not a sound file");
+}
+
+}  // namespace sz

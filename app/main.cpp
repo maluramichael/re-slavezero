@@ -32,6 +32,7 @@
 #include <string>
 
 #include "assets/zip.h"
+#include "audio/soundscape.h"
 #include "game/autopilot.h"
 #include "game/battle.h"
 #include "game/collision.h"
@@ -329,7 +330,7 @@ void write_save(const sz::Save& save, sz::Battle& battle, const char* message) {
 // thirtieth of a second; between two of them the mech and the camera are drawn on the way. `level` is the name of the
 // mission, `autopilot` the seconds the autopilot still plays unseen. A `load` is played again first; quick load puts
 // one there. Returns the mission that follows or is to be loaded, empty: none.
-std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const std::string& level,
+std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, Stage& stage, const std::string& level,
                  const Options& options, float& autopilot, const std::string& game, std::unique_ptr<sz::Save>& load) {
     const sz::Instance* start = stage.scene.find(kStart);
     if (!start) throw std::runtime_error("the mission has no start for the player");
@@ -356,6 +357,19 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
         stage.battle.say("QUICK_LOAD_GAME_MESSAGE");
     }
     sz::Vec3 before = player.position();
+    sz::Soundscape soundscape(audio, stage.scene.placed(),
+                              [&](const std::string& name) { return stage.scene.find(name); });
+    size_t heard = 0;  // numbers of the battle the soundscape has had
+    const auto new_numbers = [&] {
+        const std::vector<uint32_t>& all = stage.battle.numbers();
+        const std::vector<uint32_t> out(all.begin() + static_cast<std::ptrdiff_t>(heard), all.end());
+        heard = all.size();
+        return out;
+    };
+    const auto sound = [&](const std::vector<sz::Noise>& noises) {
+        const sz::Camera ear = sz::player_camera(world, player, player.position());
+        soundscape.step(ear.position, ear.right, new_numbers(), noises);
+    };
     size_t alive = stage.battle.alive();
     bool dead = false;
     int ended = 0;  // steps since the screen after a mission came up
@@ -373,6 +387,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
         if (over()) {
             // The world stands still. Fire after a second, or ten seconds, lead on.
             ++ended;
+            sound({});
             if (ended > 300 || (ended > 30 && held.fire)) ended = 1 << 20;
             return;
         }
@@ -394,6 +409,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
             piloted();
         if (!stage.battle.next_level().empty()) return stage.battle.next_level();
     }
+    // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it.
+    soundscape.catch_up(new_numbers());
     sz::Image overlay;
     const auto draw = [&](float share, sz::Image* capture) {
         const sz::Vec3 &now = player.position(),
@@ -457,6 +474,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
                 piloted();
             else
                 advance(controls.keys(held));
+            if (!over()) sound(stage.battle.noises());
             if (!stage.battle.next_level().empty()) return stage.battle.next_level();
             if (left() || ended >= 1 << 20) return {};
         }
@@ -467,7 +485,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, Stage& stage, const
 
 // The mission `level` and those that follow it, with what the player carries, until one is over or left. `load`: the
 // saved game it goes on from.
-void campaign(sz::Window& window, sz::Renderer& renderer, std::string level, const Options& options,
+void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std::string level, const Options& options,
               const std::string& game, std::unique_ptr<sz::Save> load = nullptr) {
     float autopilot = options.autopilot;
     std::unique_ptr<sz::Arms> carried;
@@ -485,7 +503,7 @@ void campaign(sz::Window& window, sz::Renderer& renderer, std::string level, con
             const sz::Controls controls = read_controls(game, options.modern);
             write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
         }
-        level = play(window, renderer, stage, level, options, autopilot, game, load);
+        level = play(window, renderer, audio, stage, level, options, autopilot, game, load);
         carried = std::make_unique<sz::Arms>(stage.battle.arms());
     }
 }
@@ -497,7 +515,8 @@ void view_level(const Options& options, const std::string& game) {
         sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
         const auto renderer = sz::make_renderer(window.handle(), options.renderer);
         re::log_line("renderer: %s", renderer->name());
-        campaign(window, *renderer, options.level, options, game);
+        sz::Audio audio(game);
+        campaign(window, *renderer, audio, options.level, options, game);
         return;
     }
     re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
@@ -540,6 +559,10 @@ int run(const Options& options) {
     window.hide_cursor();
     std::string last;
     report(menu, last);
+    sz::Audio audio(game);
+    const auto find = [&](const std::string& name) { return scene.find(name); };
+    auto behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
+    behind->play_first();
     while (!menu.quit() && window.pump()) {
         for (const sz::Input& input : window.take_input()) {
             if (input.kind == sz::Input::Kind::Move)
@@ -560,8 +583,11 @@ int run(const Options& options) {
             if (!menu.loading() || load) {
                 // ponytail: every new game is the first mission; the campaign and the difficulty come later.
                 const std::string level = load ? load->level() : "m01_a";
-                campaign(window, *renderer, level, options, game, std::move(load));
+                behind.reset();
+                campaign(window, *renderer, audio, level, options, game, std::move(load));
                 re::log_line("mission left");
+                behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
+                behind->play_first();
                 scene.upload(*renderer);
             }
             menu.back();

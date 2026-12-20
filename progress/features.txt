@@ -65,8 +65,8 @@ Missions | Mission 14: Upper City | -
 Missions | Mission 15: Apocalypse and ending | -
 Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mission,app_autopilot_new_game_and_quit,menu_screens
 
-Sound | Effects, ambience and speech (.wav, .wv2) | -
-Sound | Music | -
+Sound | Effects, ambience and speech (.wav, .wv2) | audio_adpcm,audio_wav,audio_mixer,audio_all_sounds,audio_level,battle_noises
+Sound | Music | audio_all_sounds,audio_level
 Sound | Intro and cut scenes | -
 
 Multiplayer | Network game on the twelve maps | -

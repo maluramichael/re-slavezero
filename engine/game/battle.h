@@ -12,6 +12,7 @@
 
 #include "assets/level.h"
 #include "assets/menu_data.h"
+#include "audio/noise.h"
 #include "game/collision.h"
 #include "game/messages.h"
 #include "game/wgamescript.h"
@@ -120,6 +121,7 @@ struct Door {
     ZDoor door;
     std::vector<Vec3> walls;
     int part = -1;  // in the World, -1: open
+    bool opening = false;
 };
 
 struct Shot {
@@ -174,6 +176,9 @@ public:
     const std::string& next_level() const { return next_level_; }
     // What the player carried out of the mission before.
     void carry(const Arms& arms) { arms_ = arms; }
+    // What was to be heard in the last step, and every number of the level that has come so far, oldest first.
+    const std::vector<Noise>& noises() const { return noises_; }
+    const std::vector<uint32_t>& numbers() const { return numbers_; }
     // A number of the level, as if a script had sent it.
     void send(uint32_t number) { messages_.send(number); }
     // The key in strings.dat of what the player just picked up, for three seconds; empty otherwise.
@@ -216,9 +221,18 @@ private:
         uint32_t last_words = 0;    // the number it sends when it dies, 0: none
         ZHyena hyena;
         ZTitan titan;
-        Vec3 locked;  // where the titan's rail gun points
+        Vec3 locked;               // where the titan's rail gun points
+        const char* section = "";  // of SlaveZero.dat, for its sounds
+        const Model* body = nullptr;
+        std::string heard;  // the animation whose events were last looked at, and how far
+        float heard_at = 0;
     };
 
+    // The name of a sound in the tables, empty: none.
+    std::string named(const char* section, const std::string& key) const;
+    void noise(std::string name, const Vec3& at, bool own = false, int loop = 0);
+    void move_noises(const Player& player);
+    void enemy_noises();
     void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
     void think(const World& world, const Player& player, size_t index);
@@ -258,6 +272,15 @@ private:
     std::string next_level_, message_;
     bool switch_held_ = false;
     uint32_t random_ = 1;
+    Dat dat_;  // for the names of the sounds
+    std::vector<Noise> noises_;
+    std::vector<uint32_t> numbers_;
+    const Model* mech_ = nullptr;  // the player's template
+    std::string heard_;            // its animation whose events were last looked at, and how far
+    float heard_at_ = 0;
+    Player::State state_ = Player::State::Idle;
+    bool firing_ = false, fire_held_ = false, rocket_held_ = false;
+    int punched_ = 0, ouch_wait_ = 0;
 };
 
 }  // namespace sz

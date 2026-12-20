@@ -1,0 +1,154 @@
+// Sound: the decoder and the mixer on made-up data, and with the game every sound and what a level plays.
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "assets/sound.h"
+#include "assets/zip.h"
+#include "audio/audio.h"
+#include "audio/soundscape.h"
+#include "game/battle.h"
+#include "re/test.h"
+#include "scene/scene.h"
+
+using re::test::check;
+
+namespace {
+
+// A .wv2 of these data bytes.
+std::vector<uint8_t> wv2(int channels, const std::vector<uint8_t>& data) {
+    std::vector<uint8_t> out = {'W', 'A', 'V', '2'};
+    const auto put = [&](uint32_t value, int bytes) {
+        for (int i = 0; i < bytes; ++i) out.push_back(static_cast<uint8_t>(value >> (8 * i)));
+    };
+    const auto size = static_cast<uint32_t>(data.size());
+    put(0xC0000001u, 4);
+    put(size * 4, 4);
+    put(static_cast<uint32_t>(channels), 2);
+    put(16, 2);
+    put(22050, 4);
+    put(size * 4, 4);
+    put(size, 4);
+    out.insert(out.end(), data.begin(), data.end());
+    return out;
+}
+
+std::shared_ptr<const sz::Sound> tone(std::vector<int16_t> samples) {
+    auto sound = std::make_shared<sz::Sound>();
+    sound->samples = std::move(samples);
+    return sound;
+}
+
+}  // namespace
+
+RE_TEST(audio_adpcm) {
+    // Code 7 then code 0 from rest: up by 11, then by 2. The high half of a byte comes first.
+    const sz::Sound mono = sz::read_sound(wv2(1, {0x70}));
+    check(mono.channels == 1 && mono.rate == 22050, "format");
+    check(mono.samples == std::vector<int16_t>({11, 13}), "mono samples");
+    // Stereo: the first half of a chunk is left, the second right.
+    const sz::Sound both = sz::read_sound(wv2(2, {0x70, 0xF0}));
+    check(both.samples == std::vector<int16_t>({11, -11, 13, -9}), "stereo samples");
+    bool thrown = false;
+    try {
+        sz::read_sound({'W', 'A', 'V', '2', 0, 0});
+    } catch (const std::runtime_error&) {
+        thrown = true;
+    }
+    check(thrown, "a cut header is refused");
+}
+
+RE_TEST(audio_wav) {
+    const std::vector<uint8_t> file = {
+        'R', 'I',  'F',  'F', 38, 0,    0,    0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16,  0, 0, 0, 1, 0,   1,
+        0,   0x11, 0x2B, 0,   0,  0x11, 0x2B, 0, 0,   1,   0,   8,   0,   'd', 'a', 't', 'a', 2, 0, 0, 0, 128, 255};
+    const sz::Sound sound = sz::read_sound(file);
+    check(sound.rate == 11025 && sound.channels == 1, "format");
+    check(sound.samples == std::vector<int16_t>({0, 127 * 256}), "8 bit samples");
+}
+
+RE_TEST(audio_mixer) {
+    sz::Mixer mixer;
+    const int once = mixer.play(tone({1000, 2000}), 1);
+    const int held = mixer.play(tone({100}), 1, 1, true);  // right ear only, without end
+    int16_t out[8] = {};
+    mixer.mix(out, 4);
+    check(out[0] == 1000 && out[1] == 1100, "both at the first moment, the pan keeps one off the left");
+    check(out[2] == 2000 && out[3] == 2100, "second moment");
+    check(out[4] == 0 && out[5] == 100, "the first one is over, the loop goes on");
+    check(!mixer.playing(once) && mixer.playing(held), "what is still playing");
+    mixer.stop(held);
+    check(mixer.voices() == 0, "stopped");
+    mixer.play(tone({30000}), 1);
+    mixer.play(tone({30000}), 1);
+    mixer.mix(out, 1);
+    check(out[0] == 32767, "clipped, not wrapped");
+}
+
+RE_TEST_DATA(audio_all_sounds) {
+    long long read = 0;
+    for (const char* name : {"audio", "ambient", "music", "vo"}) {
+        const std::string path = game_dir + "/Data/" + name + ".zip";
+        check(std::filesystem::exists(path), path + " is missing: tools/setup.py fetches it");
+        if (!std::filesystem::exists(path)) continue;
+        sz::ZipArchive archive(path);
+        for (const sz::ZipEntry& entry : archive.entries()) try {
+                // One of the archives holds a log file of the game's tools too.
+                if (sz::lower(entry.name).find(".wv2") == std::string::npos &&
+                    sz::lower(entry.name).find(".wav") == std::string::npos)
+                    continue;
+                const sz::Sound sound = sz::read_sound(archive.read(entry));
+                check(sound.frames() > 0, entry.name + " has no samples");
+                ++read;
+            } catch (const std::runtime_error& error) {
+                check(false, entry.name + ": " + error.what());
+            }
+    }
+    check(read > 900, "sounds read: " + std::to_string(read));
+    // The names the mission's tables give are there.
+    sz::Audio audio(game_dir);
+    const sz::Dat dat = sz::battle_tables(game_dir);
+    for (const char* section :
+         {"zPlayer", "zAvenger", "zIronRoar", "zPlasma200", "zShrieker", "zStoneDog", "zPickup", "zPiranha (Police)",
+          "zSentinel1 (Industrial)", "zTank", "zAPC", "zHyena", "zFireFly", "zTitan (Police)", "zBullet"}) {
+        const auto found = dat.find(section);
+        check(found != dat.end(), std::string("no section ") + section);
+        if (found == dat.end()) continue;
+        for (const auto& entry : found->second) {
+            const std::string& key = entry.first;
+            if (key.find("Sound") == std::string::npos || key.find("Pitch") != std::string::npos ||
+                key.find("Type") != std::string::npos)
+                continue;
+            check(audio.sound(entry.second) != nullptr, section + (" " + key) + " = " + entry.second);
+        }
+    }
+}
+
+RE_TEST_DATA(audio_level) {
+    sz::Audio audio(game_dir);
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    sz::Soundscape level(audio, scene.placed(), [&](const std::string& name) { return scene.find(name); });
+    const sz::Vec3 ear{}, right{1, 0, 0};
+    const auto run = [&](uint32_t number, int steps) {
+        level.step(ear, right, {number}, {});
+        for (int i = 1; i < steps; ++i) level.step(ear, right, {}, {});
+    };
+    run(5900, 1);
+    check(level.music() == "trainstoppingpt1mix", "first music: " + level.music());
+    run(5901, 1);
+    check(level.music() == "aircitymix", "the mission's music: " + level.music());
+    run(2500, 1);
+    check(level.speech() == "vo_m1cgw_li_01a", "speech: " + level.speech());
+    // When it is over it sends the number of the next line.
+    for (int i = 0; i < 3000 && level.speech() == "vo_m1cgw_li_01a"; ++i) level.step(ear, right, {}, {});
+    for (int i = 0; i < 300 && level.speech().empty(); ++i) level.step(ear, right, {}, {});
+    check(level.speech() == "vo_m1cgw_li_01b", "the next line: " + level.speech());
+
+    sz::Scene menu(game_dir, "m00_startup", "r_startup_menu");
+    sz::Soundscape behind(audio, menu.placed(), [&](const std::string& name) { return menu.find(name); });
+    behind.play_first();
+    check(behind.music() == "amb2mix", "menu music: " + behind.music());
+}

@@ -14,9 +14,10 @@ Dependencies point downwards only.
 app            command line, wiring, main loop
   menu         the main menu, composed in memory
   game         the player, its camera and keys, what stops it, the fighting, the HUD, the autopilot
+  audio        what is heard when: the level's sound objects and the noises of the fight; the mixer
   scene        a level as textured faces, camera, clipping, drawing order
   gfx          renderer behind one interface, 2D drawing
-  platform     window, mouse and keys, background mode
+  platform     window, mouse and keys, sound card, background mode
   assets       readers for the original file formats
     anvil      shared code of the re-* games (log, background mode, test frame), zlib for inflate
 ```
@@ -27,12 +28,13 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 
 | Folder | Responsibility |
 |---|---|
-| `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
+| `engine/assets` | ZIP archives (stored and deflated, CRC checked), the `CHCH` chunk container, `.tex`, `.dat`, `.wav` and `.wv2`, the font table, levels (`.reg`) and models (`.con`). Only place that knows file layouts |
 | `engine/scene` | `Scene`: one mission or region turned into faces in world coordinates; `Camera`. No `windows.h` |
 | `engine/game` | `zplayer`: the mech's movement and animations; `wcamera`: the follow and first person cameras; `collision`: `World`, the level's triangles in a grid plus the balls of vehicles; `controls`: keys and mouse from `szOptions.ini`; `battle`: weapons, enemies, shots, damage, pickups and destructibles; `messages`: hands the level's numbers round among `ztrigger`, `zcounter`, `ztimer` and the enemies; `zpath`: the route an enemy walks; `zdoor`, `zbuilding`, `zanimplayer`, `zhyena`: doors, falling buildings, blockers and gunships, run by `battle`; `ztitan`: the mind of the mini boss; `zwalker`, `ztraffic`: the walker and the cars along their paths; `zfma`, `zlevel`, `wgamescript`: the director scenes, the change of level and the end of a mission; `zdestructible`: the generators' health bar; `zendtext`: the words of the screen after a mission; `whud`: draws health, ammunition, sight, messages and those screens into an `Image`; `autopilot`: plays a fight with key and mouse input; `savegame`: one saved game, the start of a section and every step's input since. No windows (saving uses `MoveFileExA`) |
+| `engine/audio` | `Audio`: the sound archives, `audio.dat` and the options; `Mixer`: the voices, mixed into one stereo stream; `Soundscape`: what a level plays (`zJukeBox`, `zVoiceOver`, `zAmbientAudio`, `z3DAudio`) and the `Noise`s the fight reports. Its voice lines are timed in steps, not by the sound card |
 | `engine/menu` | `Menu`: screens, selection, drawing into a 640x480 `Image`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
-| `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`) |
+| `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`); `speaker`: `waveOut` on its own thread, silent in background mode |
 | `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]` |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
 
@@ -42,7 +44,7 @@ The level's still geometry goes into `World` once. Objects a script runs are lef
 keeps their models for posing, and `Battle::enter` adds the walls of destructibles, doors, blockers and buildings to
 `World` so they can be removed again (and the walls of a ruin added). Doors and buildings keep their light maps: the
 `Scene` makes an actor of each when it loads (`actor_of`, `fell`). Triggers, counters, timers and paths come from `Scene::placed()`, hidden objects included. Each step of 1/30 s: keys (or `Autopilot::step`, which returns the same keys and mouse counts), `Player::step`,
-`Battle::step`, then `Battle::visuals` says where to pose what.
+`Battle::step`, then `Battle::visuals` says where to pose what, and `Soundscape::step` gets `Battle::noises` and the new `Battle::numbers`. Sound is not part of the state a saved game rebuilds.
 
 `sz::Save::step` runs the two steps and writes the input down. A step depends on nothing but the state before it and
 the input (own random numbers, no clock), so loading a game plays the section's steps again without drawing. Anything
@@ -88,6 +90,7 @@ everywhere.
 | change how enemies or weapons behave | `engine/game/battle.cpp`, tested by `tests/test_battle.cpp` |
 | change what sets enemies off | `engine/game/messages.cpp` and the script's module, tested by `tests/test_battle.cpp` |
 | read another file format | `engine/assets/` |
+| change what something sounds like | `engine/game/battle.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, tested by `tests/test_audio.cpp` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
 | build and test | `tools/build.py`; format, lint, AddressSanitizer: `tools/check.ps1` |
 | update the pictures and the progress chart of the README | `tools/shots.ps1` with `docs/images/shots.txt`, `tools/progress.py` |

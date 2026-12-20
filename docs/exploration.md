@@ -168,7 +168,37 @@ Das Original hält sie ab `0x4e28c0`: 4x4-Matrix mit den Spalten rechts, oben, v
 
 ### Ton
 
-`.wv2` beginnt mit `WAV2`, danach unter anderem die Abtastrate (22050). Kompression: unbekannt. Sprache, Musik und Umgebung hängen daran.
+Die Archive unter `Data/`: `audio.zip` (Geräusche, `.wav` mit PCM), `ambient.zip` (Umgebung), `music.zip` (Musik) und `vo.zip` (Sprache), die letzten drei `.wv2`. `music.zip` und die Sprache liegen auf der CD getrennt, `tools/setup.py` holt sie mit (Sprache: Englisch).
+
+**`.wv2`** (belegt, aus `wDSound.dll` gelesen): IMA/DVI-ADPCM, 4 Bit je Wert, oberes Halbbyte zuerst. Kopf zu 28 Byte:
+
+| Offset | Inhalt |
+|---|---|
+| 0 | `WAV2` |
+| 4 | u32 Art: `0xC0000001` ADPCM, `0x80000001` PCM |
+| 8 | u32 Länge dekodiert |
+| 12 | u16 Kanäle, u16 Bits (16) |
+| 16 | u32 Abtastrate (11025 oder 22050) |
+| 20 | u32 Länge dekodiert, u32 Länge der Daten |
+
+Die Daten stehen in Blöcken zu 500 Byte, bei Stereo ist die erste Hälfte jedes Blocks links, die zweite rechts. Vorhersage und Index beginnen bei 0 und laufen über die Blöcke weiter. Der Decoder der Engine (`engine/assets/sound.cpp`) wurde auf allen 652 `.wv2` mit dem Decoder des Originals (Funktion bei `0x10001580`) verglichen: Wert für Wert gleich. Fünf Musikstücke tragen 47 Byte mehr Daten, als der Kopf angibt; die Engine hört bei der angegebenen Länge auf. Eine Aufnahme aus dem laufenden Original gibt es nicht (das Orakel sperrt den Ton): Mischung, Lautstärken und Entfernungen sind damit nicht verglichen.
+
+**Welcher Ton wann** (belegt: die Namen und Werte; vermutet: die Deutung der Zahlen, wo nichts anderes steht):
+
+- `SlaveZero.dat` nennt je Abschnitt die Geräusche (`FireSound`, `Death Sound`, `Step Sound`, `Ouch Sound 1` bis `4` ...). Die Modelle tragen Animationsereignisse (`left_step`, `right_step`, `step` ...), daran hängen die Schritte.
+- `audio.dat` hat je Ton `Volume` (Millibel), `MinDis`, `MaxDis`, `loop`; Einträge mit ` (2D)` gelten ohne Ort. `[Audio Manager] Base Volume` ist 400. Annahme der Engine: Verstärkung = 10^((Volume − Base Volume) / 2000), höchstens 1.
+- `szOptions.ini`, `[Audio]`: `Audio On`, `Music On`, `Ambient On`, `Music Volume`, `SFX Volume`.
+
+Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
+
+| Skript | Werte |
+|---|---|
+| `zJukeBox` | Wort 0 Startnummer, Wort 9 Stoppnummer, ab Byte 4 das Stück; läuft in Schleife |
+| `zVoiceOver` | Wort 0 Startnummer, Wort 1 Millibel, Wort 2 Rang (eine höhere Zahl unterbricht keine niedrigere), ab Byte 12 die Zeile, Wort 12 Nummer danach, Wort 13 Pause in Sekunden (float) |
+| `zAmbientAudio` | Wort 0 Startnummer (0: von Anfang an), Wort 2 volle Lautstärke bis, Wort 3 Hörweite, ab Byte 16 der Ton |
+| `z3DAudio` | Wort 0 Start, Wort 1 Stopp, ab Byte 8 der Ton, ab Byte 40 der Name des Objekts, von dem er kommt |
+
+Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch), zerstörte Objekte und Gebäude (`e_explosion_small_01`, `e_explosion_big_01`) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen und Donner, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
 
 ## Original-Programm
 
@@ -393,4 +423,4 @@ Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Me
 ## Offen
 
 - Innerer Aufbau der Chunks für Skriptwerte; der Octree der Regionen (206 bis 208), die Engine benutzt ein eigenes Raster.
-- Kompression von `.wv2`.
+- Ton gegen eine Aufnahme des Originals: Lautstärken, Entfernungen, Hall (Abschnitt "Ton").

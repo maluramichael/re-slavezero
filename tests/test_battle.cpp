@@ -127,7 +127,32 @@ void check_saved(const std::string& game_dir, const sz::Save& save, const Missio
     std::remove(path.c_str());
 }
 
+bool noisy(const sz::Battle& battle, const char* name, int loop) {
+    for (const sz::Noise& noise : battle.noises())
+        if (noise.name == name && noise.loop == loop) return true;
+    return false;
+}
+
 }  // namespace
+
+RE_TEST_DATA(battle_noises) {
+    Mission mission(game_dir);
+    const sz::Instance* start = mission.scene.find("player_start_1");
+    sz::Player player(start->matrix);
+    sz::Keys fire;
+    fire.fire = true;
+    mission.battle.step(mission.world, player, fire);
+    check(noisy(mission.battle, "w_avenger_gun_fire", 1), "the gun sounds while it is held");
+    mission.battle.step(mission.world, player, {});
+    check(noisy(mission.battle, "w_avenger_gun_fire", 0), "and once more when it is let go");
+    mission.battle.step(mission.world, player, {});
+    check(!noisy(mission.battle, "w_avenger_gun_fire", 0) && !noisy(mission.battle, "w_avenger_gun_fire", 1), "quiet");
+    mission.battle.send(5900);
+    mission.battle.step(mission.world, player, {});
+    bool heard = false;
+    for (const uint32_t number : mission.battle.numbers()) heard |= number == 5900;
+    check(heard, "the level's numbers are kept for the music");
+}
 
 #if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
 // Under AddressSanitizer and on the debug heap a step takes many times as long, and the whole mission runs past the
