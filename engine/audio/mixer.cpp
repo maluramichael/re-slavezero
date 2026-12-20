@@ -44,6 +44,11 @@ bool Mixer::playing(int id) const {
     return std::any_of(voices_.begin(), voices_.end(), [&](const Voice& v) { return v.id == id; });
 }
 
+void Mixer::pause(bool paused) {
+    const std::lock_guard<std::mutex> held(lock_);
+    paused_ = paused;
+}
+
 size_t Mixer::voices() const {
     const std::lock_guard<std::mutex> held(lock_);
     return voices_.size();
@@ -51,6 +56,10 @@ size_t Mixer::voices() const {
 
 void Mixer::mix(int16_t* out, size_t frames) {
     const std::lock_guard<std::mutex> held(lock_);
+    if (paused_) {
+        std::fill(out, out + frames * 2, int16_t{0});
+        return;
+    }
     sum_.assign(frames * 2, 0.0f);
     for (Voice& voice : voices_) {
         const Sound& sound = *voice.sound;

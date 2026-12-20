@@ -215,7 +215,8 @@ RE_TEST_DATA(app_player_walks) {
 }
 
 // Started without anything but the game folder, the program shows the menu; mouse moves and keys go to its window as
-// messages, the way Windows delivers real input.
+// messages, the way Windows delivers real input. The menu of a mission saves into a slot, loads it, resumes and quits;
+// a second start loads from the main menu.
 RE_TEST_DATA(app_autopilot_new_game_and_quit) {
     // The game is DPI aware: without this, on a scaled desktop Windows scales the pointer positions posted to it.
     // Loaded by name, as the game does: it does not exist on XP.
@@ -223,45 +224,98 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
     if (const auto aware =
             reinterpret_cast<SetAware>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDPIAware")))
         aware();
-    DeleteFileA((exe_dir() + "slavezero.log").c_str());
-    const PROCESS_INFORMATION process = start_game("-data \"" + game_dir + "\" -background");
-    check(logged("screen: main New Game"), "starts in the main menu");
-    Search search = {process.dwProcessId, nullptr};
-    EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
-    check(search.window != nullptr, "game window found");
+    DeleteFileA((exe_dir() + "slavezero.sav").c_str());
+    for (int i = 1; i <= 99; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "savegame%02d.sav", i);
+        DeleteFileA((exe_dir() + name).c_str());
+    }
 
+    Search search = {0, nullptr};
+    const auto start = [&] {
+        DeleteFileA((exe_dir() + "slavezero.log").c_str());
+        const PROCESS_INFORMATION process = start_game("-data \"" + game_dir + "\" -background");
+        check(logged("screen: main New Game"), "starts in the main menu");
+        search = {process.dwProcessId, nullptr};
+        EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
+        check(search.window != nullptr, "game window found");
+        return process;
+    };
     const auto move = [&](int x, int y) { PostMessageW(search.window, WM_MOUSEMOVE, 0, MAKELPARAM(x, y)); };
-    const auto key = [&](int code) { PostMessageW(search.window, WM_KEYDOWN, static_cast<WPARAM>(code), 0); };
+    const auto key = [&](int code, int times = 1) {
+        for (int i = 0; i < times; ++i) PostMessageW(search.window, WM_KEYDOWN, static_cast<WPARAM>(code), 0);
+    };
+    const auto finish = [&](const PROCESS_INFORMATION& process) {
+        int foreground = 0;
+        const DWORD code = finish_game(process, foreground);
+        check(code == 0, "exit code " + std::to_string(code));
+        check(foreground == 0, "never in the foreground");
+        check(logged("quit from the menu"), "ended by the menu");
+    };
+    const auto quit_from_the_mission = [&](int pauses) {
+        key(VK_ESCAPE);
+        check(logged("screen: pause Resume Game", pauses), "Esc opens the menu");
+        key(VK_UP);
+        check(logged("screen: pause Quit"), "up from the first is the last");
+        key(VK_RETURN);
+        check(logged("screen: confirm NO"), "quit asks first");
+        key(VK_LEFT);
+        check(logged("screen: confirm YES"), "yes");
+        key(VK_RETURN);
+    };
+
+    PROCESS_INFORMATION process = start();
     if (search.window) {
         key(VK_RETURN);
         check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
         key(VK_RETURN);
         check(logged("screen: mission"), "the mission starts");
-        // Saved while playing, then loaded right away and, after leaving, from the menu.
         check(logged("level m01_a: "), "the level is there");
         key(VK_F5);
         check(logged("game saved: m01_a, "), "F5 saves");
         key(VK_F9);
         check(logged("game loaded: m01_a, "), "F9 loads");
+
         key(VK_ESCAPE);
-        check(logged("mission left"), "Esc leads back to the menu");
+        check(logged("screen: pause Resume Game"), "Esc opens the menu of the mission");
+        key(VK_DOWN, 4);
+        check(logged("screen: pause Save Game"), "save game");
+        key(VK_RETURN);
+        check(logged("screen: save list Save row 0"), "the list with a new save");
+        key(VK_RETURN);
+        check(logged("game saved: m01_a, ", 2), "saved into a slot, and back in the game");
+        check(content(exe_dir() + "savegame01.sav").rfind("slavezero-save", 0) == 0, "the slot's file");
+
+        key(VK_ESCAPE);
+        check(logged("screen: pause Resume Game", 2), "the menu again");
+        key(VK_DOWN, 3);
+        key(VK_RETURN);
+        check(logged("screen: load list Load Game row 0"), "the load list, the quick save first");
+        key(VK_DOWN);
+        check(logged("screen: load list Load Game row 1"), "the slot");
+        key(VK_RETURN);
+        check(logged("game loaded: m01_a, ", 2), "the slot is loaded");
+
+        key(VK_ESCAPE);
+        check(logged("screen: pause Resume Game", 3), "and the menu");
+        key(VK_ESCAPE);
+        check(logged("screen: mission", 3), "resumed");
+        key(VK_RETURN);
+        check(logged("player "), "the game takes keys again");
+        quit_from_the_mission(4);
+    }
+    finish(process);
+
+    process = start();
+    if (search.window) {
         move(320, 188);
         check(logged("screen: main Load Game"), "the pointer selects load game");
         key(VK_RETURN);
-        check(logged("game loaded: m01_a, ", 2), "the saved game starts");
-        key(VK_ESCAPE);
-        check(logged("mission left", 2), "and Esc leads back from it");
-        move(320, 335);
-        check(logged("screen: main Quit"), "the pointer selects quit");
+        check(logged("screen: load list Load Game row 0"), "the list from the main menu");
+        key(VK_DOWN);
         key(VK_RETURN);
-        check(logged("screen: confirm NO"), "quit asks first");
-        move(282, 262);
-        check(logged("screen: confirm YES"), "the pointer selects yes");
-        key(VK_RETURN);
+        check(logged("game loaded: m01_a, "), "the saved game starts");
+        quit_from_the_mission(1);
     }
-    int foreground = 0;
-    const DWORD code = finish_game(process, foreground);
-    check(code == 0, "exit code " + std::to_string(code));
-    check(foreground == 0, "never in the foreground");
-    check(logged("quit from the menu"), "ended by the menu");
+    finish(process);
 }

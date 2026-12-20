@@ -357,6 +357,26 @@ RE_TEST(battle_save_file) {
     std::remove(path.c_str());
 }
 
+RE_TEST(battle_save_slots) {
+    const std::string folder = exe_dir() + "slot-test\\";
+    CreateDirectoryA(folder.c_str(), nullptr);
+    for (const std::string& path : sz::saved_slots(folder)) std::remove(path.c_str());
+    check(sz::free_slot(folder) == folder + "savegame01.sav", "the first name");
+    check(sz::Save("m01_a", sz::Arms(), false).write(folder + "savegame02.sav"), "written");
+    check(sz::Save("m01_b", sz::Arms(), false).write(sz::free_slot(folder)), "written into the gap");
+    const std::vector<std::string> slots = sz::saved_slots(folder);
+    check(slots.size() == 2 && slots[0] == folder + "savegame01.sav" &&
+              sz::free_slot(folder) == folder + "savegame03.sav",
+          "by number");
+    const std::map<std::string, std::string> levels = {{"m01_A", "Comm Tower A"}};
+    const std::string title = sz::save_title(folder + "savegame02.sav", levels);
+    check(title.rfind("Comm Tower A ", 0) == 0 && title.size() > 24 && title.back() == 'M', "named: " + title);
+    check(sz::save_title(folder + "savegame01.sav", levels).rfind("m01_b ", 0) == 0, "without a name the file's");
+    check(sz::save_title(folder + "none.sav", levels).empty(), "no saved game, no title");
+    for (const std::string& path : slots) std::remove(path.c_str());
+    RemoveDirectoryA(folder.c_str());
+}
+
 RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {
     Mission mission(game_dir, "m01_b");
     sz::Battle& battle = mission.battle;

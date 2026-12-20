@@ -19,6 +19,8 @@ public:
     int play(std::shared_ptr<const Sound> sound, float gain, float pan = 0, bool loop = false);
     void set(int voice, float gain, float pan);
     void stop(int voice);
+    // Silence, and every voice stays where it is.
+    void pause(bool paused);
     bool playing(int voice) const;
     size_t voices() const;
     // The next `frames` moments, left and right behind each other.
@@ -36,6 +38,7 @@ private:
     std::vector<Voice> voices_;
     std::vector<float> sum_;
     int ids_ = 0;
+    bool paused_ = false;
 };
 
 }  // namespace sz

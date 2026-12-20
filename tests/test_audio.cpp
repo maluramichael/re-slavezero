@@ -86,6 +86,13 @@ RE_TEST(audio_mixer) {
     mixer.play(tone({30000}), 1);
     mixer.mix(out, 1);
     check(out[0] == 32767, "clipped, not wrapped");
+    mixer.play(tone({7, 8}), 1);
+    mixer.pause(true);
+    mixer.mix(out, 1);
+    check(out[0] == 0 && mixer.voices() == 1, "paused: silent, and the voice waits");
+    mixer.pause(false);
+    mixer.mix(out, 1);
+    check(out[0] == 7, "where it was");
 }
 
 RE_TEST_DATA(audio_all_sounds) {

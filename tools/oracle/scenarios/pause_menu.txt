@@ -1,0 +1,33 @@
+# The menu in a mission (r_gameMenuIncludeRegion), its save and load lists and their questions. <frame> <command> [arguments]
+# The first click skips the camera scene. In the lists the arrow keys and Tab move, the mouse button does nothing.
+level m01_a
+700 down 1
+706 up 1
+1100 shot game
+1110 key 27
+1200 shot pause
+1210 move 320 256
+1230 key 13
+1330 shot save_empty
+1340 key 13
+1450 key 27
+1500 move 320 256
+1530 key 13
+1640 move 450 91
+1700 key 40
+1760 shot save_slot
+1810 move 226 154
+1880 key 13
+1950 shot overwrite
+1960 move 282 262
+2060 key 13
+2160 key 27
+2250 key 38
+2290 key 13
+2400 shot load
+2410 key 40
+2460 key 9
+2510 shot load_delete
+2520 key 13
+2600 shot deleted
+2601 quit

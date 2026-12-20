@@ -20,6 +20,7 @@ Graphics | Effects: shots, impacts and other destroyed objects | -
 Graphics | Any resolution, scaling, fullscreen | -
 
 Interface | Main menu and new game | menu_screens,menu_picture_like_original,app_autopilot_new_game_and_quit
+Interface | Menu in a mission with save slots | menu_pause_and_lists,menu_pause_picture_like_original,battle_save_slots,app_autopilot_new_game_and_quit
 Interface | HUD: health, ammunition and sight | battle_hud_shows_the_arms
 Interface | HUD: generator health bar | battle_generator_has_a_health_bar
 Interface | HUD: boss arrows | -

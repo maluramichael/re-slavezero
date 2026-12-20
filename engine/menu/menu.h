@@ -1,5 +1,5 @@
-// The main menu of the original, its 2D parts (the scene behind it is scene/scene.h): entries, their submenus and the
-// quit question. Draws a 640x480 picture from the files of the installed game.
+// The menus of the original, their 2D parts (the scene behind them is scene/scene.h): the main menu, the menu of a
+// mission, the lists of saved games and their questions. Draws a 640x480 picture from the files of the installed game.
 #pragma once
 #include <string>
 #include <vector>
@@ -9,7 +9,11 @@
 
 namespace sz {
 
-enum class Screen { Main, Difficulty, Options, Confirm, Mission };
+// Mission: the menu is gone, the game is on.
+enum class Screen { Main, Difficulty, Options, Confirm, Mission, Pause, SaveList, LoadList };
+
+// What the player asked for; the program does it (take_pick).
+enum class Pick { None, NewGame, Load, Save, Delete, Resume, Restart };
 
 const char* screen_name(Screen screen);
 
@@ -20,45 +24,72 @@ public:
     // Throws std::runtime_error if the game folder lacks a file.
     explicit Menu(const std::string& game);
 
+    void title();  // back to the main menu
+    void pause();  // the menu of a mission
+    // What the lists show: the titles of the named saved games and of the quick save (empty: there is none). Without
+    // `can_save` nothing can be saved (the player is dead).
+    void set_slots(std::vector<std::string> saves, std::string quick = {}, bool can_save = true);
+
     void move(int x, int y);
     void click(int x, int y);
-    void activate();  // the selected entry
+    void select(int by);  // the next row of a list, else the next entry
+    void tab(int by);     // the next button of a list, else the next entry
+    void activate();      // the selected entry
     void back();
     void step();    // one frame of the colour fade
     void settle();  // ends all fades
-    // `background` fills what the menu leaves free: black, or kClear to let a scene below show.
+    // `background` fills what the menu leaves free: black, or backdrop() to let a scene below show.
     void render(Image& out, bool cursor, uint32_t background = 0) const;
+    // The scene shows through: all of it behind the main menu, darkened while a mission is paused.
+    uint32_t backdrop() const;
 
     Screen screen() const { return screen_; }
     const std::string& selected_label() const;
     bool quit() const { return quit_; }
-    // Whether the mission screen came up to load the saved game.
-    bool loading() const { return loading_; }
+    // The last request, once.
+    Pick take_pick();
+    // Of the last Load, Save or Delete: the index in the saves of set_slots; -1: a new one (Save), the quick save.
+    int slot() const { return slot_; }
+    int row() const { return row_; }  // of a list
 
 private:
     struct Entry {
         std::string label;  // key of the text, without prefix
         std::string help;
         std::string text;
-        float x = 0, y = 0;  // centre on screen
-        float glow = 0;      // 0 plain, 1 selected
+        float x = 0, y = 0;  // centre on screen, or the right edge
+        bool right = false;
+        float glow = 0;  // 0 plain, 1 selected
     };
 
     void show(Screen screen);
+    void ask(const std::string& question, Screen from);
+    void leave(Pick pick);
+    void start(Screen list);
     std::vector<Entry>& entries();
     const std::vector<Entry>& entries() const;
+    bool listing() const { return screen_ == Screen::SaveList || screen_ == Screen::LoadList; }
+    bool enabled(const Entry& entry) const;
+    int rows() const;
+    int slot_of_row() const;
+    int first_row() const;
     int hit(int x, int y) const;
+    int hit_row(int x, int y) const;
     float width(const std::string& text, float scale) const;
     void write(Image& out, const std::string& text, float x, float y, float sx, float sy, uint32_t color) const;
+    void list(Image& out, Screen screen) const;
 
     Font font_;
     Texture glyphs_, logo_, legal_, panel_;
-    std::vector<Entry> main_, difficulty_, options_, confirm_;
-    std::string question_;
-    Screen screen_ = Screen::Main;
-    int selected_ = 0;
+    std::vector<Entry> main_, difficulty_, options_, confirm_, pause_, save_list_, load_list_;
+    std::vector<std::string> saves_;
+    std::string quick_, new_save_, question_, sure_, overwrite_;
+    Screen screen_ = Screen::Main, from_ = Screen::Main;  // from_: below the question
+    Pick pick_ = Pick::None;
+    int selected_ = 0, row_ = 0, slot_ = -1;
     int mouse_x_ = kWidth / 2, mouse_y_ = kHeight / 2;
-    bool quit_ = false, loading_ = false;
+    bool quit_ = false, paused_ = false, on_rows_ = false, can_save_ = true;
+    bool saving_ = false;  // the list is the one to save into
 };
 
 }  // namespace sz

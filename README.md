@@ -24,7 +24,8 @@ The main menu works, and the first mission runs from its start through the level
 - fighting in the first mission: machine gun, energy weapon, rockets, fist and stomp, enemies that shoot back, pickups, destructible objects and the HUD, with values from your copy of the game. Enemy behaviour is simplified
 - the flow of the first mission: triggers, doors, collapsing buildings, generators with a health bar, the change to the second level, the screens for victory and death
 - the mini boss of the first mission with its rail gun, sabre and shield, plus the walker and the cars in the second level
-- one saved game: quick save and quick load, a save of its own at each new section, and Load Game in the menu
+- the menu of a mission (resume, restart, new game, load, save, quit) with named save slots, asking before one is written over or deleted, compared with pictures of the original
+- quick save and quick load, and a save of its own at each new section
 - an autopilot that plays the whole first mission from the start to victory, with the same key and mouse input a player has
 - the levels of all missions with textures, light maps and models, also seen through a free camera
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
@@ -67,9 +68,9 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
 ```
 
-In the menu the mouse selects, Enter or a click activates, Esc goes back.
+In the menu the mouse or the arrow keys select, Tab moves between the buttons of a list, Enter or a click activates, Esc goes back.
 
-In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc goes back to the menu. Ctrl+6 saves and Ctrl+7 loads, with modern controls also F5 and F9. The game is also saved when a new section starts, and Load Game in the menu takes it. There is one saved game, `slavezero.sav` next to the program.
+In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc opens the menu of the mission, where the game can be saved into named slots and loaded again. Ctrl+6 quick saves and Ctrl+7 loads that, with modern controls also F5 and F9. The quick save is also written when a new section starts, and the load list shows it first. Saves lie next to the program: `slavezero.sav` and `savegame01.sav` to `savegame99.sav`.
 
 `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
 

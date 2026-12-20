@@ -219,7 +219,18 @@ Stand 18.12.2026, gemessen an Bildern des Originals (`oracle.md`), umgesetzt in 
 - Farben (`zButton.dll`, an Pixeln geprüft): gewählt (0,2 | 0,9 | 0), nicht gewählt (0 | 0,25 | 0), Hilfetext (0,2 | 1 | 0), Frage rot. Der Wechsel geht je Bild um ein Drittel zum Ziel.
 - Maus wählt, Enter löst aus. Neues Spiel führt zur Schwierigkeit (Easy, Medium, Hard, Back), Beenden fragt nach (vorgewählt "No"). Die Tafel dahinter ist die Farbe aus `i_menu_dialogback.tex`.
 - Logo und Rechtszeile sind im Original Objekte der Szene; die Engine zeichnet `i_logo_infogrames_small.tex` und `i_legal.tex` flach an den gemessenen Stellen.
-- Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Multiplayer" und die drei Seiten der Optionen sind ohne Funktion. "Load Game" lädt den einen Spielstand (Abschnitt "Speichern und Laden").
+- Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Multiplayer" und die drei Seiten der Optionen sind ohne Funktion. "Load Game" öffnet die Ladeliste (Abschnitt "Menü im Spiel und Listen der Plätze").
+
+## Menü im Spiel und Listen der Plätze
+
+Stand 20.12.2026, gemessen an Bildern des Originals (Szenario `pause_menu`), umgesetzt in `engine/menu/`.
+
+- Die Objekte stehen in `r_gameMenuIncludeRegion.reg` der Missionen (`main_*`, `save_game*`, `load_game*`, `*_listbox`, `menu_origin`).
+- Einträge: Resume Game, Restart Level, New Game, Load Game, Save Game, Multiplayer, Options, Quit, mittig, mit Hilfetext. Das Spiel dahinter ist stark abgedunkelt (gemessen 7 bis 27 % der Helligkeit), ohne HUD.
+- Listen: rechts der Kasten (x 283 bis 629, y 57 bis 362) mit 13 Zeilen im Abstand 23,33, links rechtsbündig "Save" bzw. "Load Game", "Delete", "Back". Die Speicherliste beginnt mit der Zeile "NEW SAVE" auf dunkelgrünem Balken. Eine Zeile ist Levelname (`SlaveZero.dat`, `Mission Chunk Names`), Datum und Uhrzeit.
+- Vor dem Überschreiben fragt das Original "OVERWRITE SAVED GAME?" (vorgewählt "NO"), vor dem Löschen in der Speicherliste "ARE YOU SURE?".
+- In den Listen wirken im Original nur die Tasten: Pfeile und Tab, die Maustaste tut nichts.
+- Abweichungen der Engine: Die Ladeliste fragt vor dem Löschen auch (das Original löscht dort sofort). Ein Mausklick wählt Zeilen und Knöpfe. Das Menü beginnt immer auf "Resume Game" (das Original merkt sich den letzten Eintrag), es dunkelt fest auf 25 % ab, Ton und Musik halten an. "Multiplayer" und "Options" sind ohne Funktion, "Quit" beendet das Programm.
 
 ## Spielfigur, Kollision und Kamera
 
@@ -412,13 +423,13 @@ Aus dem Original (belegt, aus den Skript-DLLs, dem Programm und `strings.dat` ge
 
 So macht es die Engine:
 
-- Ein Spielstand `slavezero.sav` neben dem Programm. Strg+6 speichert, Strg+7 lädt (dass die Codes Windows-Tastencodes sind, ist angenommen), mit modernen Tasten auch F5 und F9. "Load Game" im Hauptmenü lädt ihn.
+- Neben dem Programm liegen der Schnellspielstand `slavezero.sav` und die benannten Plätze `savegame01.sav` bis `savegame99.sav`. Strg+6 speichert schnell, Strg+7 lädt (dass die Codes Windows-Tastencodes sind, ist angenommen), mit modernen Tasten auch F5 und F9. Die Plätze füllt und lädt das Menü; der Schnellspielstand steht in der Ladeliste oben als "QUICK: ...". Datum und Uhrzeit einer Zeile sind die der Datei.
 - Von selbst gespeichert wird, wenn ein neuer Abschnitt erreicht ist. Tot oder auf dem Endbild wird nicht gespeichert.
 - In der Datei stehen der Anfang des Abschnitts (Level, Waffen, Munition, Leben, Ansicht) und je Schritt die Eingaben: Tasten und Blickrichtung. Beim Laden spielt die Engine sie ohne Bild erneut ab. Das geht, weil ein Schritt nur vom Stand davor und den Eingaben abhängt (eigene Zufallszahlen, keine Uhr). So braucht kein Objekt eigenen Speichercode, und neues Verhalten ist von selbst dabei.
 - Endet das Abspielen nicht an der gespeicherten Stelle und mit dem gespeicherten Leben, beginnt der Abschnitt von vorn. Das trifft Spielstände, die eine ältere Fassung der Engine geschrieben hat.
 - Grenze: Das Laden dauert umso länger, je länger der Abschnitt gespielt wurde.
 
-Fehlt gegenüber dem Original: das Menü im Spiel und die Liste der Plätze (#5455). Die Dateien des Originals liest die Engine nicht.
+Die Dateien des Originals liest die Engine nicht.
 
 ## Kampf
 

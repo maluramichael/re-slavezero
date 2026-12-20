@@ -61,8 +61,8 @@ sz::Image read_bmp(const std::string& path) {
 
 // Of the pixels the menu lights up, the share the original has in nearly the same colour. The menu is drawn without
 // the scene behind it, so dark pixels are not compared.
-void compare(sz::Menu& menu, const std::string& name) {
-    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/menu-1/" + name + ".bmp");
+void compare(sz::Menu& menu, const std::string& name, const std::string& run = "menu-1") {
+    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/" + run + "/" + name + ".bmp");
     check(!original.pixels.empty(), name + ": picture of the original");
     if (original.pixels.empty()) return;
     menu.settle();
@@ -137,17 +137,17 @@ RE_TEST_DATA(menu_screens) {
     at(sz::Screen::Difficulty, "Easy");
     menu.activate();
     at(sz::Screen::Mission, "");
-    check(!menu.loading(), "a new game loads nothing");
-    menu.back();
-    menu.move(320, 188);
-    at(sz::Screen::Main, "Load Game");
-    menu.activate();
-    at(sz::Screen::Mission, "");
-    check(menu.loading(), "load game asks for the saved one");
+    check(menu.take_pick() == sz::Pick::NewGame && menu.take_pick() == sz::Pick::None, "asked once for a new game");
     sz::Image empty;
     menu.render(empty, true);
     check(std::all_of(empty.pixels.begin(), empty.pixels.end(), [](uint32_t p) { return p == 0; }), "empty mission");
-    menu.back();
+    menu.title();
+    menu.move(320, 188);
+    at(sz::Screen::Main, "Load Game");
+    menu.activate();
+    at(sz::Screen::LoadList, "Back");  // nothing saved yet: nothing to load or delete
+    menu.activate();
+    at(sz::Screen::Main, "New Game");
     menu.move(320, 335);
     menu.activate();
     at(sz::Screen::Confirm, "NO");
@@ -159,7 +159,118 @@ RE_TEST_DATA(menu_screens) {
     check(menu.quit(), "yes quits");
 }
 
+RE_TEST_DATA(menu_pause_and_lists) {
+    sz::Menu menu(game_dir);
+    const auto at = [&](sz::Screen screen, const char* label, const char* what) {
+        check(menu.screen() == screen && menu.selected_label() == label,
+              std::string(what) + ": expected " + sz::screen_name(screen) + " " + label + ", got " +
+                  sz::screen_name(menu.screen()) + " " + menu.selected_label());
+    };
+    const auto choose = [&](int entry) {  // of the menu of a mission, from its first
+        menu.pause();
+        for (int i = 0; i < entry; ++i) menu.select(1);
+        menu.activate();
+    };
+    const auto yes = [&] {
+        menu.tab(-1);
+        menu.activate();
+    };
+
+    menu.pause();
+    at(sz::Screen::Pause, "Resume Game", "Esc opens the menu");
+    menu.move(320, 240);
+    at(sz::Screen::Pause, "Resume Game", "the pointer put to the middle selects nothing");
+    menu.back();
+    check(menu.screen() == sz::Screen::Mission && menu.take_pick() == sz::Pick::Resume, "Esc again resumes");
+
+    menu.set_slots({});
+    choose(4);
+    at(sz::Screen::SaveList, "Save", "the save list");
+    menu.tab(1);
+    at(sz::Screen::SaveList, "Back", "nothing to delete on the new one");
+    menu.tab(1);
+    menu.activate();
+    check(menu.take_pick() == sz::Pick::Save && menu.slot() == -1, "a new save asks nothing");
+
+    menu.set_slots({"A", "B"}, "QUICK: C");
+    choose(4);
+    menu.select(1);
+    menu.activate();
+    at(sz::Screen::Confirm, "NO", "asks before it writes over one");
+    menu.activate();
+    at(sz::Screen::SaveList, "Save", "no");
+    check(menu.take_pick() == sz::Pick::None && menu.row() == 1, "and nothing is written");
+    menu.activate();
+    yes();
+    check(menu.take_pick() == sz::Pick::Save && menu.slot() == 0, "yes writes over the first");
+
+    choose(4);
+    menu.click(400, 115);  // the third row
+    check(menu.row() == 2, "a click takes a row");
+    menu.tab(1);
+    menu.activate();
+    at(sz::Screen::Confirm, "NO", "asks before it deletes");
+    yes();
+    at(sz::Screen::SaveList, "Save", "stays in the list");
+    check(menu.take_pick() == sz::Pick::Delete && menu.slot() == 1, "deletes the second");
+    menu.set_slots({"A"}, "QUICK: C");
+    check(menu.row() == 1, "the row stays inside the shorter list");
+    menu.back();
+    at(sz::Screen::Pause, "Resume Game", "Esc leads out of the list");
+
+    choose(3);
+    at(sz::Screen::LoadList, "Load Game", "the load list");
+    menu.activate();
+    check(menu.take_pick() == sz::Pick::Load && menu.slot() == -1, "first the quick save");
+    choose(3);
+    menu.select(1);
+    menu.activate();
+    check(menu.take_pick() == sz::Pick::Load && menu.slot() == 0, "then the saves");
+
+    menu.set_slots({"A"}, {}, false);
+    choose(4);
+    at(sz::Screen::SaveList, "Back", "dead: nothing to save");
+    choose(1);
+    check(menu.take_pick() == sz::Pick::Restart, "restart level");
+    choose(2);
+    at(sz::Screen::Difficulty, "Easy", "new game");
+    menu.back();
+    at(sz::Screen::Pause, "Resume Game", "back to the menu of the mission");
+    choose(6);
+    menu.back();
+    at(sz::Screen::Pause, "Resume Game", "options and back");
+    choose(7);
+    yes();
+    check(menu.quit(), "quit");
+}
+
 // Needs the game data and the pictures of the original; the frame's macros name only one of the two.
+RE_TEST_CASE_(menu_pause_picture_like_original, true, SLAVEZERO_ORACLE) {
+    sz::Menu menu(game_dir);
+    // The states of tools/oracle/scenarios/pause_menu.txt, with its one saved game.
+    const std::string run = "pause_menu-1", saved = "COMM TOWER A 1/1/0 1:00.00AM";
+    const auto choose = [&](int entry) {
+        menu.pause();
+        for (int i = 0; i < entry; ++i) menu.select(1);
+        menu.activate();
+    };
+    menu.pause();
+    compare(menu, "pause", run);
+    menu.set_slots({});
+    choose(4);
+    compare(menu, "save_empty", run);
+    menu.set_slots({saved});
+    choose(4);
+    menu.select(1);
+    compare(menu, "save_slot", run);
+    menu.activate();
+    compare(menu, "overwrite", run);
+    choose(3);
+    compare(menu, "load", run);
+    menu.tab(1);
+    compare(menu, "load_delete", run);
+}
+
 RE_TEST_CASE_(menu_picture_like_original, true, SLAVEZERO_ORACLE) {
     sz::Menu menu(game_dir);
     // The same way as tools/oracle/scenarios/menu.txt.

@@ -4,6 +4,7 @@
 // ponytail: loading plays the section again (a second or so for ten minutes of play), and after a change of the rules
 // it no longer ends where it did: then the section starts anew. Write the state itself once either hurts.
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -49,5 +50,13 @@ private:
     Vec3 end_;  // where the player stood after the last step, and with what
     float end_health_ = 0;
 };
+
+// The named saved games in `folder` (ending in a slash), savegame01.sav to savegame99.sav, by number.
+std::vector<std::string> saved_slots(const std::string& folder);
+// The first of those names that is still free; empty: all are taken.
+std::string free_slot(const std::string& folder);
+// As the lists of the menu name a saved game: the mission as `levels` (SlaveZero.dat, "Mission Chunk Names") calls it,
+// then when the file was written. Empty: not a saved game.
+std::string save_title(const std::string& path, const std::map<std::string, std::string>& levels);
 
 }  // namespace sz

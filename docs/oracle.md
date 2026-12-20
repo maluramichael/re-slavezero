@@ -76,6 +76,8 @@ Belegt:
 
 - `menu` (Hauptmenü `m00_startup`, Maus auf "Options", Optionsmenü, Schwierigkeit, Rückfrage beim Beenden) und `m01_a` (Ladebild, Eröffnungsszene, Spielbeginn, einige Schritte vorwärts): alle neun Bilder in zwei Läufen Byte für Byte gleich, auf demselben Rechner. Der Testfall `menu_picture_like_original` vergleicht die Menübilder der Engine mit `menu-1`; fehlen sie, wird er als übersprungen gemeldet.
 
+- `pause_menu` (Menü im Spiel, Speichern auf einen Platz, Rückfrage, Ladeliste, Löschen): alle Bilder in zwei Läufen Byte für Byte gleich. Die Listen des Originals reagieren nur auf Pfeiltasten und Tab, nicht auf die Maustaste. Der Testfall `menu_pause_picture_like_original` vergleicht die Engine mit `pause_menu-1`.
+
 Offen:
 
 - Ob ein anderer Rechner dieselben Pixel liefert, ist nicht geprüft.

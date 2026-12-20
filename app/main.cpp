@@ -2,11 +2,12 @@
 //               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
-// the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front),
-// right mouse rockets, F stomps, C changes to the energy weapon. A mission that is over leads to the next one, or
-// after victory or death back to the menu (-level: the program ends). Ctrl+6 saves the game and Ctrl+7 loads it, as in
-// the original (modern controls: F5 and F9 too); it is also saved when a section of a mission is reached. There is one
-// saved game, slavezero.sav next to the program; "Load Game" in the menu takes it.
+// the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front), right
+// mouse rockets, F stomps, C changes to the energy weapon. Esc opens the menu of the mission (resume, restart, new
+// game, load, save, options, quit). A mission that is over leads to the next one, or after victory or death back to
+// the main menu (-level: the program ends). Ctrl+6 quick saves and Ctrl+7 loads that, as in the original (modern
+// controls: F5 and F9 too); it is also saved when a section of a mission is reached. Next to the program lie the quick
+// save, slavezero.sav, and the named saves of the menu's lists, savegame01.sav to savegame99.sav.
 // -autopilot lets the engine's autopilot play instead; it plays the first <seconds> without drawing, then on the screen
 // (or one frame with -shot), through every section of the first mission. -controls classic takes the file as it is;
 // modern (default) also jumps with space and looks up when the mouse goes up. With -camera a free camera flies instead:
@@ -170,6 +171,8 @@ void shoot(sz::Window& window, sz::Renderer& renderer, const sz::Scene* scene, c
 // Every change of screen or selection goes to the log: tests follow the program there.
 void report(const sz::Menu& menu, std::string& last) {
     std::string now = std::string("screen: ") + sz::screen_name(menu.screen()) + " " + menu.selected_label();
+    if (menu.screen() == sz::Screen::SaveList || menu.screen() == sz::Screen::LoadList)
+        now += " row " + std::to_string(menu.row());
     if (now != last) re::log_line("%s", now.c_str());
     last = std::move(now);
 }
@@ -355,29 +358,78 @@ std::string save_path() {
     return exe_folder() + "slavezero.sav";
 }
 
-// The saved game, if there is one.
-std::unique_ptr<sz::Save> saved_game() {
+// The saved game in `path`, if there is one.
+std::unique_ptr<sz::Save> saved_game(const std::string& path = save_path()) {
     auto save = std::make_unique<sz::Save>();
-    if (!save->read(save_path())) {
+    if (!save->read(path)) {
         re::log_line("no saved game");
         return nullptr;
     }
     return save;
 }
 
-void write_save(const sz::Save& save, sz::Battle& battle, const char* message) {
-    const bool written = save.write(save_path());
+void write_save(const sz::Save& save, sz::Battle& battle, const char* message, const std::string& path = save_path()) {
+    const bool written = !path.empty() && save.write(path);
     re::log_line(written ? "game saved: %s, %zu steps" : "cannot save the game: %s, %zu steps", save.level().c_str(),
                  save.steps());
     battle.say(written ? message : "SAVE_GAME_FAILURE_MESSAGE");
 }
 
-// The player in a mission, until it is over, until Esc or until the window closes. The game runs in steps of a
-// thirtieth of a second; between two of them the mech and the camera are drawn on the way. `level` is the name of the
-// mission, `autopilot` the seconds the autopilot still plays unseen. A `load` is played again first; quick load puts
-// one there. Returns the mission that follows or is to be loaded, empty: none.
+// Hands the lists of the menu the saved games that are there.
+void offer_saves(sz::Menu& menu, const std::string& game, bool can_save) {
+    sz::ZipArchive tables(game + "/Data/dat.zip");
+    const sz::Dat dat = sz::read_dat(tables.read("SlaveZero.dat"));
+    const auto names = dat.find("Mission Chunk Names");
+    const std::map<std::string, std::string> levels =
+        names == dat.end() ? std::map<std::string, std::string>() : names->second;
+    std::vector<std::string> titles;
+    for (const std::string& path : sz::saved_slots(exe_folder())) {
+        const std::string title = sz::save_title(path, levels);
+        titles.push_back(title.empty() ? "?" : title);  // keeps its place, so that it can be deleted
+    }
+    const std::string quick = sz::save_title(save_path(), levels);
+    menu.set_slots(std::move(titles), quick.empty() ? quick : "QUICK: " + quick, can_save);
+}
+
+// The file of the list's slot; -1: the quick save.
+std::string slot_file(int slot) {
+    const std::vector<std::string> slots = sz::saved_slots(exe_folder());
+    return slot >= 0 && slot < static_cast<int>(slots.size()) ? slots[static_cast<size_t>(slot)] : save_path();
+}
+
+// A key or the mouse in the menu.
+void steer(sz::Menu& menu, const sz::Input& input) {
+    if (input.kind == sz::Input::Kind::Move)
+        menu.move(input.x, input.y);
+    else if (input.kind == sz::Input::Kind::Click)
+        menu.click(input.x, input.y);
+    else if (input.kind == sz::Input::Kind::KeyUp)
+        return;
+    else if (input.key == VK_RETURN)
+        menu.activate();
+    else if (input.key == VK_ESCAPE)
+        menu.back();
+    else if (input.key == VK_UP || input.key == VK_DOWN)
+        menu.select(input.key == VK_UP ? -1 : 1);
+    else if (input.key == VK_LEFT || input.key == VK_RIGHT || input.key == VK_TAB)
+        menu.tab(input.key == VK_LEFT ? -1 : 1);
+}
+
+// What goes with the player from one section to the next, besides the mission.
+struct Session {
+    sz::Menu* menu = nullptr;                      // comes up on Esc; without (-level) Esc ends
+    std::unique_ptr<sz::Save> load;                // to be played again first
+    const char* says = "QUICK_LOAD_GAME_MESSAGE";  // once it is, nullptr: nothing
+    bool fresh = false;                            // the menu asked for a new game: nothing is carried into it
+};
+
+// The player in a mission, until it is over, left through the menu or until the window closes. The game runs in steps
+// of a thirtieth of a second; between two of them the mech and the camera are drawn on the way. `level` is the name of
+// the mission, `autopilot` the seconds the autopilot still plays unseen. A saved game in `session` is played again
+// first; quick load puts one there. Returns the mission that follows or is to be loaded, empty: none.
 std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, Stage& stage, const std::string& level,
-                 const Options& options, float& autopilot, const std::string& game, std::unique_ptr<sz::Save>& load) {
+                 const Options& options, float& autopilot, const std::string& game, Session& session) {
+    std::unique_ptr<sz::Save>& load = session.load;
     const sz::Instance* start = stage.scene.find(kStart);
     if (!start) throw std::runtime_error("the mission has no start for the player");
     sz::World world(stage.scene.solid());
@@ -399,8 +451,9 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         }
         save = std::move(*load);
         load.reset();
-        re::log_line("game loaded: %s, %zu steps", level.c_str(), save.steps());
-        stage.battle.say("QUICK_LOAD_GAME_MESSAGE");
+        re::log_line(session.says ? "game loaded: %s, %zu steps" : "section restarted: %s, %zu steps", level.c_str(),
+                     save.steps());
+        if (session.says) stage.battle.say(session.says);
     }
     sz::Vec3 before = player.position();
     sz::Soundscape soundscape(audio, stage.scene.placed(),
@@ -460,13 +513,14 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it.
     soundscape.catch_up(new_numbers());
     sz::Image overlay;
-    const auto draw = [&](float share, sz::Image* capture) {
+    const auto draw = [&](float share, sz::Image* capture, const sz::Image* menu_over = nullptr) {
         const sz::Vec3 &now = player.position(),
                        at = {before.x + (now.x - before.x) * share, before.y + (now.y - before.y) * share,
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at);
         const bool watching = stage.battle.fma().running();
-        if (over()) {
+        if (menu_over) {
+        } else if (over()) {
             stage.hud.draw_end(overlay, level, stage.battle.outcome() == sz::Outcome::Won);
         } else {
             stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
@@ -474,7 +528,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         }
         const sz::Camera camera = stage.battle.view(world, player, at);
         stage.flash(camera);
-        return draw_frame(renderer, &stage.scene, camera, watching ? nullptr : &overlay, capture);
+        const sz::Image* over_it = menu_over ? menu_over : watching ? nullptr : &overlay;
+        return draw_frame(renderer, &stage.scene, camera, over_it, capture);
     };
     if (!options.shot.empty()) {
         sz::Image image;
@@ -487,21 +542,80 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     std::set<int> held;
     float owed = 0;  // seconds not yet stepped
     auto last = std::chrono::steady_clock::now();
+    bool paused = false;  // the menu is up, the game stands
+    std::string reported;
+    sz::Image menu_picture;
+    const auto resume = [&] {
+        paused = false;
+        held.clear();
+        audio.mixer().pause(false);
+        int dx = 0, dy = 0;
+        window.mouse_delta(dx, dy);  // the pointer moved in the menu
+    };
+    // Back to the caller; the mixer outlives the mission.
+    const auto go = [&](std::string next) {
+        audio.mixer().pause(false);
+        return next;
+    };
     while (window.pump()) {
         for (const sz::Input& input : window.take_input()) {
-            if (input.kind == sz::Input::Kind::KeyUp) {
+            if (paused) {
+                sz::Menu& menu = *session.menu;
+                steer(menu, input);
+                report(menu, reported);
+                if (menu.quit()) return go({});
+                switch (menu.take_pick()) {
+                    case sz::Pick::None:
+                        break;
+                    case sz::Pick::Resume:
+                        resume();
+                        break;
+                    case sz::Pick::Restart:
+                        load = std::make_unique<sz::Save>(save);
+                        load->rewind();
+                        session.says = nullptr;
+                        return go(level);
+                    case sz::Pick::NewGame:
+                        session.fresh = true;
+                        return go("m01_a");
+                    case sz::Pick::Load:
+                        session.says = menu.slot() < 0 ? "QUICK_LOAD_GAME_MESSAGE" : "LOAD_GAME_MESSAGE";
+                        load = saved_game(slot_file(menu.slot()));
+                        if (load) return go(load->level());
+                        menu.pause();
+                        break;
+                    case sz::Pick::Save:
+                        write_save(save, stage.battle, "SAVE_GAME_MESSAGE",
+                                   menu.slot() < 0 ? sz::free_slot(exe_folder()) : slot_file(menu.slot()));
+                        resume();
+                        break;
+                    case sz::Pick::Delete:
+                        DeleteFileA(slot_file(menu.slot()).c_str());
+                        offer_saves(menu, game, !stage.battle.dead() && !over());
+                        break;
+                }
+            } else if (input.kind == sz::Input::Kind::KeyUp) {
                 if (input.key)
                     held.erase(input.key);
                 else
                     held.clear();
             } else if (input.kind == sz::Input::Kind::Key) {
                 held.insert(input.key);
-                if (input.key == VK_ESCAPE) return {};
+                if (input.key == VK_ESCAPE) {
+                    if (!session.menu) return {};
+                    paused = true;
+                    session.menu->pause();
+                    offer_saves(*session.menu, game, !stage.battle.dead() && !over());
+                    report(*session.menu, reported);
+                    audio.mixer().pause(true);
+                    continue;
+                }
                 const bool ctrl = held.count(VK_CONTROL) != 0;
                 if (((ctrl && input.key == '6') || (options.modern && input.key == VK_F5)) && !stage.battle.dead() &&
                     !over())
                     write_save(save, stage.battle, "QUICK_SAVE_GAME_MESSAGE");
                 if ((ctrl && input.key == '7') || (options.modern && input.key == VK_F9)) {
+                    session.says = "QUICK_LOAD_GAME_MESSAGE";
                     load = saved_game();
                     if (load) return load->level();
                 }
@@ -509,6 +623,15 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                     re::log_line("player %.2f,%.2f,%.2f,%.2f,%.2f", player.position().x, player.position().y,
                                  player.position().z, player.yaw(), player.pitch());
             }
+        }
+        if (paused) {
+            // The mission stands behind its menu; no time passes for it.
+            session.menu->step();
+            session.menu->render(menu_picture, true, session.menu->backdrop());
+            draw(owed / sz::Player::kStepSeconds, nullptr, &menu_picture);
+            last = std::chrono::steady_clock::now();
+            Sleep(15);
+            continue;
         }
         if (!pilot) {
             int dx = 0, dy = 0;
@@ -534,10 +657,11 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     return {};
 }
 
-// The mission `level` and those that follow it, with what the player carries, until one is over or left. `load`: the
-// saved game it goes on from.
+// The mission `level` and those that follow it, with what the player carries, until one is over or left. A saved game
+// in `session` is the one it goes on from.
 void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std::string level, const Options& options,
-              const std::string& game, std::unique_ptr<sz::Save> load = nullptr) {
+              const std::string& game, Session& session) {
+    std::unique_ptr<sz::Save>& load = session.load;
     float autopilot = options.autopilot;
     std::unique_ptr<sz::Arms> carried;
     while (!level.empty()) {
@@ -554,8 +678,10 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
             const sz::Controls controls = read_controls(game, options.modern);
             write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
         }
-        level = play(window, renderer, audio, stage, level, options, autopilot, game, load);
+        level = play(window, renderer, audio, stage, level, options, autopilot, game, session);
         carried = std::make_unique<sz::Arms>(stage.battle.arms());
+        if (session.fresh) carried.reset();
+        session.fresh = false;
     }
 }
 
@@ -567,7 +693,8 @@ void view_level(const Options& options, const std::string& game) {
         const auto renderer = sz::make_renderer(window.handle(), options.renderer);
         re::log_line("renderer: %s", renderer->name());
         sz::Audio audio(game);
-        campaign(window, *renderer, audio, options.level, options, game);
+        Session session;
+        campaign(window, *renderer, audio, options.level, options, game, session);
         return;
     }
     re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
@@ -603,50 +730,53 @@ int run(const Options& options) {
     scene.upload(*renderer);
     if (!options.shot.empty()) {
         sz::Image over;
-        menu.render(over, true, sz::kClear);
+        menu.render(over, true, menu.backdrop());
         shoot(window, *renderer, &scene, camera, &over, options.shot);
         return 0;
     }
     window.hide_cursor();
     std::string last;
     report(menu, last);
+    offer_saves(menu, game, false);
     sz::Audio audio(game);
     const auto find = [&](const std::string& name) { return scene.find(name); };
     auto behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
     behind->play_first();
     while (!menu.quit() && window.pump()) {
         for (const sz::Input& input : window.take_input()) {
-            if (input.kind == sz::Input::Kind::Move)
-                menu.move(input.x, input.y);
-            else if (input.kind == sz::Input::Kind::Click)
-                menu.click(input.x, input.y);
-            else if (input.kind == sz::Input::Kind::KeyUp)
-                continue;
-            else if (input.key == VK_RETURN)
-                menu.activate();
-            else if (input.key == VK_ESCAPE)
-                menu.back();
+            steer(menu, input);
             report(menu, last);
         }
-        if (menu.screen() == sz::Screen::Mission) {
-            std::unique_ptr<sz::Save> load;
-            if (menu.loading()) load = saved_game();
-            if (!menu.loading() || load) {
+        const sz::Pick pick = menu.take_pick();
+        if (pick == sz::Pick::Delete) {
+            DeleteFileA(slot_file(menu.slot()).c_str());
+            offer_saves(menu, game, false);
+        } else if (pick == sz::Pick::NewGame || pick == sz::Pick::Load) {
+            Session session;
+            session.menu = &menu;
+            if (pick == sz::Pick::Load) {
+                session.says = menu.slot() < 0 ? "QUICK_LOAD_GAME_MESSAGE" : "LOAD_GAME_MESSAGE";
+                session.load = saved_game(slot_file(menu.slot()));
+            }
+            if (pick == sz::Pick::NewGame || session.load) {
                 // ponytail: every new game is the first mission; the campaign and the difficulty come later.
-                const std::string level = load ? load->level() : "m01_a";
+                const std::string level = session.load ? session.load->level() : "m01_a";
                 behind.reset();
-                campaign(window, *renderer, audio, level, options, game, std::move(load));
+                campaign(window, *renderer, audio, level, options, game, session);
                 re::log_line("mission left");
                 behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
                 behind->play_first();
                 scene.upload(*renderer);
             }
-            menu.back();
-            report(menu, last);
+            if (!menu.quit()) {
+                menu.title();
+                offer_saves(menu, game, false);
+                report(menu, last);
+            }
         }
         menu.step();
         sz::Image over;
-        menu.render(over, true, sz::kClear);
+        menu.render(over, true, menu.backdrop());
         draw_frame(*renderer, &scene, camera, &over, nullptr);
         Sleep(15);
     }
