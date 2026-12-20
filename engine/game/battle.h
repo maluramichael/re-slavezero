@@ -184,6 +184,12 @@ public:
     std::vector<Visual> visuals() const;
     size_t alive() const;
     bool dead() const { return dead_ >= 0; }
+    // The camera scene of the level. While one runs, the fighting stands still, the player takes no keys and fire
+    // skips it.
+    const ZFma& fma() const { return messages_.fma(); }
+    bool takes_keys() const { return !dead() && !fma().running(); }
+    // The camera of the picture, with the mech's feet at `at`: the scene's while one runs, else the player's.
+    Camera view(const World& world, const Player& player, const Vec3& at) const;
     Outcome outcome() const { return outcome_; }
     // The mission that follows, once zLevel has been told to load it; empty before.
     const std::string& next_level() const { return next_level_; }

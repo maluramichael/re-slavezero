@@ -255,6 +255,7 @@ struct Stage {
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
         std::set<std::string> blasts = {"e_explosion_aircar"};
+        for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);
         for (const sz::Prop& prop : battle.props())
             if (!prop.explosion.empty()) blasts.insert(prop.explosion);
         for (const std::string& blast : blasts)
@@ -281,6 +282,7 @@ struct Stage {
         uint32_t floor = 0;
         if (mech.state() != sz::Player::State::Air && scene.floor_light(mech.position(), floor))
             scene.light(player, floor);
+        cast();
         const std::vector<sz::Visual> visuals = battle.visuals();
         for (size_t i = 0; i < visuals.size(); ++i) {
             const sz::Visual& v = visuals[i];
@@ -310,6 +312,32 @@ struct Stage {
         }
         for (const auto& pool : shots)
             for (size_t i = used[pool.first]; i < pool.second.size(); ++i) scene.hide(pool.second[i]);
+    }
+
+    // What the camera scenes move: at its own place, or where the running scene has it.
+    void cast() {
+        const std::vector<sz::FmaPose> played = battle.fma().actors();
+        for (size_t i = 0; i < scene.moving().size(); ++i) {
+            const sz::Instance& object = scene.moving()[i];
+            if (!object.script.empty() || scene.actor_of(i) < 0) continue;
+            const sz::Model* model = scene.model(object.name);
+            const std::string own = model ? model->first_animation : std::string();
+            const std::string name = sz::lower(object.object);
+            const auto part = std::find_if(played.begin(), played.end(),
+                                           [&](const sz::FmaPose& pose) { return pose.target == name; });
+            if (part == played.end())
+                scene.pose(scene.actor_of(i), object.matrix, own, 0, true);
+            else
+                scene.pose(scene.actor_of(i), part->place, part->animation.empty() ? own : part->animation, part->time,
+                           part->loop, part->from);
+        }
+        for (const sz::FmaPose& pose : played) {
+            if (pose.target != sz::kFmaPlayer) continue;
+            scene.pose(player, pose.place, pose.animation, pose.time, pose.loop, pose.from);
+            uint32_t floor = 0;
+            if (scene.floor_light({pose.place.m[12], pose.place.m[13], pose.place.m[14]}, floor))
+                scene.light(player, floor);
+        }
     }
 
     sz::Scene& scene;
@@ -387,7 +415,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         return out;
     };
     const auto sound = [&](const std::vector<sz::Noise>& noises) {
-        const sz::Camera ear = sz::player_camera(world, player, player.position());
+        const sz::Camera ear = stage.battle.view(world, player, player.position());
         soundscape.step(ear.position, ear.right, new_numbers(), noises);
     };
     size_t alive = stage.battle.alive();
@@ -437,15 +465,16 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                        at = {before.x + (now.x - before.x) * share, before.y + (now.y - before.y) * share,
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at);
+        const bool watching = stage.battle.fma().running();
         if (over()) {
             stage.hud.draw_end(overlay, level, stage.battle.outcome() == sz::Outcome::Won);
         } else {
             stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
             stage.hud.draw_events(overlay, stage.battle);
         }
-        const sz::Camera camera = sz::player_camera(world, player, at);
+        const sz::Camera camera = stage.battle.view(world, player, at);
         stage.flash(camera);
-        return draw_frame(renderer, &stage.scene, camera, &overlay, capture);
+        return draw_frame(renderer, &stage.scene, camera, watching ? nullptr : &overlay, capture);
     };
     if (!options.shot.empty()) {
         sz::Image image;
@@ -484,7 +513,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         if (!pilot) {
             int dx = 0, dy = 0;
             window.mouse_delta(dx, dy);
-            player.look(controls.yaw(dx), controls.pitch(dy));
+            if (!stage.battle.fma().running()) player.look(controls.yaw(dx), controls.pitch(dy));
         }
         const auto now = std::chrono::steady_clock::now();
         owed += std::min(std::chrono::duration<float>(now - last).count(), 0.2f);

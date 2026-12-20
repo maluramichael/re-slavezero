@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "assets/zip.h"
+#include "game/zfma.h"
 
 namespace sz {
 namespace {
@@ -102,6 +103,7 @@ struct Scene::Loader {
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
+    std::set<std::string> cast = {};                       // objects a camera scene moves
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
 
     int image(const std::string& name) {
@@ -317,7 +319,9 @@ struct Scene::Loader {
             }
             scene.instances_.push_back(instance);
             if (taken.count(&instance)) continue;
-            const bool moves_it = moves && moves(instance);
+            // What a camera scene moves is an actor, at its own place until then.
+            const bool played = moves && cast.count(lower(instance.object));
+            const bool moves_it = played || (moves && moves(instance));
             const auto building = buildings.find(&instance);
             if (building != buildings.end()) {
                 if (moves_it) add_building(instance, building->second, region, sky);
@@ -339,7 +343,7 @@ struct Scene::Loader {
             Moving thing;
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (moving) {
-                if (instance.script == "zdoor") thing.actor = place(*model, instance, region, sky);
+                if (instance.script == "zdoor" || played) thing.actor = place(*model, instance, region, sky);
                 scene.moving_.push_back(instance);
                 scene.moving_things_.push_back(std::move(thing));
                 continue;
@@ -366,7 +370,7 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
     Loader& loader = *loader_;
     std::vector<uint8_t> data;
     if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
-    bool any = false;
+    std::vector<std::pair<Region, bool>> regions;
     for (const auto& entry : level.entries()) {
         const std::string& name = entry.first;  // lower case
         if (!ends_with(name, ".reg")) continue;
@@ -376,10 +380,14 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
         level.read(name, data);
         // The sky and the skylines beside it ("r_00dave_skystuff") are a backdrop: drawn behind all and no wall, or a
         // tower of the skyline shuts a street of m01_b.
-        loader.add(read_region(data), name == "r_00_sky.reg" || name.find("skystuff") != std::string::npos);
-        any = true;
+        regions.emplace_back(read_region(data), name == "r_00_sky.reg" || name.find("skystuff") != std::string::npos);
     }
-    if (!any) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
+    // First the names of what the camera scenes move: the object may lie in another region than the scene.
+    for (const auto& region_read : regions)
+        for (const Instance& instance : region_read.first.instances) loader.cast.insert(fma_target(instance));
+    loader.cast.erase("");
+    for (const auto& region_read : regions) loader.add(region_read.first, region_read.second);
+    if (regions.empty()) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
 }
 
 Scene::~Scene() = default;

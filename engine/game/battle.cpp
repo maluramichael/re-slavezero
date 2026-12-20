@@ -1360,17 +1360,23 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (message_steps_ > 0) message_steps_--;
     if (message_steps_ == 0) message_.clear();
     if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
-    if (!dead()) {
+    const bool watching = fma().running();
+    if (watching) {
+        if (keys.fire && !fire_held_) messages_.skip_scene();  // a fire held from before does not
+        fire_held_ = keys.fire;
+    } else if (!dead()) {
         arm(world, player, keys);
         collect(player);
     }
     hear(player);
-    for (size_t i = 0; i < enemies_.size(); ++i) think(world, player, i);
+    if (fma().shake_ticks() > 0) player.quake(fma().shake(), fma().shake_ticks());
+    for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
+    for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
-    if (!dead()) move_noises(player);
-    enemy_noises();
+    if (!dead() && !watching) move_noises(player);
+    if (!watching) enemy_noises();
     place_balls(world);
-    fly_shots(world, player);
+    if (!watching) fly_shots(world, player);
     shift(world, player);
     if (!dead() && arms_.health <= 0) {
         arms_.health = 0;
@@ -1383,15 +1389,25 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     }
 }
 
+Camera Battle::view(const World& world, const Player& player, const Vec3& at) const {
+    Matrix place;
+    if (!fma().camera(place)) return player_camera(world, player, at);
+    Camera camera = camera_from(place);
+    camera.position = {camera.position.x + camera.right.x * player.shake(),
+                       camera.position.y + camera.right.y * player.shake(), camera.position.z + player.shake()};
+    return camera;
+}
+
 std::vector<Visual> Battle::visuals() const {
     std::vector<Visual> out;
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& enemy = enemies_[i];
         const Mind& mind = minds_[i];
-        out.push_back(
-            {enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
-             !enemy.away && (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
-             enemy.pitch, enemy.roll});
+        out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
+                       // A boss that still waits is not there to be seen: a scene brings it in.
+                       !enemy.away && !(enemy.script == "ztitan" && enemy.waits) &&
+                           (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
+                       enemy.pitch, enemy.roll});
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     for (const Mover& mover : movers_) {

@@ -228,6 +228,7 @@ void Autopilot::look(Pad& pad, const Player& player, float yaw, float pitch) con
 
 Pad Autopilot::step(const World& world, const Player& player, const Battle& battle) {
     Pad pad;
+    if (battle.fma().running()) return pad;  // watches; the scene does not count as time on the way
     if (steps_++ == 0) start_ = player.position();
     ++age_;
     if (battle.dead()) {

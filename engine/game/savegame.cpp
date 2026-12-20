@@ -26,7 +26,7 @@ void Save::step(World& world, Player& player, Battle& battle, const Keys& held) 
     unsigned bits = 0;
     for (size_t i = 0; i < std::size(kKeys); ++i) bits |= static_cast<unsigned>(held.*kKeys[i]) << i;
     steps_.push_back({bits, player.yaw(), player.pitch()});
-    player.step(world, battle.dead() ? Keys{} : held);
+    player.step(world, battle.takes_keys() ? held : Keys{});
     battle.step(world, player, held);
     end_ = player.position();
     end_health_ = battle.arms().health;
@@ -37,7 +37,7 @@ bool Save::replay(World& world, Player& player, Battle& battle) const {
         Keys held;
         for (size_t i = 0; i < std::size(kKeys); ++i) held.*kKeys[i] = (step.keys >> i & 1) != 0;
         player.face(step.yaw, step.pitch);
-        player.step(world, battle.dead() ? Keys{} : held);
+        player.step(world, battle.takes_keys() ? held : Keys{});
         battle.step(world, player, held);
     }
     if (steps_.empty()) return true;

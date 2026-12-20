@@ -359,7 +359,7 @@ Stand 19.12.2026, umgesetzt in `engine/game/` (`zfma`, `zlevel`, `wgamescript`, 
 
 ### Belegt (aus den Skript-DLLs, den Leveldateien und der Installation gelesen)
 
-- `zFMA`: Wort 1 ist die Sorte (2 ist ein Regisseur), Wort 11 die Zahl, die ihn startet. Der Regisseur spielt die Animation seines Modells, die Ereignisse `trigger_<Zahl>` darin schicken Zahlen wie bei einem `zTimer`.
+- `zFMA`: die Kameraszenen, siehe "Kameraszenen". Die Ereignisse `trigger_<Zahl>` eines Regisseurs schicken Zahlen wie ein `zTimer`.
 - `zLevel`: Wort 0 wird beim Levelstart geschickt, bei der Zahl in Wort 1 wird das nächste Level geladen, sein Name steht ab Byte 8. Jedes Level der ersten Mission hat ein zweites Objekt des Skripts (`h_buttmunge`) mit Wort 1 gleich 0.
 - Ein Generator ist ein `zDestructible`, sein Name steht ab Byte 236 der Eigenschaften (`Power_Generator_1` bis `3`). `szDestructible.dat` (in `Data/dat.zip`) hat je Name einen Abschnitt: die Zahlen, die den Lebensbalken ein- und ausschalten, und das Bild mit dem Namen. Das Original zeichnet den Balken im Programm mit `i_hud_bosshealth.tex`, die Farbe wechselt unter 0,667 und unter 0,333.
 - `wGameScript`: 17003 heißt Mission gewonnen, 17002 verloren.
@@ -372,11 +372,33 @@ Ablauf der ersten Mission: In `m01_a` schickt ein Auslöser die 13, der Regisseu
 
 ### Vermutet oder vereinfacht
 
-- Regisseure laufen ohne Kamerafahrt und Darsteller, die Welt läuft weiter, abbrechen kann man sie nicht.
 - Lage und Maße von Balken, Endtext und Todeszeilen sind nach Augenmaß gesetzt, nicht am Original gemessen.
 - Sieg: Der Endtext liegt über dem stehenden Bild, nach Feuer oder zehn Sekunden geht es ins Hauptmenü, `m02_a` wird nicht geladen.
 - Niederlage: Drei Sekunden nach dem Tod führt Feuer ins Hauptmenü.
 - Von den HUD-Meldungen des Originals zeigt die Engine die beim Aufnehmen von Beute, beim Speichern und beim Laden.
+
+## Kameraszenen
+
+Stand 20.12.2026, umgesetzt in `engine/game/zfma`.
+
+### Belegt (aus `zFMA.dll` und den Leveldateien gelesen)
+
+- Jedes Objekt des Skripts gehört zu einer Szene (Wort 0) und hat eine Sorte (Wort 1): 0 Darsteller, 1 Kamera, 2 Regisseur. Wort 2 ist die Nummer einer Kamera, ab Byte 12 steht beim Darsteller der Name des Objekts, das er bewegt (`PlayerCtrl1` ist die Spielfigur).
+- Ein Regisseur startet, wenn seine Zahl (Wort 11) kommt und keine Szene läuft. Steht Wort 12 auf 1, startet er von selbst mit dem Level und hört auf keine Zahl. In `m01_a` ist das der Vorspann des Abschnitts (`fmadirector`, 2477 Ticks).
+- Ereignisse des Regisseurs: `camera <n>` schaltet auf die Kamera n der Szene, `trigger_<Zahl>` schickt eine Zahl, `screenshake_<Stärke>_<Sekunden>_<Art>` schüttelt das Bild, `fma_end` beendet die Szene.
+- Kameras fahren nach der Animation ihres Modells. Ein Darsteller setzt sein Objekt an seine eigene Stelle, bewegt nach der eigenen Animation; die Ereignisse `@<Name>` und `!<Name>` nennen die Animation, die das Objekt dabei spielt. Danach steht das Objekt wieder an seinem Platz.
+- Abbrechen lässt den Regisseur seine kurze Animation `skip_fma_anim` spielen und ans Ende springen: nur deren Zahlen kommen, dann endet die Szene.
+- Zeile 0 der Kameramatrix ist die Blickrichtung, Zeile 2 oben (an den Daten geprüft: die Kameras zeigen mit Zeile 0 auf ihre Darsteller).
+
+Szenen der ersten Mission: in `m01_a` der Vorspann (Kanal, Rebellenbasis, Straße) und die Tür am Ende (13, `fma_chunkdir`), in `m01_b` der Auftritt des Titan (6010), sein Ende (6020) und der Abspann (45678).
+
+### Vermutet oder vereinfacht
+
+- Während einer Szene steht der Kampf: Gegner und Geschosse halten an, die Figur nimmt keine Tasten an. Autos, Fußgänger, Türen und Zeitgeber laufen weiter.
+- Abgebrochen wird mit neu gedrücktem Feuer (ein schon gehaltenes zählt nicht), ohne kurze Animation kommen die noch offenen Zahlen.
+- `@` läuft in Schleife, `!` einmal, `t<Ticks>` ist die Dauer der Überblendung (ohne Angabe 20).
+- Der Titan ist nicht zu sehen, solange er auf seine Zahl wartet: die Szene bringt ihn herein.
+- Nicht gebaut: `hide_`/`unhide_`, `ambient_`, `#hold`, die Schritte der Darsteller, das Leiserstellen während der Szene und die Option "skip movies" (sie kommt mit dem Vorspann `m00_intro`).
 
 ## Speichern und Laden
 

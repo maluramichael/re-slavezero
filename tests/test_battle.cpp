@@ -55,11 +55,19 @@ struct Mission {
             if (e.name == name) return e;
         throw std::runtime_error("no enemy " + name);
     }
+    // Past the scene the level starts with, as a player who presses fire is.
+    void skip_opening(sz::Player& player) {
+        sz::Keys fire;
+        fire.fire = true;
+        battle.step(world, player, {});
+        if (battle.fma().running()) battle.step(world, player, fire);
+    }
     // The player is put into the ball of a trigger and stays there for that many steps.
     void walk_in(const std::string& trigger, int steps) {
         const sz::Instance* at = scene.find(trigger);
         if (!at) throw std::runtime_error("no trigger " + trigger);
         sz::Player player({at->matrix.m[12], at->matrix.m[13], at->matrix.m[14]}, 0);
+        skip_opening(player);
         for (int i = 0; i < steps; ++i) battle.step(world, player, {});
     }
 
@@ -130,6 +138,17 @@ void check_saved(const std::string& game_dir, const sz::Save& save, const Missio
     std::remove(path.c_str());
 }
 
+bool came(const sz::Battle& battle, uint32_t number) {
+    return std::count(battle.numbers().begin(), battle.numbers().end(), number) > 0;
+}
+
+// How far the picture is from where the player's own camera would take it.
+float away(const Mission& mission, const sz::Player& player) {
+    const sz::Vec3 a = mission.battle.view(mission.world, player, player.position()).position;
+    const sz::Vec3 b = sz::player_camera(mission.world, player, player.position()).position;
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
 bool noisy(const sz::Battle& battle, const char* name, int loop) {
     for (const sz::Noise& noise : battle.noises())
         if (noise.name == name && noise.loop == loop) return true;
@@ -138,10 +157,76 @@ bool noisy(const sz::Battle& battle, const char* name, int loop) {
 
 }  // namespace
 
+// The scene m01_a starts with (director fmadirector): its cameras take the picture, the player takes no keys, and
+// after its 2477 ticks both are back.
+RE_TEST_DATA(battle_camera_scene_takes_the_picture_and_gives_it_back) {
+    Mission mission(game_dir);
+    sz::Player player = at_start(mission);
+    check(!mission.battle.fma().running() && away(mission, player) == 0, "no scene before the first step");
+    sz::Save save(std::string("m01_a"), mission.battle.arms(), false);
+    sz::Keys walk;
+    walk.forward = walk.fire = true;
+    const sz::Vec3 start = player.position();
+    const int slugs = mission.battle.arms().ammo[sz::kSlug];
+    save.step(mission.world, player, mission.battle, {});
+    check(mission.battle.fma().running() && !mission.battle.takes_keys(), "the level starts with a scene");
+    check(away(mission, player) > 200, "its camera is away from the player: " + std::to_string(away(mission, player)));
+    int steps = 1;
+    const sz::Vec3 first = mission.battle.view(mission.world, player, player.position()).position;
+    float travelled = 0;
+    bool played = false;
+    walk.fire = false;
+    for (; mission.battle.fma().running() && steps < 1000; ++steps) {
+        save.step(mission.world, player, mission.battle, walk);
+        for (const sz::FmaPose& pose : mission.battle.fma().actors())
+            played |= pose.target == "playerctrl1" && pose.animation == "slave0_run";
+        if (!mission.battle.fma().running()) break;
+        const sz::Vec3 at = mission.battle.view(mission.world, player, player.position()).position;
+        travelled = std::max(travelled, std::hypot(at.x - first.x, at.y - first.y, at.z - first.z));
+    }
+    check(steps >= 619 && steps <= 621, "it takes its 2477 ticks: " + std::to_string(steps) + " steps");
+    check(travelled > 1000, "the cameras move through the level: " + std::to_string(travelled));
+    check(played, "an actor runs the mech through it");
+    check(away(mission, player) == 0, "the camera is the player's again");
+    check(player.position().x == start.x && player.position().y == start.y &&
+              mission.battle.arms().ammo[sz::kSlug] == slugs,
+          "the player stood still while it ran");
+    save.step(mission.world, player, mission.battle, walk);
+    save.step(mission.world, player, mission.battle, walk);
+    check(player.position().x != start.x || player.position().y != start.y, "and walks after it");
+    for (const uint32_t number : {5900u, 8501u, 5901u})
+        check(came(mission.battle, number), "the director sends " + std::to_string(number));
+    check_saved(game_dir, save, mission, player);
+}
+
+// Fire skips a scene with the numbers of its short version; the scene at the door of m01_a loads m01_b either way.
+RE_TEST_DATA(battle_camera_scene_is_skipped_with_fire) {
+    Mission mission(game_dir);
+    sz::Player player = at_start(mission);
+    sz::Keys fire;
+    fire.fire = true;
+    mission.battle.step(mission.world, player, {});
+    mission.battle.step(mission.world, player, fire);
+    mission.battle.step(mission.world, player, fire);
+    check(!mission.battle.fma().running() && came(mission.battle, 17005) && came(mission.battle, 2500),
+          "fire ends it with the numbers of skip_fma_anim");
+    check(!came(mission.battle, 5901), "and not with those of the long one");
+
+    mission.battle.send(13);
+    mission.battle.step(mission.world, player, fire);  // held since before: it does not skip the scene that starts
+    mission.battle.step(mission.world, player, fire);
+    check(mission.battle.fma().running() && away(mission, player) > 200, "number 13 starts the scene of the door");
+    int steps = 0;
+    for (; mission.battle.next_level().empty() && steps < 200; ++steps) mission.battle.step(mission.world, player, {});
+    check(mission.battle.next_level() == "m01_b" && steps > 60, "which loads m01_b at its end");
+}
+
 RE_TEST_DATA(battle_noises) {
     Mission mission(game_dir);
     const sz::Instance* start = mission.scene.find("player_start_1");
     sz::Player player(start->matrix);
+    mission.skip_opening(player);
+    mission.battle.step(mission.world, player, {});
     sz::Keys fire;
     fire.fire = true;
     mission.battle.step(mission.world, player, fire);
@@ -168,6 +253,10 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
         sz::Player player = at_start(mission);
         sz::Save save(level, mission.battle.arms(), false);
         const size_t before = mission.battle.alive();
+        sz::Keys skip;
+        skip.fire = true;
+        save.step(mission.world, player, mission.battle, {});
+        save.step(mission.world, player, mission.battle, skip);  // past the scene m01_a starts with
         pilot_through(mission, player, save, 30 * 10, 300, [] { return false; }, [] {});
         check(mission.battle.alive() < before, "the autopilot fights in " + level);
         check_saved(game_dir, save, mission, player);
@@ -549,6 +638,7 @@ RE_TEST_DATA(battle_building_breaks) {
     const bool found = stand_before(mission, *house, player);
     check(found, "a spot to shoot at " + name);
     check(!battle.wanted(*inside), "shut inside");
+    mission.skip_opening(player);
     sz::Keys keys;
     keys.rockets = true;
     const size_t changes = battle.changes();

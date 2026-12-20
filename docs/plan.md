@@ -33,7 +33,7 @@ Fertig heißt: Start ohne Argumente, Hauptmenü, neues Spiel, erste Mission ("Co
 | 8 Ton und Vorspann | `.wv2`, Musik, Sprache, Vorspann `m00_intro`; "Filme überspringen", Standard an | dekodierter Ton gegen Aufnahme des Originals |
 | 9 Veröffentlichen | README mit Bildern, erster Push nach GitHub, `.recomp.json` | Freigabe, History geprüft |
 
-Ton und Vorspann stehen im Spiel vorn, werden aber spät gebaut: Sie halten sonst niemanden auf. Der Ton ist gebaut (`exploration.md`, "Ton"); der Vorspann ist eine Szene in der Engine und folgt nach den Kamerafahrten (`zFMA`).
+Ton und Vorspann stehen im Spiel vorn, werden aber spät gebaut: Sie halten sonst niemanden auf. Der Ton ist gebaut (`exploration.md`, "Ton"); der Vorspann ist eine Szene in der Engine, die Kamerafahrten (`zFMA`) dafür gibt es.
 
 ## Nach Meilenstein 1
 
@@ -63,7 +63,7 @@ Schritt 7 ist in Teile zerlegt, jeder wartet auf den vorigen:
 | 7d | #5397 | Titan (`zTitan`), `zWalker` | Autopilot besiegt den Titan |
 | Rest | #5385 | Speichern und Laden, Autopilot spielt die ganze Mission | `battle_autopilot_plays_the_first_mission` |
 
-Zum Durchspielen nicht nötig und nicht Teil von Schritt 7: die Kamerafahrten in der Mission (`zFMA`, #5454) sowie Menü im Spiel und Liste der Speicherplätze (#5455).
+Zum Durchspielen nicht nötig und nicht Teil von Schritt 7: die Kamerafahrten in der Mission (`zFMA`, inzwischen gebaut) sowie Menü im Spiel und Liste der Speicherplätze (#5455).
 
 Schritt 8 legt danach die Zerlegung für `m02` bis `m15` an.
 

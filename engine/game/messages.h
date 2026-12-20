@@ -9,6 +9,7 @@
 
 #include "assets/level.h"
 #include "game/zcounter.h"
+#include "game/zfma.h"
 #include "game/ztimer.h"
 #include "game/ztrigger.h"
 
@@ -29,6 +30,8 @@ public:
     Messages(const std::vector<Instance>& placed, const std::function<const Model*(const std::string&)>& model);
     void send(uint32_t number) { sent_.push_back(number); }
     const std::vector<ZTrigger>& triggers() const { return triggers_; }
+    const ZFma& fma() const { return fma_; }
+    void skip_scene() { fma_.skip(sent_); }
     // A step of a thirtieth of a second; `feet` are the player's, nullptr: nobody touches a trigger. Returns every
     // number sent since the last call.
     std::vector<uint32_t> step(const Vec3* feet);
@@ -37,6 +40,7 @@ private:
     std::vector<ZTrigger> triggers_;
     std::vector<ZCounter> counters_;
     std::vector<ZTimer> timers_;
+    ZFma fma_;
     std::vector<uint32_t> sent_;
 };
 

@@ -1,21 +1,87 @@
-// The script zFMA, of which only the director is run: on its number it plays the animation of its model once and sends
-// the number of every "trigger_<number>" event of it, as zTimer does. ponytail: no cameras, no actors and no skipping,
-// the player plays on while it runs.
+// The script zFMA: the camera scenes of a level. A director starts with the level or on its number and plays its
+// animation once; the events of it switch cameras, send numbers and end the scene. Cameras fly as their animations say;
+// actors put their objects ("playerctrl1": the player) where theirs say and name what those play. One scene at a time,
+// and it can be skipped. Read from the original's zFMA.dll (docs/exploration.md, "Kameraszenen").
 #pragma once
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "assets/level.h"
 
 namespace sz {
 
-// The word of an object that holds its sort, and the sort of a director; the word with the number that starts it.
-constexpr size_t kFmaSort = 1, kFmaStarts = 11;
-constexpr uint32_t kFmaDirector = 2;
+// Words of its object: the scene, the sort, the number of a camera, from here the name of an actor's object, the
+// number that starts a director and whether it starts with the level.
+constexpr size_t kFmaScene = 0, kFmaSort = 1, kFmaCamera = 2, kFmaName = 3, kFmaStarts = 11, kFmaStartup = 12;
+constexpr uint32_t kFmaActor = 0, kFmaLens = 1, kFmaDirector = 2;
+constexpr char kFmaPlayer[] = "playerctrl1";
 
-// What a director plays: its animation that is not the short one for skipping; nullptr: it has none.
-inline const Track* director_track(const Model& model) {
-    if (const Model* part = animated_part(model))
-        for (const auto& track : part->tracks)
-            if (track.first != "skip_fma_anim") return &track.second;
-    return nullptr;
+// The object an actor moves, lower case; empty: not an actor.
+inline std::string fma_target(const Instance& instance) {
+    if (instance.script != "zfma" || word(instance, kFmaSort) != kFmaActor) return {};
+    std::string name;
+    for (size_t i = kFmaName * 4; i < instance.properties.size() && instance.properties[i]; ++i)
+        name += static_cast<char>(instance.properties[i]);
+    return lower(name);
 }
+
+// What an actor of the running scene does with its object.
+struct FmaPose {
+    std::string target;
+    Matrix place;
+    std::string animation;  // empty: the object's own
+    float time = 0;         // ticks into it
+    bool loop = true;
+    Fade from;  // the animation before, while it blends over
+};
+
+class ZFma {
+public:
+    ZFma() = default;
+    // `placed` is every object of the level, `model` gives a template by name, nullptr: none. The templates have to
+    // outlive this.
+    ZFma(const std::vector<Instance>& placed, const std::function<const Model*(const std::string&)>& model);
+    // A number of the level: a director that waits for it starts, unless a scene runs.
+    void receive(uint32_t number);
+    // Four ticks of the scene; the numbers its director sends are added to `sent`.
+    void step(std::vector<uint32_t>& sent);
+    // Ends the scene at once, with the numbers its short version sends.
+    void skip(std::vector<uint32_t>& sent);
+    bool running() const { return running_ >= 0; }
+    // World matrix of the camera that is switched to, row 0 ahead and row 2 up; false: none.
+    bool camera(Matrix& out) const;
+    std::vector<FmaPose> actors() const;
+    // Of the last step(): the shake the director asks for (0 ticks: none) and the explosions the actors set off.
+    float shake() const { return shake_; }
+    float shake_ticks() const { return shake_ticks_; }
+    const std::vector<std::pair<std::string, Vec3>>& blasts() const { return blasts_; }
+    // Every explosion an actor of the level can set off.
+    std::vector<std::string> blast_models() const;
+
+private:
+    struct Part {  // a camera or an actor
+        uint32_t scene = 0, number = 0;
+        std::string target;
+        const Model* model = nullptr;
+        Matrix place;
+    };
+    struct Director {
+        uint32_t scene = 0, starts = 0;
+        bool startup = false, done = false;
+        const Track *play = nullptr, *cut = nullptr;  // cut: the short one for skipping, nullptr: none
+    };
+
+    void start(size_t director);
+    Matrix world(const Part& part) const;
+
+    std::vector<Director> directors_;
+    std::vector<Part> cameras_, actors_;
+    std::vector<std::pair<std::string, Vec3>> blasts_;
+    int running_ = -1;  // in directors_
+    uint32_t camera_ = 0;
+    float time_ = 0, shake_ = 0, shake_ticks_ = 0;
+};
 
 }  // namespace sz
