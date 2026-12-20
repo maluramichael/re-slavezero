@@ -382,6 +382,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const std::vector<uint32_t>& all = stage.battle.numbers();
         const std::vector<uint32_t> out(all.begin() + static_cast<std::ptrdiff_t>(heard), all.end());
         heard = all.size();
+        for (const uint32_t number : out)
+            stage.scene.hear(number, GetTickCount() * 0.001);  // the clock of draw_frame()
         return out;
     };
     const auto sound = [&](const std::vector<sz::Noise>& noises) {

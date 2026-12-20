@@ -144,11 +144,11 @@ Wandernde Texturen (`0x434b10`): Objektflags `0x8`, `0x10`, `0x20` ziehen von `v
 
 ### Gewitter
 
-Aus `zWeather.dll` und dem Programm gelesen (`0x43e1ab`, `0x424920`). Ein Objekt mit Skript `zweather` und Nummer 4100 schaltet das Wetter. Seine Werte als `u32`: Wort 13 gleich 0 schaltet den Blitz ein, Wort 14 wählt das Muster (0 bis 4), Wörter 16 und 17 sind kürzeste und längste Pause in Sekunden (`float`). Muster aus Bildern zu 1 (weiß) und 0 (bläulich): `11`, `00`, `1111`, `0000`, `0101`. Dazu ein Donner aus vier Klängen.
+Aus `zWeather.dll` und dem Programm gelesen (`0x43e1ab`, `0x424920`). Ein Objekt mit Skript `zweather` handelt, wenn seine eigene Nummer (Wort 0) als Nachricht kommt, meist von einem Auslöser. Seine Werte als `u32`: Wort 13 gleich 0 schaltet den Blitz ein, gleich 1 aus, sonst bleibt er wie er ist; Wort 14 wählt das Muster (0 bis 4), Wörter 16 und 17 sind kürzeste und längste Pause in Sekunden (`float`). Muster aus Bildern zu 1 (weiß) und 0 (bläulich): `11`, `00`, `1111`, `0000`, `0101`. Der erste Blitz kommt sofort beim Einschalten, jeder weitere nach einer Pause. Dazu ein Donner aus vier Klängen.
 
 Ein Blitz beleuchtet nur Flächen ohne Lichtkarte: nach oben zeigende mit dem Dreifachen mal dem Anteil der Normale nach oben, alle anderen mit mindestens 0,5 der Farbe.
 
-Eingeschaltet ist er in `m14_a` von Beginn an; in `M07_B` und `m15_c` erst durch Auslöser, die die Engine noch nicht kennt. In `m01_a` gibt es keinen. Annahmen der Engine: Ein Bild des Musters dauert 1/30 s, die Pausen folgen fest aus der Nummer des Blitzes, der Donner fehlt (noch kein Ton).
+In `m14_a` schaltet ihn der Auslöser ein, in dem der Spieler startet (4100), in `M07_B` ein Auslöser unterwegs (4106), in `m15_c` der Auslöser des Endkampfs am Spielerstart (9200) und davor der Vorspann (12033). In `m01_a` gibt es keinen. Annahmen der Engine: Ein Bild des Musters dauert 1/30 s, die Pausen folgen fest aus der Nummer des Blitzes, ein späteres Gewitter ersetzt das frühere (im Original blitzen dann beide weiter), der Donner fehlt.
 
 ### Gebäude
 

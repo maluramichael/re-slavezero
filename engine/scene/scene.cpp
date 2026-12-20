@@ -302,15 +302,18 @@ struct Scene::Loader {
             if (moves && moves(instance)) taken.insert(of.stand);
         }
         for (const Instance& instance : region.instances) {
-            // The weather object 4100 is the one a mission starts with (assumed); word 13 == 0 turns lightning on,
-            // then come the pattern and, in words 16 and 17, the least and most seconds between two flashes.
-            if (instance.script == "zweather" && word(instance, 0) == 4100 && instance.properties.size() >= 72 &&
-                word(instance, 13) == 0) {
-                Lightning& storm = scene.lightning_;
-                const uint32_t least = word(instance, 16), most = word(instance, 17);
-                std::memcpy(&storm.least, &least, 4);
-                std::memcpy(&storm.most, &most, 4);
-                storm.pattern = static_cast<int>(std::min(word(instance, 14), 4u));
+            // A weather object acts when its own number (word 0) comes. Word 13 turns lightning on (0) or off (1),
+            // anything else leaves it; then come the pattern and, in words 16 and 17, the least and most seconds
+            // between two flashes.
+            if (instance.script == "zweather" && instance.properties.size() >= 72 && word(instance, 13) <= 1) {
+                Lightning storm;
+                if (word(instance, 13) == 0) {
+                    const uint32_t least = word(instance, 16), most = word(instance, 17);
+                    std::memcpy(&storm.least, &least, 4);
+                    std::memcpy(&storm.most, &most, 4);
+                    storm.pattern = static_cast<int>(std::min(word(instance, 14), 4u));
+                }
+                scene.weather_[word(instance, 0)] = storm;
             }
             scene.instances_.push_back(instance);
             if (taken.count(&instance)) continue;
@@ -655,15 +658,23 @@ bool flash_at(const Lightning& lightning, double seconds, Vec3& colour) {
     // ponytail: walks all flashes since the start, a few thousand after an hour.
     double start = 0;
     for (uint32_t i = 1; start <= seconds; ++i) {
-        const uint32_t dice = (i * 2654435761u) >> 16;
-        start += lightning.least + (lightning.most - lightning.least) * (static_cast<double>(dice) / 65535);
         const double frame = (seconds - start) * 30;
-        if (frame >= 0 && frame < frames) {
+        if (frame < frames) {
             colour = pattern[static_cast<int>(frame)] == '1' ? Vec3{1, 1, 1} : Vec3{0.7f, 0.7f, 1};
             return true;
         }
+        const uint32_t dice = (i * 2654435761u) >> 16;
+        start += lightning.least + (lightning.most - lightning.least) * (static_cast<double>(dice) / 65535);
     }
     return false;
+}
+
+void Scene::hear(uint32_t number, double seconds) {
+    const auto found = weather_.find(number);
+    if (found == weather_.end()) return;
+    // ponytail: the last one wins; in the original an earlier storm would go on flashing beside it.
+    lightning_ = found->second;
+    storm_since_ = seconds;
 }
 
 void Scene::upload(Renderer& renderer) {
@@ -693,7 +704,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         float red, green, blue;  // of the corner in a flash of lightning
     };
     Vec3 flash = {};
-    const bool lightning = lightning_.most > 0 && flash_at(lightning_, seconds, flash);
+    const bool lightning = lightning_.most > 0 && flash_at(lightning_, seconds - storm_since_, flash);
     std::vector<Corner> polygon, clipped;
     std::vector<Vertex> vertices;
 

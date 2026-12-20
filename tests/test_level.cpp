@@ -16,6 +16,7 @@
 #include "assets/level.h"
 #include "assets/menu_data.h"
 #include "assets/zip.h"
+#include "game/messages.h"
 #include "platform/window.h"
 #include "re/test.h"
 #include "scene/scene.h"
@@ -288,16 +289,31 @@ Recorder menu_at(const sz::Scene& scene, Recorder recorder, double seconds) {
     return recorder;
 }
 
-// The thunderstorm of m14_a lights what has no light map; the first mission has none.
+// The numbers that come when a player stands at the object `name`, as the level's triggers send them.
+std::vector<uint32_t> numbers_at(sz::Scene& scene, const std::string& name) {
+    sz::Messages messages(scene.placed(), [&](const std::string& model) { return scene.model(model); });
+    const sz::Instance* at = nullptr;
+    for (const sz::Instance& instance : scene.placed())
+        if (instance.object == name) at = &instance;
+    check(at != nullptr, "no object " + name);
+    if (!at) return {};
+    const sz::Vec3 feet = {at->matrix.m[12], at->matrix.m[13], at->matrix.m[14]};
+    return messages.step(&feet);
+}
+
+// A thunderstorm lights what has no light map. A trigger switches it on: in m14_a the one the player starts in, in
+// M07_B and m15_c one further on. The first mission has none.
 RE_TEST_DATA(level_m14_a_lightning_lights_the_walls) {
     check(!sz::Scene(game_dir, "m01_a").lightning(), "a thunderstorm in m01_a");
     sz::Scene scene(game_dir, "m14_a");
+    check(!scene.lightning(), "a thunderstorm before anything has happened");
+    for (const uint32_t number : numbers_at(scene, "player_start_1")) scene.hear(number, 10);
     const sz::Lightning* storm = scene.lightning();
-    if (!storm) return check(false, "no thunderstorm in m14_a");
-    double dark = 0.001, flash = 0;
+    if (!storm) return check(false, "no thunderstorm at the start of m14_a");
     sz::Vec3 colour;
-    while (flash < 60 && !sz::flash_at(*storm, flash, colour)) flash += 0.01;
-    check(flash >= storm->least && flash < 60, "first flash after " + std::to_string(flash) + " s");
+    double second = 1.0 / 30 * 5;
+    while (second < 60 && !sz::flash_at(*storm, second, colour)) second += 0.01;
+    check(second >= storm->least && second < 60, "second flash after " + std::to_string(second) + " s");
     Recorder empty;
     scene.upload(empty);
     const sz::Vec3 middle = scene.middle();
@@ -307,9 +323,28 @@ RE_TEST_DATA(level_m14_a_lightning_lights_the_walls) {
             scene.draw(recorder, sz::camera_at(middle, 90.0f * static_cast<float>(quarter), -30), 640, 480, seconds);
         return recorder.brightest;
     };
-    const int before = brightest(dark), during = brightest(flash);
+    const int before = brightest(9.999), during = brightest(10);
     check(before == 0 && during >= 178,
           "brightest corner " + std::to_string(before) + " without, " + std::to_string(during) + " in the flash");
+}
+
+// In m15_c the player starts inside the trigger of the boss fight, so only M07_B stays dark after the first step.
+RE_TEST_DATA(level_triggers_switch_the_lightning_on) {
+    const struct {
+        const char *mission, *trigger;
+        bool at_start;
+    } cases[] = {{"M07_B", "h_weather_b2", false}, {"m15_c", "h_trigger_boss_start", true}};
+    for (const auto& at : cases) {
+        const std::string mission = at.mission;
+        sz::Scene scene(game_dir, mission);
+        check(!scene.lightning(), mission + ": a thunderstorm before anything has happened");
+        if (!at.at_start) {
+            for (const uint32_t number : numbers_at(scene, "player_start_1")) scene.hear(number, 0);
+            check(!scene.lightning(), mission + ": a thunderstorm at the start");
+        }
+        for (const uint32_t number : numbers_at(scene, at.trigger)) scene.hear(number, 5);
+        check(scene.lightning() != nullptr, mission + ": the trigger switched no thunderstorm on");
+    }
 }
 
 // The textures bring their smaller levels along: windows seen at a flat angle stop flickering.

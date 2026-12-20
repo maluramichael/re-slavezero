@@ -29,10 +29,10 @@ struct Box {
 
 // The lightning of a thunderstorm, the only light the original adds while a mission runs.
 struct Lightning {
-    float least = 0, most = 0;  // seconds from one flash to the next
+    float least = 0, most = 0;  // seconds from one flash to the next; 0: no storm
     int pattern = 0;            // which of five sequences of white and pale blue
 };
-// The colour of the flash `seconds` into the mission, false: none just then.
+// The colour of the flash `seconds` after the storm was switched on, false: none just then. The first comes at once.
 bool flash_at(const Lightning& lightning, double seconds, Vec3& colour);
 
 // Something drawn for one picture: a particle of an explosion or one of its flashes.
@@ -101,7 +101,10 @@ public:
     // The first placed object of this name, nullptr: none.
     const Instance* find(const std::string& name) const;
     size_t faces() const { return faces_.size(); }
-    // nullptr: no thunderstorm from the start of this mission.
+    // A number of the level, at `seconds` on the clock of draw(): the weather object that waits for it switches the
+    // thunderstorm on or off.
+    void hear(uint32_t number, double seconds);
+    // nullptr: no thunderstorm now.
     const Lightning* lightning() const { return lightning_.most > 0 ? &lightning_ : nullptr; }
     // Names of placed templates that no file holds; their objects are missing in the picture.
     const std::vector<std::string>& missing() const { return missing_; }
@@ -156,7 +159,9 @@ private:
     std::vector<Actor> actors_;
     std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
     size_t level_faces_ = 0, level_points_ = 0;  // without the puffs
+    std::map<uint32_t, Lightning> weather_;      // what the weather object of each number makes of the storm
     Lightning lightning_;
+    double storm_since_ = 0;          // seconds on the clock of draw()
     std::unique_ptr<Loader> loader_;  // holds the templates of the actors
 };
 
