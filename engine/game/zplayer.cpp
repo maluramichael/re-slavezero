@@ -36,9 +36,21 @@ Player::Player(const Vec3& position, float yaw) : position_(position), start_(po
 Player::Player(const Matrix& start)
     : Player({start.m[12], start.m[13], start.m[14]}, std::atan2(start.m[1], start.m[0]) / kRadians) {}
 
-Matrix standing(const Vec3& position, float yaw) {
+Matrix standing(const Vec3& position, float yaw, float pitch, float roll) {
     const float c = std::cos(yaw * kRadians), s = std::sin(yaw * kRadians);
-    return {{c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, position.x, position.y, position.z, 1}};
+    const Matrix turned = {{c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, position.x, position.y, position.z, 1}};
+    if (pitch == 0 && roll == 0) return turned;
+    const float a = std::cos(pitch * kRadians), b = std::sin(pitch * kRadians);
+    const float d = std::cos(roll * kRadians), e = std::sin(roll * kRadians);
+    const Matrix rolled = {{1, 0, 0, 0, 0, d, e, 0, 0, -e, d, 0, 0, 0, 0, 1}};
+    const Matrix pitched = {{a, 0, b, 0, 0, 1, 0, 0, -b, 0, a, 0, 0, 0, 0, 1}};
+    return multiply(multiply(rolled, pitched), turned);
+}
+
+void Player::quake(float strength, float ticks) {
+    quake_ = quake_ticks_ = ticks;
+    quake_strength_ = strength;
+    quaked_ = kShakeHold;
 }
 
 void Player::look(float yaw, float pitch) {
@@ -125,8 +137,8 @@ void Player::step(const World& world, const Keys& keys) {
         if (grounded && fall_ <= 0 && position_.z + ticks * fall_ < floor) {
             const bool hard = fall_ < kHardLanding;
             if (old < kShakeFall) {
-                quake_ = kShakeTicks + ticks;
-                quaked_ = kShakeHold;
+                quake(kShake, kShakeTicks);
+                quake_ += ticks;  // counted down once below, in this step
             }
             position_.z = floor;
             fall_ = 0;
@@ -152,7 +164,8 @@ void Player::step(const World& world, const Keys& keys) {
         } else if (quaked_ >= kShakeHold) {
             quaked_ = 0;
             noise_ = noise_ * 214013 + 2531011;
-            shake_ = (static_cast<float>(noise_ >> 16 & 0x7fff) / 16383.5f - 1) * kShake * quake_ / kShakeTicks;
+            shake_ =
+                (static_cast<float>(noise_ >> 16 & 0x7fff) / 16383.5f - 1) * quake_strength_ * quake_ / quake_ticks_;
         }
     }
     if (state_ != State::Air) {

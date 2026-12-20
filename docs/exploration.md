@@ -152,7 +152,7 @@ Eingeschaltet ist er in `m14_a` von Beginn an; in `M07_B` und `m15_c` erst durch
 
 ### Gebäude
 
-Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenige Einheiten auseinander: das Objekt selbst, `<name>_static` mit Lichtkarten und `<name>_husk` als Ruine. Solange es steht, zeigt das Original die `_static`-Fassung (gemessen an `m01_a`). Die Engine zeichnet Ruine und graues Doppel nicht und lässt Gebäude noch nicht einstürzen.
+Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenige Einheiten auseinander: das Objekt selbst, `<name>_static` mit Lichtkarten und `<name>_husk` als Ruine. Solange es steht, zeigt das Original die `_static`-Fassung (gemessen an `m01_a`). Die Engine zeichnet Ruine und graues Doppel nicht, solange das Gebäude steht. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
 
 ### Animierte Texturen
 
@@ -198,7 +198,7 @@ Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 | `zAmbientAudio` | Wort 0 Startnummer (0: von Anfang an), Wort 2 volle Lautstärke bis, Wort 3 Hörweite, ab Byte 16 der Ton |
 | `z3DAudio` | Wort 0 Start, Wort 1 Stopp, ab Byte 8 der Ton, ab Byte 40 der Name des Objekts, von dem er kommt |
 
-Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch), zerstörte Objekte und Gebäude (`e_explosion_small_01`, `e_explosion_big_01`) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen und Donner, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
+Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch), zerstörte Objekte (`e_explosion_small_01`) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen und Donner, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
 
 ## Original-Programm
 
@@ -327,9 +327,31 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Der erste Generator in `m01_a` ist ein `zDestructible` und schickt bei der Zerstörung die 3: daraufhin hebt sich die unsichtbare Sperre `s_invisblocker` und drei Hyenas kommen. Die 19, auf die drei weitere Hyenas warten, schickt in `m01_a` niemand.
 - Was ein Skript bewegt (Tür, sichtbares zerstörbares Objekt, Sperre), hält die Figur auf, auch mit dem Flag `0x4`, das es aus den festen Wänden des Levels nimmt. Dass die Sperre trotz der Flags `0x500` aufhält, ist aus dem Levelaufbau geschlossen, nicht gelesen.
 - Zu einem `zBuilding` gehört das stehende Gebäude mit dem Namensende `_static` und derselben Nummer im obersten Byte der Flags, dazu die nächste Ruine `_husk` (höchstens 40 Einheiten entfernt, manche Gebäude haben keine). Die Ruine zeichnet die Engine ohne ihre Lichtkarten, die schwarz sind.
-- Was in einem stehenden Gebäude liegt (Beute innerhalb seines Quaders), ist erst nach dem Einsturz zu nehmen. Einstürzen ist sofort: keine Animation, keine Explosion, kein weggeschleudertes Teil.
-- Türen öffnen nur auf ihre Zahl, nicht durch Berührung, und schließen nicht von selbst. Die Sperre verschwindet sofort, statt sich zu heben. Eine abgeschossene Hyena fällt zu Boden, ohne Drehung und Explosion.
+- Was in einem stehenden Gebäude liegt (Beute innerhalb seines Quaders), ist erst nach dem Einsturz zu nehmen. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
+- Türen öffnen nur auf ihre Zahl, nicht durch Berührung, und schließen nicht von selbst. Die unsichtbare Sperre bleibt, bis ihre Animation `up` durchgelaufen ist, und ist dann weg; ob das Original ihre Wand schon während des Hebens freigibt, ist offen.
 - Das Tempo der Hyena-Geschosse (`startspeed` in `[zFirestreak]`) liest die Engine als Einheiten je Tick (120 je Sekunde).
+
+## Einsturz und Explosionen
+
+Stand 20.12.2026, umgesetzt in `engine/game/zexplosion`, `engine/game/battle` und `engine/scene`.
+
+### Belegt (aus `zBuilding.dll`, `zHyena.dll`, `zExplosion.dll`, `zSpecialEffect.dll` und den Leveldateien gelesen)
+
+- Ein `zBuilding` nennt in seinen Werten den Ton (Wörter 3 bis 10), die Vorlage seiner Explosion (Wörter 11 bis 18, etwa `e_explosion_zbuilding`), ihren Radius (Wort 19) und ihren Schaden (Wort 20).
+- Beim Einsturz verliert das Gebäude alles über einem Hundertstel seiner Höhe in sechs Spalten längs x und zwei längs y, das hintere Ende zuerst. Jeder Eckpunkt fällt mit eigener Beschleunigung auf einen eigenen Boden knapp über dem Fuß, driftet nach außen, ein Teil zittert, und der Haufen verblasst in 300 Ticks.
+- Die Kamera wackelt je nach Abstand bis zu 500 Einheiten, Stärke 10, eine halbe Sekunde. Das sind die Voreinstellungen des Skripts, `SlaveZero.dat` nennt keine.
+- In der Hälfte der Fälle wirft das Gebäude ein Teil aus: einen von `w_slavepipe` und `p_girder_01` bis `p_girder_03`, 35 Einheiten über seinem Ort.
+- Eine abgeschossene Hyena trudelt mit 0,8-facher Geschwindigkeit weiter, dreht sich um alle drei Achsen, sinkt je Schritt um 0,3 schneller (höchstens 7) und zündet `e_explosion_aircar`.
+- Eine Explosionsvorlage ist ein Modell mit Animation. Ereignisse `explosion_<Name>` an ihren Teilen zünden weitere Vorlagen, `emit_start` und `emit_stop` schalten die Partikelquellen, deren Werte in `Data/dat.zip: Emitters.dat` unter dem Namen des Teils stehen.
+- Partikelwerte: `EmitTime` sind Ticks zwischen zwei Partikeln, sechs Einheiten von `EmitVelocity` sind eine Einheit je Tick, `ParticleGravity` zieht je Tick 0,06 ihres Werts davon ab, `ParticleLife` und `ParticleFadeOut` sind Sekunden.
+- Die unsichtbare Sperre spielt beim Auslösen `up`.
+
+### Vermutet oder vereinfacht
+
+- Die Hyena explodiert beim Aufschlag, über dem Nichts nach 5 Sekunden. Im Original sprengt sie auch ein zweiter Treffer, das fehlt.
+- Welches Teil ein Gebäude auswirft, steht in der Engine je Gebäude fest. Es bleibt liegen: aufheben und damit schlagen fehlt.
+- `ParticleAnimFPS` liest die Engine als Tempo der Animation (ohne Angabe 1), `ParticleTextureFPS` ohne Angabe als 15.
+- Der Würfel der Partikel ist ein eigener, kein Nachbau des Originals.
 
 ## Missionsablauf
 
@@ -396,7 +418,7 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Gegner drehen sich zum Spieler, halten ihren Abstand und schießen. Ohne Sicht bleiben sie stehen. Keine Deckung, kein Knien, kein Ausweichen, keine Wegsuche.
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
-- Keine Lenkraketen, keine Explosionen und Partikel.
+- Keine Lenkraketen. Explosionen und Partikel nur beim Einsturz eines Gebäudes und bei der abgeschossenen Hyena (siehe [Einsturz und Explosionen](#einsturz-und-explosionen)), Treffer und andere zerstörte Dinge zeigen noch nichts.
 - Von den 39 Gegnern, die in `m01_a` liegen, steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie. Dazu kommen bis zu 15 Commandos aus drei APCs.
 
 ### Zweiter Abschnitt: Titan, Lader, Verkehr
@@ -418,7 +440,7 @@ Vereinfacht oder angenommen:
 - Der Schienenschuss ist ein sehr schnelles Geschoss statt eines Strahls. Die fünf Feuerstreifen fallen im Kreuz um den Spieler, mit angenommener Schwerkraft.
 - Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus und sind nicht abzuschießen. Der Lader geht seinen Weg hin und zurück.
 
-Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_plays_the_first_mission` spielt die ganze Mission am Stück und verlangt, dass er alle erreichbaren Gegner besiegt (35 aus der Leveldatei, die Hyenas eingeschlossen, und jeden abgesetzten Commando) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg, mit den Waffen, die er aus `m01_a` mitbringt. Danach lädt er beide Abschnitte aus einem Spielstand und vergleicht Figur, Vorrat und jeden Gegner. In den Prüf-Builds (AddressSanitizer, Debug-Heap der Leckprüfung) spielt derselbe Test nur die ersten zehn Sekunden jedes Abschnitts, speichert und lädt sie: dort braucht ein Schritt ein Vielfaches, und die ganze Mission läuft in die Zeitgrenze von 30 Minuten je Testfall. In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
+Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_plays_the_first_mission` spielt die ganze Mission am Stück und verlangt, dass er alle erreichbaren Gegner besiegt (jeden abgesetzten Commando eingeschlossen; Hyenas, die am Ende ihres Wegs davongeflogen sind, zählen nicht, aber mindestens eine muss abgeschossen und explodiert sein) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg, mit den Waffen, die er aus `m01_a` mitbringt. Danach lädt er beide Abschnitte aus einem Spielstand und vergleicht Figur, Vorrat und jeden Gegner. In den Prüf-Builds (AddressSanitizer, Debug-Heap der Leckprüfung) spielt derselbe Test nur die ersten zehn Sekunden jedes Abschnitts, speichert und lädt sie: dort braucht ein Schritt ein Vielfaches, und die ganze Mission läuft in die Zeitgrenze von 30 Minuten je Testfall. In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht.
 
 ## Offen
 

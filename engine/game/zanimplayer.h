@@ -1,5 +1,5 @@
 // The script zAnimPlayer, as far as the invisible blockers use it: a wall that plays "up" when its number comes and is
-// gone. ponytail: the engine takes the wall away at once, the animation takes a quarter second and is not seen.
+// gone. The wall itself is not drawn, so of the animation only the time it takes is seen: the walls stay that long.
 #pragma once
 #include <cstdint>
 

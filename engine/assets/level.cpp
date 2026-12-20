@@ -54,10 +54,10 @@ constexpr uint32_t kStatic = 100, kAnimated = 101;
 constexpr size_t kName = 32, kMatrix = 64, kPolygonSize = 40, kVertexSize = 24, kCornerSize = 12;
 constexpr size_t kBallSize = 20;
 
-// Record 104 names the animations of a part and says which keys of 105 (turns) and 106 (moves) and which events of
-// 108 belong to each.
-void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& events,
-                 const Record& fades, Model& out) {
+// Record 104 names the animations of a part and says which keys of 105 (turns), 106 (moves) and 107 (scales) and
+// which events of 108 belong to each.
+void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& scales,
+                 const Record& events, const Record& fades, Model& out) {
     constexpr size_t kEntry = 128, kTurn = 36, kMove = 40, kEvent = 68, kFade = 16;
     for (size_t i = 0; i + kEntry <= table.size; i += kEntry) {
         const uint8_t* at = table.data + i;
@@ -78,6 +78,15 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
         for (size_t k = move_first; k < move_first + move_count; ++k) {
             const uint8_t* key = moves.data + k * kMove;
             track.moves.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
+        }
+        const size_t scale_count = u32(at + 56), scale_first = u32(at + 60);
+        if (scale_count) {  // as with the opacity: without keys `scale_first` holds anything
+            if (scale_first > scales.size / kMove || scale_count > scales.size / kMove - scale_first)
+                throw std::runtime_error("broken animation: " + out.name);
+            for (size_t k = scale_first; k < scale_first + scale_count; ++k) {
+                const uint8_t* key = scales.data + k * kMove;  // laid out as a move
+                track.scales.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
+            }
         }
         const size_t event_count = u32(at + 80), event_first = u32(at + 84);
         if (event_first > events.size / kEvent || event_count > events.size / kEvent - event_first)
@@ -104,7 +113,7 @@ Model model(const uint8_t* data, size_t size) {
     Model out;
     const uint8_t* textures = nullptr;
     size_t textures_size = 0;
-    Record table, turns, moves, events, fades;
+    Record table, turns, moves, scales, events, fades;
     for (const Record& record : records(data, size)) {
         const uint8_t* at = record.data;
         if (record.type == kStatic || record.type == kAnimated) {
@@ -119,6 +128,8 @@ Model model(const uint8_t* data, size_t size) {
             turns = record;
         } else if (record.type == 106) {
             moves = record;
+        } else if (record.type == 107) {
+            scales = record;
         } else if (record.type == 108) {
             events = record;
         } else if (record.type == 110) {
@@ -157,7 +168,7 @@ Model model(const uint8_t* data, size_t size) {
         if ((i + 1) * kName <= textures_size) polygon.texture = name(textures + i * kName, kName);
         if (polygon.texture.empty()) polygon.texture = "phoney64";  // as the original
     }
-    read_tracks(table, turns, moves, events, fades, out);
+    read_tracks(table, turns, moves, scales, events, fades, out);
     return out;
 }
 
@@ -249,6 +260,30 @@ Quat slerp(const Quat& a, const Quat& b, float t) {
     return {q.x / length, q.y / length, q.z / length, q.w / length};
 }
 
+// The keys around `time` and how far between them it lies.
+template <class Keys>
+std::pair<std::pair<size_t, size_t>, float> around(const Keys& keys, float time) {
+    size_t next = 0;
+    while (next < keys.size() && keys[next].time < time) ++next;
+    const size_t last = std::min(next, keys.size() - 1), before = next ? next - 1 : 0;
+    const float span = keys[last].time - keys[before].time;
+    const float part_of = span > 0 ? std::min(std::max((time - keys[before].time) / span, 0.0f), 1.0f) : 1.0f;
+    return {{before, last}, part_of};
+}
+
+// The value of move or scale keys at `time`.
+Vec3 spline(const std::vector<MoveKey>& keys, float time) {
+    const auto at = around(keys, time);
+    const MoveKey &a = keys[at.first.first], &b = keys[at.first.second];
+    const float t = at.second, t2 = t * t, t3 = t2 * t;
+    const float from = 2 * t3 - 3 * t2 + 1, to = 3 * t2 - 2 * t3, leave = t3 - 2 * t2 + t, arrive = t3 - t2;
+    const auto along = [&](float p0, float p1, float m0, float m1) {
+        return from * p0 + to * p1 + leave * m0 + arrive * m1;
+    };
+    return {along(a.offset.x, b.offset.x, a.out.x, b.in.x), along(a.offset.y, b.offset.y, a.out.y, b.in.y),
+            along(a.offset.z, b.offset.z, a.out.z, b.in.z)};
+}
+
 }  // namespace
 
 PartPose part_pose(const Model& part, const std::string& animation, float time, bool loop) {
@@ -257,33 +292,18 @@ PartPose part_pose(const Model& part, const std::string& animation, float time, 
     if (found == part.tracks.end()) return pose;
     const Track& track = found->second;
     if (loop && track.length > 0) time = std::fmod(time, track.length);
-    // The keys around `time` and how far between them it lies.
-    const auto around = [time](const auto& keys) {
-        size_t next = 0;
-        while (next < keys.size() && keys[next].time < time) ++next;
-        const size_t last = std::min(next, keys.size() - 1), before = next ? next - 1 : 0;
-        const float span = keys[last].time - keys[before].time;
-        const float part_of = span > 0 ? std::min(std::max((time - keys[before].time) / span, 0.0f), 1.0f) : 1.0f;
-        return std::make_pair(std::make_pair(before, last), part_of);
-    };
     if (!track.turns.empty()) {
-        const auto at = around(track.turns);
+        const auto at = around(track.turns, time);
         const TurnKey &a = track.turns[at.first.first], &b = track.turns[at.first.second];
         const float t = at.second;
         pose.turn = slerp(slerp(a.turn, b.turn, t), slerp(a.control, b.control, t), 2 * t * (1 - t));
     }
-    if (!track.moves.empty()) {
-        const auto at = around(track.moves);
-        const MoveKey &a = track.moves[at.first.first], &b = track.moves[at.first.second];
-        const float t = at.second, t2 = t * t, t3 = t2 * t;
-        const float from = 2 * t3 - 3 * t2 + 1, to = 3 * t2 - 2 * t3, leave = t3 - 2 * t2 + t, arrive = t3 - t2;
-        const auto along = [&](float p0, float p1, float m0, float m1) {
-            return from * p0 + to * p1 + leave * m0 + arrive * m1;
-        };
-        pose.offset = {along(a.offset.x, b.offset.x, a.out.x, b.in.x), along(a.offset.y, b.offset.y, a.out.y, b.in.y),
-                       along(a.offset.z, b.offset.z, a.out.z, b.in.z)};
-    }
+    if (!track.moves.empty()) pose.offset = spline(track.moves, time);
     return pose;
+}
+
+Vec3 track_scale(const Track& track, float time) {
+    return track.scales.empty() ? Vec3{1, 1, 1} : spline(track.scales, time);
 }
 
 PartPose blend(const PartPose& from, const PartPose& to, float weight) {

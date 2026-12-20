@@ -19,6 +19,7 @@ add_library(slavezero_engine STATIC
   game/zdestructible.cpp
   game/zdoor.cpp
   game/zendtext.cpp
+  game/zexplosion.cpp
   game/zpath.cpp
   game/zplayer.cpp
   game/ztimer.cpp

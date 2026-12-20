@@ -22,11 +22,14 @@ constexpr int kStepsPerSecond = 30;
 constexpr float kPlayerRadius = 16, kPlayerHeight = 70, kMuzzle = 45;
 constexpr float kEnemyTurn = 6;  // degrees a step
 constexpr float kEnemyStepUp = 25, kEnemyDrop = 40;
-constexpr float kReach = 2000;  // as far as the player aims
-constexpr int kShotLife = 150;  // steps
-constexpr int kStayDead = 90;   // steps until fire leaves the death screen (Stay Dead Time=3)
-constexpr int kMessage = 90;    // steps a message stays
-constexpr int kCorpse = 90;     // steps a destroyed vehicle or flyer stays
+constexpr float kReach = 2000;     // as far as the player aims
+constexpr int kShotLife = 150;     // steps
+constexpr int kStayDead = 90;      // steps until fire leaves the death screen (Stay Dead Time=3)
+constexpr int kMessage = 90;       // steps a message stays
+constexpr int kCorpse = 90;        // steps a destroyed vehicle or flyer stays
+constexpr int kLongestFall = 150;  // steps a gunship over nothing tumbles
+// The camera shake of a falling building: what zBuilding takes when SlaveZero.dat says nothing, as it does.
+constexpr float kShakeAmplitude = 10, kShakeTicks = 60, kShakeRange = 500;
 // The titan: how fast it walks and turns (both assumed), how far it sees, and how fast its rail flies, which in the
 // original is there at once.
 constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kRailSpeed = 150;
@@ -212,6 +215,9 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         ammo_pickup_[i] = static_cast<int>(number(dat, "zPlayer", kPickup[i]));
     }
 
+    // What a falling building throws out, one of these.
+    const char* const kGirders[] = {"w_slavepipe", "p_girder_01", "p_girder_02", "p_girder_03"};
+    int buildings = 0;
     for (size_t i = 0; i < moving.size(); ++i) {
         const Instance& instance = moving[i];
         if (instance.script == "zdoor") {
@@ -233,9 +239,20 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.sends = building.sends;
                 prop.falls_to = building.falls_to;
                 prop.building = true;
+                prop.at = {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
+                prop.sound = building.sound;
+                prop.explosion = building.explosion;
+                prop.blast_radius = building.radius;
+                prop.blast_damage = building.damage;
+                prop.girder = static_cast<int>(pickups_.size());
+                const float yaw = std::atan2(instance.matrix.m[1], instance.matrix.m[0]) / kRadians;
+                pickups_.push_back(
+                    {kGirders[buildings++ % 4], {prop.at.x, prop.at.y, prop.at.z + 35}, yaw, true, true});
             } else {
                 prop.shootable = false;
                 prop.falls_to = ZAnimPlayer(instance).hears;
+                if (const Model* wall = model ? model(instance.name) : nullptr)
+                    prop.wait = static_cast<int>(std::ceil(length_of(*wall, "up") / 4));
             }
             prop.health = std::max(prop.health, 1.0f);
             prop.full = prop.health;
@@ -570,7 +587,16 @@ void Battle::damage(size_t index, float amount, const Player& player) {
         break;
     }
     enemy.dead = 0;
-    enemy.velocity = {};
+    if (enemy.script == "zhyena") {  // it goes on tumbling
+        const auto either = [&] { return (between(0, 1) < 0.5f ? -1.0f : 1.0f) * between(6, 12); };
+        mind.spin.x = between(-4, 4);
+        mind.spin.y = either();
+        mind.spin.z = either();
+        enemy.velocity = {enemy.velocity.x * 0.8f, enemy.velocity.y * 0.8f, enemy.velocity.z * 0.8f};
+        explode("e_explosion_aircar", enemy.middle(), -1e9f);
+    } else {
+        enemy.velocity = {};
+    }
     enemy.coming = false;
     if (mind.last_words) messages_.send(mind.last_words);
     mind.animation = mind.death;
@@ -834,9 +860,21 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     mind.time += 4;
     if (enemy.dead >= 0) {
         ++enemy.dead;
-        float below = 0;  // a shot gunship drops out of the air
-        if (enemy.script == "zhyena" && world.floor(enemy.position.x, enemy.position.y, enemy.position.z, 4, below))
-            enemy.position.z = std::max(below, enemy.position.z - static_cast<float>(enemy.dead));
+        if (enemy.script != "zhyena" || enemy.away) return;
+        // A shot gunship spins out of the air and blows up where it lands.
+        float below = -1e9f;
+        const bool over = world.floor(enemy.position.x, enemy.position.y, enemy.position.z, 4, below);
+        enemy.velocity.z = std::max(enemy.velocity.z - 0.3f, -7.0f);
+        enemy.position = plus(enemy.position, enemy.velocity);
+        enemy.pitch += mind.spin.x;
+        enemy.roll += mind.spin.y;
+        enemy.yaw += mind.spin.z;
+        if ((over && enemy.position.z <= below) || enemy.dead > kLongestFall) {
+            if (over) enemy.position.z = std::max(enemy.position.z, below);
+            enemy.away = true;
+            explode("e_explosion_aircar", enemy.position, over ? below : -1e9f);
+            noise(named(mind.section, "Explosion Sound"), enemy.position);
+        }
         return;
     }
     if (enemy.away) return;
@@ -1123,17 +1161,52 @@ void Battle::place_balls(World& world) const {
 }
 
 // Takes away the walls of what is gone or open, and puts back those of what closes.
-void Battle::shift(World& world) {
+void Battle::explode(const std::string& model, const Vec3& at, float floor) {
+    if (model.empty()) return;
+    blasts_.push_back({model, at, floor, static_cast<uint32_t>(steps_) * 31 + static_cast<uint32_t>(blasts_.size())});
+}
+
+// As the script zBuilding, apart from its walls: it explodes, shakes the camera, may throw a girder out and hurts who
+// stands close.
+void Battle::fall(World& world, Player& player, Prop& prop) {
+    noise(prop.sound, prop.middle());
+    explode(prop.explosion, prop.at, prop.low.z);
+    const Vec3 to = minus(player.position(), prop.at);
+    const float far = to.x * to.x + to.y * to.y + to.z * to.z, range = kShakeRange * kShakeRange;
+    if (far < range) player.quake((1 - far / range) * kShakeAmplitude, kShakeTicks);
+    if (far < prop.blast_radius * prop.blast_radius) arms_.health -= prop.blast_damage;
+    for (size_t i = 0; i < enemies_.size(); ++i)
+        if (length(minus(enemies_[i].middle(), prop.at)) < prop.blast_radius) damage(i, prop.blast_damage, player);
+    if (prop.girder >= 0 && between(0, 2) < 1) {
+        Pickup& girder = pickups_[static_cast<size_t>(prop.girder)];
+        girder.taken = false;
+        girder.yaw += between(-90, 90);
+    }
+    if (!prop.ruin.empty()) world.add(prop.ruin);
+}
+
+void Battle::shift(World& world, Player& player) {
     for (Prop& prop : props_) {
+        if (prop.gone) ++prop.fallen;
         if (prop.gone || prop.health > 0 || prop.part < 0) continue;
+        if (prop.wait > 0) {
+            --prop.wait;
+            continue;
+        }
         prop.gone = true;
-        // zdestructible and zbuilding name no sound in the tables (assumed).
-        if (prop.building || prop.shootable)
-            noise(prop.building ? "e_explosion_big_01" : "e_explosion_small_01", prop.middle());
+        // zdestructible names no sound in the tables (assumed).
+        if (!prop.building && prop.shootable) noise("e_explosion_small_01", prop.middle());
         world.remove(prop.part);
-        if (!prop.ruin.empty()) world.add(prop.ruin);
+        if (prop.building) fall(world, player, prop);
         if (prop.sends) messages_.send(prop.sends);
         ++changes_;
+    }
+    // What a building threw out drops to the floor.
+    for (Pickup& girder : pickups_) {
+        float below = 0;
+        if (girder.girder && !girder.taken &&
+            world.floor(girder.position.x, girder.position.y, girder.position.z, 4, below))
+            girder.position.z = std::max(below, girder.position.z - 4);
     }
     for (Door& door : doors_) {
         door.door.step(4);
@@ -1193,7 +1266,7 @@ void Battle::say(const char* key) {
 }
 
 bool Battle::wanted(const Pickup& pickup) const {
-    if (pickup.taken) return false;
+    if (pickup.taken || pickup.girder) return false;
     for (const Prop& prop : props_)
         if (prop.building && !prop.gone && prop.holds(pickup.position, 1)) return false;  // still shut inside
     if (pickup.model == "p_health_partial" || pickup.model == "p_health_full") return arms_.health < 100;
@@ -1278,6 +1351,10 @@ void Battle::enemy_noises() {
 void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
     noises_.clear();
+    for (Blast& blast : blasts_) ++blast.steps;
+    blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
+                                 [](const Blast& blast) { return blast.steps > ZExplosion::kSteps; }),
+                  blasts_.end());
     ouch_wait_ = std::max(ouch_wait_ - 1, 0);
     const float health = arms_.health;
     if (message_steps_ > 0) message_steps_--;
@@ -1294,7 +1371,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     enemy_noises();
     place_balls(world);
     fly_shots(world, player);
-    shift(world);
+    shift(world, player);
     if (!dead() && arms_.health <= 0) {
         arms_.health = 0;
         dead_ = 0;
@@ -1311,8 +1388,10 @@ std::vector<Visual> Battle::visuals() const {
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& enemy = enemies_[i];
         const Mind& mind = minds_[i];
-        out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
-                       !enemy.away && (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse)});
+        out.push_back(
+            {enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
+             !enemy.away && (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
+             enemy.pitch, enemy.roll});
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     for (const Mover& mover : movers_) {

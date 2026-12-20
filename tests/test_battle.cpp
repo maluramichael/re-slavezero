@@ -2,6 +2,8 @@
 // the keys and the mouse from the start of the mission to victory, and saved games.
 #include <windows.h>
 
+#include <algorithm>
+
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -18,6 +20,7 @@
 #include "game/wcamera.h"
 #include "game/whud.h"
 #include "game/zendtext.h"
+#include "game/zexplosion.h"
 #include "re/test.h"
 #include "scene/scene.h"
 
@@ -179,21 +182,32 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     sz::Scene& scene = mission.scene;
     sz::Battle& battle = mission.battle;
     // 39 placed ones and five commandos for each of the three deploy_troops of the APCs' paths.
-    check(battle.enemies().size() == 54 && battle.pickups().size() == 51,
+    size_t pickups = 0;  // without the girders its buildings hold
+    for (const sz::Pickup& pickup : battle.pickups()) pickups += !pickup.girder;
+    check(battle.enemies().size() == 54 && pickups == 51,
           "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
-              std::to_string(battle.pickups().size()));
+              std::to_string(pickups));
     check(scene.balls("v_m99_live").size() == 1 && std::abs(scene.balls("v_m99_live")[0].radius - 23.4f) < 0.1f,
           "the tank is in the way with one ball of 23.4");
     sz::Player player = at_start(mission);
     sz::Save first(std::string("m01_a"), battle.arms(), false);
     // The last thing it walks into starts the scene that loads the next section: with nothing left to do it waits.
     pilot_through(mission, player, first, 30 * 60 * 20, 300, [&] { return !battle.next_level().empty(); }, [] {});
-    // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it. Three hyenas wait
-    // for a number nothing in this section sends. Commandos of an APC that was shot first never get out.
+    // One piranha stands outside the level, over nothing, where no walk, jump or shot gets to it. A hyena that
+    // reached the end of its path is gone, and three wait for a number nothing in this section sends. Commandos of an
+    // APC that was shot first never get out.
     const auto beatable = [](const sz::Enemy& enemy) {
-        return !(enemy.script == "zcommando" && enemy.away) && enemy.name != "h_a_piranha24" &&
-               enemy.name != "h_v_hyena07" && enemy.name != "h_v_hyena08" && enemy.name != "h_v_hyena09";
+        return !((enemy.script == "zcommando" || enemy.script == "zhyena") && enemy.away) &&
+               enemy.name != "h_a_piranha24";
     };
+    size_t shot_down = 0, still_flying = 0;
+    for (const sz::Enemy& enemy : battle.enemies()) {
+        if (enemy.script != "zhyena" || enemy.dead < 0) continue;
+        ++shot_down;
+        still_flying += !enemy.away;
+    }
+    check(shot_down > 0 && still_flying == 0,
+          "shot hyenas spin down and blow up: " + std::to_string(shot_down) + " shot");
     size_t left = 0;
     for (const sz::Enemy& enemy : battle.enemies()) {
         left += enemy.dead < 0 && beatable(enemy);
@@ -201,7 +215,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
             std::printf("  left: %s %s at %.0f %.0f %.0f waits %u away %d\n", enemy.script.c_str(), enemy.name.c_str(),
                         enemy.position.x, enemy.position.y, enemy.position.z, enemy.waits, enemy.away);
     }
-    check(left == 0, "all enemies beaten, the hyenas among them: " + std::to_string(left) + " left");
+    check(left == 0, "all enemies beaten: " + std::to_string(left) + " left");
     check(battle.next_level() == "m01_b", "m01_b follows: '" + battle.next_level() + "'");
     if (battle.next_level().empty()) return;
     check_saved(game_dir, first, mission, player);
@@ -440,6 +454,84 @@ RE_TEST_DATA(battle_door_opens_on_its_trigger) {
     check(walk() > at.y + 20, "and lets the player through");
 }
 
+// Puts the player where the camera can be aimed at this prop.
+bool stand_before(Mission& mission, const sz::Prop& prop, sz::Player& player) {
+    const sz::Vec3 middle = prop.middle();
+    for (int way = 0; way < 64; ++way) {
+        const float yaw = static_cast<float>(way % 16) * 22.5f, radians = yaw * 3.14159265f / 180;
+        const float away = 120.0f + 40.0f * static_cast<float>(way - way % 16) / 16;
+        sz::Vec3 from = {middle.x - std::cos(radians) * away, middle.y - std::sin(radians) * away, 0};
+        if (!mission.world.floor(from.x, from.y, middle.z, 4, from.z)) continue;
+        player = sz::Player(from, yaw);
+        player.step(mission.world, {});
+        for (int i = 0; i < 4; ++i) {
+            const sz::Camera camera = sz::player_camera(mission.world, player, player.position());
+            const float pitch = std::atan2(middle.z - camera.position.z,
+                                           std::hypot(middle.x - camera.position.x, middle.y - camera.position.y));
+            player.look(0, pitch * 180 / 3.14159265f - player.pitch());
+        }
+        if (prop.holds(mission.battle.aim(mission.world, player).point, 3)) return true;
+    }
+    return false;
+}
+
+// A fallen building explodes, and about every other one throws out the girder it held.
+RE_TEST_DATA(battle_fallen_building_throws_out_its_girder) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    const sz::Arms full = battle.arms();
+    int fallen = 0, thrown = 0;
+    sz::Keys keys;
+    keys.rockets = keys.fire = true;
+    for (const sz::Prop& prop : battle.props()) {
+        sz::Player player({0, 0, 0}, 0);
+        if (!prop.building || thrown || !stand_before(mission, prop, player)) continue;
+        battle.carry(full);
+        for (int i = 0; i < 30 * 20 && !prop.gone; ++i) battle.step(mission.world, player, keys);
+        if (!prop.gone) continue;
+        ++fallen;
+        bool exploded = false;
+        for (const sz::Blast& blast : battle.blasts()) exploded |= blast.model == prop.explosion;
+        check(exploded, "it goes up in " + prop.explosion);
+        const sz::Pickup& girder = battle.pickups()[static_cast<size_t>(prop.girder)];
+        if (girder.taken) continue;
+        ++thrown;
+        const float top = girder.position.z;
+        for (int i = 0; i < 60; ++i) battle.step(mission.world, player, {});
+        float floor = 0;
+        check(mission.world.floor(girder.position.x, girder.position.y, girder.position.z, 4, floor) &&
+                  girder.position.z <= top && girder.position.z - floor < 1,
+              girder.model + " lies on the ground");
+        check(!battle.wanted(girder) && !girder.taken, "and stays there");
+    }
+    check(thrown == 1, "a building threw out its girder, the " + std::to_string(fallen) + ". that fell");
+}
+
+// An explosion has something to show from its start, and nothing is left when the battle forgets it.
+RE_TEST_DATA(zexplosion_shows_and_ends) {
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const sz::ZExplosion explosions(game_dir);
+    const sz::ZExplosion::Find find = [&](const std::string& name) { return scene.model(name); };
+    sz::Camera camera;
+    camera.forward = {1, 0, 0};
+    camera.right = {0, -1, 0};
+    camera.up = {0, 0, 1};
+    for (const char* name : {"e_explosion_zbuilding", "e_explosion_default", "e_explosion_aircar"}) {
+        sz::Blast blast{name, {}, -1000, 1, 0};
+        std::vector<sz::Puff> puffs;
+        size_t most = 0;
+        for (blast.steps = 0; blast.steps <= sz::ZExplosion::kSteps; blast.steps += 5) {
+            puffs.clear();
+            explosions.puffs(blast, camera, find, puffs);
+            most = std::max(most, puffs.size());
+        }
+        check(most > (std::string(name) == "e_explosion_default" ? 2u : 10u),
+              std::string(name) + " shows " + std::to_string(most) + " things");
+        check(puffs.empty(), std::string(name) + " is over after " + std::to_string(sz::ZExplosion::kSteps) + " steps");
+        check(!explosions.parts(name, find).empty(), std::string(name) + " knows its models");
+    }
+}
+
 // Rockets bring down a house; then what it held can be taken.
 RE_TEST_DATA(battle_building_breaks) {
     Mission mission(game_dir);
@@ -453,25 +545,8 @@ RE_TEST_DATA(battle_building_breaks) {
     check(house != nullptr, "a building with rockets in it");
     if (!house) return;
     const std::string name = mission.scene.moving()[house->moving].object;
-    // A place to stand from which the camera sees it.
-    const sz::Vec3 middle = house->middle();
     sz::Player player({0, 0, 0}, 0);
-    bool found = false;
-    for (int way = 0; way < 64 && !found; ++way) {
-        const float yaw = static_cast<float>(way % 16) * 22.5f, radians = yaw * 3.14159265f / 180;
-        const float away = 120.0f + 40.0f * static_cast<float>(way - way % 16) / 16;
-        sz::Vec3 from = {middle.x - std::cos(radians) * away, middle.y - std::sin(radians) * away, 0};
-        if (!mission.world.floor(from.x, from.y, middle.z, 4, from.z)) continue;
-        player = sz::Player(from, yaw);
-        player.step(mission.world, {});
-        for (int i = 0; i < 4; ++i) {
-            const sz::Camera camera = sz::player_camera(mission.world, player, player.position());
-            const float pitch = std::atan2(middle.z - camera.position.z,
-                                           std::hypot(middle.x - camera.position.x, middle.y - camera.position.y));
-            player.look(0, pitch * 180 / 3.14159265f - player.pitch());
-        }
-        found = house->holds(battle.aim(mission.world, player).point, 3);
-    }
+    const bool found = stand_before(mission, *house, player);
     check(found, "a spot to shoot at " + name);
     check(!battle.wanted(*inside), "shut inside");
     sz::Keys keys;

@@ -61,6 +61,7 @@ struct Track {
     std::vector<FadeKey> fades;
     std::vector<TurnKey> turns;
     std::vector<MoveKey> moves;
+    std::vector<MoveKey> scales;  // only particles and flares use them here
     std::vector<Event> events;
 };
 
@@ -153,6 +154,9 @@ PartPose blend(const PartPose& from, const PartPose& to, float weight);
 
 // The opacity `time` ticks into the animation of the track; 1 without keys. Never below 0.
 float track_opacity(const Track& track, float time);
+
+// The size `time` ticks into the animation of the track, by axis; 1 without keys.
+Vec3 track_scale(const Track& track, float time);
 
 // How far the textures of an object with these flags have wandered `ticks` after the start: 0 to below 1, to be added
 // to the v of the file.

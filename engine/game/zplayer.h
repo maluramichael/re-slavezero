@@ -16,8 +16,8 @@ struct Keys {
     bool view = false;                                                         // the other camera
 };
 
-// The place of something standing at `position` and facing `yaw` (degrees).
-Matrix standing(const Vec3& position, float yaw);
+// The place of something standing at `position` and facing `yaw` (degrees); pitched and rolled, it tumbles.
+Matrix standing(const Vec3& position, float yaw, float pitch = 0, float roll = 0);
 
 class Player {
 public:
@@ -42,7 +42,9 @@ public:
 
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
-    float shake() const { return shake_; }  // how far a landing throws the camera off, to the right and up
+    float shake() const { return shake_; }  // how far the camera is thrown off, to the right and up
+    // Shakes the camera up to `strength` units, dying down over `ticks`: a landing, a building that falls.
+    void quake(float strength, float ticks);
     // Looking out of the mech's head in place of following it; Keys::view changes it.
     bool first_person() const { return first_person_; }
     void set_first_person(bool on) { first_person_ = on; }
@@ -65,6 +67,7 @@ private:
     Vec3 ledge_{};
     float walked_ = 0;                          // way of the last step over the ground
     float shake_ = 0, quake_ = 0, quaked_ = 0;  // quake_: ticks left, quaked_: since the last new offset
+    float quake_strength_ = 0, quake_ticks_ = 0;
     uint32_t noise_ = 1;
     bool first_person_ = false, view_held_ = false;
     State state_ = State::Idle;

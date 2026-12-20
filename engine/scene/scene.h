@@ -1,5 +1,6 @@
 // A mission as one still 3D picture: all regions, placed templates, textures and light maps, seen by a free camera.
 #pragma once
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,6 +34,14 @@ struct Lightning {
 };
 // The colour of the flash `seconds` into the mission, false: none just then.
 bool flash_at(const Lightning& lightning, double seconds, Vec3& colour);
+
+// Something drawn for one picture: a particle of an explosion or one of its flashes.
+struct Puff {
+    const Model* model = nullptr;  // handed to Scene::load() before upload()
+    Matrix place;
+    float opacity = 1;
+    int frame = 0;  // of its textures
+};
 
 class Scene {
 public:
@@ -70,8 +79,14 @@ public:
     int actor_of(size_t object) const { return moving_things_[object].actor; }
     // The walls of the ruin a building of moving() leaves behind.
     const std::vector<Vec3>& ruin_of(size_t object) const { return moving_things_[object].ruin; }
-    // Shows that ruin in place of the building; nothing for anything else.
-    void fell(size_t object);
+    // Shows that ruin, and over it the building `ticks` into its fall: it breaks up, sinks and fades away; nothing for
+    // anything else.
+    void fell(size_t object, float ticks);
+
+    // Makes a template ready for puffs(). Before upload().
+    void load(const Model& model);
+    // What the next draw() shows besides the level and its actors, in place of the last ones.
+    void puffs(const std::vector<Puff>& list);
 
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
@@ -112,6 +127,7 @@ private:
         uint32_t scroll = 0;             // instance flags that make the texture wander
         const Track* flicker = nullptr;  // opacity that loops by itself
         float opacity = 1;               // as the last pose() left it
+        int frame = -1;                  // of its texture, -1: it runs with the clock
         float share = 1;                 // of the opacity that texture and polygon leave: each can take half
         int lx, ly, width, height;       // of the light map in its page
     };
@@ -128,6 +144,7 @@ private:
     struct Moving {
         std::vector<Vec3> solid, ruin;
         int actor = -1, ruin_actor = -1;
+        Matrix place;  // of a building
     };
     std::vector<Moving> moving_things_;  // by moving_
     std::vector<Point> points_;
@@ -137,6 +154,8 @@ private:
     std::vector<std::string> missing_;
     std::vector<Vec3> solid_;
     std::vector<Actor> actors_;
+    std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
+    size_t level_faces_ = 0, level_points_ = 0;  // without the puffs
     Lightning lightning_;
     std::unique_ptr<Loader> loader_;  // holds the templates of the actors
 };

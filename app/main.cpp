@@ -240,7 +240,8 @@ struct Stage {
               sz::battle_tables(game), scene.moving(), [&](const std::string& model) { return scene.box(model); },
               [&](const std::string& name) { return scene.find(name); }, scene.placed(),
               [&](const std::string& name) { return scene.model(name); }),
-          hud(game) {
+          hud(game),
+          explosions(game) {
         player = scene.spawn(kActor);
         for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"}) guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
@@ -253,6 +254,22 @@ struct Stage {
         }
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
+        std::set<std::string> blasts = {"e_explosion_aircar"};
+        for (const sz::Prop& prop : battle.props())
+            if (!prop.explosion.empty()) blasts.insert(prop.explosion);
+        for (const std::string& blast : blasts)
+            for (const sz::Model* part : explosions.parts(blast, models())) scene.load(*part);
+    }
+
+    sz::ZExplosion::Find models() const {
+        return [this](const std::string& name) { return scene.model(name); };
+    }
+
+    // What is to be seen of the explosions, for this camera.
+    void flash(const sz::Camera& camera) {
+        std::vector<sz::Puff> puffs;
+        for (const sz::Blast& blast : battle.blasts()) explosions.puffs(blast, camera, models(), puffs);
+        scene.puffs(puffs);
     }
 
     // Puts everything where the battle has it.
@@ -268,13 +285,13 @@ struct Stage {
         for (size_t i = 0; i < visuals.size(); ++i) {
             const sz::Visual& v = visuals[i];
             if (v.shown)
-                scene.pose(things[i], sz::standing(v.position, v.yaw), v.animation, v.time, v.loop);
+                scene.pose(things[i], sz::standing(v.position, v.yaw, v.pitch, v.roll), v.animation, v.time, v.loop);
             else
                 scene.hide(things[i]);
         }
         for (size_t i = 0; i < props.size(); ++i) {
             const sz::Prop& prop = battle.props()[i];
-            if (prop.gone) scene.fell(prop.moving);
+            if (prop.gone) scene.fell(prop.moving, static_cast<float>(prop.fallen * 4));
             if (props[i] < 0) continue;
             if (prop.gone)
                 scene.hide(props[i]);
@@ -303,6 +320,7 @@ struct Stage {
     std::vector<int> things;          // one for each Visual of the battle
     std::vector<int> props;
     std::map<std::string, std::vector<int>> shots;
+    sz::ZExplosion explosions;
 };
 
 std::string save_path() {
@@ -423,7 +441,9 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
             stage.hud.draw_events(overlay, stage.battle);
         }
-        return draw_frame(renderer, &stage.scene, sz::player_camera(world, player, at), &overlay, capture);
+        const sz::Camera camera = sz::player_camera(world, player, at);
+        stage.flash(camera);
+        return draw_frame(renderer, &stage.scene, camera, &overlay, capture);
     };
     if (!options.shot.empty()) {
         sz::Image image;

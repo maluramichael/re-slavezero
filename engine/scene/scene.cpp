@@ -274,6 +274,7 @@ struct Scene::Loader {
         if (model) {
             if (!passable(*of.stand, sky)) solid(*model, of.stand->matrix, thing.solid);
             thing.actor = place(*model, *of.stand, region, sky);
+            thing.place = of.stand->matrix;
         }
         model = of.ruin ? find(of.ruin->name) : nullptr;
         if (model) {
@@ -502,13 +503,113 @@ void Scene::hide(int actor) {
     for (size_t i = a.first; i < a.first + a.count; ++i) faces_[i].hidden = true;
 }
 
-void Scene::fell(size_t object) {
+// The same number for the same place in every picture: 0 to 1.
+static float chance(const Vec3& at, uint32_t salt) {
+    uint32_t mixed = salt;
+    for (const float c : {at.x, at.y, at.z}) mixed = (mixed ^ static_cast<uint32_t>(std::lround(c * 4))) * 16777619u;
+    mixed ^= mixed >> 13;
+    mixed *= 2246822519u;
+    return static_cast<float>(mixed >> 16) / 65535.0f;
+}
+
+// As the script zBuilding: the building above its footing falls in six columns along x and two along y, the far end
+// first. Every corner drops at its own rate to its own place near the floor, some shaking on the way, and drifts a
+// little outwards; once all lie, the heap fades for 300 ticks.
+void Scene::fell(size_t object, float ticks) {
     const Moving& thing = moving_things_.at(object);
     if (moving_.at(object).script != "zbuilding" || thing.actor < 0) return;
-    hide(thing.actor);
-    if (thing.ruin_actor < 0) return;
-    const Actor& ruin = actors_[static_cast<size_t>(thing.ruin_actor)];
-    for (size_t i = ruin.first; i < ruin.first + ruin.count; ++i) faces_[i].hidden = false;
+    if (thing.ruin_actor >= 0) {
+        const Actor& ruin = actors_[static_cast<size_t>(thing.ruin_actor)];
+        for (size_t i = ruin.first; i < ruin.first + ruin.count; ++i) faces_[i].hidden = false;
+    }
+    pose(thing.actor, thing.place, "", 0, false);
+    const Actor& self = actors_[static_cast<size_t>(thing.actor)];
+    Vec3 low = {1e9f, 1e9f, 1e9f}, high = {-1e9f, -1e9f, -1e9f};
+    for (size_t i = self.first; i < self.first + self.count; ++i)
+        for (size_t k = faces_[i].first; k < faces_[i].first + faces_[i].count; ++k) {
+            const Vec3& v = points_[k].at;
+            low = {std::min(low.x, v.x), std::min(low.y, v.y), std::min(low.z, v.z)};
+            high = {std::max(high.x, v.x), std::max(high.y, v.y), std::max(high.z, v.z)};
+        }
+    const float height = high.z - low.z, wide = high.x - low.x + 2, deep = high.y - low.y + 2;
+    const float footing = low.z + height / 100;
+    float landed = 0;  // ticks until the last corner lies
+    for (size_t i = self.first; i < self.first + self.count; ++i) {
+        Face& face = faces_[i];
+        face.middle = {};
+        for (size_t k = face.first; k < face.first + face.count; ++k) {
+            Vec3& v = points_[k].at;
+            if (v.z > footing) {
+                const int column = std::min(static_cast<int>((v.x - low.x + 1) * 6 / wide), 5);
+                const int row = v.y - low.y + 1 < deep / 2 ? 0 : 1;
+                const float delay = 12 * chance({static_cast<float>(column), static_cast<float>(row), 0}, 1) -
+                                    ((column + 1) * 13.333f - 80);
+                const float gravity = 0.001f + 0.0071f * chance(v, 2);
+                const float floor = footing + height / 10 * chance(v, 3);
+                const float lands = std::sqrt(2 * std::max(v.z - floor, 0.0f) / gravity);
+                landed = std::max(landed, delay + lands);
+                const float fallen = std::min(std::max(ticks - delay, 0.0f), lands);
+                const float aside = (column == 0 ? -1.0f : column == 5 ? 1.0f : 0.0f) * wide / 6;
+                const float back = (row ? 0.5f : -0.5f) * deep;
+                // Every fourth corner shakes, more and more.
+                float sway = chance(v, 4) < 0.25f ? std::min(0.03f * fallen, 5.2f) : 0.0f;
+                if (static_cast<int>(ticks / 4) % 2) sway = -sway;
+                const float x = aside * (0.0004f + 0.0009f * chance(v, 5)) * fallen + sway;
+                const float y = back * (0.0004f + 0.0009f * chance(v, 6)) * fallen + sway;
+                const float z = std::max(std::min(floor, v.z), v.z - gravity * fallen * fallen / 2);
+                v = {v.x + x, v.y + y, z};
+            }
+            face.middle.x += v.x / static_cast<float>(face.count);
+            face.middle.y += v.y / static_cast<float>(face.count);
+            face.middle.z += v.z / static_cast<float>(face.count);
+        }
+    }
+    const float opacity = 1 - std::max(ticks - landed, 0.0f) / 300;
+    if (opacity <= 0) return hide(thing.actor);
+    for (size_t i = self.first; i < self.first + self.count; ++i) faces_[i].opacity = opacity;
+}
+
+void Scene::load(const Model& model) {
+    if (loaded_.count(&model)) return;
+    Actor actor{&model, faces_.size(), 0};
+    int shadow = -1;
+    loader_->add(model, Matrix{}, Region{}, shadow, false, kActorLight);
+    actor.count = faces_.size() - actor.first;
+    actors_.push_back(actor);
+    loaded_[&model] = actors_.size() - 1;
+    hide(static_cast<int>(actors_.size()) - 1);
+}
+
+void Scene::puffs(const std::vector<Puff>& list) {
+    faces_.resize(level_faces_);
+    points_.resize(level_points_);
+    for (const Puff& puff : list) {
+        const Actor& self = actors_[loaded_.at(puff.model)];
+        for (size_t i = self.first; i < self.first + self.count; ++i) {
+            Face face = faces_[i];
+            const size_t first = face.first;
+            face.first = points_.size();
+            face.middle = {};
+            for (size_t k = first; k < first + face.count; ++k) {
+                Point point = points_[k];
+                point.at = transform(point.at, puff.place);
+                face.middle.x += point.at.x / static_cast<float>(face.count);
+                face.middle.y += point.at.y / static_cast<float>(face.count);
+                face.middle.z += point.at.z / static_cast<float>(face.count);
+                points_.push_back(point);
+            }
+            face.hidden = false;
+            face.two_sided = true;
+            face.shaded = false;  // it glows by itself
+            face.surface.shade = Surface{}.shade;
+            face.surface.blend = Blend::Alpha;
+            face.surface.depth = Depth::Test;
+            face.opacity = puff.opacity;
+            face.flicker = nullptr;
+            face.frame = puff.frame;
+            faces_.push_back(face);
+        }
+    }
 }
 
 const Model* Scene::model(const std::string& name) {
@@ -566,6 +667,10 @@ bool flash_at(const Lightning& lightning, double seconds, Vec3& colour) {
 }
 
 void Scene::upload(Renderer& renderer) {
+    if (!level_faces_) {  // a second call may find puffs behind them
+        level_faces_ = faces_.size();
+        level_points_ = points_.size();
+    }
     renderer.drop_textures();
     handles_.clear();
     std::vector<uint32_t> chain;
@@ -671,7 +776,9 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                                 c.v - scroll, c.lu, c.lv, add});
         }
         Surface surface = face.surface;
-        surface.texture = handles_[face.texture + static_cast<int>(tick % images_[face.texture].frames)];
+        const int frames = images_[face.texture].frames;
+        const int frame = face.frame < 0 ? static_cast<int>(tick % frames) : face.frame % frames;
+        surface.texture = handles_[face.texture + frame];
         surface.light = face.light < 0 ? -1 : handles_[face.light];
         if (alpha < 255) {
             surface.alpha = static_cast<uint8_t>(alpha);

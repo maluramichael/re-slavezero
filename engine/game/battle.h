@@ -1,7 +1,7 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
-// zapc, zcommando, zfirefly, zhyena, ztitan and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel,
-// wgamescript, zwalker and ztraffic; values from SlaveZero.dat and the level, behaviour simplified
+// zapc, zcommando, zfirefly, zhyena, ztitan, zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer,
+// zlevel, wgamescript, zwalker and ztraffic; values from SlaveZero.dat and the level, behaviour simplified
 // (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
@@ -18,6 +18,7 @@
 #include "game/wgamescript.h"
 #include "game/zdestructible.h"
 #include "game/zdoor.h"
+#include "game/zexplosion.h"
 #include "game/zhyena.h"
 #include "game/zlevel.h"
 #include "game/zpath.h"
@@ -54,7 +55,8 @@ struct Enemy {
     std::string model, name, script;
     Vec3 position, velocity;  // the feet; velocity per step
     float yaw = 0, health = 0, radius = 16, height = 40;
-    int dead = -1;  // steps since it died, -1: alive
+    float pitch = 0, roll = 0;  // a shot gunship tumbles
+    int dead = -1;              // steps since it died, -1: alive
     bool awake = false;
     uint32_t waits = 0;     // for this number of the level, 0: not
     bool coming = false;    // on its path
@@ -71,6 +73,7 @@ struct Pickup {
     Vec3 position;
     float yaw = 0;
     bool taken = false;
+    bool girder = false;  // thrown out by a falling building, lies there and is nobody's to take yet
 };
 
 // Something to draw: one for each enemy, then one for each pickup, then one for each mover, in their order.
@@ -80,6 +83,7 @@ struct Visual {
     std::string animation;
     float time = 0;  // ticks
     bool loop = true, shown = true;
+    float pitch = 0, roll = 0;
 };
 
 // What goes its way without fighting: a walker (zWalker) or a car (zTraffic).
@@ -106,6 +110,14 @@ struct Prop {
     std::vector<Vec3> ruin;            // walls of what it leaves behind
     float full = 1;                    // the health it starts with
     HealthMeter meter;
+    int wait = 0;    // steps its walls stay after its end: a blocker plays "up"
+    int fallen = 0;  // steps since it is gone
+    // A building: where it stands, its explosion and the girder it may throw out (index in Battle::pickups(), -1:
+    // none).
+    Vec3 at;
+    std::string sound, explosion;
+    float blast_radius = 0, blast_damage = 0;
+    int girder = -1;
 
     Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
     // Whether a point lies on it, or within `margin`.
@@ -163,6 +175,7 @@ public:
     const std::vector<Pickup>& pickups() const { return pickups_; }
     const std::vector<Mover>& movers() const { return movers_; }
     const std::vector<Shot>& shots() const { return shots_; }
+    const std::vector<Blast>& blasts() const { return blasts_; }
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
     const std::vector<Door>& doors() const { return doors_; }
@@ -220,6 +233,7 @@ private:
         const char* act = nullptr;  // an animation that goes before the ones for moving and firing
         uint32_t last_words = 0;    // the number it sends when it dies, 0: none
         ZHyena hyena;
+        Vec3 spin;  // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
         Vec3 locked;               // where the titan's rail gun points
         const char* section = "";  // of SlaveZero.dat, for its sounds
@@ -242,7 +256,9 @@ private:
     void fly(const World& world, const Player& player, size_t index);
     void titan(const World& world, const Player& player, size_t index);
     void drive(const World& world, const Player& player, size_t index);
-    void shift(World& world);
+    void shift(World& world, Player& player);
+    void fall(World& world, Player& player, Prop& prop);
+    void explode(const std::string& model, const Vec3& at, float floor);
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player);
     void collect(const Player& player);
@@ -260,6 +276,7 @@ private:
     std::vector<Door> doors_;
     size_t changes_ = 0;
     std::vector<Shot> shots_;
+    std::vector<Blast> blasts_;
     Messages messages_;
     Arms arms_;
     Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
