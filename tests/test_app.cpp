@@ -197,7 +197,7 @@ RE_TEST_DATA(app_player_walks) {
     if (search.window) {
         send(WM_KEYDOWN, 'W');
         const ULONGLONG begin = GetTickCount();
-        while (y < -2800 && GetTickCount() - begin < 30000) {
+        while (y < -2800 && GetTickCount() - begin < 90000) {  // the opening scene stands for some 17 s first
             send(WM_KEYDOWN, VK_RETURN);
             Sleep(50);
             const std::string log = content(exe_dir() + "slavezero.log");
