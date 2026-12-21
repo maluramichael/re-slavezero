@@ -47,6 +47,7 @@
   "level_m01_a_like_original",
   "level_m01_a_signs_flicker",
   "level_m14_a_lightning_lights_the_walls",
+  "level_mech_arm_recoils_over_the_walk",
   "level_mech_holds_its_weapon",
   "level_mech_plates_shine",
   "level_menu_tank_like_original",
@@ -64,6 +65,7 @@
   "player_animation_between_keys",
   "player_keys_from_the_options_file",
   "player_moves_on_a_course",
+  "player_shot_lays_an_animation_over_the_upper_body",
   "player_walks_m01_a",
   "settings_files",
   "zexplosion_shows_and_ends"
