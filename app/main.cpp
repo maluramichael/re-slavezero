@@ -302,7 +302,7 @@ struct Stage {
     void pose(const sz::Player& mech, const sz::Vec3& at) {
         scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()));
         scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
-                   mech.animation_loops(), mech.fade());
+                   mech.animation_loops(), mech.fade(), mech.overlay());
         // In the air it keeps the light of the floor it left.
         uint32_t floor = 0;
         if (mech.state() != sz::Player::State::Air && scene.floor_light(mech.position(), floor))

@@ -39,6 +39,8 @@ public:
     void step(const World& world, const Keys& keys);
     // Shows this animation for `ticks` in place of the one of its movement: a punch, a stomp, dying.
     void act(const char* animation, float ticks);
+    // Lays this animation over the upper body for `ticks` while the legs go on: a shot from the gun in hand.
+    void shoot(const char* animation, float ticks);
 
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
@@ -55,6 +57,7 @@ public:
     float animation_time() const { return time_; }
     bool animation_loops() const { return loops_; }
     const Fade& fade() const { return fade_; }  // out of the animation before
+    const Overlay& overlay() const { return overlay_; }
 
 private:
     void play(const char* animation, float speed, bool loops);
@@ -75,7 +78,9 @@ private:
     float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows
     bool loops_ = true;
     Fade fade_;
-    float fade_ticks_ = 0;  // how long the change takes
+    Overlay overlay_;
+    float overlay_ticks_ = 0;  // how long the overlay's animation runs before it fades out
+    float fade_ticks_ = 0;     // how long the change takes
 };
 
 }  // namespace sz

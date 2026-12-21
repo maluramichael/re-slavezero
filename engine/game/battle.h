@@ -288,7 +288,7 @@ private:
     Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
-    int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0;
+    int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0, recoils_ = 0;
     int dead_ = -1, steps_ = 0, message_steps_ = 0;
     ZLevel level_;
     Outcome outcome_ = Outcome::Playing;

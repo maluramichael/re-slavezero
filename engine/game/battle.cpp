@@ -685,6 +685,12 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
         const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
         if (arms_.ammo[kind] > 0) {
             --arms_.ammo[kind];
+            // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
+            // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
+            if (arms_.iron_roar && !arms_.energy_in_hand)
+                player.shoot("slave0_fireweap_type2_fire_s", 14);
+            else
+                player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2", 18);
             if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
             shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
                   : arms_.iron_roar    ? "w_ironroar_bullet"

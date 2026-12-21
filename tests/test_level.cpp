@@ -414,7 +414,7 @@ RE_TEST_DATA(level_every_mission_builds) {
 
 // The player's mech alone, far below the level and on a floor without light: how many of its pixels are brighter
 // than `bright`, with or without a weapon in the hand. `picture` gets the frame.
-size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Image& picture) {
+size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Image& picture, float recoil = 0) {
     sz::Window window(L"test", 640, 480);
     window.pump();
     const auto renderer = sz::make_soft_renderer(window.handle());
@@ -438,7 +438,8 @@ size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Ima
     place.m[13] = feet.y;
     place.m[14] = feet.z;
     if (gun) scene.hold(mech, "a_slave0_live_point_weap_master", weapon);
-    scene.pose(mech, place, "", 0, true);
+    const sz::Overlay over{"slave0_fireweap_type1_fire1", "a_slave0_live_body_torso", 18, recoil};
+    scene.pose(mech, place, "", 0, true, {}, over);
     scene.light(mech, 0);
     picture = frame();
     size_t count = 0;
@@ -462,6 +463,16 @@ RE_TEST_DATA(level_mech_holds_its_weapon) {
     for (size_t i = 0; i < armed.pixels.size() && i < empty_handed.pixels.size(); ++i)
         changed += armed.pixels[i] != empty_handed.pixels[i];
     check(changed > 200 && changed < 20000, "the gun is on the picture, pixels " + std::to_string(changed));
+}
+
+RE_TEST_DATA(level_mech_arm_recoils_over_the_walk) {
+    sz::Image still, fired;
+    mech_pixels(game_dir, "w_avenger_gun", 0, still);
+    mech_pixels(game_dir, "w_avenger_gun", 0, fired, 1);
+    size_t changed = 0;
+    for (size_t i = 0; i < fired.pixels.size() && i < still.pixels.size(); ++i)
+        changed += fired.pixels[i] != still.pixels[i];
+    check(changed > 100, "the firing animation moves the arm, pixels " + std::to_string(changed));
 }
 
 // What the engine spends on a frame of a large level, looking around from the player's start. Only prints: the

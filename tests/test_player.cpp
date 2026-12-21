@@ -128,6 +128,25 @@ RE_TEST(player_moves_on_a_course) {
           "off the edge it falls: " + at(faller));
 }
 
+RE_TEST(player_shot_lays_an_animation_over_the_upper_body) {
+    const sz::World world(course());
+    sz::Player player({0, 0, 0}, 90);
+    check(player.overlay().weight == 0, "no overlay before a shot");
+    player.shoot("slave0_fireweap_type1_fire1", 18);
+    player.step(world, {});
+    check(player.overlay().animation == "slave0_fireweap_type1_fire1" && player.overlay().weight > 0 &&
+              player.overlay().from == "a_slave0_live_body_torso",
+          "the shot's animation shows over the torso");
+    for (int i = 0; i < 30; ++i) player.step(world, {});
+    check(player.overlay().weight == 0, "and is gone again after it ran out");
+    player.shoot("slave0_fireweap_type1_fire2", 18);
+    player.step(world, {});
+    const float first = player.overlay().weight;
+    player.shoot("slave0_fireweap_type1_fire1", 18);  // held down: the weight carries on, the animation restarts
+    player.step(world, {});
+    check(player.overlay().weight > first && player.overlay().time == sz::Player::kTicks, "a held trigger keeps it");
+}
+
 RE_TEST(player_keys_from_the_options_file) {
     const sz::Controls plain("", false);
     check(plain.keys({'W', 'E'}).forward && plain.keys({'E'}).jump && !plain.keys({' '}).jump, "the original's keys");

@@ -405,45 +405,49 @@ int Scene::spawn(const std::string& name) {
     return id;
 }
 
-void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
-                 const Fade& from) {
+void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop, const Fade& from,
+                 const Overlay& over) {
     const Actor& self = actors_.at(static_cast<size_t>(actor));
     size_t face_at = self.first;
     // The same order as Loader::add: the faces of a part, then its children.
-    const std::function<void(const Model&, const Matrix&, bool)> walk = [&](const Model& model, const Matrix& world,
-                                                                            bool flash) {
-        if (self.held >= 0 && model.name == self.grip) pose(self.held, world, "", 0, true);
-        for (const Polygon& polygon : model.polygons) {
-            if (polygon.count < 3) continue;
-            Face& face = faces_[face_at++];
-            face.hidden = flash;
-            const auto track = model.tracks.find(animation);
-            float ticks = time;
-            if (track != model.tracks.end() && loop && track->second.length > 0)
-                ticks = std::fmod(ticks, track->second.length);
-            face.opacity = track != model.tracks.end() ? track_opacity(track->second, ticks) : 1.0f;
-            face.normal = rotate(polygon.normal, world);
-            face.middle = {};
-            for (uint32_t i = 0; i < polygon.count; ++i) {
-                const uint32_t vertex = model.corners[polygon.first + i].vertex;
-                const Vec3 at = transform(model.vertices[vertex], world);
-                points_[face.first + i].at = at;
-                points_[face.first + i].normal = rotate(model.normals[vertex], world);
-                face.middle.x += at.x / static_cast<float>(polygon.count);
-                face.middle.y += at.y / static_cast<float>(polygon.count);
-                face.middle.z += at.z / static_cast<float>(polygon.count);
+    const std::function<void(const Model&, const Matrix&, bool, bool)> walk =
+        [&](const Model& model, const Matrix& world, bool flash, bool over_it) {
+            if (self.held >= 0 && model.name == self.grip) pose(self.held, world, "", 0, true);
+            for (const Polygon& polygon : model.polygons) {
+                if (polygon.count < 3) continue;
+                Face& face = faces_[face_at++];
+                face.hidden = flash;
+                const auto track = model.tracks.find(animation);
+                float ticks = time;
+                if (track != model.tracks.end() && loop && track->second.length > 0)
+                    ticks = std::fmod(ticks, track->second.length);
+                face.opacity = track != model.tracks.end() ? track_opacity(track->second, ticks) : 1.0f;
+                face.normal = rotate(polygon.normal, world);
+                face.middle = {};
+                for (uint32_t i = 0; i < polygon.count; ++i) {
+                    const uint32_t vertex = model.corners[polygon.first + i].vertex;
+                    const Vec3 at = transform(model.vertices[vertex], world);
+                    points_[face.first + i].at = at;
+                    points_[face.first + i].normal = rotate(model.normals[vertex], world);
+                    face.middle.x += at.x / static_cast<float>(polygon.count);
+                    face.middle.y += at.y / static_cast<float>(polygon.count);
+                    face.middle.z += at.z / static_cast<float>(polygon.count);
+                }
             }
-        }
-        for (const Model& child : model.children) {
-            PartPose pose = part_pose(child, animation, time, loop);
-            if (from.weight < 1)
-                pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
-            walk(child, multiply(part_place(child, pose), world),
-                 flash || (self.carried && (child.name.find("flash") != std::string::npos ||
-                                            child.name.find("muzzle") != std::string::npos)));
-        }
-    };
-    walk(*self.model, place, false);
+            for (const Model& child : model.children) {
+                PartPose pose = part_pose(child, animation, time, loop);
+                if (from.weight < 1)
+                    pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
+                const bool covered = over_it || (over.weight > 0 && child.name == over.from);
+                if (covered && over.weight > 0)
+                    pose = blend(pose, part_pose(child, over.animation, over.time, false), over.weight);
+                walk(child, multiply(part_place(child, pose), world),
+                     flash || (self.carried && (child.name.find("flash") != std::string::npos ||
+                                                child.name.find("muzzle") != std::string::npos)),
+                     covered);
+            }
+        };
+    walk(*self.model, place, false, false);
 }
 
 // As the original: the floor's polygon is measured along x and y, not by its corners on the light map.

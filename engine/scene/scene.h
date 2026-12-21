@@ -57,7 +57,7 @@ public:
     int spawn(const std::string& model);
     // Puts it into the world, `time` ticks (1/120 s) into one of its animations.
     void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
-              const Fade& from = {});
+              const Fade& from = {}, const Overlay& over = {});
     void hide(int actor);
     // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
     // in the hand. What was held there before is hidden. Muzzle flashes of a held thing are not drawn.

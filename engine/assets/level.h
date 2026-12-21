@@ -150,6 +150,12 @@ struct Fade {
     bool loop = true;
     float weight = 1;
 };
+// An animation laid over the part named `from` and everything below it (the upper body firing a gun while the legs
+// walk), `weight` of it showing, 0: none.
+struct Overlay {
+    std::string animation, from;
+    float time = 0, weight = 0;
+};
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
 
 // The opacity `time` ticks into the animation of the track; 1 without keys. Never below 0.

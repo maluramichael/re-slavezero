@@ -73,6 +73,13 @@ void Player::act(const char* animation, float ticks) {
     acting_ = ticks;
 }
 
+void Player::shoot(const char* animation, float ticks) {
+    overlay_.animation = animation;
+    overlay_.from = "a_slave0_live_body_torso";
+    overlay_.time = 0;  // the weight stays, so a gun held down keeps the arm in its recoil
+    overlay_ticks_ = ticks;
+}
+
 void Player::play(const char* animation, float speed, bool loops) {
     if (acting_ > 0 || animation_ == animation) return;
     change(animation);
@@ -100,6 +107,10 @@ void Player::step(const World& world, const Keys& keys) {
     if (keys.view && !view_held_) first_person_ = !first_person_;
     view_held_ = keys.view;
     acting_ = std::max(acting_ - ticks, 0.0f);
+    // The original blends an animation in over 20 ticks (the 20 it passes to PlayAnim); out again the same way.
+    overlay_.time += ticks;
+    overlay_.weight =
+        std::min(std::max(overlay_.weight + (overlay_.time <= overlay_ticks_ ? ticks : -ticks) / 20.0f, 0.0f), 1.0f);
 
     const float turned = static_cast<float>(keys.turn_left - keys.turn_right) * kTurn * ticks;
     look(turned, static_cast<float>(keys.look_up - keys.look_down) * kTurn * ticks);
