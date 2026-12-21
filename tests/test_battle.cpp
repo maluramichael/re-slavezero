@@ -407,6 +407,42 @@ RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {
     check(battle.movers()[walker].dead >= 0, "a hit destroys it");
 }
 
+RE_TEST_DATA(battle_a_shot_car_blows_up_and_falls_over) {
+    Mission mission(game_dir, "m01_b");
+    sz::Battle& battle = mission.battle;
+    size_t car = battle.movers().size();
+    for (size_t i = 0; i < battle.movers().size(); ++i)
+        if (!battle.movers()[i].walker) car = i;
+    check(car < battle.movers().size() && !battle.movers()[car].wreck().empty(), "a car with a wreck model");
+    if (car >= battle.movers().size()) return;
+    size_t cars = 0;
+    for (const sz::Mover& mover : battle.movers()) cars += !mover.walker;
+
+    sz::Keys fire;
+    fire.fire = true;
+    for (int i = 0; i < 90 && battle.movers()[car].dead < 0; ++i) {
+        const sz::Vec3 at = battle.movers()[car].position;
+        sz::Player player({at.x - 120, at.y, at.z}, 0);
+        player.look(0, -22);
+        battle.step(mission.world, player, fire);
+    }
+    check(battle.movers()[car].dead >= 0, "a hit destroys it");
+    bool blew = false;
+    for (const sz::Blast& blast : battle.blasts()) blew = blew || blast.model == sz::kCarBlast;
+    check(blew, "it blows up");
+    // Its wreck is the last of the things to draw, and shows one of the three falls.
+    sz::Player away({0, 0, 5000}, 0);
+    for (int i = 0; i < 200; ++i) battle.step(mission.world, away, {});
+    const std::vector<sz::Visual> now = battle.visuals();
+    size_t shown = 0;
+    for (size_t i = now.size() - cars; i < now.size(); ++i) {
+        shown += now[i].shown;
+        check(now[i].animation == "endover" || now[i].animation == "nosestub" || now[i].animation == "roll",
+              "the wreck falls: " + now[i].animation);
+    }
+    check(shown == 1, "one wreck stays: " + std::to_string(shown));
+}
+
 RE_TEST_DATA(battle_generator_has_a_health_bar) {
     Mission mission(game_dir);
     const sz::Prop* generator = nullptr;

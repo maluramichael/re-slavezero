@@ -266,6 +266,12 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             Mover mover;
             mover.model = instance.name;
             mover.walker = instance.script == "zwalker";
+            if (!mover.walker) {
+                const Box size = box(instance.name);
+                mover.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 14.0f);
+                mover.height = std::max(size.high.z - size.low.z, 20.0f);
+                mover.lift = (size.low.z + size.high.z) / 2;
+            }
             mover.position = position;
             mover.yaw = yaw;
             ZPath route;
@@ -1038,6 +1044,25 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     }
 }
 
+// A walker goes to pieces; a car blows up, falls over and stays as its wreck.
+void Battle::destroy(Mover& mover) {
+    mover.dead = 0;
+    if (mover.walker) return noise("e_explosion_small_02", mover.position);
+    noise("v_car_crash", mover.position);
+    noise("e_explosion_generic_01", mover.position);
+    explode(kCarBlast, mover.position, mover.position.z + mover.lift - mover.height / 2);
+}
+
+std::string Mover::wreck() const {
+    const size_t live = model.rfind("_live");
+    return walker || live == std::string::npos ? "" : model.substr(0, live) + "_dead";
+}
+
+const char* Mover::fall() const {
+    static const char* const kFalls[] = {"endover", "nosestub", "roll"};
+    return kFalls[number % 3];
+}
+
 // Walkers and cars along their paths.
 void Battle::drive(const World& world, const Player& player, size_t index) {
     Mover& mover = movers_[index];
@@ -1095,14 +1120,12 @@ void Battle::fly_shots(const World& world, const Player& player) {
             }
         }
         ++shot.age;
-        bool struck = false;  // a walker: any hit destroys it
+        bool struck = false;  // a walker or a car: any hit destroys it
         for (Mover& mover : movers_) {
-            if (!shot.mine || !mover.walker || mover.dead >= 0) continue;
-            const float at =
-                meets(shot.position, next, {mover.position.x, mover.position.y, mover.position.z + 20}, 14, 44);
+            if (!shot.mine || mover.dead >= 0) continue;
+            const float at = meets(shot.position, next, mover.middle(), mover.radius, mover.height);
             if (at > 1 || at > first) continue;
-            mover.dead = 0;
-            noise("e_explosion_small_02", mover.position);
+            destroy(mover);
             struck = true;
             break;
         }
@@ -1133,6 +1156,9 @@ void Battle::fly_shots(const World& world, const Player& player) {
         }
         if (shot.splash_radius > 0) {
             if (shot.mine) {
+                for (Mover& mover : movers_)
+                    if (mover.dead < 0 && length(minus(mover.middle(), end)) < shot.splash_radius + mover.radius)
+                        destroy(mover);
                 for (size_t i = 0; i < enemies_.size(); ++i)
                     if (static_cast<int>(i) != hit &&
                         length(minus(enemies_[i].middle(), end)) < shot.splash_radius + enemies_[i].radius)
@@ -1419,12 +1445,18 @@ std::vector<Visual> Battle::visuals() const {
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     for (const Mover& mover : movers_) {
         const float time = 4.0f * static_cast<float>(mover.dead >= 0 ? mover.dead : steps_);
+        const bool wrecked = mover.dead >= 0 && !mover.walker;
         out.push_back({mover.position, mover.yaw,
                        !mover.walker     ? ""
                        : mover.dead >= 0 ? "walker_death"
                                          : "walker_walk",
-                       mover.walker ? time : 0, mover.dead < 0, mover.dead < kCorpse});
+                       mover.walker ? time : 0, mover.dead < 0, mover.dead < kCorpse && !wrecked});
     }
+    // A wrecked car falls once and stays where it fell.
+    for (const Mover& mover : movers_)
+        if (!mover.wreck().empty())
+            out.push_back({mover.position, mover.yaw, mover.fall(), 4.0f * static_cast<float>(std::max(mover.dead, 0)),
+                           false, mover.dead >= 0});
     return out;
 }
 

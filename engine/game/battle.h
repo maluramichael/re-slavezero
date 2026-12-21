@@ -30,6 +30,7 @@ namespace sz {
 
 // What a rocket of the shoulder launchers bursts into (assumed: the original's zRocket names none in its tables).
 inline constexpr const char* kRocketBlast = "e_explosion_core";
+inline constexpr const char* kCarBlast = "e_explosion_car";  // zTraffic: a car that is hit blows up
 
 // The level's objects this module runs: the scene leaves them out of the still picture.
 bool battle_moves(const Instance& instance);
@@ -79,7 +80,8 @@ struct Pickup {
     bool girder = false;  // thrown out by a falling building, lies there and is nobody's to take yet
 };
 
-// Something to draw: one for each enemy, then one for each pickup, then one for each mover, in their order.
+// Something to draw: one for each enemy, then one for each pickup, then one for each mover, then one wreck for each car
+// among the movers, in their order.
 struct Visual {
     Vec3 position;
     float yaw = 0;
@@ -97,7 +99,15 @@ struct Mover {
     float yaw = 0;
     float driven = 0;                // ticks
     size_t number = 0, of_path = 1;  // of the cars of one path
-    int dead = -1;                   // a walker: steps since it was hit, -1: whole
+    int dead = -1;                   // steps since it was hit, -1: whole
+    // The body a shot has to meet, from its model; lift: its middle above the feet.
+    float radius = 14, height = 44, lift = 20;
+
+    Vec3 middle() const { return {position.x, position.y, position.z + lift}; }
+    // The model a destroyed car turns into (v_car_a_live: v_car_a_dead), empty for a walker.
+    std::string wreck() const;
+    // Which of its three falls a car takes: endover, nosestub, roll.
+    const char* fall() const;
 };
 
 // A thing that stands in the way until it is shot to pieces or its number comes: zDestructible, zBuilding and, without
@@ -265,6 +275,7 @@ private:
     void fly(const World& world, const Player& player, size_t index);
     void titan(const World& world, const Player& player, size_t index);
     void drive(const World& world, const Player& player, size_t index);
+    void destroy(Mover& mover);
     void shift(World& world, Player& player);
     void fall(World& world, Player& player, Prop& prop);
     void explode(const std::string& model, const Vec3& at, float floor);

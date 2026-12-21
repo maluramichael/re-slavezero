@@ -46,6 +46,7 @@ Combat | Infantry and aircraft | -
 Combat | Destructible buildings and objects | battle_building_breaks,battle_autopilot_plays_the_first_mission
 Combat | Mini boss of the first mission (Titan) | battle_autopilot_plays_the_first_mission
 Combat | Walkers and traffic along their paths | battle_cars_drive_and_the_walker_dies_of_a_shot
+Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
 Combat | Bosses | -
 Combat | Difficulty levels | -
 

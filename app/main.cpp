@@ -272,6 +272,8 @@ struct Stage {
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
         for (const sz::Mover& mover : battle.movers()) things.push_back(scene.spawn(mover.model));
+        for (const sz::Mover& mover : battle.movers())
+            if (!mover.wreck().empty()) things.push_back(scene.spawn(mover.wreck()));
         // Buildings stand in the scene already, blockers are not seen.
         for (const sz::Prop& prop : battle.props()) {
             const sz::Instance& instance = scene.moving()[prop.moving];
@@ -279,7 +281,7 @@ struct Stage {
         }
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
-        std::set<std::string> blasts = {"e_explosion_aircar", sz::kRocketBlast};
+        std::set<std::string> blasts = {"e_explosion_aircar", sz::kRocketBlast, sz::kCarBlast};
         for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);
         for (const sz::Prop& prop : battle.props())
             if (!prop.explosion.empty()) blasts.insert(prop.explosion);
