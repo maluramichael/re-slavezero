@@ -35,6 +35,7 @@
   "battle_weapons_on_a_floor",
   "battle_won_after_the_last_generator",
   "gfx_d3d9_matches_soft",
+  "gfx_fit_keeps_the_frame_size",
   "gfx_mipmaps_d3d9_matches_soft",
   "gfx_picture_same_in_both_renderers",
   "gfx_soft_top_left",
