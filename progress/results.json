@@ -55,6 +55,7 @@
   "level_readers",
   "level_textures_have_smaller_levels",
   "level_triggers_switch_the_lightning_on",
+  "menu_options_pages",
   "menu_pause_and_lists",
   "menu_pause_picture_like_original",
   "menu_picture_like_original",
@@ -64,6 +65,7 @@
   "player_keys_from_the_options_file",
   "player_moves_on_a_course",
   "player_walks_m01_a",
+  "settings_files",
   "zexplosion_shows_and_ends"
  ],
  "progress": {
