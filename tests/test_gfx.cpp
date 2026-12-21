@@ -227,3 +227,23 @@ RE_TEST(gfx_picture_same_in_both_renderers) {
               image.pixels[319] == sz::kTestBackground,
           "one pixel to one pixel, the rest stays cleared");
 }
+
+// A fitted frame keeps its size however the window is shaped; the window turns pointer positions into it.
+RE_TEST(gfx_fit_keeps_the_frame_size) {
+    const sz::Rect wide = sz::fit_rect(1000, 500, 640, 480), tall = sz::fit_rect(320, 600, 640, 480);
+    check(wide.width == 666 && wide.height == 500 && wide.x == 167 && wide.y == 0, "bars left and right");
+    check(tall.width == 320 && tall.height == 240 && tall.x == 0 && tall.y == 180, "bars above and below");
+    sz::Window window(L"test", 300, 150);
+    window.pump();
+    window.fit(100, 100);
+    std::string error;
+    const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+    check(d3d9 != nullptr, "Direct3D 9 device " + error);
+    const auto soft = sz::make_soft_renderer(window.handle());
+    for (sz::Renderer* renderer : {d3d9.get(), soft.get()}) {
+        if (!renderer) continue;
+        renderer->fit(100, 100);
+        const sz::Image image = render(*renderer, {});
+        check(image.width == 100 && image.height == 100, std::string(renderer->name()) + ": frame of the fitted size");
+    }
+}

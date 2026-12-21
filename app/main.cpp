@@ -692,6 +692,8 @@ void view_level(const Options& options, const std::string& game) {
         sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
         const auto renderer = sz::make_renderer(window.handle(), options.renderer);
         re::log_line("renderer: %s", renderer->name());
+        renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
+        window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
         sz::Audio audio(game);
         Session session;
         campaign(window, *renderer, audio, options.level, options, game, session);
@@ -702,6 +704,8 @@ void view_level(const Options& options, const std::string& game) {
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
     const auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
+    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
     scene.upload(*renderer);
     View view = options.view;
     if (!options.placed) view.position = scene.middle();  // no player here: look at the middle of the level
@@ -727,6 +731,8 @@ int run(const Options& options) {
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
     const auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
+    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
     scene.upload(*renderer);
     if (!options.shot.empty()) {
         sz::Image over;

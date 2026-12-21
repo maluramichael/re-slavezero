@@ -90,14 +90,20 @@ public:
 
     const char* name() const override { return "gdi"; }
 
+    void fit(int width, int height) override {
+        fit_width_ = width;
+        fit_height_ = height;
+    }
+
     bool begin_frame(uint32_t clear) override {
         RECT client = {};
         GetClientRect(window_, &client);
-        frame_.width = client.right;
-        frame_.height = client.bottom;
-        frame_.pixels.assign(static_cast<size_t>(client.right) * client.bottom, clear);
+        if (client.right <= 0 || client.bottom <= 0) return false;
+        frame_.width = fit_width_ ? fit_width_ : client.right;
+        frame_.height = fit_height_ ? fit_height_ : client.bottom;
+        frame_.pixels.assign(static_cast<size_t>(frame_.width) * frame_.height, clear);
         depth_.assign(frame_.pixels.size(), 0.0f);
-        return !frame_.pixels.empty();
+        return true;
     }
 
     void draw(const Triangle* triangles, size_t count) override {
@@ -152,8 +158,17 @@ public:
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB;
         HDC dc = GetDC(window_);
-        SetDIBitsToDevice(dc, 0, 0, frame_.width, frame_.height, 0, 0, 0, frame_.height, frame_.pixels.data(), &info,
-                          DIB_RGB_COLORS);
+        RECT client = {};
+        GetClientRect(window_, &client);
+        const Rect to = fit_rect(client.right, client.bottom, fit_width_, fit_height_);
+        if (fit_width_ && (to.width != frame_.width || to.height != frame_.height)) {
+            SetStretchBltMode(dc, HALFTONE);
+            StretchDIBits(dc, to.x, to.y, to.width, to.height, 0, 0, frame_.width, frame_.height, frame_.pixels.data(),
+                          &info, DIB_RGB_COLORS, SRCCOPY);
+        } else {
+            SetDIBitsToDevice(dc, to.x, to.y, frame_.width, frame_.height, 0, 0, 0, frame_.height, frame_.pixels.data(),
+                              &info, DIB_RGB_COLORS);
+        }
         ReleaseDC(window_, dc);
         if (capture) *capture = frame_;
     }
@@ -256,6 +271,7 @@ private:
     HWND window_;
     Image frame_;
     std::vector<float> depth_;
+    int fit_width_ = 0, fit_height_ = 0;
     std::vector<std::vector<Pixels>> textures_;  // the levels of each, the largest first
 };
 

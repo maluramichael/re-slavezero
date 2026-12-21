@@ -5,6 +5,7 @@
 
 #include <stdexcept>
 
+#include "gfx/renderer.h"
 #include "re/background.h"
 
 namespace sz {
@@ -46,8 +47,13 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 return TRUE;
             }
             return DefWindowProcW(window, message, wparam, lparam);
-        case WM_ERASEBKGND:
-            return 1;  // every frame covers the whole client area
+        case WM_ERASEBKGND: {
+            // The bars around a fitted frame; the frame itself covers the rest.
+            RECT area = {};
+            GetClientRect(window, &area);
+            FillRect(reinterpret_cast<HDC>(wparam), &area, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            return 1;
+        }
         case WM_CLOSE:
             // Remembered on the window itself: a WM_QUIT would also end the next window of the same thread.
             ShowWindow(window, SW_HIDE);
@@ -73,6 +79,7 @@ Window::Window(const wchar_t* title, int width, int height) {
 
     const HINSTANCE instance = GetModuleHandleW(nullptr);
     WNDCLASSW wc = {};
+    wc.style = CS_HREDRAW | CS_VREDRAW;  // the bars are erased again when the size changes
     wc.lpfnWndProc = window_proc;
     wc.hInstance = instance;
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
@@ -116,6 +123,18 @@ bool Window::pump() {
 std::vector<Input> Window::take_input() {
     std::vector<Input> out;
     out.swap(input_);
+    if (fit_width_) {
+        // Pointer positions are in the fitted frame, not in the window.
+        RECT area = {};
+        GetClientRect(handle_, &area);
+        const Rect to = fit_rect(area.right, area.bottom, fit_width_, fit_height_);
+        if (to.width > 0 && to.height > 0)
+            for (Input& input : out)
+                if (input.kind == Input::Kind::Move || input.kind == Input::Kind::Click) {
+                    input.x = (input.x - to.x) * fit_width_ / to.width;
+                    input.y = (input.y - to.y) * fit_height_ / to.height;
+                }
+    }
     return out;
 }
 

@@ -60,11 +60,28 @@ struct Surface {
     Depth depth = Depth::TestAndWrite;
 };
 
+struct Rect {
+    int x, y, width, height;
+};
+
+// The largest picture of the aspect width x height that fits a client area, centred.
+inline Rect fit_rect(int client_width, int client_height, int width, int height) {
+    if (client_width <= 0 || client_height <= 0 || width <= 0 || height <= 0)
+        return {0, 0, client_width, client_height};
+    const bool wide = static_cast<int64_t>(client_width) * height > static_cast<int64_t>(client_height) * width;
+    const int w = wide ? static_cast<int>(static_cast<int64_t>(client_height) * width / height) : client_width;
+    const int h = wide ? client_height : static_cast<int>(static_cast<int64_t>(client_width) * height / width);
+    return {(client_width - w) / 2, (client_height - h) / 2, w, h};
+}
+
 class Renderer {
 public:
     virtual ~Renderer() = default;
     virtual const char* name() const = 0;
-    // Clears a frame of the window's client size. False while nothing can be drawn (minimised, device lost).
+    // From now on a frame is exactly width x height pixels and is shown as large as the window allows, in its
+    // aspect with black bars (fit_rect). Without this a frame has the client size of the window.
+    virtual void fit(int, int) {}
+    // Clears a frame (see fit()). False while nothing can be drawn (minimised, device lost).
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;
     // Takes a copy of width x height pixels 0xAARRGGBB, both sides powers of two; the handle counts from 0.

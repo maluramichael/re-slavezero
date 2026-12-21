@@ -31,6 +31,12 @@ public:
     bool pump();
     // What arrived since the last call, oldest first.
     std::vector<Input> take_input();
+    // The frame the renderer shows is width x height pixels (Renderer::fit()): pointer positions from take_input()
+    // are in it.
+    void fit(int width, int height) {
+        fit_width_ = width;
+        fit_height_ = height;
+    }
     // The game draws its own pointer.
     void hide_cursor();
     // How far the mouse moved since the last call, in counts; it is put back to the middle each time, so it never
@@ -40,6 +46,7 @@ public:
 private:
     HWND__* handle_ = nullptr;
     std::vector<Input> input_;
+    int fit_width_ = 0, fit_height_ = 0;
     bool centred_ = false;  // the pointer was put to the middle by mouse_delta
 };
 

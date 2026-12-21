@@ -77,17 +77,26 @@ public:
 
     const char* name() const override { return "d3d9"; }
 
+    void fit(int width, int height) override {
+        fit_width_ = width;
+        fit_height_ = height;
+    }
+
     bool begin_frame(uint32_t clear) override {
         RECT client = {};
         GetClientRect(window_, &client);
         if (client.right <= 0 || client.bottom <= 0) return false;
         const HRESULT state = device_->TestCooperativeLevel();
         if (state == D3DERR_DEVICELOST) return false;
+        // A fitted frame keeps its size however large the window is; Present stretches it (COPY allows a target).
+        const UINT width = fit_width_ ? fit_width_ : client.right, height = fit_height_ ? fit_height_ : client.bottom;
+        const D3DSWAPEFFECT effect = fit_width_ ? D3DSWAPEFFECT_COPY : D3DSWAPEFFECT_DISCARD;
         // No default pool resources yet, so a reset needs nothing released or rebuilt.
-        if (state == D3DERR_DEVICENOTRESET || static_cast<UINT>(client.right) != parameters_.BackBufferWidth ||
-            static_cast<UINT>(client.bottom) != parameters_.BackBufferHeight) {
-            parameters_.BackBufferWidth = client.right;
-            parameters_.BackBufferHeight = client.bottom;
+        if (state == D3DERR_DEVICENOTRESET || width != parameters_.BackBufferWidth ||
+            height != parameters_.BackBufferHeight || effect != parameters_.SwapEffect) {
+            parameters_.BackBufferWidth = width;
+            parameters_.BackBufferHeight = height;
+            parameters_.SwapEffect = effect;
             if (FAILED(device_->Reset(&parameters_))) return false;
         }
         device_->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, clear, 1.0f, 0);
@@ -195,7 +204,11 @@ public:
         flush();
         device_->EndScene();
         if (capture) read_back(*capture);  // before Present: afterwards the back buffer is undefined
-        device_->Present(nullptr, nullptr, nullptr, nullptr);
+        RECT client = {};
+        GetClientRect(window_, &client);
+        const Rect to = fit_rect(client.right, client.bottom, fit_width_, fit_height_);
+        const RECT target = {to.x, to.y, to.x + to.width, to.y + to.height};
+        device_->Present(nullptr, fit_width_ ? &target : nullptr, nullptr, nullptr);
     }
 
 private:
@@ -299,6 +312,7 @@ private:
     Surface batched_;
     Com<IDirect3DTexture9> overlay_;
     int overlay_width_ = 0, overlay_height_ = 0;
+    int fit_width_ = 0, fit_height_ = 0;
 };
 
 }  // namespace
