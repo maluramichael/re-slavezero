@@ -22,6 +22,8 @@ public:
     Soundscape(const Soundscape&) = delete;
     Soundscape& operator=(const Soundscape&) = delete;
 
+    // The music at the volume the options have now.
+    void levels();
     // The level's first music without waiting for its number: behind the menu.
     void play_first();
     // Numbers that came while nothing was heard (a loaded game): only the music follows them.

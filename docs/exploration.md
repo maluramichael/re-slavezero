@@ -219,7 +219,7 @@ Stand 18.12.2026, gemessen an Bildern des Originals (`oracle.md`), umgesetzt in 
 - Farben (`zButton.dll`, an Pixeln geprüft): gewählt (0,2 | 0,9 | 0), nicht gewählt (0 | 0,25 | 0), Hilfetext (0,2 | 1 | 0), Frage rot. Der Wechsel geht je Bild um ein Drittel zum Ziel.
 - Maus wählt, Enter löst aus. Neues Spiel führt zur Schwierigkeit (Easy, Medium, Hard, Back), Beenden fragt nach (vorgewählt "No"). Die Tafel dahinter ist die Farbe aus `i_menu_dialogback.tex`.
 - Logo und Rechtszeile sind im Original Objekte der Szene; die Engine zeichnet `i_logo_infogrames_small.tex` und `i_legal.tex` flach an den gemessenen Stellen.
-- Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Multiplayer" und die drei Seiten der Optionen sind ohne Funktion. "Load Game" öffnet die Ladeliste (Abschnitt "Menü im Spiel und Listen der Plätze").
+- Abweichungen der Engine: Die Figuren in den Fenstern und die Animationen der Szene fehlen. Ein Mausklick löst ebenfalls aus, Esc führt zurück. "Multiplayer" ist ohne Funktion. Die Optionen stehen im Abschnitt "Optionen". "Load Game" öffnet die Ladeliste (Abschnitt "Menü im Spiel und Listen der Plätze").
 
 ## Menü im Spiel und Listen der Plätze
 
@@ -230,7 +230,18 @@ Stand 20.12.2026, gemessen an Bildern des Originals (Szenario `pause_menu`), umg
 - Listen: rechts der Kasten (x 283 bis 629, y 57 bis 362) mit 13 Zeilen im Abstand 23,33, links rechtsbündig "Save" bzw. "Load Game", "Delete", "Back". Die Speicherliste beginnt mit der Zeile "NEW SAVE" auf dunkelgrünem Balken. Eine Zeile ist Levelname (`SlaveZero.dat`, `Mission Chunk Names`), Datum und Uhrzeit.
 - Vor dem Überschreiben fragt das Original "OVERWRITE SAVED GAME?" (vorgewählt "NO"), vor dem Löschen in der Speicherliste "ARE YOU SURE?".
 - In den Listen wirken im Original nur die Tasten: Pfeile und Tab, die Maustaste tut nichts.
-- Abweichungen der Engine: Die Ladeliste fragt vor dem Löschen auch (das Original löscht dort sofort). Ein Mausklick wählt Zeilen und Knöpfe. Das Menü beginnt immer auf "Resume Game" (das Original merkt sich den letzten Eintrag), es dunkelt fest auf 25 % ab, Ton und Musik halten an. "Multiplayer" und "Options" sind ohne Funktion, "Quit" beendet das Programm.
+- Abweichungen der Engine: Die Ladeliste fragt vor dem Löschen auch (das Original löscht dort sofort). Ein Mausklick wählt Zeilen und Knöpfe. Das Menü beginnt immer auf "Resume Game" (das Original merkt sich den letzten Eintrag), es dunkelt fest auf 25 % ab, Ton und Musik halten an. "Multiplayer" ist ohne Funktion, "Options" öffnet die Optionen, "Quit" beendet das Programm.
+
+## Optionen
+
+Stand 21.12.2026, umgesetzt in `engine/menu/` und `engine/game/settings.*`. Die Seiten selbst sind nicht am Original gemessen (belegt sind nur die Texte und Hilfetexte in `strings.dat`); die Maße der Seite davor (Audio, Video, Controls, Back) sind die des Originals.
+
+- Belegt: `strings.dat` kennt für das Optionsmenü u. a. `Audio Enable`, `Music Volume`, `SFX Volume`, `Mouse Speed`, `Invert Mouse`, `First Person View`, `Fog`, `Gamma`, `Resolution`, `Wait for VSync`, `Clip Range`, `Shadows` (je `MENU_TEXT_` und `MENU_HELP_TEXT_`). `szOptions.ini` hat dazu `[Audio]`, `[Video]` und in `[Settings]` `Mouse Sensitivity`, `Invert Mouse`, `Fly Mode`.
+- Die Engine baut drei Seiten: Audio (Ton, Musik, Umgebung, Musik- und Effektlautstärke), Video (Vollbild), Controls (Mausgeschwindigkeit 0,25 bis 3, Maus umkehren, Ich-Ansicht, moderne Steuerung). Pfeile links und rechts ändern den Wert, Enter und Klick schalten weiter, ein Klick in den Balken setzt den Wert dort. Esc und "Back" führen zurück zur Optionsseite.
+- Gespeichert wird in `slavezero.ini` neben dem Programm, im Format von `szOptions.ini`. Sie wird nach `szOptions.ini` gelesen und gewinnt; die Datei des Originals bleibt unberührt. Eigene Schlüssel der Engine: `Modern Controls` (`[Controls]`) und `Fullscreen` (`[Video]`). `Fly Mode` schreibt die Engine als 3 (Ich-Ansicht) oder 0.
+- Töne und Lautstärken, Maus und Vollbild gelten sofort, auch in einer laufenden Mission (die Musik wird nur leiser, sie startet nicht neu). Die Ich-Ansicht gilt ab dem nächsten Missionsstart (V schaltet sie weiter in der Mission um). `-controls classic|modern` auf der Kommandozeile gewinnt über die Seite.
+- Vollbild ist ein Fenster ohne Rahmen über dem ganzen Bildschirm. Im Hintergrundmodus (`SLAVEZERO_BACKGROUND`) tut es nichts, damit Tests nie den Bildschirm belegen; deshalb ist es nicht getestet.
+- Nicht gebaut, weil die Engine die Sache nicht hat: Gamma, Nebel, Sichtweite, Schatten, Auflösung, vsync, Fadenkreuz.
 
 ## Spielfigur, Kollision und Kamera
 

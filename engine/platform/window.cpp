@@ -111,6 +111,27 @@ Window::~Window() {
     DestroyWindow(handle_);
 }
 
+void Window::set_fullscreen(bool on) {
+    if (on == fullscreen_ || background_mode()) return;
+    constexpr DWORD kWindowed = WS_OVERLAPPEDWINDOW | WS_VISIBLE;
+    if (on) {
+        RECT now;
+        GetWindowRect(handle_, &now);
+        placement_[0] = now.left, placement_[1] = now.top, placement_[2] = now.right, placement_[3] = now.bottom;
+        MONITORINFO monitor = {sizeof monitor};
+        GetMonitorInfoW(MonitorFromWindow(handle_, MONITOR_DEFAULTTONEAREST), &monitor);
+        const RECT& all = monitor.rcMonitor;
+        SetWindowLongPtrW(handle_, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+        SetWindowPos(handle_, HWND_TOP, all.left, all.top, all.right - all.left, all.bottom - all.top,
+                     SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    } else {
+        SetWindowLongPtrW(handle_, GWL_STYLE, kWindowed);
+        SetWindowPos(handle_, HWND_NOTOPMOST, placement_[0], placement_[1], placement_[2] - placement_[0],
+                     placement_[3] - placement_[1], SWP_FRAMECHANGED | SWP_NOACTIVATE);
+    }
+    fullscreen_ = on;
+}
+
 bool Window::pump() {
     MSG message;
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {

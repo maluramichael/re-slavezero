@@ -24,7 +24,7 @@ Interface | Menu in a mission with save slots | menu_pause_and_lists,menu_pause_
 Interface | HUD: health, ammunition and sight | battle_hud_shows_the_arms
 Interface | HUD: generator health bar | battle_generator_has_a_health_bar
 Interface | HUD: boss arrows | -
-Interface | Options and key bindings | -
+Interface | Options menu: audio, video and controls | menu_options_pages,settings_files
 Interface | Original key bindings from szOptions.ini | player_keys_from_the_options_file
 Interface | Modern mouse and keyboard controls | player_keys_from_the_options_file
 

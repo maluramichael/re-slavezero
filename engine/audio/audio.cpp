@@ -12,22 +12,6 @@
 namespace sz {
 namespace {
 
-// The keys of one section of an .ini file, in lower case.
-std::map<std::string, std::string> ini_section(const std::string& path, const std::string& section) {
-    std::ifstream in(path, std::ios::binary);
-    std::map<std::string, std::string> out;
-    bool inside = false;
-    for (std::string line; std::getline(in, line);) {
-        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-        if (!line.empty() && line.front() == '[') {
-            inside = lower(line) == "[" + section + "]";
-        } else if (const size_t equals = line.find('='); inside && equals != std::string::npos) {
-            out[lower(line.substr(0, equals))] = line.substr(equals + 1);
-        }
-    }
-    return out;
-}
-
 float value(const std::map<std::string, std::string>& from, const char* key, float fallback) {
     const auto found = from.find(key);
     return found == from.end() ? fallback : static_cast<float>(std::atof(found->second.c_str()));
@@ -35,7 +19,7 @@ float value(const std::map<std::string, std::string>& from, const char* key, flo
 
 }  // namespace
 
-Audio::Audio(const std::string& game) {
+Audio::Audio(const std::string& game, const std::string& own) {
     for (const char* name : {"audio", "ambient", "music", "vo"}) {
         try {
             auto archive = std::make_unique<ZipArchive>(game + "/Data/" + name + ".zip");
@@ -58,12 +42,14 @@ Audio::Audio(const std::string& game) {
         re::log_line("no audio.dat: %s", error.what());
     }
     base_ = value(settings_["audio manager"], "base volume", 0);
-    const auto options = ini_section(game + "/szOptions.ini", "audio");
-    const bool on = value(options, "audio on", 1) != 0;
-    effects_ = on ? value(options, "sfx volume", 1) : 0;
-    music_ = on && value(options, "music on", 1) != 0 ? value(options, "music volume", 1) : 0;
-    ambient_ = on && value(options, "ambient on", 1) != 0;
-    if (on) speaker_ = std::make_unique<Speaker>(mixer_);
+    apply(Settings::load(game, own));
+}
+
+void Audio::apply(const Settings& settings) {
+    effects_ = settings.audio ? settings.sfx_volume : 0;
+    music_ = settings.audio && settings.music ? settings.music_volume : 0;
+    ambient_ = settings.audio && settings.ambient;
+    if (settings.audio && !speaker_) speaker_ = std::make_unique<Speaker>(mixer_);  // off again only goes quiet
 }
 
 std::shared_ptr<const Sound> Audio::sound(const std::string& name) {

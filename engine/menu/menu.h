@@ -5,12 +5,14 @@
 #include <vector>
 
 #include "assets/menu_data.h"
+#include "game/settings.h"
 #include "gfx/renderer.h"
 
 namespace sz {
 
 // Mission: the menu is gone, the game is on.
-enum class Screen { Main, Difficulty, Options, Confirm, Mission, Pause, SaveList, LoadList };
+// The three pages of the options follow the lists: audio, video and controls.
+enum class Screen { Main, Difficulty, Options, Confirm, Mission, Pause, SaveList, LoadList, Audio, Video, Controls };
 
 // What the player asked for; the program does it (take_pick).
 enum class Pick { None, NewGame, Load, Save, Delete, Resume, Restart };
@@ -34,7 +36,8 @@ public:
     void click(int x, int y);
     void select(int by);  // the next row of a list, else the next entry
     void tab(int by);     // the next button of a list, else the next entry
-    void activate();      // the selected entry
+    void activate();      // the selected entry; on an options page the next value
+    void adjust(int by);  // left and right: the value of an options page, else tab()
     void back();
     void step();    // one frame of the colour fade
     void settle();  // ends all fades
@@ -42,6 +45,12 @@ public:
     void render(Image& out, bool cursor, uint32_t background = 0) const;
     // The scene shows through: all of it behind the main menu, darkened while a mission is paused.
     uint32_t backdrop() const;
+
+    // The options as the pages show them; set_settings() before the pages open. take_changed() tells once that the
+    // player changed one, the program then keeps and applies settings().
+    void set_settings(const Settings& settings) { settings_ = settings; }
+    const Settings& settings() const { return settings_; }
+    bool take_changed();
 
     Screen screen() const { return screen_; }
     const std::string& selected_label() const;
@@ -53,6 +62,8 @@ public:
     int row() const { return row_; }  // of a list
 
 private:
+    // What an entry of an options page sets: nothing (a button), a switch or a number between `low` and `high`.
+    enum class Kind { Button, Toggle, Slider };
     struct Entry {
         std::string label;  // key of the text, without prefix
         std::string help;
@@ -60,12 +71,24 @@ private:
         float x = 0, y = 0;  // centre on screen, or the right edge
         bool right = false;
         float glow = 0;  // 0 plain, 1 selected
+        Kind kind = Kind::Button;
+        float low = 0, high = 1, step = 0.1f;  // of a slider
+        bool percent = true;                   // shown as a percentage
+        float reach = 0;                       // pixels to the right of the text that count as the entry too
     };
 
     void show(Screen screen);
     void ask(const std::string& question, Screen from);
     void leave(Pick pick);
     void start(Screen list);
+    bool paging() const { return screen_ == Screen::Audio || screen_ == Screen::Video || screen_ == Screen::Controls; }
+    // Where the setting of an options entry lies; nullptr: it has none of that kind.
+    const float* number_at(const Entry& entry) const;
+    const bool* flag_at(const Entry& entry) const;
+    float* number_of(const Entry& entry) { return const_cast<float*>(number_at(entry)); }
+    bool* flag_of(const Entry& entry) { return const_cast<bool*>(flag_at(entry)); }
+    void change(int by, bool wrap);
+    std::string value_text(const Entry& entry) const;
     std::vector<Entry>& entries();
     const std::vector<Entry>& entries() const;
     bool listing() const { return screen_ == Screen::SaveList || screen_ == Screen::LoadList; }
@@ -81,7 +104,9 @@ private:
 
     Font font_;
     Texture glyphs_, logo_, legal_, panel_;
-    std::vector<Entry> main_, difficulty_, options_, confirm_, pause_, save_list_, load_list_;
+    std::vector<Entry> main_, difficulty_, options_, confirm_, pause_, save_list_, load_list_, audio_, video_,
+        controls_;
+    Settings settings_;
     std::vector<std::string> saves_;
     std::string quick_, new_save_, question_, sure_, overwrite_;
     Screen screen_ = Screen::Main, from_ = Screen::Main;  // from_: below the question
@@ -89,6 +114,7 @@ private:
     int selected_ = 0, row_ = 0, slot_ = -1;
     int mouse_x_ = kWidth / 2, mouse_y_ = kHeight / 2;
     bool quit_ = false, paused_ = false, on_rows_ = false, can_save_ = true;
+    bool changed_ = false;
     bool saving_ = false;  // the list is the one to save into
 };
 

@@ -76,6 +76,7 @@ Controls::Controls(const std::string& ini, bool modern)
         }
     }
     up_ = modern != inverted;
+    modern_ = modern;
     if (modern) {
         actions_.back().codes.push_back(VK_SPACE);  // jump
         // The original changes the view only in its options menu; this stands in for that page.

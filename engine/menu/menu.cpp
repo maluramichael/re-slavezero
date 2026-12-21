@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <stdexcept>
 
@@ -31,6 +32,11 @@ constexpr float kRowLeft = 297.8f, kRowMiddle = 67.2f, kRowPitch = 25 * 0.7f * 4
 constexpr float kRowX = 0.4375f, kRowY = 0.4375f * 4 / 3;
 constexpr uint32_t kRowColor = 0x303054, kRowSelected = 0x008F00, kRowSelectedIdle = 0x004000;
 constexpr uint32_t kDisabledColor = 0x3C0000, kHeadColor = 0x0C1E0C;
+// The pages of the options (the engine's own layout): the names stand left of x = kPageLabel, the values right of
+// kPageValue, a slider is a bar of kBarWidth pixels with its number after it.
+constexpr float kPageTop = 150, kPagePitch = 38, kPageLabel = 300, kPageValue = 322, kPageReach = 230;
+constexpr int kBarWidth = 120, kBarHeight = 10;
+constexpr uint32_t kBarEmpty = 0x0C1E0C, kBarFull = 0x2E8A00;
 // How far the frozen mission shows through its menu, of 255.
 constexpr uint32_t kPauseShows = 64;
 
@@ -45,8 +51,8 @@ uint32_t mix(float glow) {
 }  // namespace
 
 const char* screen_name(Screen screen) {
-    constexpr const char* kNames[] = {"main",    "difficulty", "options",   "confirm",
-                                      "mission", "pause",      "save list", "load list"};
+    constexpr const char* kNames[] = {"main",      "difficulty", "options", "confirm", "mission", "pause",
+                                      "save list", "load list",  "audio",   "video",   "controls"};
     return kNames[static_cast<int>(screen)];
 }
 
@@ -96,6 +102,54 @@ Menu::Menu(const std::string& game) {
                    make("new_game_back", "Back")};
     options_ = {make("options_audio", "Audio"), make("options_video", "Video"), make("options_controls", "Controls"),
                 make("options_back", "Back")};
+    // The pages of the options: what the original's strings have, and what is new in this engine.
+    const auto help_of = [&](const std::string& label) {
+        const auto found = texts.find("MENU_HELP_TEXT_" + label);
+        return found != texts.end() ? found->second : text("MENU_HELP_TEXT_" + lower(label));
+    };
+    struct Row {
+        const char* label;
+        const char* text;  // nullptr: the original's
+        const char* help;
+        Kind kind;
+        float low, high, step;
+        bool percent;
+    };
+    const auto page = [&](std::vector<Entry>& into, const std::vector<Row>& rows) {
+        float y = kPageTop;
+        for (const Row& row : rows) {
+            Entry entry;
+            entry.label = row.label;
+            entry.text = row.text ? row.text : text(std::string("MENU_TEXT_") + row.label);
+            entry.help = row.help ? row.help : help_of(row.label);
+            entry.x = kPageLabel;
+            entry.y = y;
+            entry.right = true;
+            entry.reach = kPageReach;
+            entry.kind = row.kind;
+            entry.low = row.low;
+            entry.high = row.high;
+            entry.step = row.step;
+            entry.percent = row.percent;
+            into.push_back(entry);
+            y += kPagePitch;
+        }
+        into.push_back(options_.back());  // Back stands where it does on the page before
+    };
+    constexpr Kind kSwitch = Kind::Toggle, kSlide = Kind::Slider;
+    page(audio_, {{"Audio Enable", nullptr, nullptr, kSwitch, 0, 1, 1, true},
+                  {"Music", "music", "play the music", kSwitch, 0, 1, 1, true},
+                  {"Ambient", "ambient sound", "play the sounds of the surroundings", kSwitch, 0, 1, 1, true},
+                  {"Music Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true},
+                  {"SFX Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true}});
+    page(video_, {{"Fullscreen", "fullscreen", "show the game over the whole screen, without a frame", kSwitch, 0, 1, 1,
+                   true}});
+    page(controls_, {{"Mouse Speed", nullptr, nullptr, kSlide, 0.25f, 3, 0.25f, false},
+                     {"Invert Mouse", nullptr, nullptr, kSwitch, 0, 1, 1, true},
+                     {"First Person View", nullptr, nullptr, kSwitch, 0, 1, 1, true},
+                     {"Modern Controls", "modern controls",
+                      "space jumps, v changes the view, f5 and f9 save and load, the mouse moves as in other games",
+                      kSwitch, 0, 1, 1, true}});
     pause_ = {
         in_game("main_resume_game", "Resume Game"), in_game("main_restart_level", "Restart Level", "restart level"),
         in_game("main_new_game", "New Game"),       in_game("main_load_game", "Load Game"),
@@ -139,6 +193,12 @@ const std::vector<Menu::Entry>& Menu::entries() const {
             return options_;
         case Screen::Confirm:
             return confirm_;
+        case Screen::Audio:
+            return audio_;
+        case Screen::Video:
+            return video_;
+        case Screen::Controls:
+            return controls_;
         case Screen::Pause:
             return pause_;
         case Screen::SaveList:
@@ -251,7 +311,8 @@ int Menu::hit(int x, int y) const {
         const float half_width = width(list[i].text, question ? kDialogX : kEntryX) / 2;
         const float half_height = static_cast<float>(font_.height) * (question ? kDialogY : kEntryY) / 2;
         const float middle = list[i].x - (list[i].right ? half_width : 0);
-        if (std::fabs(static_cast<float>(x) - middle) <= half_width &&
+        const float right_of = static_cast<float>(x) - middle - half_width;
+        if (std::fabs(static_cast<float>(x) - middle) <= half_width + list[i].reach * (right_of > 0 ? 1 : 0) &&
             std::fabs(static_cast<float>(y) - list[i].y) <= half_height && (!listing() || enabled(list[i])))
             return static_cast<int>(i);
     }
@@ -290,6 +351,15 @@ void Menu::click(int x, int y) {
     const int at = hit(x, y);
     if (at < 0) return;
     selected_ = at;
+    const Entry& entry = entries()[at];
+    if (paging() && entry.kind == Kind::Slider && x >= kPageValue && x <= kPageValue + kBarWidth) {
+        // A click on the bar sets the number there.
+        const float share = static_cast<float>(x - kPageValue) / kBarWidth;
+        const float steps = std::round((entry.high - entry.low) * share / entry.step);
+        if (float* number = number_of(entry)) *number = std::min(entry.high, entry.low + steps * entry.step);
+        changed_ = true;
+        return;
+    }
     activate();
 }
 
@@ -332,7 +402,18 @@ void Menu::activate() {
                 leave(Pick::NewGame);
             break;
         case Screen::Options:
+            if (label == "Audio") show(Screen::Audio);
+            if (label == "Video") show(Screen::Video);
+            if (label == "Controls") show(Screen::Controls);
             if (label == "Back") back();
+            break;
+        case Screen::Audio:
+        case Screen::Video:
+        case Screen::Controls:
+            if (label == "Back")
+                back();
+            else
+                change(1, true);
             break;
         case Screen::SaveList:
         case Screen::LoadList:
@@ -362,6 +443,64 @@ void Menu::activate() {
     }
 }
 
+void Menu::adjust(int by) {
+    if (paging() && selected_label() != "Back")
+        change(by, false);
+    else
+        tab(by);
+}
+
+const float* Menu::number_at(const Entry& entry) const {
+    if (entry.label == "Music Volume") return &settings_.music_volume;
+    if (entry.label == "SFX Volume") return &settings_.sfx_volume;
+    if (entry.label == "Mouse Speed") return &settings_.mouse_speed;
+    return nullptr;
+}
+
+const bool* Menu::flag_at(const Entry& entry) const {
+    if (entry.label == "Audio Enable") return &settings_.audio;
+    if (entry.label == "Music") return &settings_.music;
+    if (entry.label == "Ambient") return &settings_.ambient;
+    if (entry.label == "Fullscreen") return &settings_.fullscreen;
+    if (entry.label == "Invert Mouse") return &settings_.invert_mouse;
+    if (entry.label == "First Person View") return &settings_.first_person;
+    if (entry.label == "Modern Controls") return &settings_.modern;
+    return nullptr;
+}
+
+// A switch turns over; a number goes one step, past its end it starts again (`wrap`, a key press) or stops.
+void Menu::change(int by, bool wrap) {
+    const Entry& entry = entries()[selected_];
+    if (bool* flag = flag_of(entry)) {
+        *flag = !*flag;
+    } else if (float* number = number_of(entry)) {
+        float next = std::round((*number + static_cast<float>(by) * entry.step) / entry.step) * entry.step;
+        if (next > entry.high + entry.step / 2) next = wrap ? entry.low : entry.high;
+        *number = std::max(entry.low, std::min(entry.high, next));
+    } else {
+        return;
+    }
+    changed_ = true;
+}
+
+bool Menu::take_changed() {
+    const bool changed = changed_;
+    changed_ = false;
+    return changed;
+}
+
+std::string Menu::value_text(const Entry& entry) const {
+    if (const bool* flag = flag_at(entry)) return *flag ? "on" : "off";
+    char out[16] = {};
+    if (const float* number = number_at(entry)) {
+        if (entry.percent)
+            std::snprintf(out, sizeof out, "%d%%", static_cast<int>(std::lround(*number * 100)));
+        else
+            std::snprintf(out, sizeof out, "%.2f", static_cast<double>(*number));
+    }
+    return out;
+}
+
 void Menu::back() {
     const Screen root = paused_ ? Screen::Pause : Screen::Main;
     if (screen_ == Screen::Pause) return leave(Pick::Resume);
@@ -371,6 +510,7 @@ void Menu::back() {
         for (Entry& entry : entries()) entry.glow = 0;
         return tab(0);
     }
+    if (paging()) return show(Screen::Options);
     if (screen_ != root) show(root);
 }
 
@@ -445,6 +585,23 @@ void Menu::render(Image& out, bool cursor, uint32_t background) const {
                                                                    : main_;
     for (const Entry& entry : behind)
         row(entry, kEntryX, kEntryY, saves && !enabled(entry) ? kDisabledColor : mix(entry.glow));
+    if (paging()) {
+        for (const Entry& entry : entries()) {
+            if (entry.kind == Kind::Button) continue;
+            const uint32_t color = mix(0.4f + 0.6f * entry.glow);
+            float after = kPageValue;
+            if (entry.kind == Kind::Slider) {
+                const float number = number_at(entry) ? *number_at(entry) : 0;
+                const int filled =
+                    static_cast<int>(std::lround((number - entry.low) / (entry.high - entry.low) * kBarWidth));
+                const int top = static_cast<int>(entry.y) - kBarHeight / 2;
+                fill_rect(out, static_cast<int>(kPageValue), top, kBarWidth, kBarHeight, kBarEmpty);
+                fill_rect(out, static_cast<int>(kPageValue), top, filled, kBarHeight, kBarFull);
+                after += kBarWidth + 12;
+            }
+            write(out, value_text(entry), after, entry.y, kEntryX, kEntryY, color);
+        }
+    }
     if (question) {
         fill_rect(out, kPanelX, kPanelY, kPanelWidth, kPanelHeight, panel_.pixels.front() & 0xFFFFFF);
         write(out, question_, kMiddleX - width(question_, kDialogX) / 2, kQuestionMiddle, kDialogX, kDialogY,

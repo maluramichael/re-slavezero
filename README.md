@@ -25,6 +25,7 @@ The main menu works, and the first mission runs from its start through the level
 - the flow of the first mission: triggers, doors, collapsing buildings, generators with a health bar, the change to the second level, the screens for victory and death
 - the mini boss of the first mission with its rail gun, sabre and shield, plus the walker and the cars in the second level
 - the menu of a mission (resume, restart, new game, load, save, quit) with named save slots, asking before one is written over or deleted, compared with pictures of the original
+- the options menu with its Audio, Video and Controls pages (volumes, music and ambience, fullscreen, mouse speed and direction, first person view, modern controls), kept in `slavezero.ini` next to the program
 - quick save and quick load, and a save of its own at each new section
 - an autopilot that plays the whole first mission from the start to victory, with the same key and mouse input a player has
 - the levels of all missions with textures, light maps and models, also seen through a free camera
@@ -68,7 +69,7 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
 ```
 
-In the menu the mouse or the arrow keys select, Tab moves between the buttons of a list, Enter or a click activates, Esc goes back.
+In the menu the mouse or the arrow keys select (left and right change a value on the options pages), Tab moves between the buttons of a list, Enter or a click activates, Esc goes back.
 
 In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc opens the menu of the mission, where the game can be saved into named slots and loaded again. Ctrl+6 quick saves and Ctrl+7 loads that, with modern controls also F5 and F9. The quick save is also written when a new section starts, and the load list shows it first. Saves lie next to the program: `slavezero.sav` and `savegame01.sav` to `savegame99.sav`.
 

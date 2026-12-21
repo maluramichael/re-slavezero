@@ -111,6 +111,15 @@ void Soundscape::jukebox(uint32_t number) {
     }
 }
 
+void Soundscape::levels() {
+    if (music_name_.empty()) return;
+    const float gain = audio_.setting(music_name_, true).gain * audio_.music();
+    if (music_voice_)
+        audio_.mixer().set(music_voice_, gain, 0);
+    else if (gain > 0)
+        music_voice_ = audio_.mixer().play(audio_.sound(music_name_), gain, 0, true);
+}
+
 void Soundscape::play_first() {
     if (!tracks_.empty()) jukebox(tracks_.front().starts);
 }

@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "assets/menu_data.h"
+#include "game/controls.h"
 #include "menu/menu.h"
 #include "re/test.h"
 
@@ -130,7 +132,9 @@ RE_TEST_DATA(menu_screens) {
     menu.activate();
     at(sz::Screen::Options, "Audio");
     menu.activate();
-    at(sz::Screen::Options, "Audio");  // the settings come later
+    at(sz::Screen::Audio, "Audio Enable");
+    menu.back();
+    at(sz::Screen::Options, "Audio");  // back to the options, not past them
     menu.click(320, 411);
     at(sz::Screen::Main, "New Game");
     menu.activate();
@@ -157,6 +161,107 @@ RE_TEST_DATA(menu_screens) {
     menu.click(320, 335);
     menu.click(282, 262);
     check(menu.quit(), "yes quits");
+}
+
+RE_TEST(settings_files) {
+    // szOptions.ini first, the engine's own file after it wins.
+    const std::string original = "[Audio]\r\nMusic On=0\r\nMusic Volume=0.500000\r\n[Settings]\r\nFly Mode=3\r\n";
+    sz::Settings s = sz::Settings::read(original);
+    check(!s.music && s.music_volume == 0.5f && s.first_person && s.audio && s.sfx_volume == 1 && s.modern,
+          "the original's keys, the rest as it was");
+    s = sz::Settings::read("Fly Mode=0\r\nMouse Sensitivity=9\r\nFullscreen=1\r\n", s);
+    check(!s.first_person && s.mouse_speed == 3 && s.fullscreen && !s.music,
+          "a later file wins, numbers stay in range");
+    sz::Settings changed;
+    changed.audio = false;
+    changed.music_volume = 0.3f;
+    changed.mouse_speed = 1.75f;
+    changed.invert_mouse = changed.first_person = changed.fullscreen = true;
+    changed.modern = false;
+    const sz::Settings again = sz::Settings::read(changed.text());
+    check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f &&
+              again.invert_mouse && again.first_person && again.fullscreen && !again.modern,
+          "what is written reads back");
+    // The same text steers the keys: the sensitivity, the mouse direction and the view of the mech.
+    const sz::Controls controls(original + changed.text(), changed.modern);
+    check(controls.first_person() && !controls.modern() && controls.yaw(4) == -4 * 0.25f * 1.75f,
+          "Controls read the engine's keys");
+}
+
+// The pages of the options: what a key or a click changes, and that the page shows it.
+RE_TEST_DATA(menu_options_pages) {
+    sz::Menu menu(game_dir);
+    const auto at = [&](sz::Screen screen, const char* label) {
+        check(menu.screen() == screen && menu.selected_label() == label,
+              std::string("expected ") + sz::screen_name(screen) + " " + label + ", got " +
+                  sz::screen_name(menu.screen()) + " " + menu.selected_label());
+    };
+    check(!menu.take_changed(), "nothing changed yet");
+    menu.move(320, 285);
+    menu.activate();  // Options
+    at(sz::Screen::Options, "Audio");
+    menu.activate();
+    at(sz::Screen::Audio, "Audio Enable");
+    menu.activate();
+    check(!menu.settings().audio && menu.take_changed() && !menu.take_changed(), "enter turns a switch, once");
+    menu.adjust(1);
+    check(menu.settings().audio, "right turns it back");
+    menu.select(1);
+    menu.select(1);
+    at(sz::Screen::Audio, "Ambient");
+    menu.select(1);
+    at(sz::Screen::Audio, "Music Volume");
+    menu.adjust(-1);
+    check(std::fabs(menu.settings().music_volume - 0.9f) < 0.001f, "left lowers a slider by a step");
+    for (int i = 0; i < 20; ++i) menu.adjust(-1);
+    check(menu.settings().music_volume == 0, "a slider stops at its end with the arrows");
+    menu.activate();
+    check(std::fabs(menu.settings().music_volume - 0.1f) < 0.001f, "enter goes on");
+    for (int i = 0; i < 9; ++i) menu.activate();
+    check(menu.settings().music_volume == 1, "up to the top");
+    menu.activate();
+    check(menu.settings().music_volume == 0, "and round again");
+    sz::Image page;
+    menu.render(page, false);
+    // The bar of the selected slider is empty, the one below it (SFX volume, full) is not.
+    const auto filled = [&](int y) {
+        int n = 0;
+        for (int x = 322; x < 442; ++x) n += (page.pixels[static_cast<size_t>(y) * 640 + x] & 0xFFFFFF) == 0x2E8A00;
+        return n;
+    };
+    check(filled(150 + 3 * 38) == 0 && filled(150 + 4 * 38) == 120, "the bars show the values");
+    // A click on the bar sets it there.
+    menu.click(322 + 60, 150 + 4 * 38);
+    check(std::fabs(menu.settings().sfx_volume - 0.5f) < 0.001f, "a click on the bar");
+    menu.tab(1);
+    at(sz::Screen::Audio, "Back");
+    menu.activate();
+    at(sz::Screen::Options, "Audio");
+
+    menu.select(1);
+    menu.activate();
+    at(sz::Screen::Video, "Fullscreen");
+    menu.adjust(1);
+    check(menu.settings().fullscreen, "fullscreen");
+    menu.back();
+    menu.select(2);
+    menu.activate();
+    at(sz::Screen::Controls, "Mouse Speed");
+    for (int i = 0; i < 20; ++i) menu.adjust(1);
+    check(menu.settings().mouse_speed == 3, "mouse speed up to 3");
+    menu.select(2);
+    at(sz::Screen::Controls, "First Person View");
+    menu.activate();
+    check(menu.settings().first_person, "first person view");
+
+    // Settings given from outside show on the pages.
+    sz::Settings given;
+    given.invert_mouse = true;
+    menu.set_settings(given);
+    menu.select(-1);
+    at(sz::Screen::Controls, "Invert Mouse");
+    menu.activate();
+    check(!menu.settings().invert_mouse, "the page works on the given settings");
 }
 
 RE_TEST_DATA(menu_pause_and_lists) {

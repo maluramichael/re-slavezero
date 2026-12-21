@@ -37,6 +37,9 @@ public:
         fit_width_ = width;
         fit_height_ = height;
     }
+    // A borderless window over the whole screen it is on, or back to what it was. Does nothing in background mode.
+    void set_fullscreen(bool on);
+    bool fullscreen() const { return fullscreen_; }
     // The game draws its own pointer.
     void hide_cursor();
     // How far the mouse moved since the last call, in counts; it is put back to the middle each time, so it never
@@ -47,7 +50,9 @@ private:
     HWND__* handle_ = nullptr;
     std::vector<Input> input_;
     int fit_width_ = 0, fit_height_ = 0;
-    bool centred_ = false;  // the pointer was put to the middle by mouse_delta
+    bool fullscreen_ = false;
+    long placement_[4] = {};  // the window's rectangle before fullscreen
+    bool centred_ = false;    // the pointer was put to the middle by mouse_delta
 };
 
 }  // namespace sz

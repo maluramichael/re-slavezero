@@ -10,6 +10,7 @@
 #include "assets/sound.h"
 #include "assets/zip.h"
 #include "audio/mixer.h"
+#include "game/settings.h"
 #include "platform/speaker.h"
 
 namespace sz {
@@ -22,14 +23,16 @@ struct SoundSetting {
 
 class Audio {
 public:
-    explicit Audio(const std::string& game);
+    // `own` is the engine's settings file (Settings), may be missing.
+    explicit Audio(const std::string& game, const std::string& own = {});
 
     // nullptr: no such sound, or one that cannot be read.
     std::shared_ptr<const Sound> sound(const std::string& name);
     // `flat`: not placed in the level, the entry "(2D)" of audio.dat. `millibels` come on top.
     SoundSetting setting(const std::string& name, bool flat, float millibels = 0) const;
     Mixer& mixer() { return mixer_; }
-    // [Audio] of szOptions.ini.
+    // The sound options, at once.
+    void apply(const Settings& settings);
     float effects() const { return effects_; }
     float music() const { return music_; }  // 0: off
     bool ambient() const { return ambient_; }

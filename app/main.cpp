@@ -10,10 +10,11 @@
 // save, slavezero.sav, and the named saves of the menu's lists, savegame01.sav to savegame99.sav.
 // -autopilot lets the engine's autopilot play instead; it plays the first <seconds> without drawing, then on the screen
 // (or one frame with -shot), through every section of the first mission. -controls classic takes the file as it is;
-// modern (default) also jumps with space and looks up when the mouse goes up. With -camera a free camera flies instead:
-// W A S D move, space and C up and down, arrows and the mouse turn, + and - change the speed, Enter logs where it is.
-// -shot draws one frame off screen, writes it and ends; exit code 1 if that fails. Messages go to slavezero.log next to
-// the program.
+// modern (default, or as the options menu has it) also jumps with space and looks up when the mouse goes up. With
+// -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change
+// the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
+// Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls) keeps its settings in
+// slavezero.ini next to the program, which is read after szOptions.ini.
 #include <windows.h>
 
 #include <algorithm>
@@ -39,6 +40,7 @@
 #include "game/collision.h"
 #include "game/controls.h"
 #include "game/savegame.h"
+#include "game/settings.h"
 #include "game/wcamera.h"
 #include "game/whud.h"
 #include "game/zplayer.h"
@@ -67,6 +69,7 @@ struct Options {
     std::string data;
     std::string level;
     bool modern = true;  // -controls
+    bool modern_forced = false;
     View view;
     bool placed = false;   // by -camera
     float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
@@ -100,6 +103,7 @@ Options parse(int argc, wchar_t** argv) {
             const std::wstring kind = argv[++i];
             if (kind != L"modern" && kind != L"classic") throw std::runtime_error("-controls needs modern or classic");
             options.modern = kind == L"modern";
+            options.modern_forced = true;
         } else if (arg == L"-background") {
             options.background = true;
         } else if (arg == L"-shot" && i + 1 < argc) {
@@ -228,9 +232,27 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
     }
 }
 
-sz::Controls read_controls(const std::string& game, bool modern) {
-    std::ifstream in(game + "/szOptions.ini", std::ios::binary);
-    return sz::Controls({std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()}, modern);
+// The engine's own settings, next to the program: they win over szOptions.ini and leave that file as it is.
+std::string settings_path() {
+    return exe_folder() + "slavezero.ini";
+}
+
+// -controls, when given, wins over the options menu.
+sz::Controls read_controls(const std::string& game, const Options& options) {
+    const std::string text = sz::options_text(game, settings_path());
+    return sz::Controls(text, options.modern_forced ? options.modern : sz::Settings::read(text).modern);
+}
+
+// Keeps what the options menu changed and puts it to work; true: something changed. `sounds` is what plays now.
+bool settings_changed(sz::Menu& menu, sz::Window& window, sz::Audio& audio, sz::Soundscape* sounds) {
+    if (!menu.take_changed()) return false;
+    const sz::Settings& now = menu.settings();
+    if (!now.save(settings_path())) re::log_line("cannot write %s", settings_path().c_str());
+    audio.apply(now);
+    if (sounds) sounds->levels();
+    window.set_fullscreen(now.fullscreen);
+    re::log_line("options changed");
+    return true;
 }
 
 // A mission with its fight: the things the scene has to move, and the numbers of the battle. Before upload().
@@ -411,8 +433,10 @@ void steer(sz::Menu& menu, const sz::Input& input) {
         menu.back();
     else if (input.key == VK_UP || input.key == VK_DOWN)
         menu.select(input.key == VK_UP ? -1 : 1);
-    else if (input.key == VK_LEFT || input.key == VK_RIGHT || input.key == VK_TAB)
-        menu.tab(input.key == VK_LEFT ? -1 : 1);
+    else if (input.key == VK_LEFT || input.key == VK_RIGHT)
+        menu.adjust(input.key == VK_LEFT ? -1 : 1);
+    else if (input.key == VK_TAB)
+        menu.tab(1);
 }
 
 // What goes with the player from one section to the next, besides the mission.
@@ -437,7 +461,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         world, [&](size_t object) { return stage.scene.solid_of(object); },
         [&](const std::string& model) { return stage.scene.balls(model); },
         [&](size_t object) { return stage.scene.ruin_of(object); });
-    const sz::Controls controls = read_controls(game, options.modern);
+    sz::Controls controls = read_controls(game, options);
     sz::Player player(start->matrix);
     const bool first_person = load ? load->first_person() : controls.first_person();
     player.set_first_person(first_person);
@@ -562,6 +586,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             if (paused) {
                 sz::Menu& menu = *session.menu;
                 steer(menu, input);
+                // First person is read when a mission starts, the rest counts from now on.
+                if (settings_changed(menu, window, audio, &soundscape)) controls = read_controls(game, options);
                 report(menu, reported);
                 if (menu.quit()) return go({});
                 switch (menu.take_pick()) {
@@ -611,10 +637,10 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                     continue;
                 }
                 const bool ctrl = held.count(VK_CONTROL) != 0;
-                if (((ctrl && input.key == '6') || (options.modern && input.key == VK_F5)) && !stage.battle.dead() &&
+                if (((ctrl && input.key == '6') || (controls.modern() && input.key == VK_F5)) && !stage.battle.dead() &&
                     !over())
                     write_save(save, stage.battle, "QUICK_SAVE_GAME_MESSAGE");
-                if ((ctrl && input.key == '7') || (options.modern && input.key == VK_F9)) {
+                if ((ctrl && input.key == '7') || (controls.modern() && input.key == VK_F9)) {
                     session.says = "QUICK_LOAD_GAME_MESSAGE";
                     load = saved_game();
                     if (load) return load->level();
@@ -675,7 +701,7 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
         for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
         // Reached by playing: saved, so that death or Esc do not lead back to the first section.
         if (carried && !load) {
-            const sz::Controls controls = read_controls(game, options.modern);
+            const sz::Controls controls = read_controls(game, options);
             write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
         }
         level = play(window, renderer, audio, stage, level, options, autopilot, game, session);
@@ -694,7 +720,7 @@ void view_level(const Options& options, const std::string& game) {
         re::log_line("renderer: %s", renderer->name());
         renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
         window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
-        sz::Audio audio(game);
+        sz::Audio audio(game, settings_path());
         Session session;
         campaign(window, *renderer, audio, options.level, options, game, session);
         return;
@@ -723,6 +749,9 @@ int run(const Options& options) {
         return 0;
     }
     sz::Menu menu(game);
+    sz::Settings settings = sz::Settings::load(game, settings_path());
+    if (options.modern_forced) settings.modern = options.modern;
+    menu.set_settings(settings);
     // Behind the menu stands the start level, seen from the camera object the game puts there.
     sz::Scene scene(game, "m00_startup", "r_startup_menu");
     const sz::Instance* eye = scene.find("menu_start_1");
@@ -740,17 +769,19 @@ int run(const Options& options) {
         shoot(window, *renderer, &scene, camera, &over, options.shot);
         return 0;
     }
+    window.set_fullscreen(menu.settings().fullscreen);
     window.hide_cursor();
     std::string last;
     report(menu, last);
     offer_saves(menu, game, false);
-    sz::Audio audio(game);
+    sz::Audio audio(game, settings_path());
     const auto find = [&](const std::string& name) { return scene.find(name); };
     auto behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
     behind->play_first();
     while (!menu.quit() && window.pump()) {
         for (const sz::Input& input : window.take_input()) {
             steer(menu, input);
+            settings_changed(menu, window, audio, behind.get());
             report(menu, last);
         }
         const sz::Pick pick = menu.take_pick();
