@@ -39,8 +39,17 @@ public:
     void step(const World& world, const Keys& keys);
     // Shows this animation for `ticks` in place of the one of its movement: a punch, a stomp, dying.
     void act(const char* animation, float ticks);
-    // Lays this animation over the upper body for `ticks` while the legs go on: a shot from the gun in hand.
-    void shoot(const char* animation, float ticks);
+    // The gun arm, laid over the upper body while the legs go on. The trigger brings it up into `pose`, the aim of
+    // the gun in hand; true: it is up and may fire. It goes down kKeepUp ticks after the trigger was last pulled.
+    // With a one handed gun the left arm goes on as before.
+    bool hold_gun(const char* pose, bool one_handed);
+    // A pull that brought the arm up and has not fired yet: it fires even when the trigger is let go.
+    bool owes_shot() const { return owes_ && keep_up_ > 0; }
+    // A shot from the raised gun: its recoil plays on the arm.
+    void shoot(const char* animation);
+
+    // In ticks, as zPlayer.dll has them: from the pull to the first shot, and how long the arm stays up after.
+    static constexpr float kRaise = 40, kKeepUp = 500;
 
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
@@ -79,8 +88,9 @@ private:
     bool loops_ = true;
     Fade fade_;
     Overlay overlay_;
-    float overlay_ticks_ = 0;  // how long the overlay's animation runs before it fades out
-    float fade_ticks_ = 0;     // how long the change takes
+    float keep_up_ = 0, raised_ = 0;  // ticks left with the arm up, ticks since it started up
+    bool owes_ = false;
+    float fade_ticks_ = 0;  // how long the change takes
 };
 
 }  // namespace sz

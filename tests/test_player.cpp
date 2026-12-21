@@ -128,23 +128,43 @@ RE_TEST(player_moves_on_a_course) {
           "off the edge it falls: " + at(faller));
 }
 
-RE_TEST(player_shot_lays_an_animation_over_the_upper_body) {
+// The timing measured on the original (docs/exploration.md): 40 ticks from the pull to the first shot, the arm up
+// until 500 ticks after it, then down over 20.
+RE_TEST(player_gun_arm_comes_up_stays_up_and_goes_down) {
     const sz::World world(course());
     sz::Player player({0, 0, 0}, 90);
-    check(player.overlay().weight == 0, "no overlay before a shot");
-    player.shoot("slave0_fireweap_type1_fire1", 18);
-    player.step(world, {});
-    check(player.overlay().animation == "slave0_fireweap_type1_fire1" && player.overlay().weight > 0 &&
-              player.overlay().from == "a_slave0_live_body_torso",
-          "the shot's animation shows over the torso");
-    for (int i = 0; i < 30; ++i) player.step(world, {});
-    check(player.overlay().weight == 0, "and is gone again after it ran out");
-    player.shoot("slave0_fireweap_type1_fire2", 18);
-    player.step(world, {});
-    const float first = player.overlay().weight;
-    player.shoot("slave0_fireweap_type1_fire1", 18);  // held down: the weight carries on, the animation restarts
-    player.step(world, {});
-    check(player.overlay().weight > first && player.overlay().time == sz::Player::kTicks, "a held trigger keeps it");
+    const char* pose = "slave0_fireweap_type1_idle";
+    const auto wait = [&](int steps) {
+        for (int i = 0; i < steps; ++i) player.step(world, {});
+    };
+    check(player.overlay().weight == 0 && !player.owes_shot(), "lowered at the start");
+
+    int steps = 0;
+    while (!player.hold_gun(pose, true) && steps < 100) {
+        player.step(world, {});
+        ++steps;
+    }
+    check(steps * sz::Player::kTicks == static_cast<int>(sz::Player::kRaise), "the first shot after 40 ticks");
+    check(player.overlay().weight == 1 && player.overlay().animation == pose &&
+              player.overlay().from == "a_slave0_live_body_torso" &&
+              player.overlay().except == "a_slave0_live_arm_l_tendon" && player.owes_shot(),
+          "by then the torso aims, without the left arm");
+
+    player.shoot("slave0_fireweap_type1_fire1");
+    check(!player.owes_shot() && player.overlay().time == 1, "the recoil starts at the aim");
+    wait(static_cast<int>(sz::Player::kKeepUp) / sz::Player::kTicks - 1);
+    check(player.overlay().weight == 1, "still up just before 500 ticks");
+    check(player.hold_gun(pose, true), "a second pull fires at once");
+    wait(static_cast<int>(sz::Player::kKeepUp) / sz::Player::kTicks);
+    wait(2);
+    check(player.overlay().weight > 0 && player.overlay().weight < 1, "going down, not gone at once");
+    wait(3);
+    check(player.overlay().weight == 0, "down after 20 ticks");
+
+    check(!player.hold_gun(pose, true), "and has to come up again");
+    player.act("slave0_stomp", 120);
+    wait(10);
+    check(player.overlay().weight == 0, "a stomp shows instead of the raised arm");
 }
 
 RE_TEST(player_keys_from_the_options_file) {

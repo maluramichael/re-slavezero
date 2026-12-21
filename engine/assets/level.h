@@ -151,10 +151,11 @@ struct Fade {
     float weight = 1;
 };
 // An animation laid over the part named `from` and everything below it (the upper body firing a gun while the legs
-// walk), `weight` of it showing, 0: none.
+// walk), `weight` of it showing, 0: none. The part named `except` and everything below it keep their own movement.
 struct Overlay {
     std::string animation, from;
     float time = 0, weight = 0;
+    std::string except;
 };
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
 

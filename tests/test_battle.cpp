@@ -869,7 +869,14 @@ RE_TEST(battle_weapons_on_a_floor) {
     keys = {};
     keys.fire = true;
     step(keys);
-    check(battle.arms().energy_in_hand && battle.arms().ammo[sz::kEnergy] == 19, "the energy weapon");
+    check(battle.arms().energy_in_hand && battle.arms().ammo[sz::kEnergy] == 20, "the arm has to come up first");
+    // A click is enough: the shot follows once the arm is up, 10 steps after the pull.
+    for (int i = 0; i < 9; ++i) step({});
+    check(battle.arms().ammo[sz::kEnergy] == 20, "not before");
+    step({});
+    check(battle.arms().ammo[sz::kEnergy] == 19, "the energy weapon");
+    for (int i = 0; i < 30; ++i) step({});
+    check(battle.arms().ammo[sz::kEnergy] == 19, "one click, one shot");
     keys = {};
     keys.rockets = true;
     step(keys);

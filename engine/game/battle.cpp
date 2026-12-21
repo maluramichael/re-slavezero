@@ -665,8 +665,14 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     }
     const Vec3 shoulder = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle + 12};
     const Vec3 hand = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle};
-    // The slug guns sound as long as they are held, the others once a shot.
-    const bool firing = keys.fire && !arms_.energy_in_hand && arms_.ammo[kSlug] > 0 && punched_ == 0;
+    // The trigger first brings the arm up, the shot waits for it.
+    const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
+    const bool trigger = (keys.fire || player.owes_shot()) && punched_ == 0 && arms_.ammo[kind] > 0;
+    const bool two_handed = arms_.iron_roar && !arms_.energy_in_hand;
+    const bool up = trigger && player.hold_gun(two_handed ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle",
+                                               !two_handed);
+    // The slug guns sound as long as they fire, the others once a shot.
+    const bool firing = up && !arms_.energy_in_hand;
     if (firing)
         noise(named(in_hand(), "FireSoundLoop"), feet, true, kGunLoop);
     else if (firing_)
@@ -677,7 +683,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     if (keys.rockets && !rocket_held_ && arms_.ammo[kMissile] == 0) noise(named("zShrieker", "DrySound"), feet, true);
     fire_held_ = keys.fire;
     rocket_held_ = keys.rockets;
-    const bool fire = keys.fire && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0;
+    const bool fire = up && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0;
     if (!fire && !rocket) return;
     const Aim target = aim(world, player);
     // Ahead of a moving enemy, by the time the shot takes.
@@ -687,23 +693,20 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
         return plus(target.point, enemy.velocity, length(minus(target.point, from)) / std::max(gun.speed, 1.0f));
     };
     if (fire) {
-        const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
         const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
-        if (arms_.ammo[kind] > 0) {
-            --arms_.ammo[kind];
-            // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
-            // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
-            if (arms_.iron_roar && !arms_.energy_in_hand)
-                player.shoot("slave0_fireweap_type2_fire_s", 14);
-            else
-                player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2", 18);
-            if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
-            shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
-                  : arms_.iron_roar    ? "w_ironroar_bullet"
-                                       : "w_avenger_bullet01",
-                  hand, lead(hand, gun), gun, true);
-            hand_wait_ = steps(gun.delay);
-        }
+        --arms_.ammo[kind];
+        // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
+        // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
+        if (two_handed)
+            player.shoot("slave0_fireweap_type2_fire_s");
+        else
+            player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2");
+        if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
+        shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
+              : arms_.iron_roar    ? "w_ironroar_bullet"
+                                   : "w_avenger_bullet01",
+              hand, lead(hand, gun), gun, true);
+        hand_wait_ = steps(gun.delay);
     }
     if (rocket && arms_.ammo[kMissile] > 0) {
         --arms_.ammo[kMissile];
