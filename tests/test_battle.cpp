@@ -625,7 +625,7 @@ RE_TEST_DATA(zexplosion_shows_and_ends) {
     camera.forward = {1, 0, 0};
     camera.right = {0, -1, 0};
     camera.up = {0, 0, 1};
-    for (const char* name : {"e_explosion_zbuilding", "e_explosion_default", "e_explosion_aircar"}) {
+    for (const char* name : {"e_explosion_zbuilding", "e_explosion_default", "e_explosion_aircar", sz::kRocketBlast}) {
         sz::Blast blast{name, {}, -1000, 1, 0};
         std::vector<sz::Puff> puffs;
         size_t most = 0;
@@ -662,7 +662,12 @@ RE_TEST_DATA(battle_building_breaks) {
     sz::Keys keys;
     keys.rockets = true;
     const size_t changes = battle.changes();
-    for (int i = 0; i < 30 * 20 && !house->gone; ++i) battle.step(mission.world, player, keys);
+    bool burst = false;
+    for (int i = 0; i < 30 * 20 && !house->gone; ++i) {
+        battle.step(mission.world, player, keys);
+        for (const sz::Blast& blast : battle.blasts()) burst |= blast.model == sz::kRocketBlast;
+    }
+    check(burst, "a rocket bursts into " + std::string(sz::kRocketBlast));
     check(house->gone && battle.changes() > changes, name + " fell");
     check(battle.wanted(*inside), "what it held can be taken");
 }

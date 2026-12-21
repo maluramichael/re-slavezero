@@ -28,6 +28,9 @@
 
 namespace sz {
 
+// What a rocket of the shoulder launchers bursts into (assumed: the original's zRocket names none in its tables).
+inline constexpr const char* kRocketBlast = "e_explosion_core";
+
 // The level's objects this module runs: the scene leaves them out of the still picture.
 bool battle_moves(const Instance& instance);
 

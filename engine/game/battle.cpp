@@ -1116,9 +1116,10 @@ void Battle::fly_shots(const World& world, const Player& player) {
             continue;
         }
         const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
-        if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet")
+        if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet") {
             noise(named("zRocket", "ExplosionSound"), end);
-        else if (shot.model == "w_plasma200_bullet")
+            explode(kRocketBlast, end, hit < 0 ? end.z - 1 : -1e9f);  // its debris stays above the ground it hit
+        } else if (shot.model == "w_plasma200_bullet")
             noise(named("zPlasmaBullet", "ExplosionSound"), end);
         else if (shot.model == "w_titan_firestreak")
             noise(named("zTitanCluster", "ExplosionSound"), end);

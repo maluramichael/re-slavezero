@@ -279,7 +279,7 @@ struct Stage {
         }
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
-        std::set<std::string> blasts = {"e_explosion_aircar"};
+        std::set<std::string> blasts = {"e_explosion_aircar", sz::kRocketBlast};
         for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);
         for (const sz::Prop& prop : battle.props())
             if (!prop.explosion.empty()) blasts.insert(prop.explosion);
