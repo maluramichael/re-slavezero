@@ -14,6 +14,14 @@ Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-
 - Such-, Build- und Parallelläufe setzen eine harte Speichergrenze: in Python `guard.limit()` aus `tools/guard.py`.
 - Prozesse nur über die eigene PID beenden, nie nach Namensmuster.
 
+## Original: das Ghidra-Repo
+
+Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-ghidra`, als Nachbarordner dieses Repos geklont (Adresse in `CLAUDE.local.md` oder in der Wissensbasis).
+
+- Vor jeder Annahme, wie das Original etwas macht, dort nachsehen: `uv run tools/locate.py <Name>` nennt Programm und Adresse, `uv run tools/ghidra.py find --program <Programm> <0xAdresse>` zeigt Code und Aufrufer.
+- Neues sofort zurückschreiben (`tools/ghidra.py name` / `comment`, Strukturen in `types/`, Vermutungen mit `assumption:`), dann mit Adresse in `docs/` hier zusammenfassen.
+- Nie in dieses Repo: Ghidra-Projekte oder -Archive (`*.gpr`, `*.rep`, `*.gar`), dekompilierter Code, Originaldateien.
+
 ## Wo was liegt
 
 | | |

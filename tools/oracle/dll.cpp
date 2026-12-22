@@ -397,6 +397,22 @@ void take_picture(IDirectDrawSurface4* surface, const char* name) {
     logf("frame %ld: picture %s %dx%d", g_frame, name, width, height);
 }
 
+// Every pointer in a piece of the game's memory, as module and offset: a table of functions reads as addresses
+// that can be looked up in the disassembly.
+void log_pointers(unsigned address, int bytes) {
+    for (int i = 0; i + 4 <= bytes; i += 4) {
+        const unsigned value = *reinterpret_cast<const unsigned*>(address + i);
+        HMODULE module = nullptr;
+        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCSTR>(value), &module))
+            continue;
+        char path[MAX_PATH] = {};
+        real_module_path(module, path, MAX_PATH);
+        const char* name = strrchr(path, '\\');
+        logf("pointer +0x%03x %s 0x%x", i, name ? name + 1 : path, value - reinterpret_cast<unsigned>(module));
+    }
+}
+
 void run_scenario(IDirectDrawSurface4* back) {
     HWND window = nullptr;
     EnumThreadWindows(GetCurrentThreadId(), first_window, reinterpret_cast<LPARAM>(&window));
@@ -415,6 +431,8 @@ void run_scenario(IDirectDrawSurface4* back) {
         } else if (command == "shot") {
             take_picture(back, step.argument);
             log_camera(step.argument);
+        } else if (command == "pointers") {
+            log_pointers(strtoul(step.argument, nullptr, 16), step.y);
         } else if (command == "move") {
             g_mouse.x = step.x;
             g_mouse.y = step.y;

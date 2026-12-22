@@ -31,6 +31,7 @@ Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Mis
 | `click` | linke Maustaste drei Bilder lang |
 | `move <x> <y>` | Maus bewegen; das Spiel folgt der zurückgelegten Strecke, der Start ist 320 240 |
 | `track <Name>` | ab hier je Bild die Kamera als `camera <Name>-<Bild>` ins Protokoll, damit misst man Tempo und Sprung |
+| `pointers <Adresse> <Bytes>` | jeden Zeiger in diesem Speicherbereich als Modul und Versatz ins Protokoll, Adresse in Hex, Länge dezimal (Szenario `script_api`) |
 | `quit` | Lauf beenden |
 
 Im Hauptmenü wählt die Maus den Eintrag aus, ausgelöst wird er mit Enter (13). Ein Mausklick hat dort in der Probe nichts bewirkt; die Ursache ist nicht untersucht. Im Level feuert die Maustaste ebenfalls nicht: Feuer mit `option FIRE1_1=G` auf eine Taste legen.

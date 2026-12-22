@@ -219,6 +219,10 @@ Erster Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 4
 - Das Original läuft nativ auf heutigem Windows 11, ohne Wine und ohne 3D-Karte: `d3d.dll` über dgVoodoo 2 auf WARP. Nötig ist eine Änderung im Speicher (Taktmessung mit `cli` bei `0x41d840`). Daraus kommen die Vergleichsbilder, siehe `oracle.md`.
 - Die Karte steht in `szOptions.ini` unter `Level Zip Name`; leer startet den Vorspann `m00_intro`, `m00_startup` ist das Hauptmenü.
 
+### Funktionen für die Skripte
+
+Stand 22.12.2026. Belegt: Jedes Skript bekommt mit der Nachricht zum Anlegen (0) und zum neuen Setzen (12) einen Zeiger auf eine Tabelle bei `0x4e3358` in `SlaveZero.exe`. Sie wird erst zur Laufzeit gefüllt. Am laufenden Original ausgelesen (`tools/oracle.py script_api`): 369 Einträge, jeder zeigt auf eine exportierte Funktion, die Namen stammen also vom Original. Wichtig für den Ton: `+0x350` bis `+0x3b0` sind die Audio-Funktionen (`AudioUnload` bis `AudioSetListenerOrientation`), `+0x57c` ist `SetSFXVolume`, `+0x584` `SetMusicVolume`. Die ganze Tabelle, die Namen der Funktionen in den Skript-DLLs und das Ghidra-Projekt liegen im privaten Repo `re-slavezero-ghidra`.
+
 ## Hauptmenü
 
 Stand 18.12.2026, gemessen an Bildern des Originals (`oracle.md`), umgesetzt in `engine/menu/`.

@@ -1,0 +1,4 @@
+# The table of engine functions every script gets with its create message (0x4e3358), as module and offset.
+level m01_a
+300 pointers 4e3358 1600
+301 quit
