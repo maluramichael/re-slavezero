@@ -644,6 +644,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const std::string ini = scenario.with_options(sz::options_text(game, settings_path()));
         controls = sz::Controls(ini, false);  // the original's keys, as the oracle plays them
         audio.apply(sz::Settings::read(ini));
+        audio.unplug();  // mixed below, a step's worth per step, so that the log does not depend on the clock
         std::ofstream log(options.sound_log);
         if (!log) throw std::runtime_error("-scenario needs a -soundlog that can be written");
         int frame = scenario.start;

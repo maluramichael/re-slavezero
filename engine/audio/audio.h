@@ -31,6 +31,8 @@ public:
     // `flat`: not placed in the level, the entry "(2D)" of audio.dat. `millibels` come on top.
     SoundSetting setting(const std::string& name, bool flat, float millibels = 0) const;
     Mixer& mixer() { return mixer_; }
+    // No device takes from the mixer from here on (until the next apply()): the caller mixes, step by step.
+    void unplug() { speaker_.reset(); }
     // The sound options, at once.
     void apply(const Settings& settings);
     float effects() const { return effects_; }
