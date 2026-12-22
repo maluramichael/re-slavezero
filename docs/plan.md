@@ -33,7 +33,7 @@ Fertig heißt: Start ohne Argumente, Hauptmenü, neues Spiel, erste Mission ("Co
 | 8 Ton und Vorspann | `.wv2`, Musik, Sprache, Vorspann `m00_intro`; "Filme überspringen", Standard an | dekodierter Ton gegen Aufnahme des Originals |
 | 9 Veröffentlichen | README mit Bildern, erster Push nach GitHub, `.recomp.json` | Freigabe, History geprüft |
 
-Ton und Vorspann stehen im Spiel vorn, werden aber spät gebaut: Sie halten sonst niemanden auf. Der Ton ist gebaut (`exploration.md`, "Ton"); der Vorspann ist eine Szene in der Engine, die Kamerafahrten (`zFMA`) dafür gibt es.
+Ton und Vorspann stehen im Spiel vorn, werden aber spät gebaut: Sie halten sonst niemanden auf. Beides ist gebaut (`exploration.md`, "Ton" und "Vorspann").
 
 ## Nach Meilenstein 1
 

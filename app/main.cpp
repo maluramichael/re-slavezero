@@ -1,5 +1,6 @@
 // slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic] [-background]
 //               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
+//               [-skipintro]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
 // the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front), right
@@ -15,6 +16,8 @@
 // the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
 // Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls) keeps its settings in
 // slavezero.ini next to the program, which is read after szOptions.ini.
+// A new game starts with the intro m00_intro when the option "Skip Movies" is off (it is on unless turned off;
+// -skipintro turns it on); fire or Esc skip the intro.
 #include <windows.h>
 
 #include <algorithm>
@@ -54,6 +57,12 @@ namespace {
 
 constexpr char kActor[] = "a_slave0_live";  // the player mech
 constexpr char kStart[] = "player_start_1";
+// The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
+constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
+
+std::string new_game(const sz::Settings& settings) {
+    return settings.skip_movies ? kFirstMission : kIntro;
+}
 
 // Where the free camera stands; angles in degrees, as camera_at() takes them.
 struct View {
@@ -70,6 +79,7 @@ struct Options {
     std::string level;
     bool modern = true;  // -controls
     bool modern_forced = false;
+    bool skip_intro = false;  // -skipintro
     View view;
     bool placed = false;   // by -camera
     float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
@@ -104,6 +114,8 @@ Options parse(int argc, wchar_t** argv) {
             if (kind != L"modern" && kind != L"classic") throw std::runtime_error("-controls needs modern or classic");
             options.modern = kind == L"modern";
             options.modern_forced = true;
+        } else if (arg == L"-skipintro") {
+            options.skip_intro = true;
         } else if (arg == L"-background") {
             options.background = true;
         } else if (arg == L"-shot" && i + 1 < argc) {
@@ -348,7 +360,9 @@ struct Stage {
         const std::vector<sz::FmaPose> played = battle.fma().actors();
         for (size_t i = 0; i < scene.moving().size(); ++i) {
             const sz::Instance& object = scene.moving()[i];
-            if (!object.script.empty() || scene.actor_of(i) < 0) continue;
+            // What the battle moves it draws itself; any other script leaves its object to the scenes (the people
+            // of the intro are zGeneric).
+            if (sz::battle_moves(object) || scene.actor_of(i) < 0) continue;
             const sz::Model* model = scene.model(object.name);
             const std::string own = model ? model->first_animation : std::string();
             const std::string name = sz::lower(object.object);
@@ -467,7 +481,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         [&](size_t object) { return stage.scene.ruin_of(object); });
     sz::Controls controls = read_controls(game, options);
     sz::Player player(start->matrix);
-    const bool first_person = load ? load->first_person() : controls.first_person();
+    const bool intro = level == kIntro;  // nobody plays it: it is watched or skipped
+    const bool first_person = !intro && (load ? load->first_person() : controls.first_person());
     player.set_first_person(first_person);
     player.step(world, {});  // onto the floor
     sz::Save save(level, stage.battle.arms(), first_person);
@@ -528,6 +543,13 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         dead = stage.battle.dead();
         if (over()) re::log_line("mission %s", stage.battle.outcome() == sz::Outcome::Won ? "won" : "failed");
     };
+    // What follows: the intro leads into a new game, whatever its zLevel names.
+    const auto onward = [&](const char* how) {
+        if (!intro) return stage.battle.next_level();
+        re::log_line("intro %s", how);
+        session.fresh = true;
+        return std::string(kFirstMission);
+    };
     std::unique_ptr<sz::Autopilot> pilot;
     const auto piloted = [&] {
         const sz::Pad pad = pilot->step(world, player, stage.battle);
@@ -535,10 +557,14 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         advance(controls.keys(pad.held));
     };
     if (autopilot >= 0) {
-        pilot.reset(new sz::Autopilot(controls));
-        for (; autopilot >= sz::Player::kStepSeconds && !left() && !over(); autopilot -= sz::Player::kStepSeconds)
-            piloted();
-        if (!stage.battle.next_level().empty()) return stage.battle.next_level();
+        if (!intro) pilot.reset(new sz::Autopilot(controls));
+        for (; autopilot >= sz::Player::kStepSeconds && !left() && !over(); autopilot -= sz::Player::kStepSeconds) {
+            if (pilot)
+                piloted();
+            else
+                advance({});
+        }
+        if (!stage.battle.next_level().empty()) return onward("over");
     }
     // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it.
     soundscape.catch_up(new_numbers());
@@ -550,6 +576,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         stage.pose(player, at);
         const bool watching = stage.battle.fma().running();
         if (menu_over) {
+        } else if (watching || intro) {
+            stage.hud.draw_scene(overlay, stage.battle.fma().prologue());
         } else if (over()) {
             stage.hud.draw_end(overlay, level, stage.battle.outcome() == sz::Outcome::Won);
         } else {
@@ -558,8 +586,9 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         }
         const sz::Camera camera = stage.battle.view(world, player, at);
         stage.flash(camera);
-        const sz::Image* over_it = menu_over ? menu_over : watching ? nullptr : &overlay;
-        return draw_frame(renderer, &stage.scene, camera, over_it, capture);
+        // Between two scenes of the intro there is nothing to see.
+        return draw_frame(renderer, intro && !watching ? nullptr : &stage.scene, camera,
+                          menu_over ? menu_over : &overlay, capture);
     };
     if (!options.shot.empty()) {
         sz::Image image;
@@ -589,7 +618,10 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     };
     while (window.pump()) {
         for (const sz::Input& input : window.take_input()) {
-            if (paused) {
+            if (intro) {
+                if (input.kind == sz::Input::Kind::Key && (input.key == VK_ESCAPE || controls.keys({input.key}).fire))
+                    return onward("skipped");
+            } else if (paused) {
                 sz::Menu& menu = *session.menu;
                 steer(menu, input);
                 // First person is read when a mission starts, the rest counts from now on.
@@ -609,7 +641,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                         return go(level);
                     case sz::Pick::NewGame:
                         session.fresh = true;
-                        return go("m01_a");
+                        return go(new_game(menu.settings()));
                     case sz::Pick::Load:
                         session.says = menu.slot() < 0 ? "QUICK_LOAD_GAME_MESSAGE" : "LOAD_GAME_MESSAGE";
                         load = saved_game(slot_file(menu.slot()));
@@ -668,7 +700,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         if (!pilot) {
             int dx = 0, dy = 0;
             window.mouse_delta(dx, dy);
-            if (!stage.battle.fma().running()) player.look(controls.yaw(dx), controls.pitch(dy));
+            if (!intro && !stage.battle.fma().running()) player.look(controls.yaw(dx), controls.pitch(dy));
         }
         const auto now = std::chrono::steady_clock::now();
         owed += std::min(std::chrono::duration<float>(now - last).count(), 0.2f);
@@ -681,7 +713,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             else
                 advance(controls.keys(held));
             if (!over()) sound(stage.battle.noises());
-            if (!stage.battle.next_level().empty()) return stage.battle.next_level();
+            if (!stage.battle.next_level().empty()) return onward("over");
             if (left() || ended >= 1 << 20) return {};
         }
         if (!draw(owed / sz::Player::kStepSeconds, nullptr)) Sleep(5);  // as in fly()
@@ -757,6 +789,7 @@ int run(const Options& options) {
     sz::Menu menu(game);
     sz::Settings settings = sz::Settings::load(game, settings_path());
     if (options.modern_forced) settings.modern = options.modern;
+    if (options.skip_intro) settings.skip_movies = true;
     menu.set_settings(settings);
     // Behind the menu stands the start level, seen from the camera object the game puts there.
     sz::Scene scene(game, "m00_startup", "r_startup_menu");
@@ -803,7 +836,7 @@ int run(const Options& options) {
             }
             if (pick == sz::Pick::NewGame || session.load) {
                 // ponytail: every new game is the first mission; the campaign and the difficulty come later.
-                const std::string level = session.load ? session.load->level() : "m01_a";
+                const std::string level = session.load ? session.load->level() : new_game(menu.settings());
                 behind.reset();
                 campaign(window, *renderer, audio, level, options, game, session);
                 re::log_line("mission left");

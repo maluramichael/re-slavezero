@@ -237,8 +237,8 @@ Stand 20.12.2026, gemessen an Bildern des Originals (Szenario `pause_menu`), umg
 Stand 21.12.2026, umgesetzt in `engine/menu/` und `engine/game/settings.*`. Die Seiten selbst sind nicht am Original gemessen (belegt sind nur die Texte und Hilfetexte in `strings.dat`); die Maße der Seite davor (Audio, Video, Controls, Back) sind die des Originals.
 
 - Belegt: `strings.dat` kennt für das Optionsmenü u. a. `Audio Enable`, `Music Volume`, `SFX Volume`, `Mouse Speed`, `Invert Mouse`, `First Person View`, `Fog`, `Gamma`, `Resolution`, `Wait for VSync`, `Clip Range`, `Shadows` (je `MENU_TEXT_` und `MENU_HELP_TEXT_`). `szOptions.ini` hat dazu `[Audio]`, `[Video]` und in `[Settings]` `Mouse Sensitivity`, `Invert Mouse`, `Fly Mode`.
-- Die Engine baut drei Seiten: Audio (Ton, Musik, Umgebung, Musik- und Effektlautstärke), Video (Vollbild), Controls (Mausgeschwindigkeit 0,25 bis 3, Maus umkehren, Ich-Ansicht, moderne Steuerung). Pfeile links und rechts ändern den Wert, Enter und Klick schalten weiter, ein Klick in den Balken setzt den Wert dort. Esc und "Back" führen zurück zur Optionsseite.
-- Gespeichert wird in `slavezero.ini` neben dem Programm, im Format von `szOptions.ini`. Sie wird nach `szOptions.ini` gelesen und gewinnt; die Datei des Originals bleibt unberührt. Eigene Schlüssel der Engine: `Modern Controls` (`[Controls]`) und `Fullscreen` (`[Video]`). `Fly Mode` schreibt die Engine als 3 (Ich-Ansicht) oder 0.
+- Die Engine baut drei Seiten: Audio (Ton, Musik, Umgebung, Musik- und Effektlautstärke), Video (Vollbild, Skip Movies), Controls (Mausgeschwindigkeit 0,25 bis 3, Maus umkehren, Ich-Ansicht, moderne Steuerung). Pfeile links und rechts ändern den Wert, Enter und Klick schalten weiter, ein Klick in den Balken setzt den Wert dort. Esc und "Back" führen zurück zur Optionsseite.
+- Gespeichert wird in `slavezero.ini` neben dem Programm, im Format von `szOptions.ini`. Sie wird nach `szOptions.ini` gelesen und gewinnt; die Datei des Originals bleibt unberührt. Eigene Schlüssel der Engine: `Modern Controls` (`[Controls]`), `Fullscreen` und `Skip Movies` (`[Video]`). `Fly Mode` schreibt die Engine als 3 (Ich-Ansicht) oder 0.
 - Töne und Lautstärken, Maus und Vollbild gelten sofort, auch in einer laufenden Mission (die Musik wird nur leiser, sie startet nicht neu). Die Ich-Ansicht gilt ab dem nächsten Missionsstart (V schaltet sie weiter in der Mission um). `-controls classic|modern` auf der Kommandozeile gewinnt über die Seite.
 - Vollbild ist ein Fenster ohne Rahmen über dem ganzen Bildschirm. Im Hintergrundmodus (`SLAVEZERO_BACKGROUND`) tut es nichts, damit Tests nie den Bildschirm belegen; deshalb ist es nicht getestet.
 - Nicht gebaut, weil die Engine die Sache nicht hat: Gamma, Nebel, Sichtweite, Schatten, Auflösung, vsync, Fadenkreuz.
@@ -420,7 +420,26 @@ Szenen der ersten Mission: in `m01_a` der Vorspann (Kanal, Rebellenbasis, Straß
 - Abgebrochen wird mit neu gedrücktem Feuer (ein schon gehaltenes zählt nicht), ohne kurze Animation kommen die noch offenen Zahlen.
 - `@` läuft in Schleife, `!` einmal, `t<Ticks>` ist die Dauer der Überblendung (ohne Angabe 20).
 - Der Titan ist nicht zu sehen, solange er auf seine Zahl wartet: die Szene bringt ihn herein.
-- Nicht gebaut: `hide_`/`unhide_`, `ambient_`, `#hold`, die Schritte der Darsteller, das Leiserstellen während der Szene und die Option "skip movies" (sie kommt mit dem Vorspann `m00_intro`).
+- Nicht gebaut: `hide_`/`unhide_`, `ambient_`, `#hold`, die Schritte der Darsteller und das Leiserstellen während der Szene.
+
+## Vorspann
+
+Stand 22.12.2026. Ein neues Spiel zeigt `m00_intro` vor `m01_a`, wenn "Skip Movies" (Optionen, Video) aus ist; die Option steht von Haus aus an, `-skipintro` stellt sie an. Feuer oder Esc beenden den ganzen Vorspann.
+
+### Belegt (aus den Leveldateien, `wHud.dll` und drei Aufnahmen des Originals)
+
+- Ablauf: Der Regisseur `fma_prologue` (Szene 2, startet mit dem Level, 16794 Ticks) zeigt den Rollentext vor dem Bild der Galerie und schickt 789. Ein `zTimer` schickt danach 99, damit startet `fma_intro_dir` (Szene 1, 7500 Ticks) mit den Kamerafahrten und schickt am Ende 99999. Darauf hört der `zLevel` des Vorspanns (er nennt `m00`; die Engine geht stattdessen in die erste Mission).
+- Ton: zwei `zJukeBox`, `resmix` ab 5901 (bis 5900), `new_intro_test` (Sprache und Musik) ab 5900.
+- Rollentext: `wHud.dll` lädt auf 17500 die Datei `prologue.txt`: `#scrollspeed`, `#fontscale`, `#blanks <n>` (Leerzeilen), andere `#` sagen nichts, leere Zeilen zählen nicht. Die erste Zeile beginnt bei 0,75 der Bildhöhe plus einer Zeilenhöhe, der Zeilenabstand ist 1,4 Zeilenhöhen, die Farbe (0,2 / 1,0 / 0). Die Deckkraft ist f^4 mit f = (y - 0,05) * 2,0833 unter y = 0,53, sonst 1 - (y - 0,53) * 2,2727.
+- Aufnahmen: Der Text läuft mit dem doppelten Wert von `#scrollspeed` (0,04 Bildhöhen je Sekunde), und der Prolog ist nach rund 70 s vorbei, also läuft sein Regisseur mit 240 statt 120 Ticks je Sekunde; die Kamerafahrten danach laufen normal. Wo das Original verdoppelt, ist nicht gefunden.
+- Aufnahmen: Jede Kameraszene, auch die in `m01_a`, steht zwischen schwarzen Balken (Zeile 0 bis 96 und 409 bis 480 von 480).
+- Aufnahme: Das Original zeigt den Vorspann beim Programmstart vor dem Hauptmenü. Die Engine zeigt ihn bei "New Game".
+- Die Personen des Vorspanns sind `zGeneric`-Objekte, die von Darstellern bewegt werden.
+
+### Vermutet oder vereinfacht
+
+- Abbrechen beendet den ganzen Vorspann; im Original hat jede der beiden Szenen ihre eigene kurze Animation.
+- Nicht gebaut: die Darsteller-Ereignisse `aim_at_`, `hand_fire_on/off` und `give_weapon_` (in Szene 5 schießt die Figur im Original), die Augen hinter dem Titelschriftzug, das helle Weiß des Blitzes davor.
 
 ## Speichern und Laden
 

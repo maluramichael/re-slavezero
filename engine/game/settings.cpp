@@ -40,6 +40,7 @@ Settings Settings::read(const std::string& text, Settings out) {
         if (key == "Fly Mode") out.first_person = value == "3";
         if (key == "Modern Controls") out.modern = on;
         if (key == "Fullscreen") out.fullscreen = on;
+        if (key == "Skip Movies") out.skip_movies = on;
     }
     return out;
 }
@@ -57,9 +58,9 @@ std::string Settings::text() const {
     std::snprintf(out, sizeof out,
                   "[Audio]\r\nAudio On=%d\r\nMusic On=%d\r\nAmbient On=%d\r\nMusic Volume=%f\r\nSFX Volume=%f\r\n"
                   "[Controls]\r\nMouse Sensitivity=%f\r\nInvert Mouse=%d\r\nFly Mode=%d\r\nModern Controls=%d\r\n"
-                  "[Video]\r\nFullscreen=%d\r\n",
+                  "[Video]\r\nFullscreen=%d\r\nSkip Movies=%d\r\n",
                   audio, music, ambient, music_volume, sfx_volume, mouse_speed, invert_mouse, first_person ? 3 : 0,
-                  modern, fullscreen);
+                  modern, fullscreen, skip_movies);
     return out;
 }
 

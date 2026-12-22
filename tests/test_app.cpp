@@ -225,6 +225,7 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
             reinterpret_cast<SetAware>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDPIAware")))
         aware();
     DeleteFileA((exe_dir() + "slavezero.sav").c_str());
+    DeleteFileA((exe_dir() + "slavezero.ini").c_str());  // the options as they come: movies are skipped
     for (int i = 1; i <= 99; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "savegame%02d.sav", i);
@@ -271,6 +272,7 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         key(VK_RETURN);
         check(logged("screen: mission"), "the mission starts");
         check(logged("level m01_a: "), "the level is there");
+        check(content(exe_dir() + "slavezero.log").find("m00_intro") == std::string::npos, "without the intro");
         key(VK_F5);
         check(logged("game saved: m01_a, "), "F5 saves");
         key(VK_F9);
@@ -318,4 +320,38 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         quit_from_the_mission(1);
     }
     finish(process);
+}
+
+// With "Skip movies" off, New Game plays m00_intro first: to its end (the autopilot's unseen seconds pass it at once),
+// or until Esc.
+RE_TEST_DATA(app_new_game_plays_the_intro) {
+    const std::string settings = exe_dir() + "slavezero.ini";
+    std::ofstream(settings, std::ios::binary) << "Skip Movies=0\r\n";
+    for (const bool skipped : {false, true}) {
+        DeleteFileA((exe_dir() + "slavezero.log").c_str());
+        const PROCESS_INFORMATION process =
+            start_game("-data \"" + game_dir + "\" -background" + (skipped ? "" : " -autopilot 140"));
+        check(logged("screen: main New Game"), "starts in the main menu");
+        Search search = {process.dwProcessId, nullptr};
+        EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
+        const auto key = [&](int code) { PostMessageW(search.window, WM_KEYDOWN, static_cast<WPARAM>(code), 0); };
+        key(VK_RETURN);
+        check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
+        key(VK_RETURN);
+        check(logged("level m00_intro: "), "the intro comes first");
+        if (skipped) key(VK_ESCAPE);
+        check(logged(skipped ? "intro skipped" : "intro over"), "the intro ends");
+        check(logged("level m01_a: "), "then the mission");
+        key(VK_ESCAPE);
+        check(logged("screen: pause Resume Game"), "Esc opens the menu of the mission");
+        key(VK_UP);
+        key(VK_RETURN);
+        key(VK_LEFT);
+        key(VK_RETURN);
+        int foreground = 0;
+        const DWORD code = finish_game(process, foreground);
+        check(code == 0, "exit code " + std::to_string(code));
+        check(foreground == 0, "never in the foreground");
+    }
+    DeleteFileA(settings.c_str());
 }

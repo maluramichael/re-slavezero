@@ -52,6 +52,8 @@ public:
     bool running() const { return running_ >= 0; }
     // World matrix of the camera that is switched to, row 0 ahead and row 2 up; false: none.
     bool camera(Matrix& out) const;
+    // Seconds the running scene has scrolled its text, the prologue of the intro (prologue.txt); below 0: it has none.
+    float prologue() const;
     std::vector<FmaPose> actors() const;
     // Of the last step(): the shake the director asks for (0 ticks: none) and the explosions the actors set off.
     float shake() const { return shake_; }
@@ -69,8 +71,8 @@ private:
     };
     struct Director {
         uint32_t scene = 0, starts = 0;
-        bool startup = false, done = false;
-        const Track *play = nullptr, *cut = nullptr;  // cut: the short one for skipping, nullptr: none
+        bool startup = false, done = false, text = false;  // text: the prologue
+        const Track *play = nullptr, *cut = nullptr;       // cut: the short one for skipping, nullptr: none
     };
 
     void start(size_t director);

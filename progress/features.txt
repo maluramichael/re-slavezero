@@ -72,7 +72,7 @@ Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mis
 
 Sound | Effects, ambience and speech (.wav, .wv2) | audio_adpcm,audio_wav,audio_mixer,audio_all_sounds,audio_level,battle_noises
 Sound | Music | audio_all_sounds,audio_level
-Sound | Intro and cut scenes | -
+Sound | Intro and cut scenes | intro_plays_to_its_end,intro_prologue_text,app_new_game_plays_the_intro
 
 Multiplayer | Network game on the twelve maps | -
 

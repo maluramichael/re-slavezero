@@ -983,3 +983,38 @@ RE_TEST_DATA(battle_hud_shows_the_arms) {
     hud.draw(more, arms, false);
     check(more.pixels != full.pixels, "the maximum is on the picture");
 }
+
+// The intro is a level without a fight: the camera scenes lead through it to the number its zLevel ends on. The text of
+// the prologue scrolls for as long as in recordings of the original, about 70 s, the city after it takes 62 s more.
+RE_TEST_DATA(intro_plays_to_its_end) {
+    Mission mission(game_dir, "m00_intro");
+    sz::Player player(mission.scene.find("player_start_1")->matrix);
+    int steps = 0;
+    float text = 0;
+    for (; steps < 6000 && mission.battle.next_level().empty(); ++steps) {
+        mission.battle.step(mission.world, player, {});
+        text = std::max(text, mission.battle.fma().prologue());
+    }
+    check(mission.battle.next_level() == "m00", "ends: " + mission.battle.next_level());
+    check(text > 65 && text < 72, "the prologue: " + std::to_string(text));
+    check(steps > 130 * 30 && steps < 136 * 30, "seconds: " + std::to_string(steps / 30));
+    for (const uint32_t number : {5901u, 5900u, 99999u}) {  // music, speech, end
+        const std::vector<uint32_t>& all = mission.battle.numbers();
+        check(std::find(all.begin(), all.end(), number) != all.end(), "number " + std::to_string(number));
+    }
+}
+
+// The text of prologue.txt, green, comes from below and is gone before the city.
+RE_TEST_DATA(intro_prologue_text) {
+    const sz::Hud hud(game_dir);
+    const auto green = [&](float seconds) {
+        sz::Image out;
+        hud.draw_scene(out, seconds);
+        size_t count = 0;
+        for (const uint32_t pixel : out.pixels) count += pixel != sz::kClear && (pixel >> 8 & 0xFF) > 0x40;
+        return count;
+    };
+    check(green(0) == 0, "nothing yet");
+    check(green(30) > 500, "text in the middle of it");
+    check(green(75) == 0, "all gone");
+}

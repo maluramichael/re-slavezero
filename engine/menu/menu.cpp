@@ -142,8 +142,10 @@ Menu::Menu(const std::string& game) {
                   {"Ambient", "ambient sound", "play the sounds of the surroundings", kSwitch, 0, 1, 1, true},
                   {"Music Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true},
                   {"SFX Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true}});
-    page(video_, {{"Fullscreen", "fullscreen", "show the game over the whole screen, without a frame", kSwitch, 0, 1, 1,
-                   true}});
+    page(video_,
+         {{"Fullscreen", "fullscreen", "show the game over the whole screen, without a frame", kSwitch, 0, 1, 1, true},
+          {"Skip Movies", "skip movies", "a new game starts in the first mission, without the intro", kSwitch, 0, 1, 1,
+           true}});
     page(controls_, {{"Mouse Speed", nullptr, nullptr, kSlide, 0.25f, 3, 0.25f, false},
                      {"Invert Mouse", nullptr, nullptr, kSwitch, 0, 1, 1, true},
                      {"First Person View", nullptr, nullptr, kSwitch, 0, 1, 1, true},
@@ -462,6 +464,7 @@ const bool* Menu::flag_at(const Entry& entry) const {
     if (entry.label == "Music") return &settings_.music;
     if (entry.label == "Ambient") return &settings_.ambient;
     if (entry.label == "Fullscreen") return &settings_.fullscreen;
+    if (entry.label == "Skip Movies") return &settings_.skip_movies;
     if (entry.label == "Invert Mouse") return &settings_.invert_mouse;
     if (entry.label == "First Person View") return &settings_.first_person;
     if (entry.label == "Modern Controls") return &settings_.modern;

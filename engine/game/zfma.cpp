@@ -11,6 +11,10 @@ namespace {
 constexpr float kTicks = 4;           // a step
 constexpr float kBlend = 20;          // ticks an actor's animation takes to blend over, unless it says "t<ticks>"
 constexpr float kTicksASecond = 120;  // of the level's animations
+// The director of the prologue brings up its text (trigger_17500, wHud.dll) and then runs at twice the speed.
+// ponytail: measured, not read: in three recordings of the original its 16794 ticks are over after about 70 s, the city
+// after it runs at the usual speed; where the original doubles it is not found.
+constexpr char kPrologue[] = "trigger_17500";
 constexpr char kExplosion[] = "explosion_";
 
 bool starts_with(const std::string& text, const char* with) {
@@ -41,7 +45,9 @@ ZFma::ZFma(const std::vector<Instance>& placed, const std::function<const Model*
                 else
                     director.play = &track.second;
             }
-            if (director.play) directors_.push_back(director);
+            if (!director.play) continue;
+            for (const Event& event : director.play->events) director.text |= event.name == kPrologue;
+            directors_.push_back(director);
             continue;
         }
         const Part made = {scene, word(instance, kFmaCamera), fma_target(instance), part, instance.matrix};
@@ -71,11 +77,12 @@ void ZFma::step(std::vector<uint32_t>& sent) {
         if (!directors_[i].done && directors_[i].startup) start(i);
     if (!running()) return;
     const Director& director = directors_[static_cast<size_t>(running_)];
+    const float ticks = director.text ? 2 * kTicks : kTicks;
     std::vector<std::string> events;
     for (const Part& actor : actors_) {
         if (actor.scene != director.scene) continue;
         events.clear();
-        events_between(actor.model->tracks.at(actor.model->first_animation), time_, time_ + kTicks, events);
+        events_between(actor.model->tracks.at(actor.model->first_animation), time_, time_ + ticks, events);
         for (const std::string& event : events) {
             if (!starts_with(event, kExplosion)) continue;
             const Matrix at = world(actor);
@@ -83,8 +90,8 @@ void ZFma::step(std::vector<uint32_t>& sent) {
         }
     }
     events.clear();
-    events_between(*director.play, time_, time_ + kTicks, events);
-    time_ += kTicks;
+    events_between(*director.play, time_, time_ + ticks, events);
+    time_ += ticks;
     bool over = time_ > director.play->length;
     for (const std::string& event : events) {
         if (const uint32_t number = event_number(event)) sent.push_back(number);
@@ -125,6 +132,11 @@ bool ZFma::camera(Matrix& out) const {
         return true;
     }
     return false;
+}
+
+float ZFma::prologue() const {
+    if (!running() || !directors_[static_cast<size_t>(running_)].text) return -1;
+    return time_ / (2 * kTicksASecond);
 }
 
 std::vector<FmaPose> ZFma::actors() const {

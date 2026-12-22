@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
 
 #include "assets/zip.h"
@@ -16,6 +18,11 @@ namespace {
 // As wHud.dll draws its numbers: green or red at three quarters, the ammunition half as big as the health.
 constexpr float kAmmoScale = 0.5f, kHealthScale = 1.0f, kOpacity = 0.75f;
 constexpr uint32_t kColor = 0x00FF00, kLow = 0xFF0000, kWhite = 0xFFFFFF, kHalf = 0xFFFF00;
+// Where the picture of a camera scene stands, in rows of 480: taken from recordings of the original.
+constexpr int kBarTop = 96, kBarBottom = 409;
+// The text of the prologue, as wHud.dll draws it; its scroll is twice what the file says (recordings).
+constexpr uint32_t kPrologueColor = 0x33FF00;
+constexpr float kScrollDoubled = 2;
 
 void icon(Image& out, const Texture& texture, float x, float y, uint32_t color) {
     const float w = static_cast<float>(texture.width), h = static_cast<float>(texture.height);
@@ -54,6 +61,29 @@ Hud::Hud(const std::string& game) : game_(game) {
         read(std::string(kNames[i]) + " Ammo Y", ammo_y_[i]);
         read(kLows[i], ammo_low_[i]);
     }
+
+    // "#scrollspeed v", "#fontscale v", "#blanks n" (lines left empty), other "#" say nothing; empty lines are not.
+    std::ifstream file(game + "/prologue.txt");
+    float line = 0;  // lines so far
+    for (std::string text; std::getline(file, text);) {
+        while (!text.empty() && (text.back() == '\r' || text.back() == ' ')) text.pop_back();
+        std::istringstream in(text);
+        std::string word;
+        in >> word;
+        if (word == "#scrollspeed") {
+            in >> scroll_;
+        } else if (word == "#fontscale") {
+            in >> prologue_scale_;
+        } else if (word == "#blanks") {
+            int blanks = 0;
+            in >> blanks;
+            line += static_cast<float>(blanks);
+        } else if (!text.empty() && text[0] != '#') {
+            prologue_.push_back({text, line++});
+        }
+    }
+    const float height = static_cast<float>(font_.height) / 480 * prologue_scale_;
+    for (Line& each : prologue_) each.top = 0.75f + height * (1 + 1.4f * each.top);
 }
 
 void Hud::draw(Image& out, const Arms& arms, bool target) const {
@@ -115,6 +145,30 @@ void Hud::draw_events(Image& out, const Battle& battle) {
     const char* kLines[] = {"Player Death Line1", "Player Death Line2", "Player Death Line3"};
     for (int i = 0; i < 3; ++i)
         line(out, texts_[kLines[i]], 190.0f + static_cast<float>(i) * 40, i ? 0.6f : 1.2f, i ? kWhite : kLow);
+}
+
+void Hud::draw_scene(Image& out, float prologue) const {
+    out.width = 640;
+    out.height = 480;
+    out.pixels.assign(static_cast<size_t>(out.width) * out.height, kClear);
+    fill_rect(out, 0, 0, out.width, kBarTop, 0);
+    fill_rect(out, 0, kBarBottom, out.width, out.height - kBarBottom, 0);
+    if (prologue < 0) return;
+    const float height = static_cast<float>(font_.height) / 480 * prologue_scale_;
+    for (const Line& each : prologue_) {
+        const float top = each.top - prologue * scroll_ * kScrollDoubled;
+        if (top >= 0.97f || top < -height / 2) continue;
+        // Comes up out of the dark below and goes back into it above.
+        const float near = top < 0.53f ? (top - 0.05f) * 2.0833f : 1 - (top - 0.53f) * 2.2727f;
+        const float opacity = std::pow(std::clamp(near, 0.0f, 1.0f), 4.0f);
+        float width = 0;
+        for (const char c : each.text)
+            width += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width) *
+                     prologue_scale_;
+        draw_text(out, glyphs_, font_, each.text, (static_cast<float>(out.width) - width) / 2,
+                  (top + height * 2 / 3) * static_cast<float>(out.height), prologue_scale_, prologue_scale_ * 4 / 3,
+                  kPrologueColor, opacity);
+    }
 }
 
 void Hud::draw_end(Image& out, const std::string& level, bool won) const {

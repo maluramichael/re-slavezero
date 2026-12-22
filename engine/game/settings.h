@@ -15,6 +15,7 @@ struct Settings {
     bool invert_mouse = false, first_person = false, modern = true;
     // [Video], the engine's own: a borderless window over the whole screen.
     bool fullscreen = false;
+    bool skip_movies = true;
 
     // The values of every `key=value` line of the text; what it lacks stays as it is, a later line wins.
     static Settings read(const std::string& text);

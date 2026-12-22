@@ -19,6 +19,9 @@ public:
     void draw(Image& out, const Arms& arms, bool target) const;
     // On top of it: the message of a pickup, the health bar of a generator, the words to the player's death.
     void draw_events(Image& out, const Battle& battle);
+    // The picture over a camera scene: black bars above and below, and the text of prologue.txt `prologue` seconds into
+    // its scroll (below 0: none).
+    void draw_scene(Image& out, float prologue) const;
     // The screen after the mission `level`, over the picture: darkened, with the words of zendtext.h.
     void draw_end(Image& out, const std::string& level, bool won) const;
 
@@ -31,6 +34,12 @@ private:
     Texture bar_;
     Texture glyphs_, health_, ammo_[kAmmoKinds], sight_;
     Font font_;
+    struct Line {
+        std::string text;
+        float top;  // where it starts, in heights of the screen
+    };
+    std::vector<Line> prologue_;
+    float scroll_ = 0.125f, prologue_scale_ = 1;  // as wHud.dll has them if the file does not say
     int health_x_ = 0, health_y_ = 0, ammo_x_[kAmmoKinds] = {}, ammo_y_[kAmmoKinds] = {};
     int health_low_ = 0, ammo_low_[kAmmoKinds] = {};
 };

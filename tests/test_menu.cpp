@@ -169,6 +169,7 @@ RE_TEST(settings_files) {
     sz::Settings s = sz::Settings::read(original);
     check(!s.music && s.music_volume == 0.5f && s.first_person && s.audio && s.sfx_volume == 1 && s.modern,
           "the original's keys, the rest as it was");
+    check(s.skip_movies && !sz::Settings::read("Skip Movies=0\r\n").skip_movies, "movies are skipped unless turned on");
     s = sz::Settings::read("Fly Mode=0\r\nMouse Sensitivity=9\r\nFullscreen=1\r\n", s);
     check(!s.first_person && s.mouse_speed == 3 && s.fullscreen && !s.music,
           "a later file wins, numbers stay in range");
@@ -177,10 +178,10 @@ RE_TEST(settings_files) {
     changed.music_volume = 0.3f;
     changed.mouse_speed = 1.75f;
     changed.invert_mouse = changed.first_person = changed.fullscreen = true;
-    changed.modern = false;
+    changed.modern = changed.skip_movies = false;
     const sz::Settings again = sz::Settings::read(changed.text());
     check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f &&
-              again.invert_mouse && again.first_person && again.fullscreen && !again.modern,
+              again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies,
           "what is written reads back");
     // The same text steers the keys: the sensitivity, the mouse direction and the view of the mech.
     const sz::Controls controls(original + changed.text(), changed.modern);
@@ -243,6 +244,10 @@ RE_TEST_DATA(menu_options_pages) {
     at(sz::Screen::Video, "Fullscreen");
     menu.adjust(1);
     check(menu.settings().fullscreen, "fullscreen");
+    menu.select(1);
+    at(sz::Screen::Video, "Skip Movies");
+    menu.adjust(1);
+    check(!menu.settings().skip_movies, "skip movies off");
     menu.back();
     menu.select(2);
     menu.activate();

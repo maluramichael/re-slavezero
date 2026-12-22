@@ -15,7 +15,7 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-The main menu works, and the first mission runs from its start through the level change to victory or defeat. It has no cut scenes and no intro yet. What exists:
+The main menu works, and the first mission runs from its start through the level change to victory or defeat. The camera scenes of that mission play, and so does the intro. What exists:
 
 - the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, in front of its 3D scene, compared with pictures of the original
 - walking, turning, strafing and jumping with collision, the follow camera and the mech's animations; speed and jump height measured against the original
@@ -25,7 +25,7 @@ The main menu works, and the first mission runs from its start through the level
 - the flow of the first mission: triggers, doors, collapsing buildings, generators with a health bar, the change to the second level, the screens for victory and death
 - the mini boss of the first mission with its rail gun, sabre and shield, plus the walker and the cars in the second level
 - the menu of a mission (resume, restart, new game, load, save, quit) with named save slots, asking before one is written over or deleted, compared with pictures of the original
-- the options menu with its Audio, Video and Controls pages (volumes, music and ambience, fullscreen, mouse speed and direction, first person view, modern controls), kept in `slavezero.ini` next to the program
+- the options menu with its Audio, Video and Controls pages (volumes, music and ambience, fullscreen, skip movies, mouse speed and direction, first person view, modern controls), kept in `slavezero.ini` next to the program
 - quick save and quick load, and a save of its own at each new section
 - an autopilot that plays the whole first mission from the start to victory, with the same key and mouse input a player has
 - the levels of all missions with textures, light maps and models, also seen through a free camera
