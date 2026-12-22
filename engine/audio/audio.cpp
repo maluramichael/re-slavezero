@@ -17,7 +17,35 @@ float value(const std::map<std::string, std::string>& from, const char* key, flo
     return found == from.end() ? fallback : static_cast<float>(std::atof(found->second.c_str()));
 }
 
+// 3322 * log10(ratio) millibels as a gain. wDSound.dll takes them from a table with steps of a thousandth of the ratio
+// (0x10007070) and cuts off the fraction.
+float table_gain(float ratio) {
+    if (ratio >= 1) return 1;
+    const int step = static_cast<int>((1 - std::max(ratio, 0.0f)) * 1000);
+    if (step >= 1000) return 0;
+    return std::pow(10.0f, static_cast<float>(static_cast<int>(3322 * std::log10(1 - step * 0.001))) / 2000);
+}
+
 }  // namespace
+
+float distance_gain(float away, float full, float reach) {
+    if (away <= full) return 1;
+    return away < reach ? table_gain(full / away) : 0;
+}
+
+float side_pan(const Vec3& to, const Vec3& right, float skew) {
+    const float length = std::hypot(to.x, to.y) * std::hypot(right.x, right.y);
+    if (length <= 0) return 0;
+    const float side = (to.x * right.x + to.y * right.y) / length;
+    // Degrees away from the line ahead and behind.
+    const float angle = std::min(std::asin(std::min(1.0f, std::fabs(side))) * 57.29578f, 90 - skew);
+    const float quiet = 1 - table_gain(1 - angle / 90);  // what the far ear loses
+    return side < 0 ? -quiet : quiet;
+}
+
+float slider_gain(float slider) {
+    return table_gain(slider);
+}
 
 Audio::Audio(const std::string& game, const std::string& own) {
     for (const char* name : {"audio", "ambient", "music", "vo"}) {
@@ -41,17 +69,18 @@ Audio::Audio(const std::string& game, const std::string& own) {
     } catch (const std::runtime_error& error) {
         re::log_line("no audio.dat: %s", error.what());
     }
-    base_ = value(settings_["audio manager"], "base volume", 0);
+    base_ = value(settings_["audio manager"], "base volume", 600);  // the defaults of wDSound.dll
+    pan_skew_ = value(settings_["audio manager"], "pan skew", 30);
     apply(Settings::load(game, own));
 }
 
 void Audio::apply(const Settings& settings) {
-    effects_ = settings.audio ? settings.sfx_volume : 0;
+    effects_ = settings.audio ? slider_gain(settings.sfx_volume) : 0;
     if (settings.music_volume != slider_) halved_ = false;  // a moved slider ends what a scene left behind
     slider_ = settings.music_volume;
     audio_on_ = settings.audio;
     music_on_ = settings.music;
-    ambient_ = settings.audio && settings.ambient;
+    ambient_ = settings.audio && settings.ambient && !settings.music;               // only without music (0x10004bd0)
     if (settings.audio && !speaker_) speaker_ = std::make_unique<Speaker>(mixer_);  // off again only goes quiet
 }
 
@@ -103,8 +132,8 @@ SoundSetting Audio::setting(const std::string& name, bool flat, float millibels)
         out.reach = value(found->second, "maxdis", out.reach);
         out.loop = value(found->second, "loop", 0) != 0;
     }
-    // Volumes are millibels below the "Base Volume" of audio.dat (assumed).
-    out.gain = std::min(1.0f, std::pow(10.0f, (volume + millibels - base_) / 2000));
+    // Millibels above the "Base Volume" of audio.dat. More than 1 is only cut off once slider and distance are in.
+    out.gain = std::pow(10.0f, (volume + millibels - base_) / 2000);
     return out;
 }
 

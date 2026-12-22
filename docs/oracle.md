@@ -74,6 +74,8 @@ uv run --no-project python -I tools/sounds.py sound_m01_a      # Engine spielt d
 
 Das Original schreibt `sounds.log` neben seine Bilder, die Engine `.local/oracle/engine/<Szenario>.log`, der Vergleich `<Szenario>.diff.txt` daneben. Alles bleibt unter `.local/`. Ein Protokoll entsteht nur, wenn das Szenario den Ton einschaltet (`option Audio On=1`, für Musik und Umgebung auch `Music On` und `Ambient On`, dazu `option Use Hardware=0`).
 
+Das Szenario `sound_mix` schreibt mit `track ear` zu jedem Bild die Kamera ins Protokoll (Musik aus, Effektregler auf halb, mit Schritten und Drehungen). Daran rechnet der Test `audio_mix_like_original` die Mischung der Engine gegen die des Originals nach (`exploration.md`, "Ton").
+
 Eine Zeile je Ereignis, in beiden gleich: `<Bild> <play|set|stop|end> #<Stimme> <Name> loop=<0|1> vol=<mB> pan=<mB> [rate=<Hz>] [at=x,y,z]` (`stop` und `end` ohne Werte). `vol` und `pan` sind Hundertstel Dezibel wie bei DirectSound, `pan` positiv heißt nach rechts. `set` steht nur, wenn sich bei einem hörbaren Ton etwas ändert. `end` ist ein Ton, der zu Ende gespielt hat.
 
 Die Szenario-Zeile `engine <Bild>` nennt das Bild des Originals, in dem der erste Schritt der Engine liegt (bei `m01_a` 121: 120 Bilder Ladebild). Die Engine spielt das Szenario mit `-scenario <Datei> -soundlog <Ziel>` ohne zu zeichnen ab, mit den `option`-Zeilen des Szenarios über ihrer `szOptions.ini`.

@@ -61,6 +61,8 @@ private:
         std::string name;
         Vec3 at;
         float full = 0, reach = 0;  // of ambience; reach 0: z3daudio
+        float arc = 0;              // of ambience: heard only this many degrees around `front`, 0: all round
+        Vec3 front;
         bool on = false;
         int voice = 0;
     };

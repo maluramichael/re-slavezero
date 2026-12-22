@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -15,6 +17,7 @@
 #include "audio/audio.h"
 #include "audio/soundscape.h"
 #include "game/battle.h"
+#include "game/settings.h"
 #include "re/test.h"
 #include "scene/scene.h"
 
@@ -46,7 +49,174 @@ std::shared_ptr<const sz::Sound> tone(std::vector<int16_t> samples) {
     return sound;
 }
 
+// Millibels, as DirectSound counts volume and balance.
+int millibels(float gain) {
+    return gain > 0 ? static_cast<int>(std::lround(2000 * std::log10(gain))) : -10000;
+}
+
 }  // namespace
+
+// The original's mix (docs/exploration.md, "Ton").
+RE_TEST(audio_mix) {
+    const auto is = [](int got, int wanted, const std::string& what) {
+        check(std::abs(got - wanted) <= 2, what + ": " + std::to_string(got) + " instead of " + std::to_string(wanted));
+    };
+    check(sz::distance_gain(300, 300, 1500) == 1, "all of it up to MinDis");
+    is(millibels(sz::distance_gain(600, 300, 1500)), -1000, "10 dB less at twice the distance");
+    check(sz::distance_gain(1500, 300, 1500) == 0, "nothing at MaxDis");
+    is(millibels(sz::slider_gain(0.5f)), -1000, "a slider at half");
+    check(sz::slider_gain(1) == 1 && sz::slider_gain(0) == 0, "the ends of a slider");
+    const sz::Vec3 right{1, 0, 0};
+    const auto balance = [&](float x, float y, float z) {
+        const float pan = sz::side_pan({x, y, z}, right, 25);
+        return pan < 0 ? millibels(1 + pan) : -millibels(1 - pan);
+    };
+    is(balance(0, 100, 0), 0, "ahead");
+    is(balance(0, -100, 50), 0, "behind");
+    is(balance(100, 173.2f, 0), 585, "30 degrees to the right");
+    is(balance(-100, -173.2f, 900), -585, "the same behind on the left, the height does not count");
+    is(balance(100, 0, 0), 1846, "Pan Skew 25: no more than at 65 degrees");
+    sz::Mixer mixer;
+    std::vector<std::string> lines;
+    mixer.watch([&](const std::string& line) { lines.push_back(line); });
+    mixer.play(tone({1}), 2 * sz::slider_gain(0.5f));
+    check(lines.size() == 1 && lines[0].find("vol=-398") != std::string::npos,
+          "louder than the file only until the slider is in: " + lines[0]);
+}
+
+// What the original made audible: tools/oracle.py sound_mix logs every sound with its volume and balance, and the
+// camera of each frame. The engine gets the same camera and the same place and has to arrive at the same numbers:
+// within 25 millibels of volume and 60 of balance in 99 of 100 lines (scripts run before or after the camera has moved
+// in a frame, so the frame before and after count too). The misses left are the first play of the generator's hum,
+// which the original starts before it has told the sound where it is.
+RE_TEST_CASE_(audio_mix_like_original, true, SLAVEZERO_ORACLE "/sound_mix-1") {
+    constexpr int kVolume = 25, kPan = 60;
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/sound_mix-1";
+    struct View {
+        sz::Vec3 at, right;
+    };
+    std::map<int, View> cameras;
+    std::ifstream game(run + "/game.log");
+    for (std::string line; std::getline(game, line);) {
+        const size_t at = line.find("camera ear-");
+        if (at == std::string::npos) continue;
+        std::istringstream words(line.substr(at + 11));
+        int frame = 0;
+        View view;
+        std::string matrix;
+        float c[16] = {};
+        words >> frame >> view.at.x >> view.at.y >> view.at.z >> matrix;
+        for (float& value : c) words >> value;
+        view.right = {c[0], c[8], c[4]};  // columns right, up, forward with y up, the level has z up
+        if (words && (view.at.x != 0 || view.at.y != 0)) cameras[frame] = view;
+    }
+    // The last line of a voice in a frame is what was heard of it there.
+    struct Heard {
+        std::string name;
+        int volume = 0, pan = 0;
+        sz::Vec3 at;
+    };
+    std::map<std::pair<int, std::string>, Heard> heard;
+    std::ifstream sounds(run + "/sounds.log");
+    for (std::string line; std::getline(sounds, line);) {
+        std::istringstream words(line);
+        int frame = 0;
+        std::string kind, voice, word;
+        Heard one;
+        words >> frame >> kind >> voice >> one.name;
+        bool placed = false;
+        while (words >> word) {
+            if (word.rfind("vol=", 0) == 0) one.volume = std::stoi(word.substr(4));
+            if (word.rfind("pan=", 0) == 0) one.pan = std::stoi(word.substr(4));
+            placed |= std::sscanf(word.c_str(), "at=%f,%f,%f", &one.at.x, &one.at.y, &one.at.z) == 3;
+        }
+        if (placed && std::isfinite(one.at.x + one.at.y + one.at.z)) heard[{frame, voice}] = one;
+    }
+    check(!cameras.empty() && !heard.empty(), "the run of tools/oracle.py sound_mix");
+
+    sz::Audio audio(game_dir);
+    sz::Settings options;  // as the scenario has them
+    options.music = false;
+    options.sfx_volume = 0.5f;
+    audio.apply(options);
+    audio.unplug();
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const auto find = [&](const std::string& name) { return scene.find(name); };
+    std::vector<sz::Instance> ambient;
+    for (const sz::Instance& instance : scene.placed())
+        if (instance.script == "zambientaudio") ambient.push_back(instance);
+    std::vector<std::string> lines;
+    audio.mixer().watch([&](const std::string& line) {
+        if (line.rfind("play", 0) == 0) lines.push_back(line);
+    });
+    size_t all = 0, same = 0, ambience = 0, to_a_side = 0;
+    std::string first_miss;
+    for (const auto& entry : heard) {
+        const int frame = entry.first.first;
+        const Heard& original = entry.second;
+        const std::string name = sz::lower(original.name);
+        const bool around = name.find("_traffic_") != std::string::npos || name.find("_ambient_") != std::string::npos;
+        bool matches = false, seen = false;
+        for (int off = -1; off <= 1 && !matches; ++off) {
+            const auto view = cameras.find(frame + off);
+            if (view == cameras.end()) continue;
+            seen = true;
+            lines.clear();
+            {
+                sz::Soundscape level(audio, around ? ambient : std::vector<sz::Instance>{}, find);
+                std::vector<sz::Noise> noises;
+                if (!around) noises.push_back({original.name, original.at, false, 1});
+                level.step(view->second.at, view->second.right, {}, noises);
+            }
+            matches = lines.empty() && original.volume <= -10000;
+            for (const std::string& line : lines) {
+                int volume = 0, pan = 0;
+                const size_t at = line.find(" vol=");
+                if (at == std::string::npos || sz::lower(line).find(name) == std::string::npos ||
+                    std::sscanf(line.c_str() + at, " vol=%d pan=%d", &volume, &pan) != 2)
+                    continue;
+                matches |= std::abs(volume - original.volume) <= kVolume &&
+                           (original.volume <= -10000 || std::abs(pan - original.pan) <= kPan);
+            }
+        }
+        if (!seen) continue;
+        ++all;
+        same += matches;
+        ambience += around && matches;
+        to_a_side += std::abs(original.pan) > 500 && matches;
+        if (!matches && first_miss.empty())
+            first_miss = std::to_string(frame) + " " + name + " vol=" + std::to_string(original.volume) +
+                         " pan=" + std::to_string(original.pan) + (lines.empty() ? ", silent" : ", " + lines[0]);
+    }
+    std::printf("  mix against the original: %zu of %zu sounds, %zu of them ambience; first miss: %s\n", same, all,
+                ambience, first_miss.c_str());
+    check(all > 2000 && same * 100 >= all * 99,
+          std::to_string(same) + " of " + std::to_string(all) + ", first: " + first_miss);
+    check(ambience > 0 && to_a_side > 100, "ambience and sounds from the side are part of it");
+}
+
+// Ambience plays only without music (wDSound.dll 0x10004bd0).
+RE_TEST_DATA(audio_ambience_only_without_music) {
+    sz::Audio audio(game_dir);
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const auto find = [&](const std::string& name) { return scene.find(name); };
+    std::vector<sz::Instance> ambient;
+    for (const sz::Instance& instance : scene.placed())
+        if (instance.script == "zambientaudio") ambient.push_back(instance);
+    check(!ambient.empty(), "m01_a has ambience");
+    if (ambient.empty()) return;
+    const sz::Vec3 ear{ambient[0].matrix.m[12], ambient[0].matrix.m[13], ambient[0].matrix.m[14]};
+    for (const bool music : {true, false}) {
+        sz::Settings options;
+        options.music = music;
+        audio.apply(options);
+        audio.unplug();
+        sz::Soundscape level(audio, ambient, find);
+        level.step(ear, {1, 0, 0}, {}, {});
+        check((audio.mixer().voices() == 0) == music, std::string(music ? "with" : "without") + " music: " +
+                                                          std::to_string(audio.mixer().voices()) + " voices");
+    }
+}
 
 RE_TEST(audio_adpcm) {
     // Code 7 then code 0 from rest: up by 11, then by 2. The high half of a byte comes first.

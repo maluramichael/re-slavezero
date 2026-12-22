@@ -15,6 +15,17 @@
 
 namespace sz {
 
+// The original's mix (wDSound.dll, docs/exploration.md "Ton"): volume, slider, base volume and distance are hundredths
+// of a decibel that add up, and the sum is cut at full (the mixer does that) and at silence.
+// What is left of a sound `away` from the camera: all up to `full`, then 10 dB less per doubling, nothing at `reach`.
+float distance_gain(float away, float full, float reach);
+// The balance for a sound `to` away from the camera, whose right is `right`: -1 (left) to 1, as Mixer takes it. Only
+// the heading counts, ahead and behind are both the middle, and `skew` degrees (audio.dat "Pan Skew") before the side
+// it stops growing.
+float side_pan(const Vec3& to, const Vec3& right, float skew);
+// A volume slider of the options, 0 to 1, as a gain.
+float slider_gain(float slider);
+
 struct SoundSetting {
     float gain = 1;
     float full = 300, reach = 1500;  // full up to the one, not heard beyond the other
@@ -43,7 +54,8 @@ public:
     // A camera scene starts or ends. While it runs the music is at half at most, even with "Music On" off. After it
     // the music stays there until the slider is moved, as in the original (docs/exploration.md, "Ton").
     void scene(bool running);
-    bool ambient() const { return ambient_; }
+    float pan_skew() const { return pan_skew_; }
+    bool ambient() const { return ambient_ && !scene_; }  // a camera scene switches to music
 
 private:
     struct Entry {
@@ -54,7 +66,7 @@ private:
     std::map<std::string, Entry> entries_;  // by name in lower case, without the ending
     std::map<std::string, std::shared_ptr<const Sound>> read_;
     Dat settings_;  // audio.dat, sections in lower case
-    float base_ = 0, effects_ = 1, slider_ = 1;
+    float base_ = 0, pan_skew_ = 30, effects_ = 1, slider_ = 1;
     bool ambient_ = true, audio_on_ = true, music_on_ = true, scene_ = false, halved_ = false;
     Mixer mixer_;
     std::unique_ptr<Speaker> speaker_;  // after mixer_: ends before it

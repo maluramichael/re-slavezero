@@ -9,7 +9,6 @@ namespace sz {
 namespace {
 
 constexpr int kStepsPerSecond = 30;
-constexpr float kPan = 0.8f;  // how far a sound to the side goes into one ear (assumed)
 
 // A name among the values of a script object, from byte `at`.
 std::string text(const Instance& instance, size_t at) {
@@ -48,13 +47,17 @@ Soundscape::Soundscape(Audio& audio, const std::vector<Instance>& placed,
             line.delay = real(instance, 13);
             lines_.push_back(line);
         } else if (instance.script == "zambientaudio") {
-            Spot spot;
-            spot.starts = word(instance, 0);
-            spot.full = static_cast<float>(word(instance, 2));
-            spot.reach = std::max(static_cast<float>(word(instance, 3)), spot.full + 1);
+            Spot spot;  // no start number: it plays whenever the camera is near enough
+            if (word(instance, 0) != 0) {
+                // Heard only in front of the object, word 1 degrees to either side of its first axis.
+                spot.arc = real(instance, 1);
+                spot.front = {instance.matrix.m[0], instance.matrix.m[1], 0};
+            }
+            spot.full = real(instance, 2);
+            spot.reach = std::max(real(instance, 3), 1.0f);
             spot.name = text(instance, 16);
             spot.at = place_of(instance);
-            spot.on = spot.starts == 0;
+            spot.on = true;
             spots_.push_back(spot);
         } else if (instance.script == "z3daudio") {
             Spot spot;
@@ -63,6 +66,7 @@ Soundscape::Soundscape(Audio& audio, const std::vector<Instance>& placed,
             spot.name = text(instance, 8);
             const Instance* at = find(text(instance, 40));
             spot.at = place_of(at ? *at : instance);
+            spot.at.z += real(instance, 18);  // the height above the object (z3daudio.dll 0x10001510)
             spots_.push_back(spot);
         }
     }
@@ -80,9 +84,8 @@ Soundscape::~Soundscape() {
 float Soundscape::placed_gain(const SoundSetting& setting, const Vec3& at, float& pan) const {
     const Vec3 to = {at.x - ear_.x, at.y - ear_.y, at.z - ear_.z};
     const float away = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
-    pan = away > 1 ? kPan * (to.x * right_.x + to.y * right_.y + to.z * right_.z) / away : 0;
-    if (away > setting.reach) return 0;
-    return away > setting.full ? setting.gain * setting.full / away : setting.gain;
+    pan = side_pan(to, right_, audio_.pan_skew());
+    return setting.gain * distance_gain(away, setting.full, setting.reach);
 }
 
 int Soundscape::start(const std::string& name, const Vec3& at, bool own, bool loop) {
@@ -148,8 +151,7 @@ void Soundscape::number(uint32_t number) {
         const std::shared_ptr<const Sound> sound = audio_.sound(line.name);
         if (!sound) continue;
         audio_.mixer().stop(speech_voice_);
-        speech_voice_ = audio_.mixer().play(
-            sound, audio_.setting(line.name, true, line.millibels).gain * audio_.effects(), 0, false);
+        speech_voice_ = audio_.mixer().play(sound, audio_.setting(line.name, true).gain * audio_.effects(), 0, false);
         speech_name_ = line.name;
         priority_ = line.priority;
         next_ = line.next;
@@ -198,7 +200,11 @@ void Soundscape::step(const Vec3& ear, const Vec3& right, const std::vector<uint
             const SoundSetting setting = audio_.setting(spot.name, true);
             const Vec3 to = {spot.at.x - ear.x, spot.at.y - ear.y, spot.at.z - ear.z};
             const float away = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
-            gain = audio_.ambient() ? setting.gain * std::min(1.0f, (spot.reach - away) / (spot.reach - spot.full)) : 0;
+            // The original puts it straight ahead of the camera at its distance: always in the middle.
+            const float facing = -(to.x * spot.front.x + to.y * spot.front.y) /
+                                 std::max(std::hypot(to.x, to.y) * std::hypot(spot.front.x, spot.front.y), 1e-6f);
+            const bool in_front = spot.arc <= 0 || facing >= std::cos(spot.arc / 57.29578f);
+            gain = audio_.ambient() && in_front ? setting.gain * distance_gain(away, spot.full, spot.reach) : 0;
             if (gain > 0 && !spot.voice)
                 spot.voice = audio_.mixer().play(audio_.sound(spot.name), gain * audio_.effects(), 0, true);
             if (gain <= 0) {

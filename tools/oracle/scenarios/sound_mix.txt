@@ -1,0 +1,23 @@
+# The mix of the original: every sound with its volume and balance, and the camera of the same frame (track), so that
+# tests/test_audio.cpp (audio_mix_like_original) can work both out again. Music off, so that the ambience plays; the
+# effects slider at half, which is 10 dB. Walks and turns, so that sounds come nearer and change sides (87 = W).
+level m01_a
+engine 121
+option Audio On=1
+option Music On=0
+option Ambient On=1
+option Use Hardware=0
+option SFX Volume=0.5
+option FIRE1_1=G
+121 track ear
+900 down 87
+1050 move 500 240
+1200 up 87
+1220 move 860 240
+1300 down 87
+1500 up 87
+1520 move 1220 240
+1600 down 71
+1700 up 71
+1800 shot end
+1801 quit

@@ -8,7 +8,8 @@ namespace sz {
 namespace {
 
 void volumes(float gain, float pan, float& left, float& right) {
-    // The nearer ear keeps the full volume.
+    // The nearer ear keeps the full volume. Nothing is louder than its file (DirectSound ends at 0 millibels).
+    gain = std::min(gain, 1.0f);
     left = gain * std::min(1.0f, 1 - pan);
     right = gain * std::min(1.0f, 1 + pan);
 }
