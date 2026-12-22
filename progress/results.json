@@ -19,6 +19,7 @@
   "battle_apc_deploys_troops",
   "battle_autopilot_plays_the_first_mission",
   "battle_building_breaks",
+  "battle_camera_scene_hides_parts_of_its_actors",
   "battle_camera_scene_is_skipped_with_fire",
   "battle_camera_scene_takes_the_picture_and_gives_it_back",
   "battle_cars_drive_and_the_walker_dies_of_a_shot",
