@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -233,6 +234,38 @@ RE_TEST_DATA(battle_camera_scene_is_skipped_with_fire) {
     int steps = 0;
     for (; mission.battle.next_level().empty() && steps < 200; ++steps) mission.battle.step(mission.world, player, {});
     check(mission.battle.next_level() == "m01_b" && steps > 60, "which loads m01_b at its end");
+}
+
+// What the events in an actor's animation do to its object, on made-up data.
+RE_TEST(battle_camera_scene_reads_actor_events) {
+    const auto object = [](const char* name, uint32_t sort) {
+        sz::Instance instance;
+        instance.name = name;
+        instance.script = "zfma";
+        instance.properties.resize((sz::kFmaStartup + 1) * 4);
+        instance.properties[sz::kFmaSort * 4] = static_cast<uint8_t>(sort);
+        instance.properties[sz::kFmaStartup * 4] = sort == sz::kFmaDirector;
+        if (sort == sz::kFmaActor) std::memcpy(&instance.properties[sz::kFmaName * 4], "thing", 5);
+        return instance;
+    };
+    sz::Model director, actor;
+    director.first_animation = actor.first_animation = "play";
+    director.tracks["play"].length = 1000;
+    actor.tracks["play"].events = {{0, "hide_a"},   {0, "hide_b"},  {0, "#hold 01"}, {4, "ambient_0.5"},
+                                   {8, "unhide_a"}, {8, "#hold_3"}, {12, "#play 5"}, {16, "#hold"}};
+    sz::ZFma fma({object("director", sz::kFmaDirector), object("actor", sz::kFmaActor)},
+                 [&](const std::string& name) { return name == "director" ? &director : &actor; });
+    std::vector<uint32_t> sent;
+    fma.step(sent);  // 4 ticks
+    sz::FmaPose pose = fma.actors().at(0);
+    check(pose.hidden == std::vector<std::string>({"a", "b"}) && pose.frame == 1 && pose.ambient == 0.5f,
+          "parts hidden, textures held, a light of its own");
+    fma.step(sent);
+    pose = fma.actors().at(0);
+    check(pose.hidden == std::vector<std::string>{"b"} && pose.frame == 3, "one part back, another picture");
+    fma.step(sent);
+    fma.step(sent);
+    check(fma.actors().at(0).frame == -1, "the textures run again");
 }
 
 // The events of the Titan's scene (number 6010 of m01_b) on the objects its actors move: a part taken away is not

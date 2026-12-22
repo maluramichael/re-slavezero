@@ -161,7 +161,10 @@ std::vector<FmaPose> ZFma::actors() const {
                                   pose.hidden.end());
             if (starts_with(event.name, "ambient_"))
                 pose.ambient = static_cast<float>(std::atof(event.name.c_str() + 8));
-            if (starts_with(event.name, "#hold ")) pose.frame = std::atoi(event.name.c_str() + 6);
+            // "#hold 2" and "#hold_2" alike, as zGeneric reads past the sign in between; "#play" lets them run again.
+            if (starts_with(event.name, "#hold") && event.name.size() > 6)
+                pose.frame = std::atoi(event.name.c_str() + 6);
+            if (starts_with(event.name, "#play")) pose.frame = -1;
             if (event.name[0] != '@' && event.name[0] != '!') continue;
             if (!pose.animation.empty()) pose.from = {pose.animation, time_ - since, pose.loop, 1};
             const size_t end = event.name.find(' ');

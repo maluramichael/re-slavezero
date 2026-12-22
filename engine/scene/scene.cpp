@@ -480,7 +480,7 @@ void Scene::act(int actor, const FmaPose& played, const std::string& own) {
     const auto level = static_cast<uint32_t>(std::lround(std::min(std::max(played.ambient, 0.0f), 1.0f) * 255));
     for (size_t i = self.first; i < self.first + self.count; ++i) {
         Face& face = faces_[i];
-        if (played.frame >= 0) face.frame = played.frame;
+        face.frame = played.frame;
         if (played.ambient >= 0 && face.shaded)
             face.surface.shade = 0x010101u * (face.surface.blend == Blend::Opaque ? level : (level + 1) / 2);
     }
