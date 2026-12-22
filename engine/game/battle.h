@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -180,10 +181,12 @@ struct Aim {
 class Battle {
 public:
     // `moving` is Scene::moving(), `box` gives the size of a template, `find` is Scene::find(). `placed` is
-    // Scene::placed() and `model` Scene::model(): without them the level has no triggers and no paths.
+    // Scene::placed() and `model` Scene::model(): without them the level has no triggers and no paths. `seconds` gives
+    // the length of a line of speech (sound_seconds()): without it every line is over at once.
     Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
            const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed = {},
-           const std::function<const Model*(const std::string&)>& model = {});
+           const std::function<const Model*(const std::string&)>& model = {},
+           const std::function<float(const std::string&)>& seconds = {});
 
     // Puts the walls of props and doors into the world; before the first step(). `solid` is Scene::solid_of(), `balls`
     // is Scene::balls(), without it no vehicle is in the way, `ruin` is Scene::ruin_of(), `water` Scene::water().
@@ -237,6 +240,11 @@ public:
     const std::vector<uint32_t>& numbers() const { return numbers_; }
     // A number of the level, as if a script had sent it.
     void send(uint32_t number) { messages_.send(number); }
+    // What is being said, and after loading: the line of now from its start.
+    const Voice& voice() const { return messages_.voices().voice(); }
+    void rehear() { messages_.voices().again(); }
+    // Every number this section can ever send.
+    std::set<uint32_t> can_send() const;
     // The key in strings.dat of what the player just picked up, for three seconds; empty otherwise.
     const std::string& message() const { return message_; }
     // Shows a text of strings.dat the same way.

@@ -1,4 +1,4 @@
-add_executable(slavezero_test test_app.cpp test_assets.cpp test_audio.cpp test_battle.cpp test_gfx.cpp test_launcher.cpp test_level.cpp test_menu.cpp test_player.cpp test_setup.cpp)
+add_executable(slavezero_test test_app.cpp test_assets.cpp test_audio.cpp test_voice.cpp test_battle.cpp test_gfx.cpp test_launcher.cpp test_level.cpp test_menu.cpp test_player.cpp test_setup.cpp)
 # Pictures of the original (tools/oracle.py) lie in the main work tree, also for builds of other work trees.
 execute_process(COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --path-format=absolute --git-common-dir
   OUTPUT_VARIABLE git_dir OUTPUT_STRIP_TRAILING_WHITESPACE)

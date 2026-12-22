@@ -2,6 +2,7 @@
 // (docs/exploration.md, "Ton").
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -16,5 +17,8 @@ struct Sound {
 
 // A .wv2 or a PCM .wav file. Throws std::runtime_error on anything else.
 Sound read_sound(const std::vector<uint8_t>& data);
+
+// The length in seconds of a line of speech of the game in `game` by name, 0: no such line.
+std::function<float(const std::string&)> sound_seconds(const std::string& game);
 
 }  // namespace sz

@@ -1,10 +1,15 @@
 // Window and program run invisibly: off all screens, never in the foreground.
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "platform.h"
 #include "platform/keys.h"
@@ -166,6 +171,42 @@ RE_TEST_DATA(app_scenario_writes_sound_log) {
     check(foreground == 0, "never in the foreground");
     check(content(log).find("100 play #1 trainstoppingpt1mix loop=1 vol=") != std::string::npos,
           "the first music in the first frame: " + content(log).substr(0, 200));
+}
+
+// The lines of speech of a sound log (tools/sounds.py): when and which.
+std::vector<std::pair<int, std::string>> radio_of(const std::string& path) {
+    std::vector<std::pair<int, std::string>> out;
+    std::istringstream log(content(path));
+    for (std::string row; std::getline(log, row);) {
+        std::istringstream words(row);
+        int frame = 0;
+        std::string kind, voice, name;
+        words >> frame >> kind >> voice >> name;
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (kind == "play" && name.rfind("vo_", 0) == 0) out.emplace_back(frame, name);
+    }
+    return out;
+}
+
+// The opening of the first mission says the same lines at the same time as the original (tools/oracle.py sound_m01_a).
+RE_TEST_CASE_(app_radio_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string log = sz::exe_folder() + "radio.log";
+    sz::delete_file(log);
+    int foreground = 0;
+    const int code =
+        run_game("-data \"" + game_dir + "\" -level m01_a -background -scenario \"" + std::string(SLAVEZERO_SOURCE) +
+                     "/tools/oracle/scenarios/sound_m01_a.txt\" -soundlog \"" + log + "\"",
+                 foreground);
+    check(code == 0, "exit code " + std::to_string(code));
+    const auto original = radio_of(std::string(SLAVEZERO_ORACLE) + "/sound_m01_a-1/sounds.log");
+    const auto engine = radio_of(log);
+    check(original.size() == 6,
+          "log of the original (tools/oracle.py sound_m01_a): " + std::to_string(original.size()));
+    check(engine.size() == original.size(), "lines: " + std::to_string(engine.size()));
+    for (size_t i = 0; i < std::min(engine.size(), original.size()); ++i)
+        check(engine[i].second == original[i].second && std::abs(engine[i].first - original[i].first) <= 2,
+              original[i].second + " at " + std::to_string(original[i].first) + ": " + engine[i].second + " at " +
+                  std::to_string(engine[i].first));
 }
 
 // W moves the free camera forward, here along +y; Enter logs where it is.

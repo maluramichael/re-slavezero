@@ -22,6 +22,11 @@ public:
 
     // One step of the game, written down: the player, who takes no keys when dead, then the fight.
     void step(World& world, Player& player, Battle& battle, const Keys& held);
+    // After a loaded game: the radio line of now starts over, and the next step writes that down.
+    void rehear(Battle& battle) {
+        battle.rehear();
+        reheard_ = true;
+    }
     // The steps again, on a player and a fight as they were before the first. False: they did not end where they had.
     bool replay(World& world, Player& player, Battle& battle) const;
 
@@ -49,6 +54,7 @@ private:
     std::vector<Step> steps_;
     Vec3 end_;  // where the player stood after the last step, and with what
     float end_health_ = 0;
+    bool reheard_ = false;
 };
 
 // The named saved games in `folder` (ending in a slash), savegame01.sav to savegame99.sav, by number.

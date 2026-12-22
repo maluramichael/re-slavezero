@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "assets/sound.h"
 #include "assets/zip.h"
 #include "game/autopilot.h"
 #include "game/battle.h"
@@ -39,7 +40,7 @@ struct Mission {
               sz::battle_tables(game_dir), scene.moving(),
               [this](const std::string& model) { return scene.box(model); },
               [this](const std::string& name) { return scene.find(name); }, scene.placed(),
-              [this](const std::string& name) { return scene.model(name); }) {
+              [this](const std::string& name) { return scene.model(name); }, sz::sound_seconds(game_dir)) {
         battle.enter(
             world, [this](size_t object) { return scene.solid_of(object); },
             [this](const std::string& model) { return scene.balls(model); },

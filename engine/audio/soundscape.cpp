@@ -3,12 +3,10 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstring>
 
 namespace sz {
 namespace {
 
-constexpr int kStepsPerSecond = 30;
 constexpr float kPan = 0.8f;  // how far a sound to the side goes into one ear (assumed)
 
 // A name among the values of a script object, from byte `at`.
@@ -17,13 +15,6 @@ std::string text(const Instance& instance, size_t at) {
     for (; at < instance.properties.size() && std::isprint(instance.properties[at]); ++at)
         out += static_cast<char>(instance.properties[at]);
     return lower(out);
-}
-
-float real(const Instance& instance, size_t index) {
-    const uint32_t bits = word(instance, index);
-    float out = 0;
-    std::memcpy(&out, &bits, 4);
-    return out;
 }
 
 Vec3 place_of(const Instance& instance) {
@@ -38,15 +29,6 @@ Soundscape::Soundscape(Audio& audio, const std::vector<Instance>& placed,
     for (const Instance& instance : placed) {
         if (instance.script == "zjukebox") {
             tracks_.push_back({word(instance, 0), word(instance, 9), text(instance, 4)});
-        } else if (instance.script == "zvoiceover") {
-            Line line;
-            line.starts = word(instance, 0);
-            line.millibels = static_cast<float>(static_cast<int32_t>(word(instance, 1)));
-            line.priority = word(instance, 2);
-            line.name = text(instance, 12);
-            line.next = word(instance, 12);
-            line.delay = real(instance, 13);
-            lines_.push_back(line);
         } else if (instance.script == "zambientaudio") {
             Spot spot;
             spot.starts = word(instance, 0);
@@ -130,20 +112,6 @@ void Soundscape::catch_up(const std::vector<uint32_t>& numbers) {
 
 void Soundscape::number(uint32_t number) {
     jukebox(number);
-    for (const Line& line : lines_) {
-        // As zVoiceOver: a lower priority number is not cut off by a higher one.
-        if (line.starts != number || (speaking_ > 0 && priority_ < line.priority)) continue;
-        const std::shared_ptr<const Sound> sound = audio_.sound(line.name);
-        if (!sound) continue;
-        audio_.mixer().stop(speech_voice_);
-        speech_voice_ = audio_.mixer().play(
-            sound, audio_.setting(line.name, true, line.millibels).gain * audio_.effects(), 0, false);
-        speech_name_ = line.name;
-        priority_ = line.priority;
-        next_ = line.next;
-        speaking_ = static_cast<int>(sound->frames() * kStepsPerSecond / static_cast<size_t>(sound->rate)) + 1;
-        waiting_ = static_cast<int>(line.delay * kStepsPerSecond);
-    }
     for (Spot& spot : spots_) {
         if (number == 0) continue;
         if (spot.stops == number) {
@@ -163,21 +131,22 @@ void Soundscape::number(uint32_t number) {
     }
 }
 
+void Soundscape::speak(const Voice& voice) {
+    speech_name_ = voice.line;
+    if (voice.starts == spoken_) return;
+    spoken_ = voice.starts;
+    audio_.mixer().stop(speech_voice_);
+    speech_voice_ = 0;
+    const std::shared_ptr<const Sound> sound = voice.line.empty() ? nullptr : audio_.sound(voice.line);
+    if (sound)
+        speech_voice_ = audio_.mixer().play(sound, audio_.setting(voice.line, true).gain * audio_.effects(), 0, false);
+}
+
 void Soundscape::step(const Vec3& ear, const Vec3& right, const std::vector<uint32_t>& numbers,
                       const std::vector<Noise>& noises) {
     ear_ = ear;
     right_ = right;
     for (const uint32_t n : numbers) number(n);
-    // The number a line sends when it is over starts the next one. It is counted in steps, not by the sound card.
-    if (speaking_ > 0) {
-        --speaking_;
-        if (speaking_ == 0) speech_name_.clear();
-    }
-    if (speaking_ == 0 && next_ != 0 && waiting_-- <= 0) {
-        const uint32_t next = next_;
-        next_ = 0;
-        number(next);
-    }
     for (Spot& spot : spots_) {
         if (!spot.on) continue;
         float pan = 0;

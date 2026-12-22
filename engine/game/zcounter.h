@@ -10,6 +10,7 @@ namespace sz {
 class ZCounter {
 public:
     explicit ZCounter(const Instance& instance);
+    uint32_t sends() const { return sends_; }
     // A number of the level; what it sends itself is added to `out`.
     void receive(uint32_t number, std::vector<uint32_t>& out);
 

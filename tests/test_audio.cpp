@@ -176,12 +176,12 @@ RE_TEST_DATA(audio_level) {
     check(level.music_volume() == loud, "and as before after it");
     run(5901, 1);
     check(level.music() == "aircitymix", "the mission's music: " + level.music());
-    run(2500, 1);
-    check(level.speech() == "vo_m1cgw_li_01a", "speech: " + level.speech());
-    // When it is over it sends the number of the next line.
-    for (int i = 0; i < 3000 && level.speech() == "vo_m1cgw_li_01a"; ++i) level.step(ear, right, {}, {});
-    for (int i = 0; i < 300 && level.speech().empty(); ++i) level.step(ear, right, {}, {});
-    check(level.speech() == "vo_m1cgw_li_01b", "the next line: " + level.speech());
+    // A line of speech plays from its start, and a cut takes it away.
+    level.speak({"vo_m1cgw_li_01a", 1});
+    check(level.speech() == "vo_m1cgw_li_01a" && audio.mixer().voices() > 0, "speech: " + level.speech());
+    const auto voices = audio.mixer().voices();
+    level.speak({"", 2});
+    check(level.speech().empty() && audio.mixer().voices() == voices - 1, "speech cut off");
 
     sz::Scene menu(game_dir, "m00_startup", "r_startup_menu");
     sz::Soundscape behind(audio, menu.placed(), [&](const std::string& name) { return menu.find(name); });
