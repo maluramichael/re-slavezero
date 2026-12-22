@@ -225,22 +225,94 @@ Die Daten stehen in Blöcken zu 500 Byte, bei Stereo ist die erste Hälfte jedes
 
 **Prüfen ohne Ton** (belegt, Lauf der Exe): Im Hintergrundmodus und ohne Soundkarte wird im Takt der Karte gemischt und das Ergebnis verworfen. Nach jeder Kameraszene steht `scene sound: x of y s` im Log, `x` sind die Sekunden, in denen der Mischer nicht nur Stille geliefert hat. Ein Lauf durch Vorspann und Eröffnung von `m01_a` ergibt 69,8 von 69,8, 61,5 von 61,5 und 20,7 von 20,7 s. Der Test `app_new_game_plays_the_intro` hält das auf dem Weg des Spielers fest (Hauptmenü, neues Spiel). Ungeprüft bleibt nur die Ausgabe über die Soundkarte selbst.
 
-**Welcher Ton wann** (belegt: die Namen und Werte; vermutet: die Deutung der Zahlen, wo nichts anderes steht):
+**Welcher Ton wann** (belegt, wo nichts anderes steht: aus den Skript-DLLs, `wDSound.dll`, `SlaveZero.exe` und den Leveldateien gelesen, nicht am laufenden Original gemessen; Adressen in Klammern; 120 Ticks sind eine Sekunde). Was je Level spielt und welches Objekt die Zahl dazu schickt, listet `tools/sound_triggers.py [Level ...]`, mit `--silent` nur das, was niemand startet.
 
 - `SlaveZero.dat` nennt je Abschnitt die Geräusche (`FireSound`, `Death Sound`, `Step Sound`, `Ouch Sound 1` bis `4` ...). Die Modelle tragen Animationsereignisse (`left_step`, `right_step`, `step` ...), daran hängen die Schritte.
-- `audio.dat` hat je Ton `Volume` (Millibel), `MinDis`, `MaxDis`, `loop`; Einträge mit ` (2D)` gelten ohne Ort. `[Audio Manager] Base Volume` ist 400. Annahme der Engine: Verstärkung = 10^((Volume − Base Volume) / 2000), höchstens 1.
 - `szOptions.ini`, `[Audio]`: `Audio On`, `Music On`, `Ambient On`, `Music Volume`, `SFX Volume`.
 
 Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 
-| Skript | Werte |
-|---|---|
-| `zJukeBox` | Wort 0 Startnummer, Wort 9 Stoppnummer, ab Byte 4 das Stück; läuft in Schleife |
-| `zVoiceOver` | Wort 0 Startnummer, Wort 1 Millibel, Wort 2 Rang (eine höhere Zahl unterbricht keine niedrigere), ab Byte 12 die Zeile, Wort 12 Nummer danach, Wort 13 Pause in Sekunden (float) |
-| `zAmbientAudio` | Wort 0 Startnummer (0: von Anfang an), Wort 2 volle Lautstärke bis, Wort 3 Hörweite, ab Byte 16 der Ton |
-| `z3DAudio` | Wort 0 Start, Wort 1 Stopp, ab Byte 8 der Ton, ab Byte 40 der Name des Objekts, von dem er kommt |
+| Skript | Werte | Verhalten |
+|---|---|---|
+| `zJukeBox` | Wort 0 Startnummer, Byte 4 das Stück, Wort 9 Stoppnummer; Wort 10 (1 bis 10 als float) liest das Skript nicht | läuft in Schleife ohne Überblendung; die Stoppnummer entfernt das Objekt, es startet nie wieder (`0x10001390`). Mehrere Stücke laufen unabhängig, wer wechseln will, stoppt das alte mit derselben Zahl |
+| `zVoiceOver` | Wort 0 Startnummer, Wort 1 Musik absenken (nur ob, nicht wie viel), Wort 2 Rang, Byte 12 die Zeile, Wort 11 wiederholbar, Wort 12 Nummer danach, Wort 13 Pause in Sekunden (float) | siehe unten (`0x10001410`, `0x100015b0`) |
+| `zAmbientAudio` | Wort 0 nur nach vorn hörbar, Wort 1 Winkel dazu (90 Grad zu jeder Seite), Wort 2 volle Lautstärke bis, Wort 3 Hörweite, Byte 16 der Ton | keine Startnummer: läuft in Schleife, solange die Kamera in Hörweite ist (`0x10001460`), immer mittig. Nur ein Objekt von 244 hat Wort 0 ungleich 0 |
+| `z3DAudio` | Wort 0 Start, Wort 1 Stopp, Byte 8 der Ton, Byte 40 der Name des Objekts, von dem er kommt, Wort 18 Höhe darüber, Wort 19 Schleife, Wort 20 wiederholbar | folgt dem Objekt, endet mit dessen Zerstörung (`0x10001410`, `0x10001510`) |
+| `zReverb` | Wort 4 Startnummer; Worte 0 bis 3 vermutet Hallwerte, das Skript nutzt sie nicht erkennbar | schaltet den Hall aus `reverb.dat`, Abschnitt mit dem Namen des Objekts (`EAX Environment`); immer nur einer (`0x100012f0`). Nur mit EAX zu hören |
+| `zWeather` | Wort 0 Startnummer, Wort 1 Regen (0 an, 1 aus, sonst unverändert), Wort 13 Gewitter (ebenso), Worte 16 und 17 Sekunden zwischen den Donnern | Regen `e_rain_ambient_01` in Schleife; der erste Donner sofort, dann in zufälligem Abstand einer von vier gleich wahrscheinlichen (`0x100012b0`, `0x100016b0`) |
 
-Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
+Musik und Umgebung schließen sich aus: Umgebung und ihre Ton-Ströme spielen nur, wenn die Musik aus und `Ambient On` an ist (`zAmbientAudio` `0x10001460`, `wDSound.dll` `0x10004bd0`). Der Regler im Menü kennt vier Arten: Musik, Umgebung, nur Geräusche, alles aus (`SetAudioMode`, `SlaveZero.exe` `0x439430`).
+
+Sprache (`zVoiceOver`):
+
+- Rang: je kleiner die Zahl, desto wichtiger. Eine neue Zeile unterbricht eine laufende mit gleicher oder größerer Zahl; ist die laufende wichtiger, fällt die neue weg und wird nicht nachgeholt.
+- Nach dem Ende einer Zeile, auch einer unterbrochenen, vergeht die Pause (Sekunden mal 120 Ticks), dann schickt sie ihre Nummer danach, wenn diese größer als 0 ist. So hängen die Funksprüche aneinander.
+- Ohne Nummer danach und ohne Wiederholung ist das Objekt nach dem Ende weg, die Zeile kommt also einmal.
+- Die Zahl 17005 bricht die laufende Zeile samt Folge ab. Pause und Fortsetzen folgen dem Menü.
+- Die Absenkung der Musik kommt aus `audio.dat` (`VO Volume Decrement`) und steht dort auf 0: Sie ist in den Daten abgeschaltet.
+- Wer spricht, sagt nur der Dateiname (`vo_m2_li_03a`: Li, `oldone`, `sentinel`, `sovkhan` ...). Belegt ist damit der Name, nicht die Stimme.
+
+Zahlen ohne Absender: In 35 der 51 Level haben zusammen 290 Einträge von `zVoiceOver` eine Startnummer, die kein Objekt des Levels schickt (`--silent`). Dem Anschein nach sind es Reste kopierter Sätze, etwa die Spottzeilen `vo_mx_titan_*` und `vo_mx_umberknight_*` in den Missionen 11 bis 13 und in `m01_a` die Zahlen 2512 bis 2517. Keine der Skript-DLLs enthält diese Zahlen, `vo_`-Namen oder Rechnungen, die sie ergäben: Vermutet wird deshalb, dass das Original sie nie spielt. `m01_a`: Die dritte Musik (5902) startet niemand, und die zweite stoppt niemand.
+
+Töne der Spielskripte:
+
+| Skript | Ton und Auslöser |
+|---|---|
+| `zDoor` (`0x100013d0`, `0x100016d0`, `0x100020d0`) | Wort 4: 0 Tor (Auftakt, danach Schleife, am Ende der Animation Abschluss, je für Öffnen und Schließen), 1 Irisblende (ein Ton je Richtung). Beim Ereignis `door_halt` der Klemmton |
+| `zPlayer` Schritte (`0x100049a0`) | Ereignisse `left_step` und `right_step`, Abspielrate zufällig um −4000 bis +3000 Hz versetzt; steht der Fuß im Wasser, `WaterStepSoundLeft` und `Right` |
+| `zPlayer` Boden (`0x10005b90`) | `LandSound` bei jeder Bodenberührung |
+| `zPlayer` Strafe (`0x1000e770`, `0x10002080`) | `StrafeIntroSound`, nach der Animation `StrafeLoopSound` bis zum Ende; derselbe Auftakt beim Hochziehen (`0x10006f90`) |
+| `zPlayer` Faust (`0x10008810`, `0x10008a70`, `0x10008e70`) | Luftton `Punch 1` bis `4 Whiff` je nach Schlag, mit Träger `Girder Whiff`; Treffer `Punch n Hit` oder `Girder Hit`; Rate −3000 bis +1000 Hz |
+| `zPlayer` Stampfen (`0x10009170`) | einer der Treffertöne der Faust, dazu das Landegeräusch |
+| `zPlayer` Treffer und Tod (`0x1000caa0`, `0x1000cfc0`) | einer von vier `Ouch Sound` mit gleicher Wahrscheinlichkeit und zufälliger Rate; `DeathSound` |
+| `wHud` (`0x10003fb0`, `0x100043a0`, `0x10002d90`) | alles ohne Ort: `i_hud_reticule_track` einmal je neuem Ziel, `i_hud_reticule_lock` in Schleife, sobald die Marke nach 60 Ticks sitzt; `i_hud_display` je Meldung; `i_hud_health_warn` immer wieder, solange die Panzerung bei höchstens 20 liegt. In Kameraszenen still |
+| `zPlayer` Visier (`0x10009b00`) | `ReticuleChangeSound`, wenn sich die Art des Ziels ändert |
+| `zTraffic` (`0x10002100`) | Hupe: eine von zweien, beim Laden je zur Hälfte gelost; hupt im Fahren, wenn ein Objekt näher als 60 Einheiten ist oder die Figur nah vor ihm steht, und nur, wo die Kamera hinsieht |
+| `zHover` (`0x10001b70`) | `v_hovercar_A_doppler` einmal, wenn die Figur auf 500 Einheiten heran ist, folgt dem Wagen |
+| `zPickup` (`0x100013b0`, `0x10001730`) | Heilkugeln: `p_health_idle_loop` dauernd; beim Aufnehmen `PickupHealthSound` oder `PickupSound` |
+| `zDestructible` (`0x10001640`, `0x10001d20`) | ab Byte 48 ein Dauerton ab Levelstart (so brummen die Generatoren); beim Ereignis `play_death_audio` der Todeston, nur für `e_explosion_generator` |
+| `zAnimPlayer` (`0x100019d0`, `0x10001670`) | ab Byte 48 Schleife während der Animation, ab Byte 80 Ton am Ende oder bei `anim_halt` |
+| `zBuilding` (`0x10001820`), `zConvoy`, `zZeppelin` | ab Byte 12 der Einsturz; ab Byte 56 und 32 der Motor in Schleife |
+| `zExplosion` (`0x100014c0`) | Flag 0x2 einmal, mit −3000 bis +2000 Hz; Flag 0x40 in Schleife. Mehrere Explosionen je Ereignis klingen mehrfach |
+| `zBullet` | einer von drei Querschlägern, Rate −4000 bis +2000 Hz; im Wasser stattdessen der Ton der Wasserwirkung |
+| `zPed`, `zDriver` | Schrei, einer von zehn, beim Laden gelost: wenn die Figur näher als 80 Einheiten und zu sehen ist; ein Platschen beim Zertreten |
+| `zTrain` (`0x10001c30`) | Motor in Schleife vom Anfang bis zum Ende des Wegs |
+| `zDarkTarget` | nennt ab Byte 4 einen Ton, liest ihn aber nach dem Laden nicht mehr |
+| `zFMA` (`0x100012b0`) | siehe [Kameraszenen](#kameraszenen): stellt für die Szene auf Musik und deren Lautstärke auf 0,5 |
+
+`RoarSound` und `StrafeOutroSound` stehen in `SlaveZero.dat`, `zPlayer.dll` liest sie nicht.
+
+Waffen der Figur: Ein Ton je Schuss, der den vorigen abbricht: Avenger (das Kettengewehr), Plasma 200, Plasmasalve, Plasma-Rail, Shrieker, Valhalla, Belagerungskanone, StoneDog, Zulu, die mit Plasma, Shrieker, Valhalla und Rail mit zufälliger Rate. Schleife beim Feuern und Abschluss beim Loslassen: Cyclone, Ironroar, Plasma 400, DMAT-Gewehr. Dazu Ziehen, Wegstecken und Leerklicken (nur, wenn es nicht schon klickt). Raketen und Plasmageschosse tragen im Flug eine Schleife und haben einen Trefferton.
+
+Gegner: Die Namen stehen im Abschnitt des Gegners in `SlaveZero.dat`, je Bezirk ein eigener. Gemeinsames Muster: Schritt am Ereignis der Animation, ein Ton je Treffer und Tod.
+
+| Skript | Darüber hinaus |
+|---|---|
+| `zPiranha` | Schleife beim Feuern (`0x10007ef0`), Abschluss am Ende der Salve (`0x10003980`) |
+| `zSentinel1`, `zUmberKnight`, `zArbiter`, `zJammer`, `zRaider`, `zWolfSpider` | ein Ton je Schuss. Dazu Schild an, getroffen und zerstört (`zArbiter` `0x100037a0`, `zUmberKnight` an), Düsen (`zArbiter`, `zJammer`), Flug in Schleife (`zRaider`) |
+| `zBlackWidow` | Schleife und Abschluss (`0x10005f30`), Aufrichten und Absenken |
+| `zBlackWidow`, `zBloodKnight`, `zWolfSpider` | zwei Treffertöne, einer davon gelost |
+| `zTitan` | Aufladen, Schuss, Raketen, Armhieb und Landung (`0x10003ac0`, `0x10005ab0`, `0x10005c90`, `0x10003db0`, `0x10005ed0`) |
+| `zShiva` | Aufladen in Schleife, Schuss, Raketen |
+| `zTank`, `zHyena`, `zAPC`, `zFireFly`, `zManta`, `zCruiser` | Motor in Schleife ab der Startzahl; `zAPC` außerdem Türen auf und zu und das Absetzen |
+| `zCommando` | Schuss und Zertreten |
+| `zTurret`, `zSDS` | Schuss; Schleife der Bewegung und Abschluss |
+| `zBoss1` bis `zBoss5` | eigene Sätze je Angriff und Phase, die Zahlen stehen in `SlaveZero.dat` |
+
+Wer die Zahlen schickt (0x3f9, siehe [Auslöser](#auslöser)): Außer den dort genannten Skripten sind es beim Tod `zArbiter` Wort 9, `zBlackWidow` 9, `zBloodKnight` 6, `zConvoy` 2, `zDropShip` 1, `zEmbryo` 11, `zJammer` 7, `zManta` 34, `zRaider` 2, `zSDS` 12, `zShiva` 16, `zSlave1` 11, `zTitan` 10, `zTrain` 11, `zTurret` 19, `zUmberKnight` 19 und `zWolfSpider` 7, bei `zLevel` Wort 0 zum Levelstart und bei `zVoiceOver` Wort 12. Die Bosse nehmen ihre aus `SlaveZero.dat`. Die Figur schickt 17001 beim Todessturz und 17004 beim Tod. Dazu kommen die Ereignisse `trigger_<Zahl>`.
+
+Lautstärke und Ort (`wDSound.dll`):
+
+- `audio.dat` hat je Ton `Volume` (Millibel), `MinDis` (sonst 300), `MaxDis` (sonst 1500), `Priority`, `Allow Cut Off`, `Streamed Audio`, `Music Stream`, `Ambient Stream`, `Never Unload`, `Force Software` und `Enabled` (`0x100040c0`). Einträge mit ` (2D)` gelten für Töne ohne Ort. `loop` und `DCVolume` liest kein Programm des PC: Ob ein Ton in Schleife läuft, bestimmt das Skript beim Abspielen.
+- Millibel = `Volume` + Regler (`SFX Volume`, bei Musik `Music Volume`) − `Base Volume` (400) + Entfernung, begrenzt auf −10000 bis 0. Das bestätigt die Annahme der Engine (Verstärkung 10^((Volume − Base Volume) / 2000), höchstens 1) bei voll aufgedrehtem Regler.
+- Entfernung (`0x10005680`): 3322 · log10(`MinDis` / Entfernung) Millibel, also 10 dB leiser je Verdopplung, bis `MinDis` voll und jenseits von `MaxDis` stumm. Die Annahme 1/Entfernung (6 dB) war zu flach, und auch `zAmbientAudio` fällt so ab statt linear. Gelesen für den Weg ohne 3D-Hardware; mit ihr rechnet die Karte.
+- Links/rechts kommt aus dem Winkel zur Blickrichtung (`0x10005460`), gedämpft mit `Pan Skew` 25. Damit ist belegt, dass die Kamera bestimmt, nicht die Figur.
+- Die Abspielrate ist die der Datei plus der genannte Versatz in Hz (`0x10005110`).
+- Verdeckung (`0x10005a60`) mit drei Stufen (frei, Sicht verdeckt, außerhalb des sichtbaren Bereichs) gibt es nur mit der Option `Use Occlusion` und passender 3D-Hardware, Hall nur mit EAX.
+
+Annahmen der Engine, die damit falsch oder geklärt sind (noch nicht umgesetzt): der Abfall mit der Entfernung, Wort 0 von `zAmbientAudio` als Startnummer, Musik und Umgebung zugleich, eine Schleife für das Kettengewehr. Zuordnungen nach Gefühl: Faustschlag und Landegeräusch beim Stampfen stimmen; die Türen nehmen im Original je nach Wort 4 zwei verschiedene Sätze. Es fehlen in der Engine: Hall, Verdeckung, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers, die zufälligen Abspielraten und die Dauertöne der Objekte.
+
+Offen: was die Worte 0 bis 3 von `zReverb` und Wort 10 von `zJukeBox` bedeuten sollten, ob der Warnton bei wenig Panzerung noch an einer zweiten Bedingung hängt (vermutet: die Figur lebt), was die 3D-Hardware aus den Entfernungen macht, und die Lautstärken von Musik und Funk im Vergleich darunter: Die gelesene Formel erklärt sie nicht von selbst.
 
 Erster Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von `m01_a`, belegt; noch nicht behoben):
 

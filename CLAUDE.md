@@ -33,6 +33,7 @@ Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-gh
 | Aufbau der Engine | `docs/architecture.md` |
 | Vergleichsbilder aus dem Original | `tools/oracle.py <Szenario>`, `docs/oracle.md` |
 | Ton gegen das Original | erst `tools/oracle.py sound_m01_a`, dann `tools/sounds.py sound_m01_a` |
+| Welcher Ton wann, je Level mit Absender | `tools/sound_triggers.py [--silent] [Level]`, `docs/exploration.md` "Ton" |
 | Funktionsliste | `progress/features.txt` |
 | Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
 | Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |
@@ -45,7 +46,7 @@ Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-gh
 | Bauen und testen | `uv run --no-project python -I tools/build.py [--no-test] [Testname]` |
 | Auf dem Mac bauen und testen | `tools/build-mac.sh [-a] [-t [Testname]]`, `docs/macos.md` (Lücken, Vergleich mit Windows) |
 | Format, Lint, ASan, Lecks | `pwsh -File tools/check.ps1 [-Fix] [-Full -All]` |
-| Python-Prüfungen | `uv run --no-project python -I tools/test_formats.py`, `.../guard.py` |
+| Python-Prüfungen | `uv run --no-project python -I tools/test_formats.py`, `.../test_sound_triggers.py`, `.../guard.py` |
 
 Hooks je Klon einschalten, mit dem absoluten Pfad des Hauptarbeitsbaums: `git config core.hooksPath "<Hauptbaum>/.githooks"`. Mit dem relativen Pfad hätte ein Worktree eines alten Zweigs keinen `pre-push` und könnte nachgebauten Code veröffentlichen.
 
