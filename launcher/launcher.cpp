@@ -284,38 +284,6 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     return DefWindowProcA(window, message, wparam, lparam);
 }
 
-bool picture(const std::string& path) {
-    RECT area = {};
-    GetWindowRect(g.window, &area);
-    const int width = area.right - area.left, height = area.bottom - area.top;
-    const HDC screen = GetDC(nullptr);
-    const HDC context = CreateCompatibleDC(screen);
-    BITMAPINFO info = {};
-    info.bmiHeader.biSize = sizeof(info.bmiHeader);
-    info.bmiHeader.biWidth = width;
-    info.bmiHeader.biHeight = -height;
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    void* bits = nullptr;
-    const HBITMAP bitmap = CreateDIBSection(context, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    bool written = false;
-    if (bitmap) {
-        const HGDIOBJ old = SelectObject(context, bitmap);
-        // 2: PW_RENDERFULLCONTENT, for the themed controls of Windows 8.1 and later; older ones ignore it.
-        if (PrintWindow(g.window, context, 2) || PrintWindow(g.window, context, 0)) {
-            GdiFlush();
-            wchar_t wide[MAX_PATH] = {};
-            MultiByteToWideChar(CP_ACP, 0, path.c_str(), -1, wide, MAX_PATH);
-            written = sz::write_bmp(wide, width, height, static_cast<const uint32_t*>(bits));
-        }
-        SelectObject(context, old);
-        DeleteObject(bitmap);
-    }
-    DeleteDC(context);
-    ReleaseDC(nullptr, screen);
-    return written;
-}
-
 struct Command {
     std::string data, shot;
     std::vector<std::string> sets;  // id=value
@@ -419,7 +387,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     UpdateWindow(g.window);
 
     if (command.save && !save()) code = 1;
-    if (!command.shot.empty() && !picture(command.shot)) code = 1;
+    if (!command.shot.empty()) {
+        wchar_t wide[MAX_PATH] = {};
+        MultiByteToWideChar(CP_ACP, 0, command.shot.c_str(), -1, wide, MAX_PATH);
+        if (!sz::window_picture(g.window, wide)) code = 1;
+    }
     if (command.play && !play(code)) code = 1;
     if (command.quit || command.play) return code;
 

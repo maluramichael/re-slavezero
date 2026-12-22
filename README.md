@@ -34,6 +34,7 @@ The main menu works, and the first mission runs from its start through the level
 - higher resolutions: by default the 3D view is drawn as large as the picture is shown, or at a size chosen on the video page; HUD and menus are stretched to match. The picture stays 4:3
 - the brightness of the original: the `Gamma` value of `szOptions.ini` goes over the whole picture, as the original's display ramp did
 - a launcher, `re-slavezero-launcher.exe`, with a control for every setting, key and command line switch
+- a setup, `re-slavezero-setup.exe`, that installs per user and uninstalls, and a portable zip
 - `-shot` to write a frame to a file without showing a window
 - notes on the file formats, the missions and a plan up to the end of the first mission
 
@@ -48,6 +49,16 @@ Taken from the engine with `tools/shots.ps1`. The pictures show data of the orig
 | ![Comm Tower, camera of the opening](docs/images/m01-scene.jpg)<br>Comm Tower, camera of the opening | ![Lab Attack, where the mission starts](docs/images/m03.jpg)<br>Lab Attack, where the mission starts |
 | ![Embryos, where the mission starts](docs/images/m08.jpg)<br>Embryos, where the mission starts | ![Dropships, where the mission starts](docs/images/m11.jpg)<br>Dropships, where the mission starts |
 <!-- gallery:end -->
+
+## Install
+
+Get `re-slavezero-setup.exe` from the [latest release](https://github.com/maluramichael/re-slavezero/releases/latest) and run it. It looks for your game (the GOG or Steam release, or the default folder of the CD's installer) or asks for the folder with `Data` and `Missions`. It installs the engine and the launcher to `%LOCALAPPDATA%\Programs\re-slavezero` for your user, without admin rights, with a Start menu entry and, if you like, a desktop shortcut. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway".
+
+Uninstall it under "Apps and features" (or with the button in the setup). Your saves and `slavezero.ini` stay.
+
+Instead of the setup you can unpack `re-slavezero-<version>-portable.zip` anywhere you can write to, but not into the folder of the game (our `slavezero.exe` would overwrite the original), and start the launcher.
+
+The GOG and Steam releases are not tested, the engine is developed against the CD version. Details of the setup: [docs/installer.md](docs/installer.md).
 
 ## Requirements
 
@@ -64,7 +75,7 @@ uv run --no-project python -I tools/build.py
 ```
 
 The first command needs 7-Zip and unpacks the game data to `.local/game`. The second builds
-`.local/build/bin/Release/slavezero.exe` with the launcher `re-slavezero-launcher.exe` next to it and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
+`.local/build/bin/Release/slavezero.exe` with the launcher `re-slavezero-launcher.exe`, `re-slavezero-setup.exe` and the portable zip next to it and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
 
 ```
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
@@ -98,6 +109,7 @@ The options menu sets the resolution under Video: "auto" draws the picture as la
 | `engine/` | readers for the game files, renderers, scene, player and camera, fighting and HUD, menu, window |
 | `app/` | the program and its command line |
 | `launcher/` | the launcher: its controls without a window (`model`) and the window |
+| `setup/` | the setup and the portable zip |
 | `tests/` | tests, some of them need the game data |
 | `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |
 | `docs/` | notes on the game and the engine |
@@ -111,6 +123,7 @@ Existing work on the game and its formats, with licenses, is listed in [docs/que
 The notes are in German.
 
 - [docs/architecture.md](docs/architecture.md): how the engine is built (English)
+- [docs/installer.md](docs/installer.md): the setup, the portable zip and the release (English)
 - [docs/exploration.md](docs/exploration.md): game data, file formats, the original program
 - [docs/plan.md](docs/plan.md): the way to a playable first mission
 - [docs/spielwissen.md](docs/spielwissen.md): missions, weapons and enemies

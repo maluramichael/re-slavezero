@@ -37,6 +37,8 @@ Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-gh
 | Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
 | Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |
 | Menü | `engine/menu/`, Maße in `docs/exploration.md` |
+| Setup, Zip, Release | `setup/`, `docs/installer.md`; Release: Version in `CMakeLists.txt`, dann `pwsh -File tools/release.ps1` |
+| XP-Prüfung des Setups | `uv run --no-project python -I tools/xp_check.py <setup.exe>` |
 | Launcher | `launcher/`; neuer Schalter oder neue Einstellung bekommt im selben Commit eine Zeile in `launcher/model.cpp` |
 | Container prüfen | `tools/formats.py` |
 | Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |

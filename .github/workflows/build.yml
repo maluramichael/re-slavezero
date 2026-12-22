@@ -1,0 +1,82 @@
+# Builds engine, launcher and setup on every push and attaches the setup and the portable zip. A tag v* makes a GitHub
+# release of them (tools/release.ps1 sets it). No game data here: the tests that need it report themselves as skipped.
+# tools/check.ps1 runs before every push (.githooks/pre-push), not here.
+name: build
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+    paths-ignore: ["docs/**", "**.md", "progress/**", "LICENSE", "NOTICE"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # only for gh release create on a tag
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # windows-latest has Visual Studio 2026, without the generator "Visual Studio 17 2022".
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # No runner image brings v141_xp and the Windows SDK 7.1A; installing them takes some minutes.
+      - name: Install the XP toolset
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products * -version "[17.0,18.0)" -property installationPath
+          if (-not $vs) { throw "Visual Studio 2022 is missing on the runner" }
+          $add = "Microsoft.VisualStudio.Component.VC.v141.x86.x64", "Microsoft.VisualStudio.Component.WinXP"
+          $argv = @("/c", "vs_installer.exe", "modify", "--installPath", "`"$vs`"") + ($add | ForEach-Object { "--add", $_ }) + @("--quiet", "--norestart", "--nocache")
+          $p = Start-Process -FilePath cmd.exe -ArgumentList $argv -WorkingDirectory $installer -Wait -PassThru -WindowStyle Hidden
+          Write-Host "vs_installer: exit code $($p.ExitCode)"
+          if (-not (Test-Path "$vs\MSBuild\Microsoft\VC\v150\Platforms\Win32\PlatformToolsets\v141_xp")) { throw "v141_xp is missing" }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows\v7.1A\Include\windows.h")) { throw "Windows SDK 7.1A is missing" }
+
+      - name: Build and test without game data
+        shell: pwsh
+        run: python -I tools/build.py
+
+      # The setup and the programs inside it: x86, at most 5.1, only imports Windows XP SP3 exports.
+      - name: Check for Windows XP
+        shell: pwsh
+        run: python -I tools/xp_check.py .local/build/bin/Release/re-slavezero-setup.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: re-slavezero-setup
+          path: .local/build/bin/Release/re-slavezero-setup.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: re-slavezero-portable
+          path: .local/build/bin/Release/re-slavezero-*-portable.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: .local/build/bin/Release/test-results.json
+          if-no-files-found: ignore
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = [regex]::Match((Get-Content -Raw CMakeLists.txt), 'project\(slavezero VERSION ([0-9.]+)').Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "tag $env:GITHUB_REF_NAME, but CMakeLists.txt says $version" }
+          $bin = ".local/build/bin/Release"
+          # LICENSE and NOTICE as assets of their own: Apache-2.0 asks for both with every copy.
+          gh release create $env:GITHUB_REF_NAME "$bin/re-slavezero-setup.exe" "$bin/re-slavezero-$version-portable.zip" LICENSE NOTICE --title "re-slavezero $version" --notes-file tools/release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

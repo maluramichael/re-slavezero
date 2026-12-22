@@ -1,0 +1,25 @@
+// Dialog and manifest of re-slavezero-setup.exe. What it installs comes from payload-<config>.rc.
+#include <windows.h>
+#include "resource.h"
+
+1 RT_MANIFEST "setup.manifest"
+1 ICON "../app/slavezero.ico"
+
+IDD_SETUP DIALOGEX 0, 0, 300, 200
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "re-slavezero Setup"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT           "re-slavezero is a new engine for Slave Zero (Infogrames, 1999). It needs your own installed copy of the game and does not change it.", -1, 12, 8, 276, 20
+    LTEXT           "Slave Zero folder (the one with Data and Missions):", -1, 12, 34, 276, 10
+    EDITTEXT        IDC_GAME, 12, 46, 222, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Browse...", IDC_BROWSE, 240, 45, 48, 16
+    LTEXT           "", IDC_STATUS, 12, 66, 276, 30
+    LTEXT           "Install re-slavezero to (for you only, no admin rights needed):", -1, 12, 104, 276, 10
+    EDITTEXT        IDC_DIR, 12, 116, 222, 14, ES_AUTOHSCROLL
+    PUSHBUTTON      "Browse...", IDC_DIRBROWSE, 240, 115, 48, 16
+    AUTOCHECKBOX    "Create a desktop shortcut", IDC_DESKTOP, 12, 140, 276, 12
+    PUSHBUTTON      "Uninstall", IDC_UNINSTALL, 12, 176, 64, 16
+    DEFPUSHBUTTON   "Install", IDOK, 160, 176, 64, 16
+    PUSHBUTTON      "Close", IDCANCEL, 228, 176, 60, 16
+END
