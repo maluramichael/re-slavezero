@@ -31,6 +31,7 @@ The main menu works, and the first mission runs from its start through the level
 - the levels of all missions with textures, light maps and models, also seen through a free camera
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
+- the brightness of the original: the `Gamma` value of `szOptions.ini` goes over the whole picture, as the original's display ramp did
 - `-shot` to write a frame to a file without showing a window
 - notes on the file formats, the missions and a plan up to the end of the first mission
 

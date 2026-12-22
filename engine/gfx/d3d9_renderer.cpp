@@ -7,7 +7,9 @@
 #include <cstdio>
 #include <cstring>
 
+#include "gfx/gamma_shader.h"
 #include "gfx/renderer.h"
+#include "re/log.h"
 
 namespace sz {
 namespace {
@@ -37,6 +39,9 @@ public:
     ~D3d9Renderer() override {
         textures_.clear();
         overlay_.reset();
+        ramp_.reset();
+        copy_.reset();
+        gamma_shader_.reset();
         device_.reset();
         d3d_.reset();
         if (library_) FreeLibrary(library_);
@@ -82,6 +87,23 @@ public:
         fit_height_ = height;
     }
 
+    void gamma(float value) override {
+        ramp_.reset();
+        if (value == 1.0f) return;
+        IDirect3DPixelShader9* shader = nullptr;
+        if (!gamma_shader_ && SUCCEEDED(device_->CreatePixelShader(kGammaShader, &shader))) gamma_shader_.reset(shader);
+        ramp_ = texture(256, 1, 1);
+        if (!gamma_shader_ || !ramp_) {
+            re::log_line("gamma not applied: Direct3D 9 has no pixel shader 2.0");
+            ramp_.reset();
+            return;
+        }
+        const auto table = gamma_ramp(value);
+        uint32_t pixels[256];
+        for (int i = 0; i < 256; ++i) pixels[i] = 0xFF000000u | table[i] * 0x010101u;
+        fill(ramp_.get(), 0, 256, 1, pixels, 0);
+    }
+
     bool begin_frame(uint32_t clear) override {
         RECT client = {};
         GetClientRect(window_, &client);
@@ -91,9 +113,9 @@ public:
         // A fitted frame keeps its size however large the window is; Present stretches it (COPY allows a target).
         const UINT width = fit_width_ ? fit_width_ : client.right, height = fit_height_ ? fit_height_ : client.bottom;
         const D3DSWAPEFFECT effect = fit_width_ ? D3DSWAPEFFECT_COPY : D3DSWAPEFFECT_DISCARD;
-        // No default pool resources yet, so a reset needs nothing released or rebuilt.
         if (state == D3DERR_DEVICENOTRESET || width != parameters_.BackBufferWidth ||
             height != parameters_.BackBufferHeight || effect != parameters_.SwapEffect) {
+            copy_.reset();  // the only default pool resource: a reset fails while it is held
             parameters_.BackBufferWidth = width;
             parameters_.BackBufferHeight = height;
             parameters_.SwapEffect = effect;
@@ -202,6 +224,7 @@ public:
 
     void end_frame(Image* capture) override {
         flush();
+        if (ramp_) apply_gamma();
         device_->EndScene();
         if (capture) read_back(*capture);  // before Present: afterwards the back buffer is undefined
         RECT client = {};
@@ -262,6 +285,37 @@ private:
         device_->SetRenderState(D3DRS_ZWRITEENABLE, depth == Depth::TestAndWrite);
     }
 
+    // Copies the finished frame into a texture and draws it back through the ramp. Inside the scene.
+    void apply_gamma() {
+        IDirect3DSurface9* raw = nullptr;
+        if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &raw))) return;
+        const Com<IDirect3DSurface9> back(raw);
+        D3DSURFACE_DESC desc = {};
+        back->GetDesc(&desc);
+        if (!copy_) {
+            IDirect3DTexture9* made = nullptr;
+            if (FAILED(device_->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_RENDERTARGET, desc.Format,
+                                              D3DPOOL_DEFAULT, &made, nullptr)))
+                return;
+            copy_.reset(made);
+        }
+        if (FAILED(copy_->GetSurfaceLevel(0, &raw))) return;
+        const Com<IDirect3DSurface9> copy(raw);
+        if (FAILED(device_->StretchRect(back.get(), nullptr, copy.get(), nullptr, D3DTEXF_POINT))) return;
+        state(copy_.get(), ramp_.get(), Blend::Opaque, Depth::Off, D3DTEXF_POINT);
+        const float w = static_cast<float>(desc.Width) - 0.5f, h = static_cast<float>(desc.Height) - 0.5f;
+        const Point points[4] = {{-0.5f, -0.5f, 0, 1, 0, 0, 0, 0, 0},
+                                 {w, -0.5f, 0, 1, 0, 1, 0, 0, 0},
+                                 {w, h, 0, 1, 0, 1, 1, 0, 0},
+                                 {-0.5f, h, 0, 1, 0, 0, 1, 0, 0}};
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        device_->SetPixelShader(gamma_shader_.get());
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
+        device_->SetPixelShader(nullptr);
+        device_->SetTexture(0, nullptr);
+    }
+
     // Leaves `out` empty when the frame cannot be read.
     void read_back(Image& out) {
         out = Image{};
@@ -311,6 +365,8 @@ private:
     std::vector<Point> batch_;
     Surface batched_;
     Com<IDirect3DTexture9> overlay_;
+    Com<IDirect3DTexture9> ramp_, copy_;  // gamma(): the table, and the frame on its way through it
+    Com<IDirect3DPixelShader9> gamma_shader_;
     int overlay_width_ = 0, overlay_height_ = 0;
     int fit_width_ = 0, fit_height_ = 0;
 };

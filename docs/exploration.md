@@ -241,7 +241,16 @@ Stand 21.12.2026, umgesetzt in `engine/menu/` und `engine/game/settings.*`. Die 
 - Gespeichert wird in `slavezero.ini` neben dem Programm, im Format von `szOptions.ini`. Sie wird nach `szOptions.ini` gelesen und gewinnt; die Datei des Originals bleibt unberührt. Eigene Schlüssel der Engine: `Modern Controls` (`[Controls]`), `Fullscreen` und `Skip Movies` (`[Video]`). `Fly Mode` schreibt die Engine als 3 (Ich-Ansicht) oder 0.
 - Töne und Lautstärken, Maus und Vollbild gelten sofort, auch in einer laufenden Mission (die Musik wird nur leiser, sie startet nicht neu). Die Ich-Ansicht gilt ab dem nächsten Missionsstart (V schaltet sie weiter in der Mission um). `-controls classic|modern` auf der Kommandozeile gewinnt über die Seite.
 - Vollbild ist ein Fenster ohne Rahmen über dem ganzen Bildschirm. Im Hintergrundmodus (`SLAVEZERO_BACKGROUND`) tut es nichts, damit Tests nie den Bildschirm belegen; deshalb ist es nicht getestet.
-- Nicht gebaut, weil die Engine die Sache nicht hat: Gamma, Nebel, Sichtweite, Schatten, Auflösung, vsync, Fadenkreuz.
+- Nicht gebaut: der Regler für `Gamma` (die Einstellung selbst wirkt, unten). Nicht gebaut, weil die Engine die Sache nicht hat: Nebel, Sichtweite, Schatten, Auflösung, vsync, Fadenkreuz.
+
+## Gamma
+
+Stand 22.12.2026.
+
+- Belegt: `szOptions.ini` hat `[Video] Gamma=1.866667`. `hwAPI_SetGammaCorrection` in `d3d.dll` (`0x10007ab0`) setzt damit die Rampe der Anzeige (`IDirectDrawGammaControl`): je Stufe `255 * (i/255)^(1/Gamma)`, abgeschnitten, für Rot, Grün und Blau gleich, gültig von 0 bis 20. Sie wirkt auf das ganze Bild, also auch auf HUD und Menüs. Im Fenstermodus setzt die DLL stattdessen die Rampe `0x1000c408` und `hwAPI_CanSetGamma` meldet nein.
+- Die Bilder des Orakels sind aus dem Back Buffer gelesen, also vor der Rampe. Vergleiche mit ihnen laufen in der Engine deshalb ohne Gamma (`Renderer::gamma` steht anfangs auf 1).
+- Die Engine zeigt jedes Bild durch dieselbe Tabelle (`gamma_ramp`): der Software-Renderer rechnet sie nach, Direct3D 9 zieht das fertige Bild durch einen Pixel-Shader 2.0 (`engine/gfx/gamma_shader.h`). Gelesen aus `szOptions.ini`, dann `slavezero.ini`.
+- Gemessen am Start von `m01_a` gegen ein Video des Originals (https://youtu.be/NsPf5WecQB0): mittlere Helligkeit 96 bis 99 % des Videos, ohne Gamma 32 bis 40 %.
 
 ## Spielfigur, Kollision und Kamera
 

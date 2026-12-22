@@ -1,6 +1,8 @@
 // One drawing interface, two implementations that produce the same pixels: Direct3D 9 and a software rasterizer
 // shown with GDI.
 #pragma once
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -60,6 +62,14 @@ struct Surface {
     Depth depth = Depth::TestAndWrite;
 };
 
+// The table of the original's Gamma setting, as d3d.dll builds it for the display: 255 * (c/255)^(1/gamma), cut off.
+inline std::array<uint8_t, 256> gamma_ramp(float gamma) {
+    std::array<uint8_t, 256> ramp;
+    for (int i = 0; i < 256; ++i)
+        ramp[i] = static_cast<uint8_t>(255.0 * std::pow(i * (1.0 / 255.0), 1.0 / static_cast<double>(gamma)));
+    return ramp;
+}
+
 struct Rect {
     int x, y, width, height;
 };
@@ -81,6 +91,9 @@ public:
     // From now on a frame is exactly width x height pixels and is shown as large as the window allows, in its
     // aspect with black bars (fit_rect). Without this a frame has the client size of the window.
     virtual void fit(int, int) {}
+    // Every frame from now on is shown through gamma_ramp(gamma), all of it, as the original's display did it; 1
+    // (the start) changes nothing. A captured frame is what is shown.
+    virtual void gamma(float) {}
     // Clears a frame (see fit()). False while nothing can be drawn (minimised, device lost).
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;

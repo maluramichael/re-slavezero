@@ -194,6 +194,46 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
     check(at(45, 45) == at(21 + 24 % 8, 21 + 24 % 8), "the nearer wall covers what is drawn after it");
 }
 
+// The Gamma setting goes over the whole shown frame, also after the frame changed its size.
+RE_TEST(gfx_gamma_d3d9_matches_soft) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    sz::Image source;
+    source.width = 256;
+    source.height = 4;
+    for (int i = 0; i < source.width * source.height; ++i) {
+        const uint32_t v = static_cast<uint32_t>(i % 256);
+        source.pixels.push_back(v << 16 | (255 - v) << 8 | (i / 256 == 0 ? v : 64u));
+    }
+    const auto show = [&](sz::Renderer& renderer, int width, int height, float gamma) {
+        renderer.gamma(gamma);
+        renderer.fit(width, height);
+        sz::Image image;
+        if (renderer.begin_frame(0x404040)) {
+            renderer.picture(source);
+            renderer.end_frame(&image);
+        }
+        return image;
+    };
+    std::string error;
+    const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+    check(d3d9 != nullptr, "Direct3D 9 device " + error);
+    if (!d3d9) return;
+    const auto soft = sz::make_soft_renderer(window.handle());
+    for (const auto& [width, height] : {std::pair{320, 240}, std::pair{256, 128}}) {
+        const sz::Image hard = show(*d3d9, width, height, 1.866667f);
+        const sz::Image image = show(*soft, width, height, 1.866667f);
+        check(image.width == width && differences(hard, image) == 0,
+              "same picture, differing pixels " + std::to_string(differences(hard, image)));
+    }
+    const sz::Image bright = show(*soft, 320, 240, 1.866667f);
+    check(bright.pixels[0] == 0x00FF00 && bright.pixels[255] == 0xFF00FF, "black and white stay");
+    check(bright.pixels[static_cast<size_t>(320) * 100] == 0x797979,
+          "grey 64 becomes 121: " + std::to_string(bright.pixels[static_cast<size_t>(320) * 100]));
+    check(show(*d3d9, 320, 240, 1.0f).pixels == show(*soft, 320, 240, 1.0f).pixels, "gamma 1 is off again");
+    check(show(*soft, 320, 240, 1.0f).pixels[static_cast<size_t>(320) * 100] == 0x404040, "gamma 1 changes nothing");
+}
+
 // The menu is composed in memory: both renderers have to show it pixel for pixel.
 RE_TEST(gfx_picture_same_in_both_renderers) {
     sz::Window window(L"test", 320, 240);

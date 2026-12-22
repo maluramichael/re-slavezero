@@ -170,6 +170,8 @@ RE_TEST(settings_files) {
     check(!s.music && s.music_volume == 0.5f && s.first_person && s.audio && s.sfx_volume == 1 && s.modern,
           "the original's keys, the rest as it was");
     check(s.skip_movies && !sz::Settings::read("Skip Movies=0\r\n").skip_movies, "movies are skipped unless turned on");
+    check(s.gamma == 1.866667f && sz::Settings::read("Gamma=1.0\r\n").gamma == 1.0f,
+          "the gamma of the file, or the game's");
     s = sz::Settings::read("Fly Mode=0\r\nMouse Sensitivity=9\r\nFullscreen=1\r\n", s);
     check(!s.first_person && s.mouse_speed == 3 && s.fullscreen && !s.music,
           "a later file wins, numbers stay in range");

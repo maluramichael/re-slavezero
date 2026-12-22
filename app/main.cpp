@@ -751,15 +751,22 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
     }
 }
 
+// The window's renderer: 640x480 pictures through the game's Gamma setting.
+std::unique_ptr<sz::Renderer> open_renderer(sz::Window& window, const Options& options, const std::string& game) {
+    auto renderer = sz::make_renderer(window.handle(), options.renderer);
+    re::log_line("renderer: %s", renderer->name());
+    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    renderer->gamma(sz::Settings::load(game, settings_path()).gamma);
+    return renderer;
+}
+
 void view_level(const Options& options, const std::string& game) {
     // With a camera it is a still picture of the whole level, without one the player's mission.
     sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves);
     if (!options.placed && scene.find(kStart)) {
         sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
-        const auto renderer = sz::make_renderer(window.handle(), options.renderer);
-        re::log_line("renderer: %s", renderer->name());
-        renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
-        window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
+        const auto renderer = open_renderer(window, options, game);
         sz::Audio audio(game, settings_path());
         Session session;
         campaign(window, *renderer, audio, options.level, options, game, session);
@@ -768,10 +775,7 @@ void view_level(const Options& options, const std::string& game) {
     re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
     for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
-    const auto renderer = sz::make_renderer(window.handle(), options.renderer);
-    re::log_line("renderer: %s", renderer->name());
-    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
-    window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    const auto renderer = open_renderer(window, options, game);
     scene.upload(*renderer);
     View view = options.view;
     if (!options.placed) view.position = scene.middle();  // no player here: look at the middle of the level
@@ -799,10 +803,7 @@ int run(const Options& options) {
     if (!eye) throw std::runtime_error("m00_startup has no camera for the menu");
     const sz::Camera camera = sz::camera_from(eye->matrix);
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
-    const auto renderer = sz::make_renderer(window.handle(), options.renderer);
-    re::log_line("renderer: %s", renderer->name());
-    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
-    window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    const auto renderer = open_renderer(window, options, game);
     scene.upload(*renderer);
     if (!options.shot.empty()) {
         sz::Image over;

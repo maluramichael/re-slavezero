@@ -15,6 +15,8 @@ struct Settings {
     bool invert_mouse = false, first_person = false, modern = true;
     // [Video], the engine's own: a borderless window over the whole screen.
     bool fullscreen = false;
+    // [Video] "Gamma", the original's: see Renderer::gamma(). The options menu has no slider for it yet.
+    float gamma = 1.866667f;
     bool skip_movies = true;
 
     // The values of every `key=value` line of the text; what it lacks stays as it is, a later line wins.

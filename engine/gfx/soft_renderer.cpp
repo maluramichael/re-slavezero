@@ -149,7 +149,16 @@ public:
         }
     }
 
+    void gamma(float value) override {
+        ramp_on_ = value != 1.0f;
+        ramp_ = gamma_ramp(value);
+    }
+
     void end_frame(Image* capture) override {
+        if (ramp_on_)
+            for (uint32_t& pixel : frame_.pixels)
+                pixel = static_cast<uint32_t>(ramp_[pixel >> 16 & 255]) << 16 |
+                        static_cast<uint32_t>(ramp_[pixel >> 8 & 255]) << 8 | ramp_[pixel & 255];
         BITMAPINFO info = {};
         info.bmiHeader.biSize = sizeof(info.bmiHeader);
         info.bmiHeader.biWidth = frame_.width;
@@ -270,6 +279,8 @@ private:
 
     HWND window_;
     Image frame_;
+    std::array<uint8_t, 256> ramp_ = {};
+    bool ramp_on_ = false;
     std::vector<float> depth_;
     int fit_width_ = 0, fit_height_ = 0;
     std::vector<std::vector<Pixels>> textures_;  // the levels of each, the largest first
