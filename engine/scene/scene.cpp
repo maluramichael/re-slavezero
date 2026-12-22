@@ -414,58 +414,58 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
         return std::find(self.hidden.begin(), self.hidden.end(), part.name) != self.hidden.end();
     };
     // The same order as Loader::add: the faces of a part, then its children.
-    const std::function<void(const Model&, const Matrix&, bool, bool)> walk = [&](const Model& model,
-                                                                                  const Matrix& world, bool flash,
-                                                                                  bool over_it) {
-        const auto held = self.held.find(model.name);
-        if (held != self.held.end())
-            pose(held->second.thing, world, held->second.animation, held->second.time, held->second.loop);
-        for (const Polygon& polygon : model.polygons) {
-            if (polygon.count < 3) continue;
-            Face& face = faces_[face_at++];
-            face.hidden = flash;
-            if (self.carried && !flash && animation == "fire" && model.name.find("flash") != std::string::npos) {
-                face.shaded = false;  // it glows by itself
-                face.two_sided = true;
-                face.surface.shade = Surface{}.shade;
-                face.surface.blend = Blend::Alpha;
-            }
-            const auto track = model.tracks.find(animation);
-            float ticks = time;
-            if (track != model.tracks.end() && loop && track->second.length > 0)
-                ticks = std::fmod(ticks, track->second.length);
-            face.opacity = track != model.tracks.end() ? track_opacity(track->second, ticks) : 1.0f;
-            face.normal = rotate(polygon.normal, world);
-            face.middle = {};
-            for (uint32_t i = 0; i < polygon.count; ++i) {
-                const uint32_t vertex = model.corners[polygon.first + i].vertex;
-                const Vec3 at = transform(model.vertices[vertex], world);
-                points_[face.first + i].at = at;
-                points_[face.first + i].normal = rotate(model.normals[vertex], world);
-                face.middle.x += at.x / static_cast<float>(polygon.count);
-                face.middle.y += at.y / static_cast<float>(polygon.count);
-                face.middle.z += at.z / static_cast<float>(polygon.count);
-            }
-        }
-        for (const Model& child : model.children) {
-            const bool covered = overlaid(child, over, over_it);
-            Matrix place = posed_place(child, animation, time, loop, from, over, covered);
-            bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
-                                         child.name.find("muzzle") != std::string::npos);
-            const auto shot = child.tracks.find(animation);
-            if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length) dark = false;
-            // What is held grows and shrinks by the scale keys: the flash of a shot, the flames of the jets; so does a
-            // shot in flight: its tracer draws out.
-            if (!dark && (self.carried || self.stretches) && shot != child.tracks.end() &&
-                !shot->second.scales.empty()) {
+    const std::function<void(const Model&, const Matrix&, bool, bool)> walk =
+        [&](const Model& model, const Matrix& world, bool flash, bool over_it) {
+            const auto held = self.held.find(model.name);
+            if (held != self.held.end())
+                pose(held->second.thing, world, held->second.animation, held->second.time, held->second.loop);
+            for (const Polygon& polygon : model.polygons) {
+                if (polygon.count < 3) continue;
+                Face& face = faces_[face_at++];
+                face.hidden = flash;
+                if (self.carried && !flash && animation == "fire" && model.name.find("flash") != std::string::npos) {
+                    face.shaded = false;  // it glows by itself
+                    face.two_sided = true;
+                    face.surface.shade = Surface{}.shade;
+                    face.surface.blend = Blend::Alpha;
+                }
+                const auto track = model.tracks.find(animation);
                 float ticks = time;
-                if (loop && shot->second.length > 0) ticks = std::fmod(ticks, shot->second.length);
-                const Vec3 size = track_scale(shot->second, ticks);
-                place = multiply({{size.x, 0, 0, 0, 0, size.y, 0, 0, 0, 0, size.z, 0, 0, 0, 0, 1}}, place);
+                if (track != model.tracks.end() && loop && track->second.length > 0)
+                    ticks = std::fmod(ticks, track->second.length);
+                face.opacity = track != model.tracks.end() ? track_opacity(track->second, ticks) : 1.0f;
+                face.normal = rotate(polygon.normal, world);
+                face.middle = {};
+                for (uint32_t i = 0; i < polygon.count; ++i) {
+                    const uint32_t vertex = model.corners[polygon.first + i].vertex;
+                    const Vec3 at = transform(model.vertices[vertex], world);
+                    points_[face.first + i].at = at;
+                    points_[face.first + i].normal = rotate(model.normals[vertex], world);
+                    face.middle.x += at.x / static_cast<float>(polygon.count);
+                    face.middle.y += at.y / static_cast<float>(polygon.count);
+                    face.middle.z += at.z / static_cast<float>(polygon.count);
+                }
             }
-            walk(child, multiply(place, world), flash || dark || unseen(child), covered);
-        }
-    };
+            for (const Model& child : model.children) {
+                const bool covered = overlaid(child, over, over_it);
+                Matrix place = posed_place(child, animation, time, loop, from, over, covered);
+                bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
+                                             child.name.find("muzzle") != std::string::npos);
+                const auto shot = child.tracks.find(animation);
+                if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length)
+                    dark = false;
+                // What is held grows and shrinks by the scale keys: the flash of a shot, the flames of the jets; so
+                // does a shot in flight: its tracer draws out.
+                if (!dark && (self.carried || self.stretches) && shot != child.tracks.end() &&
+                    !shot->second.scales.empty()) {
+                    float ticks = time;
+                    if (loop && shot->second.length > 0) ticks = std::fmod(ticks, shot->second.length);
+                    const Vec3 size = track_scale(shot->second, ticks);
+                    place = multiply({{size.x, 0, 0, 0, 0, size.y, 0, 0, 0, 0, size.z, 0, 0, 0, 0, 1}}, place);
+                }
+                walk(child, multiply(place, world), flash || dark || unseen(child), covered);
+            }
+        };
     walk(*self.model, place, unseen(*self.model), false);
 }
 
