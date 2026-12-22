@@ -19,9 +19,9 @@ $ErrorActionPreference = "Stop"
 # Projekt
 $Exe = "slavezero.exe"                   # in .local/build/bin/Release (tools/build.py)
 $BackgroundEnv = "SLAVEZERO_BACKGROUND"  # Hintergrundmodus (HANDBUCH.md Abschnitt 18)
-$Fixed = @()                             # die Engine rechnet fest in 640x480, -shot öffnet kein Fenster
+$Fixed = @("-res", "1280x960")          # doppelt so groß gezeichnet, als JPEG verkleinert: glattere Kanten
 $ShotAt = "-shot"                        # Schalter für die Bilddatei (BMP)
-$Limit = 120                             # Sekunden je Aufnahme
+$Limit = 900                             # Sekunden je Aufnahme (der Autopilot spielt bis dahin ungesehen)
 $Width = 640                             # Breite der JPEGs im Repo, wie die Engine zeichnet
 $Pixel = $false                          # Pixelgrafik (SNES, kleine 2D-Auflösung): nächster Nachbar statt bikubisch
 

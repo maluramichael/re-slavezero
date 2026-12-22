@@ -5,7 +5,19 @@
 <!-- links:end -->
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP and later. It reads the data files of your own copy of the game. It contains no code from the original programs and no game data.
+An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP and later. Play the first mission of the 60-foot mech game on a current PC, with the data of your own copy. It contains no code from the original programs and no game data.
+
+**[Download the latest release](https://github.com/maluramichael/re-slavezero/releases/latest)**
+
+What it does today, best first:
+
+- **The first mission from start to end**: the intro, both sections of Comm Tower with their camera scenes, triggers, doors, collapsing buildings, generators and the mini boss, up to the screen for victory or death.
+- **Fighting**: machine gun, energy weapon, shoulder rockets, fist and stomp, enemies that shoot back, pickups, buildings and cars that blow up, and the HUD, with the values from your copy of the game.
+- **The mech moves like the original's**: walking, strafing, jumping and the follow camera, with speed and jump height measured against the original.
+- **Modern screens and controls**: higher resolutions than the original (up to 1920x1440 in the menu, any size on the command line; the picture stays 4:3), windowed or fullscreen, mouse and keyboard controls, or the original bindings from your `szOptions.ini`.
+- **Saving**: named slots in the mission menu, quick save and quick load, and a save of its own at each new section.
+- **Sound**: effects, ambience, music and speech from your copy of the game.
+- **Setup and launcher**: installs per user without admin rights, or unpack the portable zip. The launcher has a control for every setting, key and command line switch.
 
 ## Status
 
@@ -15,40 +27,24 @@ An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP a
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-The main menu works, and the first mission runs from its start through the level change to victory or defeat. The camera scenes of that mission play, and so does the intro. What exists:
+What does not work yet:
 
-- the main menu with its submenus and the quit question, built from the game's own pictures, font and texts, in front of its 3D scene, compared with pictures of the original
-- walking, turning, strafing and jumping with collision, the follow camera and the mech's animations; speed and jump height measured against the original
-- sound effects, ambience, music and speech from your copy of the game. The decoder for the compressed files gives the same samples as the original's; volumes and distances have not been compared yet
-- the original key bindings from `szOptions.ini`, with modern mouse and keyboard controls by default
-- fighting in the first mission: machine gun, energy weapon, rockets, fist and stomp, enemies that shoot back, pickups, destructible objects and the HUD, with values from your copy of the game. Enemy behaviour is simplified
-- the flow of the first mission: triggers, doors, collapsing buildings, generators with a health bar, the change to the second level, the screens for victory and death
-- the mini boss of the first mission with its rail gun, sabre and shield, plus the walker and the cars in the second level
-- the menu of a mission (resume, restart, new game, load, save, quit) with named save slots, asking before one is written over or deleted, compared with pictures of the original
-- the options menu with its Audio, Video and Controls pages (volumes, music and ambience, fullscreen, resolution, skip movies, mouse speed and direction, first person view, modern controls), kept in `slavezero.ini` next to the program
-- quick save and quick load, and a save of its own at each new section
-- an autopilot that plays the whole first mission from the start to victory, with the same key and mouse input a player has
-- the levels of all missions with textures, light maps and models, also seen through a free camera
-- readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
-- a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
-- higher resolutions: by default the 3D view is drawn as large as the picture is shown, or at a size chosen on the video page; HUD and menus are stretched to match. The picture stays 4:3
-- the brightness of the original: the `Gamma` value of `szOptions.ini` goes over the whole picture, as the original's display ramp did
-- a launcher, `re-slavezero-launcher.exe`, with a control for every setting, key and command line switch
-- a setup, `re-slavezero-setup.exe`, that installs per user and uninstalls, and a portable zip
-- `-shot` to write a frame to a file without showing a window
-- notes on the file formats, the missions and a plan up to the end of the first mission
+- Only the first mission is playable. The levels of the other missions load (`-level m08_a`), their missions cannot be finished yet.
+- No multiplayer.
+- Enemy behaviour is simplified, there is no missile lock-on and nothing can be picked up and thrown.
+- The sound has had one comparison with the original: own shots, steps and landing match, the music is louder and the radio messages are quieter than there ([details](docs/exploration.md), German).
 
 ## Screenshots
-
-Taken from the engine with `tools/shots.ps1`. The pictures show data of the original game.
 
 <!-- gallery:start -->
 | | |
 |---|---|
-| ![Main menu in front of its 3D scene](docs/images/menu.jpg)<br>Main menu in front of its 3D scene | ![Comm Tower, where the mission starts](docs/images/m01-start.jpg)<br>Comm Tower, where the mission starts |
-| ![Comm Tower, camera of the opening](docs/images/m01-scene.jpg)<br>Comm Tower, camera of the opening | ![Lab Attack, where the mission starts](docs/images/m03.jpg)<br>Lab Attack, where the mission starts |
-| ![Embryos, where the mission starts](docs/images/m08.jpg)<br>Embryos, where the mission starts | ![Dropships, where the mission starts](docs/images/m11.jpg)<br>Dropships, where the mission starts |
+| ![The mech under fire in Comm Tower](docs/images/combat.jpg)<br>The mech under fire in Comm Tower | ![The mini boss of the first mission](docs/images/miniboss.jpg)<br>The mini boss of the first mission |
+| ![A generator to destroy, with its health bar](docs/images/generator.jpg)<br>A generator to destroy, with its health bar | ![A camera scene of the opening](docs/images/scene.jpg)<br>A camera scene of the opening |
+| ![Main menu in front of its 3D scene](docs/images/menu.jpg)<br>Main menu in front of its 3D scene | ![Embryos, a later mission, not playable yet](docs/images/m08.jpg)<br>Embryos, a later mission, not playable yet |
 <!-- gallery:end -->
+
+The pictures are from the engine itself (`tools/shots.ps1`) and show data of the original game.
 
 ## Install
 
@@ -62,7 +58,7 @@ The GOG and Steam releases are not tested, the engine is developed against the C
 
 ## Requirements
 
-To run: Windows XP or later. The XP target is checked at build time only, not yet on an XP machine.
+To run: Windows XP or later. The XP target is checked at build time only, not yet on an XP machine. Direct3D 9, with a software renderer that draws the same pixels as a fallback.
 
 To build for Windows: Windows 10 or later, Visual Studio 2022 with the `v141_xp` toolset, CMake 3.20 or newer, git,
 [uv](https://docs.astral.sh/uv/). The tests with game data need the files of your own CD.
@@ -83,6 +79,8 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
               [-skipintro] [-res <width>x<height>]
 ```
+
+`-autopilot` plays the first mission by itself, with the same key and mouse input a player has.
 
 On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, no launcher yet): [docs/macos.md](docs/macos.md).
 
