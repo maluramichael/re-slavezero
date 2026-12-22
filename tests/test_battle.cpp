@@ -1112,7 +1112,7 @@ RE_TEST(battle_enemy_shot_models) {
         Duel duel(enemy.script, enemy.section);
         sz::Battle& battle = *duel.battle;
         std::string seen;
-        sz::Vec3 from, to;
+        sz::Vec3 from;
         for (int step = 0; step < 300 && seen.empty(); ++step) {
             duel.step();
             for (const sz::Shot& shot : battle.shots())
