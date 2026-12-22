@@ -8,6 +8,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -16,6 +17,7 @@
 #include "assets/level.h"
 #include "assets/menu_data.h"
 #include "assets/zip.h"
+#include "audio/audio.h"
 #include "game/messages.h"
 #include "platform/window.h"
 #include "re/test.h"
@@ -345,6 +347,36 @@ RE_TEST_DATA(level_triggers_switch_the_lightning_on) {
         for (const uint32_t number : numbers_at(scene, at.trigger)) scene.hear(number, 5);
         check(scene.lightning() != nullptr, mission + ": the trigger switched no thunderstorm on");
     }
+}
+
+// One of four thunders with each flash, at once when the storm comes on. One that was missed (the game stood) is
+// not made up for.
+RE_TEST_DATA(level_m14_a_thunder_with_each_flash) {
+    sz::Scene quiet(game_dir, "m01_a");
+    check(!quiet.thunder(10), "thunder in m01_a");
+    sz::Scene scene(game_dir, "m14_a");
+    for (const uint32_t number : numbers_at(scene, "player_start_1")) scene.hear(number, 10);
+    const sz::Lightning* storm = scene.lightning();
+    if (!storm) return check(false, "no thunderstorm at the start of m14_a");
+    sz::Audio audio(game_dir);
+    std::set<std::string> heard;
+    bool flashing = false;
+    int flashes = 0, thunders = 0;
+    for (int step = 0; step < 30 * 3600; ++step) {
+        const double seconds = step / 30.0;
+        sz::Vec3 colour;
+        const bool flash = sz::flash_at(*storm, seconds + 0.001, colour);
+        const char* thunder = scene.thunder(10 + seconds + 0.001);
+        if (flash && !flashing) ++flashes;
+        if (thunder) ++thunders;
+        if ((thunder != nullptr) != (flash && !flashing))
+            return check(false, "flash and thunder apart after " + std::to_string(seconds) + " s");
+        if (thunder && heard.insert(thunder).second) check(audio.sound(thunder) != nullptr, thunder);
+        flashing = flash;
+    }
+    check(flashes > 10 && thunders == flashes, std::to_string(flashes) + " flashes in an hour");
+    check(heard.size() == 4, std::to_string(heard.size()) + " different thunders");
+    check(!scene.thunder(10 + 2 * 3600.0 + 1.5), "thunder for a flash long gone");
 }
 
 // The textures bring their smaller levels along: windows seen at a flat angle stop flickering.

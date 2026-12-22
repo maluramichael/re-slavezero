@@ -104,6 +104,8 @@ public:
     // A number of the level, at `seconds` on the clock of draw(): the weather object that waits for it switches the
     // thunderstorm on or off.
     void hear(uint32_t number, double seconds);
+    // The sound of the thunder, if a flash has begun since the last call. nullptr: none.
+    const char* thunder(double seconds);
     // nullptr: no thunderstorm now.
     const Lightning* lightning() const { return lightning_.most > 0 ? &lightning_ : nullptr; }
     // Names of placed templates that no file holds; their objects are missing in the picture.
@@ -162,6 +164,7 @@ private:
     std::map<uint32_t, Lightning> weather_;      // what the weather object of each number makes of the storm
     Lightning lightning_;
     double storm_since_ = 0;          // seconds on the clock of draw()
+    uint32_t thundered_ = 0;          // the last flash that had its thunder
     std::unique_ptr<Loader> loader_;  // holds the templates of the actors
 };
 

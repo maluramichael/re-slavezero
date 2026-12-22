@@ -144,11 +144,11 @@ Wandernde Texturen (`0x434b10`): Objektflags `0x8`, `0x10`, `0x20` ziehen von `v
 
 ### Gewitter
 
-Aus `zWeather.dll` und dem Programm gelesen (`0x43e1ab`, `0x424920`). Ein Objekt mit Skript `zweather` handelt, wenn seine eigene Nummer (Wort 0) als Nachricht kommt, meist von einem Auslöser. Seine Werte als `u32`: Wort 13 gleich 0 schaltet den Blitz ein, gleich 1 aus, sonst bleibt er wie er ist; Wort 14 wählt das Muster (0 bis 4), Wörter 16 und 17 sind kürzeste und längste Pause in Sekunden (`float`). Muster aus Bildern zu 1 (weiß) und 0 (bläulich): `11`, `00`, `1111`, `0000`, `0101`. Der erste Blitz kommt sofort beim Einschalten, jeder weitere nach einer Pause. Dazu ein Donner aus vier Klängen.
+Aus `zWeather.dll` und dem Programm gelesen (`0x43e1ab`, `0x424920`). Ein Objekt mit Skript `zweather` handelt, wenn seine eigene Nummer (Wort 0) als Nachricht kommt, meist von einem Auslöser. Seine Werte als `u32`: Wort 13 gleich 0 schaltet den Blitz ein, gleich 1 aus, sonst bleibt er wie er ist; Wort 14 wählt das Muster (0 bis 4), Wörter 16 und 17 sind kürzeste und längste Pause in Sekunden (`float`). Muster aus Bildern zu 1 (weiß) und 0 (bläulich): `11`, `00`, `1111`, `0000`, `0101`. Der erste Blitz kommt sofort beim Einschalten, jeder weitere nach einer Pause. Mit jedem Blitz kommt ein Donner, zufällig einer aus vier (`e_thunder_ambient_01` bis `_04`, Namen aus dem Abschnitt `zWeather` in `SlaveZero.dat`, sonst aus dem Skript), ohne Ort und einmal abgespielt. Die Lautstärke kommt aus `audio.dat` (Einträge ` (2D)`, `Volume` 50). Ein Objekt mit Wort 1 gleich 0 schaltet außerdem die Regenschleife `e_rain_ambient_01` ein, 1 aus.
 
 Ein Blitz beleuchtet nur Flächen ohne Lichtkarte: nach oben zeigende mit dem Dreifachen mal dem Anteil der Normale nach oben, alle anderen mit mindestens 0,5 der Farbe.
 
-In `m14_a` schaltet ihn der Auslöser ein, in dem der Spieler startet (4100), in `M07_B` ein Auslöser unterwegs (4106), in `m15_c` der Auslöser des Endkampfs am Spielerstart (9200) und davor der Vorspann (12033). In `m01_a` gibt es keinen. Annahmen der Engine: Ein Bild des Musters dauert 1/30 s, die Pausen folgen fest aus der Nummer des Blitzes, ein späteres Gewitter ersetzt das frühere (im Original blitzen dann beide weiter), der Donner fehlt.
+In `m14_a` schaltet ihn der Auslöser ein, in dem der Spieler startet (4100), in `M07_B` ein Auslöser unterwegs (4106), in `m15_c` der Auslöser des Endkampfs am Spielerstart (9200) und davor der Vorspann (12033). In `m01_a` gibt es keinen. Annahmen der Engine: Ein Bild des Musters dauert 1/30 s, die Pausen folgen fest aus der Nummer des Blitzes, welcher Donner kommt, folgt ebenfalls fest aus der Nummer des Blitzes, ein späteres Gewitter ersetzt das frühere (im Original blitzen dann beide weiter), der Regen fehlt.
 
 ### Gebäude
 
@@ -198,7 +198,7 @@ Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 | `zAmbientAudio` | Wort 0 Startnummer (0: von Anfang an), Wort 2 volle Lautstärke bis, Wort 3 Hörweite, ab Byte 16 der Ton |
 | `z3DAudio` | Wort 0 Start, Wort 1 Stopp, ab Byte 8 der Ton, ab Byte 40 der Name des Objekts, von dem er kommt |
 
-Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch), zerstörte Objekte (`e_explosion_small_01`) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen und Donner, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
+Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch), zerstörte Objekte (`e_explosion_small_01`) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
 
 ## Original-Programm
 

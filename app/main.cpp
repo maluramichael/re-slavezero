@@ -495,9 +495,11 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             stage.scene.hear(number, GetTickCount() * 0.001);  // the clock of draw_frame()
         return out;
     };
-    const auto sound = [&](const std::vector<sz::Noise>& noises) {
+    const auto sound = [&](std::vector<sz::Noise> noises) {
         const sz::Camera ear = stage.battle.view(world, player, player.position());
-        soundscape.step(ear.position, ear.right, new_numbers(), noises);
+        const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
+        if (const char* thunder = stage.scene.thunder(GetTickCount() * 0.001)) noises.push_back({thunder, {}, true});
+        soundscape.step(ear.position, ear.right, numbers, noises);
     };
     size_t alive = stage.battle.alive();
     bool dead = false;

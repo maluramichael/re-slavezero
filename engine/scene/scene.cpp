@@ -667,25 +667,51 @@ std::vector<Ball> Scene::balls(const std::string& name) {
     return out;
 }
 
+namespace {
+
+// The last flash that began up to `seconds` after the storm was switched on: its number from 1, 0 if there is none,
+// and in `began` when.
+uint32_t last_flash(const Lightning& lightning, double seconds, double& began) {
+    if (lightning.least <= 0 || lightning.most < lightning.least) return 0;
+    // The pauses are random in the original; here the same every run, so that pictures can be repeated.
+    // ponytail: walks all flashes since the start, a few thousand after an hour.
+    uint32_t i = 0;
+    for (double start = 0; start <= seconds; ++i) {
+        began = start;
+        const uint32_t dice = ((i + 1) * 2654435761u) >> 16;
+        start += lightning.least + (lightning.most - lightning.least) * (static_cast<double>(dice) / 65535);
+    }
+    return i;
+}
+
+}  // namespace
+
 bool flash_at(const Lightning& lightning, double seconds, Vec3& colour) {
     // The five sequences of the original, a colour per frame: 1 white, 0 pale blue. A frame is taken as 1/30 s.
     static constexpr const char* kPatterns[] = {"11", "00", "1111", "0000", "0101"};
     const char* pattern = kPatterns[std::min(std::max(lightning.pattern, 0), 4)];
     const double frames = static_cast<double>(std::strlen(pattern));
-    if (lightning.least <= 0 || lightning.most < lightning.least) return false;
-    // The pauses are random in the original; here the same every run, so that pictures can be repeated.
-    // ponytail: walks all flashes since the start, a few thousand after an hour.
-    double start = 0;
-    for (uint32_t i = 1; start <= seconds; ++i) {
-        const double frame = (seconds - start) * 30;
-        if (frame < frames) {
-            colour = pattern[static_cast<int>(frame)] == '1' ? Vec3{1, 1, 1} : Vec3{0.7f, 0.7f, 1};
-            return true;
-        }
-        const uint32_t dice = (i * 2654435761u) >> 16;
-        start += lightning.least + (lightning.most - lightning.least) * (static_cast<double>(dice) / 65535);
-    }
-    return false;
+    double began = 0;
+    if (!last_flash(lightning, seconds, began)) return false;
+    const double frame = (seconds - began) * 30;
+    if (frame >= frames) return false;
+    colour = pattern[static_cast<int>(frame)] == '1' ? Vec3{1, 1, 1} : Vec3{0.7f, 0.7f, 1};
+    return true;
+}
+
+const char* Scene::thunder(double seconds) {
+    // The four of zWeather (SlaveZero.dat names the first two, the script has the same names for all).
+    static constexpr const char* kThunder[] = {"e_thunder_ambient_01", "e_thunder_ambient_02", "e_thunder_ambient_03",
+                                               "e_thunder_ambient_04"};
+    double began = 0;
+    const uint32_t flash = last_flash(lightning_, seconds - storm_since_, began);
+    if (!flash || flash == thundered_) return nullptr;
+    thundered_ = flash;
+    // Flashes that went by while the game stood stay silent.
+    if (seconds - storm_since_ - began > 0.5) return nullptr;
+    uint32_t dice = flash * 0x85EBCA6Bu;  // mixed twice, or the four come in a fixed round
+    dice = (dice ^ (dice >> 13)) * 0xC2B2AE35u;
+    return kThunder[dice >> 30];
 }
 
 void Scene::hear(uint32_t number, double seconds) {
@@ -694,6 +720,7 @@ void Scene::hear(uint32_t number, double seconds) {
     // ponytail: the last one wins; in the original an earlier storm would go on flashing beside it.
     lightning_ = found->second;
     storm_since_ = seconds;
+    thundered_ = 0;
 }
 
 void Scene::upload(Renderer& renderer) {
