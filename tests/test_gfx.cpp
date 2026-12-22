@@ -276,6 +276,13 @@ RE_TEST(gfx_fit_keeps_the_frame_size) {
     sz::Window window(L"test", 300, 150);
     window.pump();
     window.fit(100, 100);
+    // Shown as 150x150 from x 75, factor 1.5: the centre of a window pixel says which frame pixel it shows.
+    window.take_input();
+    for (const int x : {74, 75, 76, 79, 224}) SendMessageW(window.handle(), WM_LBUTTONDOWN, 0, MAKELPARAM(x, x - 75));
+    std::vector<int> hit;
+    for (const sz::Input& input : window.take_input())
+        if (input.kind == sz::Input::Kind::Click) hit.insert(hit.end(), {input.x, input.y});
+    check(hit == std::vector<int>{-1, -1, 0, 0, 1, 1, 3, 3, 99, 99}, "clicks at the edges of frame pixels");
     std::string error;
     const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
     check(d3d9 != nullptr, "Direct3D 9 device " + error);

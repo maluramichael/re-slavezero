@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <windowsx.h>
 
+#include <cmath>
 #include <stdexcept>
 
 #include "gfx/renderer.h"
@@ -149,11 +150,15 @@ std::vector<Input> Window::take_input() {
         RECT area = {};
         GetClientRect(handle_, &area);
         const Rect to = fit_rect(area.right, area.bottom, fit_width_, fit_height_);
+        // The centre of the window pixel says which frame pixel is shown there; in the bars it is outside the frame.
+        const auto in_frame = [](int at, int size, int shown) {
+            return static_cast<int>(std::floor((at + 0.5) * size / shown));
+        };
         if (to.width > 0 && to.height > 0)
             for (Input& input : out)
                 if (input.kind == Input::Kind::Move || input.kind == Input::Kind::Click) {
-                    input.x = (input.x - to.x) * fit_width_ / to.width;
-                    input.y = (input.y - to.y) * fit_height_ / to.height;
+                    input.x = in_frame(input.x - to.x, fit_width_, to.width);
+                    input.y = in_frame(input.y - to.y, fit_height_, to.height);
                 }
     }
     return out;
