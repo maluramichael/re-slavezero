@@ -20,7 +20,8 @@ Graphics | Neon flicker, moving textures, lightning | level_m01_a_signs_flicker,
 Graphics | Rain | level_rain_falls_where_the_camera_looks,level_weather_objects_switch_the_rain,audio_rain_plays_until_it_is_switched_off
 Graphics | Mipmaps for distant textures | gfx_mipmaps_d3d9_matches_soft,level_textures_have_smaller_levels
 Graphics | Effects: collapsing buildings and exploding gunships | zexplosion_shows_and_ends,battle_fallen_building_throws_out_its_girder
-Graphics | Effects: shots, impacts and other destroyed objects | battle_hits_show_their_effects,battle_rockets_leave_their_trail,battle_water_splashes,battle_water_stops_shots_from_outside,zexplosion_water_ring_lies_and_grows,battle_destroyed_things_explode,battle_second_hit_blows_up_a_hyena,zexplosion_every_effect_draws
+Graphics | Effects: shots, impacts and other destroyed objects | battle_hits_show_their_effects,battle_destroyed_things_explode,battle_second_hit_blows_up_a_hyena,zexplosion_every_effect_draws
+Graphics | Smoke trails of rockets, splashes of shots into water | battle_rockets_leave_their_trail,battle_water_splashes,battle_water_stops_shots_from_outside,zexplosion_water_ring_lies_and_grows
 Graphics | Any resolution, scaling, fullscreen | gfx_frame_and_window_sizes,gfx_resolution_stretches_the_picture_in_both_renderers,app_level_shot_higher_resolution
 
 Interface | Main menu and new game | menu_screens,menu_picture_like_original,app_autopilot_new_game_and_quit
