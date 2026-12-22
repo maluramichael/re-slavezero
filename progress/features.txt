@@ -79,5 +79,5 @@ Sound | Intro and cut scenes | intro_plays_to_its_end,intro_prologue_text,app_ne
 
 Multiplayer | Network game on the twelve maps | -
 
-Extras | Launcher | -
+Extras | Launcher | launcher_every_switch_has_a_control,launcher_every_setting_has_a_control,launcher_writes_only_what_was_changed,launcher_command_line_survives_windows,launcher_starts_the_game_as_chosen,launcher_window_takes_its_picture,launcher_refuses_what_the_game_would_misread
 Extras | Installer | -

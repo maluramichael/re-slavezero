@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(slavezero LANGUAGES C CXX RC)
+project(slavezero VERSION 0.1.0 LANGUAGES C CXX RC)
 
 # All games of this family run on Windows XP: 32 bit, v141_xp. Check builds (RE_CHECK, tools/check.ps1) use v143.
 if(NOT RE_CHECK AND NOT (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_VS_PLATFORM_TOOLSET STREQUAL "v141_xp"))
@@ -32,4 +32,5 @@ target_include_directories(zinflate SYSTEM PUBLIC ${zlib_SOURCE_DIR})
 
 add_subdirectory(engine)
 add_subdirectory(app)
+add_subdirectory(launcher)
 add_subdirectory(tests)

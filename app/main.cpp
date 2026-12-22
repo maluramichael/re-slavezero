@@ -55,6 +55,7 @@
 #include "game/zplayer.h"
 #include "gfx/renderer.h"
 #include "menu/menu.h"
+#include "platform/bmp.h"
 #include "platform/window.h"
 #include "re/log.h"
 #include "scenario.h"
@@ -160,25 +161,8 @@ std::string exe_folder() {
     return exe.substr(0, exe.find_last_of("\\/") + 1);
 }
 
-// 32 bit BMP, rows from the top.
-bool write_bmp(const std::wstring& path, const sz::Image& image) {
-    BITMAPFILEHEADER file = {};
-    BITMAPINFOHEADER info = {};
-    const DWORD bytes = static_cast<DWORD>(image.pixels.size()) * 4;  // 32 bit per pixel
-    file.bfType = 0x4D42;                                             // "BM"
-    file.bfOffBits = sizeof(file) + sizeof(info);
-    file.bfSize = file.bfOffBits + bytes;
-    info.biSize = sizeof(info);
-    info.biWidth = image.width;
-    info.biHeight = -image.height;
-    info.biPlanes = 1;
-    info.biBitCount = 32;
-    FILE* out = nullptr;
-    if (_wfopen_s(&out, path.c_str(), L"wb") != 0 || !out) return false;
-    const bool written = std::fwrite(&file, sizeof(file), 1, out) == 1 &&
-                         std::fwrite(&info, sizeof(info), 1, out) == 1 &&
-                         std::fwrite(image.pixels.data(), 1, bytes, out) == bytes;
-    return std::fclose(out) == 0 && written;
+bool write_image(const std::wstring& path, const sz::Image& image) {
+    return sz::write_bmp(path, image.width, image.height, image.pixels.data());
 }
 
 // The scene, if any, with a picture over it, if any.
@@ -198,7 +182,7 @@ void shoot(sz::Window& window, sz::Renderer& renderer, const sz::Scene* scene, c
     window.pump();
     if (!draw_frame(renderer, scene, camera, over, &image) || image.pixels.empty())
         throw std::runtime_error("cannot take the picture");
-    if (!write_bmp(path, image)) throw std::runtime_error("cannot write the picture");
+    if (!write_image(path, image)) throw std::runtime_error("cannot write the picture");
 }
 
 // Every change of screen or selection goes to the log: tests follow the program there.
@@ -689,7 +673,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     if (!options.shot.empty()) {
         sz::Image image;
         window.pump();
-        if (!draw(1, &image) || image.pixels.empty() || !write_bmp(options.shot, image))
+        if (!draw(1, &image) || image.pixels.empty() || !write_image(options.shot, image))
             throw std::runtime_error("cannot take the picture");
         return {};
     }

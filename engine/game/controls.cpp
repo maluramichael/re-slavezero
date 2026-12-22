@@ -5,7 +5,8 @@
 #include <cctype>
 #include <cstdlib>
 #include <map>
-#include <sstream>
+
+#include "game/settings.h"
 
 namespace sz {
 namespace {
@@ -36,44 +37,64 @@ int code_of(const std::string& name) {
     return found == kNames.end() ? 0 : found->second;
 }
 
+struct Known {
+    const char* name;
+    bool Keys::* held;
+    const char* key;  // the default, "": none
+};
+constexpr Known kActions[] = {{"FORWARD", &Keys::forward, "W"},
+                              {"BACKWARD", &Keys::back, "S"},
+                              {"STRAFE_LEFT", &Keys::left, "A"},
+                              {"STRAFE_RIGHT", &Keys::right, "D"},
+                              {"TURN_LEFT", &Keys::turn_left, "LEFT"},
+                              {"TURN_RIGHT", &Keys::turn_right, "RIGHT"},
+                              {"LOOK_UP", &Keys::look_up, "UP"},
+                              {"LOOK_DOWN", &Keys::look_down, "DOWN"},
+                              {"CENTER_LOOK", &Keys::center, "END"},
+                              {"FIRE1", &Keys::fire, "LEFT_MOUSE"},
+                              {"FIRE2", &Keys::rockets, "RIGHT_MOUSE"},
+                              {"STOMP", &Keys::stomp, "F"},
+                              {"SWITCH_WEAPON", &Keys::switch_weapon, "C"},
+                              {"VIEW", &Keys::view, ""},
+                              {"JUMP", &Keys::jump, "E"}};
+
 }  // namespace
 
-Controls::Controls(const std::string& ini, bool modern)
-    : actions_{{"FORWARD", &Keys::forward, {'W'}},
-               {"BACKWARD", &Keys::back, {'S'}},
-               {"STRAFE_LEFT", &Keys::left, {'A'}},
-               {"STRAFE_RIGHT", &Keys::right, {'D'}},
-               {"TURN_LEFT", &Keys::turn_left, {VK_LEFT}},
-               {"TURN_RIGHT", &Keys::turn_right, {VK_RIGHT}},
-               {"LOOK_UP", &Keys::look_up, {VK_UP}},
-               {"LOOK_DOWN", &Keys::look_down, {VK_DOWN}},
-               {"CENTER_LOOK", &Keys::center, {VK_END}},
-               {"FIRE1", &Keys::fire, {VK_LBUTTON}},
-               {"FIRE2", &Keys::rockets, {VK_RBUTTON}},
-               {"STOMP", &Keys::stomp, {'F'}},
-               {"SWITCH_WEAPON", &Keys::switch_weapon, {'C'}},
-               {"VIEW", &Keys::view, {}},
-               {"JUMP", &Keys::jump, {'E'}}} {
-    std::istringstream in(ini);
-    std::set<const Action*> read;
+bool is_key_name(const std::string& name) {
+    return code_of(name) != 0;
+}
+
+std::vector<Binding> key_bindings(const std::string& ini) {
+    const IniValues values = ini_values(ini);
+    std::vector<Binding> bindings;
+    for (const Known& action : kActions) {
+        Binding binding = {action.name, {}};
+        bool said = false;
+        for (const char* number : {"_1", "_2", "_3"}) {
+            const auto found = values.find(binding.action + number);
+            if (found == values.end()) continue;
+            said = true;
+            if (is_key_name(found->second)) binding.keys.push_back(found->second);
+        }
+        if (!said && *action.key) binding.keys.push_back(action.key);
+        bindings.push_back(std::move(binding));
+    }
+    return bindings;
+}
+
+Controls::Controls(const std::string& ini, bool modern) {
+    const IniValues values = ini_values(ini);
     bool inverted = false;
-    for (std::string line; std::getline(in, line);) {
-        const size_t equals = line.find('=');
-        if (equals == std::string::npos) continue;
-        const std::string name = line.substr(0, equals);
-        std::string value = line.substr(equals + 1);
-        while (!value.empty() && (value.back() == '\r' || value.back() == ' ')) value.pop_back();
+    for (const auto& [name, value] : values) {
         if (name == "Invert Mouse") inverted = value != "0";
         if (name == "Fly Mode") first_person_ = value == "3";
         if (name == "Mouse Sensitivity") sensitivity_ = 0.25f * static_cast<float>(std::atof(value.c_str()));
-        for (Action& action : actions_) {
-            // NAME_1, NAME_2, NAME_3: what the file says replaces the default.
-            if (name.size() != std::string(action.name).size() + 2 ||
-                name.rfind(std::string(action.name) + "_", 0) != 0)
-                continue;
-            if (read.insert(&action).second) action.codes.clear();
-            if (const int code = code_of(value)) action.codes.push_back(code);
-        }
+    }
+    const std::vector<Binding> bindings = key_bindings(ini);
+    for (size_t i = 0; i < bindings.size(); ++i) {
+        Action action = {kActions[i].held, {}};
+        for (const std::string& key : bindings[i].keys) action.codes.push_back(code_of(key));
+        actions_.push_back(std::move(action));
     }
     up_ = modern != inverted;
     modern_ = modern;

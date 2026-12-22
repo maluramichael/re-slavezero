@@ -33,6 +33,7 @@ The main menu works, and the first mission runs from its start through the level
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
 - higher resolutions: by default the 3D view is drawn as large as the picture is shown, or at a size chosen on the video page; HUD and menus are stretched to match. The picture stays 4:3
 - the brightness of the original: the `Gamma` value of `szOptions.ini` goes over the whole picture, as the original's display ramp did
+- a launcher, `re-slavezero-launcher.exe`, with a control for every setting, key and command line switch
 - `-shot` to write a frame to a file without showing a window
 - notes on the file formats, the missions and a plan up to the end of the first mission
 
@@ -63,7 +64,7 @@ uv run --no-project python -I tools/build.py
 ```
 
 The first command needs 7-Zip and unpacks the game data to `.local/game`. The second builds
-`.local/build/bin/Release/slavezero.exe` and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
+`.local/build/bin/Release/slavezero.exe` with the launcher `re-slavezero-launcher.exe` next to it and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
 
 ```
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
@@ -71,6 +72,12 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
               [-skipintro] [-res <width>x<height>]
 ```
+
+### Launcher
+
+`re-slavezero-launcher.exe` shows every setting, key and command line switch on four pages (Game, Video, Controls, Developer), shows its version and starts the game with what was chosen. The game folder is the one with `Data` and `Missions`; `-data` or "Browse..." names it. "Play" and "Save" write what was changed to `slavezero.ini` next to the program, where the game's own options menu keeps its settings too. The launcher remembers the game folder and the renderer; every other switch is for one start. Keys changed here win over those of `szOptions.ini`, which stays as it is.
+
+It can be driven without a mouse: `-data <folder>`, `-set <id>=<value>` (the key or switch a control stands for, such as `-set "Music On=0"` or `-set -res=1600x1200`), `-save`, `-play`, `-tab <0..3>`, `-shot <bmp>` (a picture of the window), `-background`, `-quit`.
 
 In the menu the mouse or the arrow keys select (left and right change a value on the options pages), Tab moves between the buttons of a list, Enter or a click activates, Esc goes back.
 
@@ -90,6 +97,7 @@ The options menu sets the resolution under Video: "auto" draws the picture as la
 |---|---|
 | `engine/` | readers for the game files, renderers, scene, player and camera, fighting and HUD, menu, window |
 | `app/` | the program and its command line |
+| `launcher/` | the launcher: its controls without a window (`model`) and the window |
 | `tests/` | tests, some of them need the game data |
 | `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |
 | `docs/` | notes on the game and the engine |

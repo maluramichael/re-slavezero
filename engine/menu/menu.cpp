@@ -17,7 +17,7 @@ namespace {
 // The camera looks along +x at 90 degrees: 32 pixels per unit at the distance of the entries.
 constexpr float kPixelsPerUnit = 32.0f;
 // The heights the video page offers, 4:3 each; 0: as large as the picture is shown.
-constexpr int kLines[] = {0, 480, 600, 768, 960, 1200, 1440};
+
 constexpr float kMiddleX = Menu::kWidth / 2.0f, kMiddleY = Menu::kHeight / 2.0f;
 // Screen pixels per texel of an entry.
 constexpr float kEntryX = 0.625f, kEntryY = 0.625f * 4 / 3;
@@ -482,11 +482,11 @@ void Menu::change(int by, bool wrap) {
         const int now = settings_.resolution;
         int next = now;
         if (by > 0) {
-            const int* above = std::upper_bound(std::begin(kLines), std::end(kLines), now);
-            next = above != std::end(kLines) ? *above : wrap ? kLines[0] : now;
+            const int* above = std::upper_bound(std::begin(kResolutions), std::end(kResolutions), now);
+            next = above != std::end(kResolutions) ? *above : wrap ? kResolutions[0] : now;
         } else {
-            const int* below = std::lower_bound(std::begin(kLines), std::end(kLines), now);
-            if (below != std::begin(kLines)) next = below[-1];
+            const int* below = std::lower_bound(std::begin(kResolutions), std::end(kResolutions), now);
+            if (below != std::begin(kResolutions)) next = below[-1];
         }
         settings_.resolution = next;
     } else if (bool* flag = flag_of(entry)) {

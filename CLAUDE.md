@@ -29,6 +29,7 @@ Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-
 | Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
 | Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |
 | Menü | `engine/menu/`, Maße in `docs/exploration.md` |
+| Launcher | `launcher/`; neuer Schalter oder neue Einstellung bekommt im selben Commit eine Zeile in `launcher/model.cpp` |
 | Container prüfen | `tools/formats.py` |
 | Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |
 | Bauen und testen | `uv run --no-project python -I tools/build.py [--no-test] [Testname]` |

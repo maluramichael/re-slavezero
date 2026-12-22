@@ -10,24 +10,55 @@
 namespace sz {
 namespace {
 
-std::string read_all(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+// `line` without its end as "key=value"; false: it is none.
+bool split(std::string line, std::string& key, std::string& value) {
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    const size_t equals = line.find('=');
+    if (equals == std::string::npos) return false;
+    key = line.substr(0, equals);
+    value = line.substr(equals + 1);
+    return true;
 }
 
 }  // namespace
+
+IniValues ini_values(const std::string& text) {
+    IniValues values;
+    std::istringstream in(text);
+    std::string key, value;
+    for (std::string line; std::getline(in, line);)
+        if (split(line, key, value)) values[key] = value;
+    return values;
+}
+
+std::string with_values(const std::string& text, const IniValues& values) {
+    std::string out, key, value;
+    IniValues missing = values;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto found = split(line, key, value) ? values.find(key) : values.end();
+        if (found != values.end()) {
+            line = key + "=" + found->second;
+            missing.erase(key);
+        }
+        out += line + "\r\n";
+    }
+    for (const auto& [name, added] : missing) out.append(name).append("=").append(added).append("\r\n");
+    return out;
+}
+
+std::string file_text(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
 
 Settings Settings::read(const std::string& text) {
     return read(text, Settings());
 }
 
 Settings Settings::read(const std::string& text, Settings out) {
-    std::istringstream in(text);
-    for (std::string line; std::getline(in, line);) {
-        const size_t equals = line.find('=');
-        if (equals == std::string::npos) continue;
-        std::string key = line.substr(0, equals), value = line.substr(equals + 1);
-        while (!value.empty() && (value.back() == '\r' || value.back() == ' ')) value.pop_back();
+    for (const auto& [key, value] : ini_values(text)) {
         const bool on = std::atof(value.c_str()) != 0;
         const float number = static_cast<float>(std::atof(value.c_str()));
         if (key == "Audio On") out.audio = on;
@@ -48,7 +79,7 @@ Settings Settings::read(const std::string& text, Settings out) {
 }
 
 std::string options_text(const std::string& game, const std::string& own) {
-    return read_all(game + "/szOptions.ini") + "\r\n" + (own.empty() ? std::string() : read_all(own));
+    return file_text(game + "/szOptions.ini") + "\r\n" + (own.empty() ? std::string() : file_text(own));
 }
 
 Settings Settings::load(const std::string& game, const std::string& own) {
@@ -67,8 +98,9 @@ std::string Settings::text() const {
 }
 
 bool Settings::save(const std::string& own) const {
+    const std::string old = file_text(own);
     std::ofstream out(own, std::ios::binary);
-    out << text();
+    out << (old.empty() ? text() : with_values(old, ini_values(text())));
     return static_cast<bool>(out);
 }
 

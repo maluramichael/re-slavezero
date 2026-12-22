@@ -8,6 +8,17 @@
 
 namespace sz {
 
+// An action of [Controls] with the names of the keys that do it: LEFT_MOUSE, SPACE, W ...
+struct Binding {
+    std::string action;
+    std::vector<std::string> keys;
+};
+
+// Every action of the game: what `ini` says as NAME_1, NAME_2, NAME_3, else the original's default.
+std::vector<Binding> key_bindings(const std::string& ini);
+// The file knows a key of this name.
+bool is_key_name(const std::string& name);
+
 class Controls {
 public:
     // `ini` is the text of szOptions.ini, empty: the original's defaults. `modern` adds space for jumping and looks up
@@ -26,7 +37,6 @@ public:
 
 private:
     struct Action {
-        const char* name;
         bool Keys::* held;
         std::vector<int> codes;
     };

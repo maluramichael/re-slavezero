@@ -1,9 +1,21 @@
 // What the options menu changes. The original keeps these in szOptions.ini; the engine leaves that file alone and
 // writes its own, slavezero.ini, which is read after it and wins (same key names, plus the engine's own).
 #pragma once
+#include <map>
 #include <string>
 
 namespace sz {
+
+// The values of every `key=value` line of an ini text; section headers do not matter, a later line wins.
+using IniValues = std::map<std::string, std::string>;
+IniValues ini_values(const std::string& text);
+// `text` with these values: a line with one of the keys gets the new one, keys it lacks are added at its end.
+std::string with_values(const std::string& text, const IniValues& values);
+// The file's content, empty when there is none.
+std::string file_text(const std::string& path);
+
+// The heights "Resolution" offers, 0: auto.
+constexpr int kResolutions[] = {0, 480, 600, 768, 960, 1200, 1440};
 
 struct Settings {
     // [Audio]
@@ -26,8 +38,9 @@ struct Settings {
     static Settings read(const std::string& text, Settings from);
     // The files of a game folder: szOptions.ini, then `own` (a path, may be missing).
     static Settings load(const std::string& game, const std::string& own);
-    // The text for `own`.
+    // Every setting as lines of an ini file.
     std::string text() const;
+    // Writes them to `own`; what else stands there (key bindings) stays.
     bool save(const std::string& own) const;
 };
 

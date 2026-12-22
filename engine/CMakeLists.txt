@@ -32,6 +32,7 @@ add_library(slavezero_engine STATIC
   gfx/renderer.cpp
   gfx/soft_renderer.cpp
   menu/menu.cpp
+  platform/bmp.cpp
   platform/speaker.cpp
   platform/window.cpp
   scene/scene.cpp)

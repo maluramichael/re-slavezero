@@ -11,6 +11,7 @@ a free camera (`-level <mission> -camera x,y,z,yaw,pitch`).
 Dependencies point downwards only.
 
 ```
+launcher       settings and switches as controls; starts app as a program of its own
 app            command line, wiring, main loop
   menu         the main menu and the menu of a mission, composed in memory
   game         the player, its camera and keys, what stops it, the fighting, the HUD, the autopilot
@@ -36,6 +37,7 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | Win32 window, its mouse and key messages, background mode (`SLAVEZERO_BACKGROUND`); `speaker`: `waveOut` on its own thread, silent in background mode |
 | `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]` |
+| `launcher` | `re-slavezero-launcher.exe`: `model` holds one row per setting, key action and command line switch (what is shown, written to `slavezero.ini` and passed on), tested without a window; `launcher.cpp` is the Win32 window. `test_launcher.cpp` reads `app/main.cpp` and `settings.cpp` and fails when a switch or setting has no row |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
 
 ## A mission step
@@ -85,7 +87,7 @@ everywhere.
 
 | I want to | Look at |
 |---|---|
-| add a command line switch | `app/main.cpp`, `parse` |
+| add a command line switch or a setting | `app/main.cpp`, `parse`, or `engine/game/settings.cpp`, and in the same commit its row in `launcher/model.cpp` |
 | change how the mech moves | `engine/game/zplayer.cpp`, tested by `tests/test_player.cpp` |
 | change how enemies or weapons behave | `engine/game/battle.cpp`, tested by `tests/test_battle.cpp` |
 | change what sets enemies off | `engine/game/messages.cpp` and the script's module, tested by `tests/test_battle.cpp` |
