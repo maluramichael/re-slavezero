@@ -6,6 +6,8 @@
 
 namespace sz {
 
+constexpr int kRainLoop = 3;  // Noise::loop of the rain; Battle has 1, 2 and those from 100 on
+
 struct Noise {
     std::string name;  // of the sound, as the game's tables have it
     Vec3 at;

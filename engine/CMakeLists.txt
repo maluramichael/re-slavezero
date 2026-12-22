@@ -33,6 +33,7 @@ add_library(slavezero_engine STATIC
   menu/menu.cpp
   platform/bmp.cpp
   platform/input.cpp
+  scene/rain.cpp
   scene/scene.cpp)
 target_include_directories(slavezero_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(slavezero_engine PRIVATE ${SLAVEZERO_WARNINGS})

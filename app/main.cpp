@@ -317,12 +317,13 @@ struct Stage {
         return [this](const std::string& name) { return scene.model(name); };
     }
 
-    // What is to be seen of the explosions, for this camera.
-    void flash(const sz::Camera& camera) {
+    // What is to be seen of the explosions and the rain, for this camera; the drops `share` of the way through a step.
+    void flash(const sz::Camera& camera, float share) {
         std::vector<sz::Puff> puffs;
         for (const sz::Blast& mark : battle.marks()) explosions.puffs(mark, camera, models(), puffs);
         for (const sz::Blast& blast : battle.blasts()) explosions.puffs(blast, camera, models(), puffs);
         for (const sz::Streak& streak : battle.streaks()) explosions.puffs(streak, camera, models(), puffs);
+        scene.raindrops(share, puffs);
         scene.puffs(puffs);
     }
 
@@ -551,22 +552,23 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         for (const uint32_t number : out) stage.scene.hear(number, sz::ticks() * 0.001);  // the clock of draw_frame()
         return out;
     };
-    const auto sound = [&](std::vector<sz::Noise> noises) {
-        const sz::Camera ear = stage.battle.view(world, player, player.position());
-        const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
-        if (const char* thunder = stage.scene.thunder(sz::ticks() * 0.001)) noises.push_back({thunder, {}, true});
-        soundscape.duck(stage.battle.fma().running());
-        soundscape.step(ear.position, ear.right, numbers, noises);
-    };
-    size_t alive = stage.battle.alive();
-    bool dead = false;
-    int ended = 0;  // steps since the screen after a mission came up
     // The screen after a mission: after a victory, or a failure that is not the player's death (that one has the words
     // of zPlayer on it, and fire leaves it).
     const auto over = [&] {
         return stage.battle.outcome() == sz::Outcome::Won ||
                (stage.battle.outcome() == sz::Outcome::Lost && !stage.battle.dead());
     };
+    const auto sound = [&](std::vector<sz::Noise> noises) {
+        const sz::Camera ear = stage.battle.view(world, player, player.position());
+        const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
+        stage.scene.weather_noises(sz::ticks() * 0.001, noises);
+        if (!over()) stage.scene.rainfall(ear);
+        soundscape.duck(stage.battle.fma().running());
+        soundscape.step(ear.position, ear.right, numbers, noises);
+    };
+    size_t alive = stage.battle.alive();
+    bool dead = false;
+    int ended = 0;  // steps since the screen after a mission came up
     const auto left = [&] {
         return !stage.battle.next_level().empty() || (stage.battle.outcome() == sz::Outcome::Lost && !over());
     };
@@ -634,6 +636,9 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     }
     // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it.
     soundscape.catch_up(new_numbers());
+    // Rain that began meanwhile has been falling for a while.
+    for (int i = 0; i < 600 && stage.scene.rain().on(); ++i)
+        stage.scene.rainfall(stage.battle.view(world, player, player.position()));
     sz::Image overlay;
     const auto draw = [&](float share, sz::Image* capture, const sz::Image* menu_over = nullptr) {
         const sz::Vec3 &now = player.position(),
@@ -651,7 +656,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             stage.hud.draw_events(overlay, stage.battle);
         }
         const sz::Camera camera = stage.battle.view(world, player, at);
-        stage.flash(camera);
+        stage.flash(camera, share);
         // Between two scenes of the intro there is nothing to see.
         return draw_frame(renderer, intro && !watching ? nullptr : &stage.scene, camera,
                           menu_over ? menu_over : &overlay, capture);

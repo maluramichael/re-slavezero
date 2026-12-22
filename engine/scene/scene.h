@@ -7,7 +7,9 @@
 
 #include "assets/level.h"
 #include "assets/menu_data.h"
+#include "audio/noise.h"
 #include "gfx/renderer.h"
+#include "scene/rain.h"
 
 namespace sz {
 
@@ -42,7 +44,8 @@ struct Puff {
     const Model* model = nullptr;  // handed to Scene::load() before upload()
     Matrix place;
     float opacity = 1;
-    int frame = 0;  // of its textures
+    int frame = 0;        // of its textures
+    uint8_t light = 255;  // 255: it glows by itself
 };
 
 class Scene {
@@ -112,12 +115,21 @@ public:
     const Instance* find(const std::string& name) const;
     size_t faces() const { return faces_.size(); }
     // A number of the level, at `seconds` on the clock of draw(): the weather object that waits for it switches the
-    // thunderstorm on or off.
+    // thunderstorm or the rain on or off.
     void hear(uint32_t number, double seconds);
     // The sound of the thunder, if a flash has begun since the last call. nullptr: none.
     const char* thunder(double seconds);
     // nullptr: no thunderstorm now.
     const Lightning* lightning() const { return lightning_.most > 0 ? &lightning_ : nullptr; }
+    // Adds what the weather sounds like in this step: thunder() and, while it rains, the rain.
+    void weather_noises(double seconds, std::vector<Noise>& out);
+    const Rain& rain() const { return rain_; }
+    // The drops fall for a step (1/30 s) through what the camera sees.
+    void rainfall(const Camera& camera) { rain_.step(camera); }
+    // The drops for puffs(), `share` of the way through the step.
+    void raindrops(float share, std::vector<Puff>& out) const {
+        if (raindrop_) rain_.puffs(*raindrop_, share, out);
+    }
     // Names of placed templates that no file holds; their objects are missing in the picture.
     const std::vector<std::string>& missing() const { return missing_; }
     // Walls and floors, three corners per triangle, hidden ones included, what moves left out.
@@ -178,7 +190,15 @@ private:
     std::vector<Actor> actors_;
     std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
     size_t level_faces_ = 0, level_points_ = 0;  // without the puffs
-    std::map<uint32_t, Lightning> weather_;      // what the weather object of each number makes of the storm
+    // What a weather object makes of the storm and of the rain when its number comes.
+    struct Weather {
+        bool storms = false, rains = false;  // false: leaves it as it is
+        Lightning lightning;
+        RainSetting rain;  // no drops: it stops
+    };
+    std::multimap<uint32_t, Weather> weather_;  // by number, several may wait for the same one
+    Rain rain_;
+    const Model* raindrop_ = nullptr;  // only where it may rain
     Lightning lightning_;
     double storm_since_ = 0;          // seconds on the clock of draw()
     uint32_t thundered_ = 0;          // the last flash that had its thunder

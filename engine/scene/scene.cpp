@@ -291,6 +291,37 @@ struct Scene::Loader {
         scene.moving_things_.push_back(std::move(thing));
     }
 
+    static float number(const Instance& instance, size_t index) {
+        const uint32_t bits = word(instance, index);
+        float out;
+        std::memcpy(&out, &bits, 4);
+        return out;
+    }
+
+    // A weather object acts when its own number (word 0) comes. Word 1 turns the rain on (0) or off (1), anything else
+    // leaves it; words 2 to 6 say how it falls. Word 13 does the same for the lightning; then come its pattern and, in
+    // words 16 and 17, the least and most seconds between two flashes.
+    void add_weather(const Instance& instance) {
+        Weather weather;
+        weather.rains = word(instance, 1) <= 1;
+        if (word(instance, 1) == 0) {
+            // Within the limits of the original.
+            weather.rain.drops = std::clamp(static_cast<int>(word(instance, 2)), 5, 500);
+            weather.rain.more = std::clamp(static_cast<int>(word(instance, 3)), 1, 100);
+            weather.rain.from = std::clamp(number(instance, 4), 10.0f, 200.0f);
+            weather.rain.to = std::clamp(number(instance, 5), 201.0f, 2000.0f);
+            weather.rain.fall = std::clamp(number(instance, 6), 10.0f, 60.0f);
+            scene.raindrop_ = find("e_raindrop");
+        }
+        weather.storms = word(instance, 13) <= 1;
+        if (word(instance, 13) == 0) {
+            weather.lightning.least = number(instance, 16);
+            weather.lightning.most = number(instance, 17);
+            weather.lightning.pattern = static_cast<int>(std::min(word(instance, 14), 4u));
+        }
+        scene.weather_.emplace(word(instance, 0), weather);
+    }
+
     void add(const Region& region, bool sky) {
         // What stands for a building is not placed by itself.
         std::map<const Instance*, Twins> buildings;
@@ -304,19 +335,7 @@ struct Scene::Loader {
             if (moves && moves(instance)) taken.insert(of.stand);
         }
         for (const Instance& instance : region.instances) {
-            // A weather object acts when its own number (word 0) comes. Word 13 turns lightning on (0) or off (1),
-            // anything else leaves it; then come the pattern and, in words 16 and 17, the least and most seconds
-            // between two flashes.
-            if (instance.script == "zweather" && instance.properties.size() >= 72 && word(instance, 13) <= 1) {
-                Lightning storm;
-                if (word(instance, 13) == 0) {
-                    const uint32_t least = word(instance, 16), most = word(instance, 17);
-                    std::memcpy(&storm.least, &least, 4);
-                    std::memcpy(&storm.most, &most, 4);
-                    storm.pattern = static_cast<int>(std::min(word(instance, 14), 4u));
-                }
-                scene.weather_[word(instance, 0)] = storm;
-            }
+            if (instance.script == "zweather" && instance.properties.size() >= 72) add_weather(instance);
             scene.instances_.push_back(instance);
             if (taken.count(&instance)) continue;
             // What a camera scene moves is an actor, at its own place until then.
@@ -388,6 +407,7 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
     loader.cast.erase("");
     for (const auto& region_read : regions) loader.add(region_read.first, region_read.second);
     if (regions.empty()) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
+    if (raindrop_) load(*raindrop_);
 }
 
 Scene::~Scene() = default;
@@ -654,8 +674,8 @@ void Scene::puffs(const std::vector<Puff>& list) {
             }
             face.hidden = false;
             face.two_sided = true;
-            face.shaded = false;  // it glows by itself
-            face.surface.shade = Surface{}.shade;
+            face.shaded = false;  // no lightning on it
+            face.surface.shade = 0x010101u * puff.light;
             face.surface.blend = Blend::Alpha;
             face.surface.depth = Depth::Test;
             face.opacity = puff.opacity;
@@ -747,12 +767,27 @@ const char* Scene::thunder(double seconds) {
 }
 
 void Scene::hear(uint32_t number, double seconds) {
-    const auto found = weather_.find(number);
-    if (found == weather_.end()) return;
-    // ponytail: the last one wins; in the original an earlier storm would go on flashing beside it.
-    lightning_ = found->second;
-    storm_since_ = seconds;
-    thundered_ = 0;
+    const auto found = weather_.equal_range(number);
+    for (auto it = found.first; it != found.second; ++it) {
+        const Weather& weather = it->second;
+        if (weather.rains) {
+            if (weather.rain.drops > 0)
+                rain_.start(weather.rain);
+            else
+                rain_.stop();
+        }
+        if (!weather.storms) continue;
+        // ponytail: the last one wins; in the original an earlier storm would go on flashing beside it.
+        lightning_ = weather.lightning;
+        storm_since_ = seconds;
+        thundered_ = 0;
+    }
+}
+
+void Scene::weather_noises(double seconds, std::vector<Noise>& out) {
+    if (const char* clap = thunder(seconds)) out.push_back({clap, {}, true});
+    // "Rain Sound" of zWeather in SlaveZero.dat, the same name in the script.
+    if (rain_.on()) out.push_back({"e_rain_ambient_01", {}, true, kRainLoop});
 }
 
 void Scene::upload(Renderer& renderer) {

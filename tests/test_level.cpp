@@ -371,6 +371,94 @@ RE_TEST_DATA(level_m14_a_thunder_with_each_flash) {
     check(!scene.thunder(10 + 2 * 3600.0 + 1.5), "thunder for a flash long gone");
 }
 
+// The drops fall where the camera looks, wherever it turns, and run out when the rain stops.
+RE_TEST(level_rain_falls_where_the_camera_looks) {
+    sz::RainSetting setting;
+    setting.drops = 100;
+    setting.more = 10;
+    setting.from = 10;
+    setting.to = 400;
+    setting.fall = 35;
+    sz::Rain rain;
+    const sz::Model model;
+    const auto seen = [&](const sz::Camera& camera) {
+        std::vector<sz::Puff> drops;
+        rain.puffs(model, 1, drops);
+        size_t out = 0;
+        for (const sz::Puff& drop : drops) {
+            const float* m = drop.place.m;
+            const sz::Vec3 to = {m[12] - camera.position.x, m[13] - camera.position.y, m[14] - camera.position.z};
+            const auto along = [&](const sz::Vec3& axis) { return to.x * axis.x + to.y * axis.y + to.z * axis.z; };
+            const float ahead = along(camera.forward);
+            if (ahead > 0 && std::abs(along(camera.right)) <= ahead * 1.21f) ++out;
+        }
+        return out;
+    };
+    rain.step(sz::camera_at({}, 0, 0));
+    check(rain.drops() == 0, "drops before it rains");
+    rain.start(setting);
+    const sz::Camera ahead = sz::camera_at({1000, 2000, 300}, 30, 0), behind = sz::camera_at({1000, 2000, 300}, 210, 0);
+    for (int i = 0; i < 9; ++i) rain.step(ahead);
+    check(rain.drops() == 90, std::to_string(rain.drops()) + " drops after 9 steps");
+    for (int i = 0; i < 300; ++i) {
+        rain.step(ahead);
+        if (rain.drops() > 100) return check(false, "too many drops");
+    }
+    check(seen(ahead) >= 80, std::to_string(seen(ahead)) + " drops in view");
+    std::vector<sz::Puff> before, after;
+    rain.puffs(model, 0, before);
+    rain.puffs(model, 1, after);
+    const float fallen = before.at(0).place.m[14] - after.at(0).place.m[14];
+    check(fallen >= 28 && fallen <= 42, "a drop falls " + std::to_string(fallen) + " in a step");
+    rain.step(behind);
+    check(seen(behind) >= 80, std::to_string(seen(behind)) + " drops in view after turning round");
+    rain.stop();
+    check(!rain.on(), "still raining");
+    for (int i = 0; i < 100; ++i) rain.step(behind);
+    check(rain.drops() == 0, std::to_string(rain.drops()) + " drops long after the rain");
+}
+
+// The start of m03_a and m14_a switches the rain on, number 161 of m03_a off again. The first mission has none.
+RE_TEST_DATA(level_weather_objects_switch_the_rain) {
+    sz::Scene dry(game_dir, "m01_a");
+    for (const uint32_t number : numbers_at(dry, "player_start_1")) dry.hear(number, 0);
+    check(!dry.rain().on(), "rain in m01_a");
+    for (const char* mission : {"m03_a", "m14_a"}) {
+        sz::Scene scene(game_dir, mission);
+        check(!scene.rain().on(), std::string(mission) + ": rain before anything has happened");
+        for (const uint32_t number : numbers_at(scene, "player_start_1")) scene.hear(number, 0);
+        check(scene.rain().on(), std::string(mission) + ": no rain at the start");
+        Recorder empty;
+        scene.upload(empty);
+        const sz::Camera camera = sz::camera_at(scene.middle(), 0, 0);
+        const size_t faces = scene.faces();
+        for (int i = 0; i < 60; ++i) scene.rainfall(camera);
+        std::vector<sz::Puff> drops;
+        scene.raindrops(1, drops);
+        // Seen from the front: its triangle has a width across the view.
+        const sz::Model& drop = scene.model("e_raindrop")->children.empty() ? *scene.model("e_raindrop")
+                                                                            : scene.model("e_raindrop")->children[0];
+        float left = 0, right = 0;
+        for (const sz::Vec3& corner : drop.vertices) {
+            const float* m = drops.at(0).place.m;
+            const float x = corner.x * m[0] + corner.y * m[4], y = corner.x * m[1] + corner.y * m[5];
+            const float across = x * camera.right.x + y * camera.right.y;
+            left = std::min(left, across);
+            right = std::max(right, across);
+        }
+        check(right - left > 0.5f, std::string(mission) + ": a drop " + std::to_string(right - left) + " wide");
+        scene.puffs(drops);
+        check(drops.size() >= 10 && scene.faces() == faces + drops.size(),
+              std::string(mission) + ": " + std::to_string(drops.size()) + " drops drawn");
+    }
+    sz::Scene scene(game_dir, "m03_a");
+    scene.hear(4100, 0);
+    scene.hear(5900, 0);  // leaves the rain as it is
+    check(scene.rain().on(), "rain stopped by an object that leaves it");
+    scene.hear(161, 0);
+    check(!scene.rain().on(), "rain after it was switched off");
+}
+
 // The textures bring their smaller levels along: windows seen at a flat angle stop flickering.
 RE_TEST_DATA(level_textures_have_smaller_levels) {
     sz::Scene scene(game_dir, "m01_a");

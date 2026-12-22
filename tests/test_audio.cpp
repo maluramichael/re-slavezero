@@ -188,3 +188,30 @@ RE_TEST_DATA(audio_level) {
     behind.play_first();
     check(behind.music() == "amb2mix", "menu music: " + behind.music());
 }
+
+// The loop of the rain starts once and plays until the rain is switched off.
+RE_TEST_DATA(audio_rain_plays_until_it_is_switched_off) {
+    sz::Audio audio(game_dir);
+    sz::Scene scene(game_dir, "m03_a");
+    check(audio.sound("e_rain_ambient_01") != nullptr, "no sound of rain");
+    sz::Soundscape level(audio, {}, [&](const std::string& name) { return scene.find(name); });
+    std::vector<int16_t> mixed(2 * sz::Mixer::kRate / 30);
+    const auto run = [&](int steps) {
+        const size_t before = audio.mixer().heard();
+        for (int i = 0; i < steps; ++i) {
+            std::vector<sz::Noise> noises;
+            scene.weather_noises(i / 30.0, noises);
+            level.step({}, {1, 0, 0}, {}, noises);
+            audio.mixer().mix(mixed.data(), mixed.size() / 2);
+        }
+        return static_cast<double>(audio.mixer().heard() - before) / sz::Mixer::kRate;
+    };
+    check(run(30) == 0, "a sound before the rain");
+    scene.hear(4100, 0);
+    const double heard = run(600);
+    check(heard > 19 && audio.mixer().voices() == 1,
+          std::to_string(heard) + " of 20 s, voices: " + std::to_string(audio.mixer().voices()));
+    scene.hear(161, 0);
+    run(1);
+    check(audio.mixer().voices() == 0, "it plays on after the rain");
+}
