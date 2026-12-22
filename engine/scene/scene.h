@@ -68,7 +68,7 @@ public:
     void hide(int actor);
     // pose() as an actor of a camera scene says, `own` for one that names no animation: without the parts it hides,
     // with its textures and its light.
-    void act(int actor, const FmaPose& played, const std::string& own);
+    void act(int actor, const FmaPose& played, const std::string& own, const Overlay& over = {});
     // How many faces of the actor the next draw() looks at.
     size_t shown(int actor) const;
     // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
@@ -116,8 +116,11 @@ public:
     // The colour of the light map on the floor under `feet`, 0x00RRGGBB, as the original looks it up to light who
     // stands there; false: no lit floor below.
     bool floor_light(const Vec3& feet, uint32_t& color) const;
-    // Lights an actor with the colour of its floor, over the level's base light.
-    void light(int actor, uint32_t floor);
+    // Lights an actor with the colour of its floor, over the level's base light, and, unless `camera` is false, with
+    // the white light left of the camera.
+    void light(int actor, uint32_t floor, bool camera = true);
+    // Lights an actor with the lamps of the level until its next pose(), over the base light or what act() gave it.
+    void shine(int actor, const FmaPose& played);
     // The first placed object of this name, nullptr: none.
     const Instance* find(const std::string& name) const;
     size_t faces() const { return faces_.size(); }
@@ -160,11 +163,12 @@ private:
         bool two_sided, sky, hidden;
         bool shaded;                     // without light map and not full bright
         bool camera_lit = false;         // the player's figure: a white light that stays left of the camera
+        bool lamp_lit = false;           // by the lamps of the level: what a camera scene moves
         uint32_t scroll = 0;             // instance flags that make the texture wander
         const Track* flicker = nullptr;  // opacity that loops by itself
         float opacity = 1;               // as the last pose() left it
         int frame = -1;                  // of its texture, -1: it runs with the clock
-        float share = 1;                 // of the opacity that texture and polygon leave: each can take half
+        float share = 1;                 // of the opacity that the polygon leaves: it can take half
         int lx, ly, width, height;       // of the light map in its page
     };
     struct Loader;
@@ -181,7 +185,8 @@ private:
         bool carried = false;                   // is held: no muzzle flashes
         bool stretches = false;                 // takes the scale keys without being held
         std::vector<std::string> hidden = {};   // parts that are not drawn, with all below them
-        size_t first_lamp = 0, lamps = 0;       // in lamps_
+        size_t first_lamp = 0, lamps = 0;       // in lamps_, those that flare
+        std::vector<Lamp> lights = {};          // that shine in it, as the last pose() left them
     };
 
     std::vector<Instance> instances_, moving_;
@@ -209,7 +214,13 @@ private:
         float strength;
     };
     std::vector<Shining> shining_;
-    int flare_image_ = -1;                       // first frame of e_lensflare in images_
+    int flare_image_ = -1;  // first frame of e_lensflare in images_
+    struct Fixed {          // a lamp that stands in the level
+        const Model* part;
+        Matrix place;
+        std::string animation;
+    };
+    std::vector<Fixed> lights_;
     std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
     size_t level_faces_ = 0, level_points_ = 0;  // without the puffs
     // What a weather object makes of the storm and of the rain when its number comes.

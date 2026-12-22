@@ -519,9 +519,10 @@ RE_TEST_DATA(level_floor_light_at_the_start_of_m01_a) {
 RE_TEST(level_lens_flare_of_a_lamp) {
     sz::Lamp lamp;
     lamp.flags = sz::kLampSpot | sz::kLampGlow | sz::kLampGhosts;
-    lamp.range = 400;
-    lamp.cone = 1;
-    lamp.color = {0.5f, 1, 0.5f};
+    lamp.far = 400;
+    lamp.power = 1;
+    lamp.outer = 1;
+    lamp.colour = {0.5f, 1, 0.5f};
     const sz::Camera camera = sz::camera_at({0, 0, 0}, 0, 0);
     // Its z axis points along x, away from the camera: that is the side the original sees it from.
     sz::Matrix place;
@@ -584,6 +585,38 @@ RE_TEST_DATA(level_m01_b_street_lamps_glow) {
     for (const sz::Instance& instance : played.placed()) known |= instance.name == "l_generator_02_flash";
     for (const sz::Instance& instance : played.moving()) target |= instance.name == "l_generator_02_flash";
     check(known && !target, "a lamp is no target");
+}
+
+// How the original lights a point: by the angle, falling off from near to far and at the rim of a cone.
+RE_TEST(level_lamp_light) {
+    sz::Model part;
+    part.lamp.flags = sz::kLampPoint;
+    part.lamp.near = 10;
+    part.lamp.far = 30;
+    part.lamp.power = 2;
+    part.lamp.colour = {1, 0.5f, 0};
+    part.tracks["blink"].length = 10;
+    part.tracks["blink"].fars = {{0, 0, 0, 30}, {10, 0, 0, 50}};
+    sz::Matrix place;
+    place.m[14] = 20;
+    const auto red = [](const sz::Lamp& lamp, const sz::Vec3& at, bool two_sided = false) {
+        return sz::lamp_light(lamp, at, {0, 0, 1}, two_sided).x;
+    };
+    const auto near_to = [](float a, float b) { return std::abs(a - b) < 0.001f; };
+    sz::Lamp lamp = sz::lamp_at(part, place, "", 0, true);
+    check(near_to(red(lamp, {0, 0, 12}), 2) && near_to(red(lamp, {0, 0, 0}), 1), "full up to near, half way half");
+    check(near_to(sz::lamp_light(lamp, {0, 0, 0}, {0, 0, 1}, false).y, 0.5f), "in its colour");
+    check(red(lamp, {0, 0, -11}) == 0, "nothing past far");
+    check(red(lamp, {0, 0, 30}) == 0 && red(lamp, {0, 0, 30}, true) > 0, "from behind only what has two sides");
+    lamp = sz::lamp_at(part, place, "blink", 10, false);
+    check(near_to(lamp.far, 50), "its keys change it");
+    lamp = sz::lamp_at(part, place, "", 0, true);
+    lamp.flags = sz::kLampSpot;
+    lamp.inner = 0.2f;
+    lamp.outer = 0.6f;
+    lamp.ahead = {0, 0, 1};
+    check(near_to(red(lamp, {0, 0, 0}), 1), "inside the cone");
+    check(red(lamp, {20, 0, 0}) == 0, "outside of it nothing");
 }
 
 RE_TEST_DATA(level_every_mission_builds) {

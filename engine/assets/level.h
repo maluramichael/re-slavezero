@@ -63,6 +63,20 @@ struct Track {
     std::vector<MoveKey> moves;
     std::vector<MoveKey> scales;  // only particles and flares use them here
     std::vector<Event> events;
+    // Of a lamp: its colour, its strength and the two ends of its reach.
+    std::vector<MoveKey> colours;
+    std::vector<FadeKey> powers, nears, fars;
+};
+
+// A lamp (record 121). It shines on what the camera scenes move, everything else has its light in the light maps. With
+// the flag for the glow (the light itself) or the ghosts (what the lens makes of it) it flares (scene/flare.h).
+constexpr uint32_t kLampPoint = 0x2, kLampSpot = 0x4, kLampGlow = 0x40, kLampGhosts = 0x80, kLampNotOnVertices = 0x100;
+struct Lamp {
+    uint32_t flags = 0;                  // 0: none
+    float near = 0, far = 0, power = 0;  // full light up to near, none from far on
+    Vec3 colour;                         // 0 to 1
+    float inner = 0, outer = 0;          // half angles of a spot's cone, radians
+    Vec3 at, ahead;                      // in the world; ahead: where a spot looks away from
 };
 
 // A ball of a model that stops the player, as vehicles have them.
@@ -71,16 +85,6 @@ struct Ball {
     float radius = 0;
 };
 
-// A lamp of a model (record 121). It lights nothing; what is seen of it is its flare in the lens (scene/flare.h).
-struct Lamp {
-    uint32_t flags = 0;
-    float range = 0;  // from further away there is no flare
-    float cone = 0;   // of a spot: how far from its axis it is seen, radians
-    Vec3 color;       // 0 to 1
-};
-// A spot shines down its z axis; the glow is the light itself, the ghosts are what the lens makes of it.
-constexpr uint32_t kLampSpot = 0x4, kLampGlow = 0x40, kLampGhosts = 0x80;
-
 struct Model {
     std::string name;
     Matrix matrix;                        // of a child: its place in the parent; of a whole template: not used
@@ -88,7 +92,7 @@ struct Model {
     std::vector<Corner> corners;
     std::vector<Polygon> polygons;
     std::vector<Ball> balls;
-    std::vector<Lamp> lamps;  // none or one: a lamp is a part of its own, without faces
+    Lamp lamp;  // of a part that is one, not placed yet
     std::vector<Model> children;
     std::map<std::string, Track> tracks;  // by animation name, lower case
     std::string first_animation;          // the one the file names first, the one an object without script plays
@@ -152,7 +156,7 @@ struct PartPose {
 // `time` ticks into the animation; beyond the end it starts over (`loop`) or stays.
 PartPose part_pose(const Model& part, const std::string& animation, float time, bool loop);
 // The place of the part in its parent.
-Matrix part_place(const Model& part, const PartPose& pose, float tilt = 0);
+Matrix part_place(const Model& part, const PartPose& pose, float tilt = 0, float side = 0);
 Matrix part_place(const Model& part, const std::string& animation, float time, bool loop);
 
 // The pose a change of animation comes from, and how much of the new one shows already, 1: all of it.
@@ -171,7 +175,8 @@ struct Overlay {
     // The parts named `chest` and `head` tip by `tilt` degrees about their own joints, positive up, on top of whatever
     // animation shows: the mech follows the view. As zPlayer.dll turns the matrices its torso and skull sit on.
     float tilt = 0;
-    std::string chest, head;
+    std::string chest, head;  // head empty: it stays as it is
+    float side = 0;           // and the chest turns by this to the left: at what a camera scene has it aim at
 };
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
 // Whether the overlay reaches `part`, `above` for its parent.
@@ -189,6 +194,11 @@ float track_opacity(const Track& track, float time);
 
 // The size `time` ticks into the animation of the track, by axis; 1 without keys.
 Vec3 track_scale(const Track& track, float time);
+
+// The lamp of this part at `world`, as its animation has it at `time`.
+Lamp lamp_at(const Model& part, const Matrix& world, const std::string& animation, float time, bool loop);
+// What it adds to the light at a point with this normal, 0: it does not reach it.
+Vec3 lamp_light(const Lamp& lamp, const Vec3& at, const Vec3& normal, bool two_sided);
 
 // How far the textures of an object with these flags have wandered `ticks` after the start: 0 to below 1, to be added
 // to the v of the file.

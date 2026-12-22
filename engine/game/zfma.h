@@ -40,6 +40,11 @@ struct FmaPose {
     std::vector<std::string> hidden;
     int frame = -1;
     float ambient = -1;
+    // What zPlayer does for them: the guns it was given, last one in hand, whether it holds a trigger, and the point it
+    // shoots at instead of straight ahead.
+    std::vector<std::string> guns;
+    bool fires = false, rockets = false, aims = false;
+    Vec3 aim;
 };
 
 class ZFma {
@@ -70,7 +75,7 @@ public:
 private:
     struct Part {  // a camera or an actor
         uint32_t scene = 0, number = 0;
-        std::string target;
+        std::string target, name;  // name: its own, "aim_at_<name>" of another actor means it
         const Model* model = nullptr;
         Matrix place;
     };

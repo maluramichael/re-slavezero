@@ -53,13 +53,45 @@ std::string name(const uint8_t* at, size_t size) {
 
 constexpr uint32_t kStatic = 100, kAnimated = 101;
 constexpr size_t kName = 32, kMatrix = 64, kPolygonSize = 40, kVertexSize = 24, kCornerSize = 12;
-constexpr size_t kBallSize = 20, kLampSize = 76;
+constexpr size_t kBallSize = 20, kLampSize = 140;
+constexpr size_t kMove = 40, kFade = 16;  // keys
+
+// `count` keys from `first` on of a record; without keys `first` holds anything.
+void check_keys(const Record& record, size_t size, size_t count, size_t first, const std::string& part) {
+    if (count && (first > record.size / size || count > record.size / size - first))
+        throw std::runtime_error("broken animation: " + part);
+}
+
+std::vector<MoveKey> move_keys(const Record& record, size_t count, size_t first, const std::string& part) {
+    check_keys(record, kMove, count, first, part);
+    std::vector<MoveKey> out;
+    for (size_t k = 0; k < count; ++k) {
+        const uint8_t* key = record.data + (first + k) * kMove;
+        out.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
+    }
+    return out;
+}
+
+std::vector<FadeKey> fade_keys(const Record& record, size_t count, size_t first, const std::string& part) {
+    check_keys(record, kFade, count, first, part);
+    std::vector<FadeKey> out;
+    for (size_t k = 0; k < count; ++k) {
+        const uint8_t* key = record.data + (first + k) * kFade;
+        out.push_back({f32(key), f32(key + 4), f32(key + 8), f32(key + 12)});
+    }
+    return out;
+}
+
+// The keys that change a lamp: colour, strength, near and far.
+struct LampKeys {
+    Record colours, powers, nears, fars;
+};
 
 // Record 104 names the animations of a part and says which keys of 105 (turns), 106 (moves) and 107 (scales) and
-// which events of 108 belong to each.
+// which events of 108 belong to each, and those of 109 (colour), 111 (strength), 114 (near) and 115 (far) of a lamp.
 void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& scales,
-                 const Record& events, const Record& fades, Model& out) {
-    constexpr size_t kEntry = 128, kTurn = 36, kMove = 40, kEvent = 68, kFade = 16;
+                 const Record& events, const Record& fades, const LampKeys& lamp, Model& out) {
+    constexpr size_t kEntry = 128, kTurn = 36, kEvent = 68;
     for (size_t i = 0; i + kEntry <= table.size; i += kEntry) {
         const uint8_t* at = table.data + i;
         Track track;
@@ -80,15 +112,7 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
             const uint8_t* key = moves.data + k * kMove;
             track.moves.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
         }
-        const size_t scale_count = u32(at + 56), scale_first = u32(at + 60);
-        if (scale_count) {  // as with the opacity: without keys `scale_first` holds anything
-            if (scale_first > scales.size / kMove || scale_count > scales.size / kMove - scale_first)
-                throw std::runtime_error("broken animation: " + out.name);
-            for (size_t k = scale_first; k < scale_first + scale_count; ++k) {
-                const uint8_t* key = scales.data + k * kMove;  // laid out as a move
-                track.scales.push_back({f32(key), vec3(key + 28), vec3(key + 4), vec3(key + 16)});
-            }
-        }
+        track.scales = move_keys(scales, u32(at + 56), u32(at + 60), out.name);
         const size_t event_count = u32(at + 80), event_first = u32(at + 84);
         if (event_first > events.size / kEvent || event_count > events.size / kEvent - event_first)
             throw std::runtime_error("broken animation: " + out.name);
@@ -96,14 +120,12 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
             const uint8_t* event = events.data + k * kEvent;
             track.events.push_back({f32(event), name(event + 4, kEvent - 4)});
         }
-        const size_t fade_count = u32(at + 72), fade_first = u32(at + 76);
-        if (fade_count) {  // a part without opacity keys has anything in `fade_first`
-            if (fade_first > fades.size / kFade || fade_count > fades.size / kFade - fade_first)
-                throw std::runtime_error("broken animation: " + out.name);
-            for (size_t k = fade_first; k < fade_first + fade_count; ++k) {
-                const uint8_t* key = fades.data + k * kFade;
-                track.fades.push_back({f32(key), f32(key + 4), f32(key + 8), f32(key + 12)});
-            }
+        track.fades = fade_keys(fades, u32(at + 72), u32(at + 76), out.name);
+        if (out.lamp.flags) {
+            track.colours = move_keys(lamp.colours, u32(at + 64), u32(at + 68), out.name);
+            track.powers = fade_keys(lamp.powers, u32(at + 88), u32(at + 92), out.name);
+            track.nears = fade_keys(lamp.nears, u32(at + 112), u32(at + 116), out.name);
+            track.fars = fade_keys(lamp.fars, u32(at + 120), u32(at + 124), out.name);
         }
         if (i == 0) out.first_animation = name(at, kName);
         out.tracks.emplace(name(at, kName), std::move(track));
@@ -115,6 +137,7 @@ Model model(const uint8_t* data, size_t size) {
     const uint8_t* textures = nullptr;
     size_t textures_size = 0;
     Record table, turns, moves, scales, events, fades;
+    LampKeys lamp;
     for (const Record& record : records(data, size)) {
         const uint8_t* at = record.data;
         if (record.type == kStatic || record.type == kAnimated) {
@@ -135,6 +158,23 @@ Model model(const uint8_t* data, size_t size) {
             events = record;
         } else if (record.type == 110) {
             fades = record;
+        } else if (record.type == 109) {
+            lamp.colours = record;
+        } else if (record.type == 111) {
+            lamp.powers = record;
+        } else if (record.type == 114) {
+            lamp.nears = record;
+        } else if (record.type == 115) {
+            lamp.fars = record;
+        } else if (record.type == 121 && record.size >= kLampSize) {
+            out.name = name(at, kName);  // a lamp has no record 102
+            out.lamp.flags = u32(at + 32);
+            out.lamp.near = f32(at + 36);
+            out.lamp.far = f32(at + 40);
+            out.lamp.power = f32(at + 52);
+            out.lamp.colour = vec3(at + 56);
+            out.lamp.inner = f32(at + 68);
+            out.lamp.outer = f32(at + 72);
         } else if (record.type == 116) {
             for (size_t i = 0; i + kBallSize <= record.size; i += kBallSize)
                 if (u32(at + i + 16) & 1) out.balls.push_back({vec3(at + i), f32(at + i + 12)});
@@ -155,11 +195,6 @@ Model model(const uint8_t* data, size_t size) {
         } else if (record.type == 119) {
             for (size_t i = 0; i + kCornerSize <= record.size; i += kCornerSize)
                 out.corners.push_back({f32(at + i), f32(at + i + 4), u32(at + i + 8)});
-        } else if (record.type == 121 && record.size >= kLampSize) {
-            // Its name stands here, there is no record 102.
-            out.name = name(at, kName);
-            out.lamps.push_back(
-                {u32(at + 32), f32(at + 40) * f32(at + 52), f32(at + 72), {f32(at + 56), f32(at + 60), f32(at + 64)}});
         } else if (record.type == 120) {
             textures = at;
             textures_size = record.size;
@@ -174,7 +209,7 @@ Model model(const uint8_t* data, size_t size) {
         if ((i + 1) * kName <= textures_size) polygon.texture = name(textures + i * kName, kName);
         if (polygon.texture.empty()) polygon.texture = "phoney64";  // as the original
     }
-    read_tracks(table, turns, moves, scales, events, fades, out);
+    read_tracks(table, turns, moves, scales, events, fades, lamp, out);
     return out;
 }
 
@@ -197,9 +232,8 @@ const Model* animated_part(const Model& model) {
     return nullptr;
 }
 
-float track_opacity(const Track& track, float time) {
-    const std::vector<FadeKey>& keys = track.fades;
-    if (keys.empty()) return 1;
+static float curve(const std::vector<FadeKey>& keys, float time, float otherwise) {
+    if (keys.empty()) return otherwise;
     size_t next = 0;
     while (next < keys.size() && keys[next].time < time) ++next;
     if (next == 0) return std::max(keys.front().value, 0.0f);
@@ -209,6 +243,10 @@ float track_opacity(const Track& track, float time) {
     const float value =
         (2 * t3 - 3 * t2 + 1) * a.value + (3 * t2 - 2 * t3) * b.value + (t3 - 2 * t2 + t) * a.out + (t3 - t2) * b.in;
     return std::max(value, 0.0f);
+}
+
+float track_opacity(const Track& track, float time) {
+    return curve(track.fades, time, 1);
 }
 
 float scroll_offset(uint32_t flags, uint64_t ticks) {
@@ -312,6 +350,41 @@ Vec3 track_scale(const Track& track, float time) {
     return track.scales.empty() ? Vec3{1, 1, 1} : spline(track.scales, time);
 }
 
+Lamp lamp_at(const Model& part, const Matrix& world, const std::string& animation, float time, bool loop) {
+    Lamp out = part.lamp;
+    out.at = {world.m[12], world.m[13], world.m[14]};
+    out.ahead = {world.m[8], world.m[9], world.m[10]};
+    const auto found = part.tracks.find(animation);
+    if (found == part.tracks.end()) return out;
+    const Track& track = found->second;
+    if (loop && track.length > 0) time = std::fmod(time, track.length);
+    if (!track.colours.empty()) out.colour = spline(track.colours, time);
+    out.power = curve(track.powers, time, out.power);
+    out.near = curve(track.nears, time, out.near);
+    out.far = curve(track.fars, time, out.far);
+    return out;
+}
+
+// As the original (0x424560): by the angle to the lamp, falling off from near to far and at the rim of a spot's cone.
+Vec3 lamp_light(const Lamp& lamp, const Vec3& at, const Vec3& normal, bool two_sided) {
+    const Vec3 to = {lamp.at.x - at.x, lamp.at.y - at.y, lamp.at.z - at.z};
+    const float square = to.x * to.x + to.y * to.y + to.z * to.z;
+    if (square > lamp.far * lamp.far || square <= 0) return {};
+    const float distance = std::sqrt(square);
+    float share = (to.x * normal.x + to.y * normal.y + to.z * normal.z) / distance;
+    if (two_sided) share = std::fabs(share);
+    if (share <= 0) return {};
+    if (lamp.flags & kLampSpot) {
+        const float along = (to.x * lamp.ahead.x + to.y * lamp.ahead.y + to.z * lamp.ahead.z) / distance;
+        const float angle = std::acos(std::min(std::max(along, -1.0f), 1.0f));
+        if (along <= 0 || angle >= lamp.outer) return {};
+        if (angle > lamp.inner) share *= (lamp.outer - angle) / (lamp.outer - lamp.inner);
+    }
+    if (distance > lamp.near) share *= (lamp.far - distance) / (lamp.far - lamp.near);
+    share *= lamp.power;
+    return {lamp.colour.x * share, lamp.colour.y * share, lamp.colour.z * share};
+}
+
 PartPose blend(const PartPose& from, const PartPose& to, float weight) {
     return {
         slerp(from.turn, to.turn, weight),
@@ -319,7 +392,7 @@ PartPose blend(const PartPose& from, const PartPose& to, float weight) {
          from.offset.z + (to.offset.z - from.offset.z) * weight}};
 }
 
-Matrix part_place(const Model& part, const PartPose& pose, float tilt) {
+Matrix part_place(const Model& part, const PartPose& pose, float tilt, float side) {
     const float x = pose.turn.x, y = pose.turn.y, z = pose.turn.z, w = pose.turn.w;
     Matrix turn;
     turn.m[0] = 1 - 2 * (y * y + z * z);
@@ -334,6 +407,10 @@ Matrix part_place(const Model& part, const PartPose& pose, float tilt) {
     if (tilt != 0) {
         const float a = std::cos(tilt * 0.01745329252f), b = std::sin(tilt * 0.01745329252f);
         turn = multiply(turn, {{a, 0, b, 0, 0, 1, 0, 0, -b, 0, a, 0, 0, 0, 0, 1}});
+    }
+    if (side != 0) {
+        const float a = std::cos(side * 0.01745329252f), b = std::sin(side * 0.01745329252f);
+        turn = multiply(turn, {{a, b, 0, 0, -b, a, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}});
     }
     Matrix out = multiply(turn, part.matrix);
     out.m[12] += pose.offset.x;
@@ -358,7 +435,9 @@ Matrix posed_place(const Model& part, const std::string& animation, float time, 
                   std::min(over.time / 20.0f, 1.0f));
         pose = blend(pose, top, over.weight);
     }
-    return part_place(part, pose, part.name == over.chest || part.name == over.head ? over.tilt : 0);
+    if (part.name.empty()) return part_place(part, pose);
+    const bool chest = part.name == over.chest;
+    return part_place(part, pose, chest || part.name == over.head ? over.tilt : 0, chest ? over.side : 0);
 }
 
 bool part_world(const Model& root, const Matrix& place, const std::string& name, const std::string& animation,

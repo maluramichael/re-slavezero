@@ -33,26 +33,27 @@ float dot(const Vec3& a, const Vec3& b) {
 }  // namespace
 
 float flare_strength(const Lamp& lamp, const Matrix& place, const Camera& camera) {
-    if (!(lamp.flags & (kLampGlow | kLampGhosts)) || lamp.range <= 0) return 0;
+    const float range = lamp.far * lamp.power;  // from further away there is no flare
+    if (!(lamp.flags & (kLampGlow | kLampGhosts)) || range <= 0) return 0;
     const float* m = place.m;
     const Vec3 to = {m[12] - camera.position.x, m[13] - camera.position.y, m[14] - camera.position.z};
     const float distance = std::sqrt(dot(to, to));
-    if (distance > lamp.range || distance <= 0) return 0;
+    if (distance > range || distance <= 0) return 0;
     if (lamp.flags & kLampSpot) {
         const float along = dot(to, {m[8], m[9], m[10]}) / distance;
-        if (along <= 0 || std::acos(std::min(along, 1.0f)) > lamp.cone) return 0;
+        if (along <= 0 || std::acos(std::min(along, 1.0f)) > lamp.outer) return 0;
     }
     // The picture is 4:3 and 90 degrees wide.
     const float ahead = dot(to, camera.forward), side = std::abs(dot(to, camera.right)),
                 height = std::abs(dot(to, camera.up));
     if (ahead <= 0 || (side - ahead) * 0.70710678f > kLampRadius || (height - 0.75f * ahead) * 0.8f > kLampRadius)
         return 0;
-    return 1 - distance / lamp.range;
+    return 1 - distance / range;
 }
 
 std::vector<Ghost> flare_ghosts(const Lamp& lamp, float strength, float x, float y) {
     std::vector<Ghost> out;
-    const Vec3& c = lamp.color;
+    const Vec3& c = lamp.colour;
     if (lamp.flags & kLampGlow) out.push_back({0, x, y, kGlowSize, strength, c});
     if (!(lamp.flags & kLampGhosts)) return out;
     for (const Kind& kind : kGhosts) {

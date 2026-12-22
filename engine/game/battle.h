@@ -50,6 +50,7 @@ struct Arms {
     bool stone_dog = false;  // its missiles in place of the Shrieker's
     bool plasma = false;     // the Plasma 200 is picked up
     bool energy_in_hand = false;
+    bool shoulder = true;  // carries a rocket launcher; in the intro it was not given one
     // The model of the weapon in the hand.
     const char* gun() const {
         return energy_in_hand ? "w_plasma200_gun" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun";
@@ -165,6 +166,7 @@ struct Shot {
     float damage = 0, splash = 0, splash_radius = 0;
     int age = 0;
     bool mine = false, gone = false;
+    bool played = false;       // in a camera scene, and gone with it
     const char* as = nullptr;  // what it does where it ends is not what its model says (the titan's weapons)
     Vec3 tail = {};            // up to where its smoke trail lies
 };
@@ -221,6 +223,8 @@ public:
     // skips it.
     const ZFma& fma() const { return messages_.fma(); }
     bool takes_keys() const { return !dead() && !fma().running(); }
+    // The upper body of the mech in a camera scene that poses it like this: it turns to what it aims at.
+    static Overlay played_overlay(const Player& player, const FmaPose& body);
     // The camera of the picture, with the mech's feet at `at`: the scene's while one runs, else the player's.
     Camera view(const World& world, const Player& player, const Vec3& at) const;
     Outcome outcome() const { return outcome_; }
@@ -292,6 +296,16 @@ private:
     void enemy_noises();
     void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
+    // The guns of a camera scene, as its events for the player say, and after it the player's own again.
+    void play_arms(const World& world, Player& player);
+    void put_back(Player& player);
+    // The end of the barrel for a mech that stands and moves as `body` says.
+    Vec3 barrel(const World& world, const FmaPose& body, const Overlay& over, bool rocket) const;
+    const char* in_hand() const;  // its section in the tables
+    bool raise(Player& player);
+    void hum(bool firing, const Vec3& at);
+    void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
+    void fire_rocket(const Vec3& shoulder, const Vec3& to);
     void think(const World& world, const Player& player, size_t index);
     void walk(const World& world, const Player& player, size_t index);
     bool in_the_way(const Player& player, size_t index, const Vec3& to) const;
@@ -308,7 +322,7 @@ private:
     void strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed);
     void blow_up(const Enemy& enemy);
     void hear(const Player& player);
-    void fly_shots(const World& world, const Player& player);
+    void fly_shots(const World& world, const Player& player, bool played);
     void smoke(Shot& shot);
     void rail(const World& world, const Player& player, size_t index);
     void collect(const Player& player);
@@ -331,7 +345,8 @@ private:
     std::vector<Streak> streaks_;
     int fired_ = -100;  // step of the last shot of the gun in hand
     Messages messages_;
-    Arms arms_;
+    Arms arms_, own_;      // own_: what it had when a camera scene gave it a gun
+    bool played_ = false;  // a camera scene has the guns
     Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
