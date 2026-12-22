@@ -115,11 +115,11 @@ RE_TEST(player_moves_on_a_course) {
     // A vehicle's ball stops the mech like a wall; what is already in it can still get out.
     sz::World open{std::vector<sz::Vec3>{}};
     open.set_balls({{{50, 0, 16}, 20}});
-    const float near = open.slide({0, 0, 0}, {12, 0, 0}, {16}, 16).x,
+    const float at_ball = open.slide({0, 0, 0}, {12, 0, 0}, {16}, 16).x,
                 stuck = open.slide({12, 0, 0}, {12, 0, 0}, {16}, 16).x,
                 leaving = open.slide({30, 0, 0}, {-12, 0, 0}, {16}, 16).x;
-    check(near == 12 && stuck == 12 && leaving == 18, "a ball is in the way: " + std::to_string(near) + " " +
-                                                          std::to_string(stuck) + " " + std::to_string(leaving));
+    check(at_ball == 12 && stuck == 12 && leaving == 18, "a ball is in the way: " + std::to_string(at_ball) + " " +
+                                                             std::to_string(stuck) + " " + std::to_string(leaving));
 
     sz::Player faller({0, 450, 0}, 90);
     faller.step(world, {});

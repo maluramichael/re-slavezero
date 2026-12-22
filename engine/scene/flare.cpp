@@ -33,7 +33,7 @@ float dot(const Vec3& a, const Vec3& b) {
 }  // namespace
 
 float flare_strength(const Lamp& lamp, const Matrix& place, const Camera& camera) {
-    const float range = lamp.far * lamp.power;  // from further away there is no flare
+    const float range = lamp.reach * lamp.power;  // from further away there is no flare
     if (!(lamp.flags & (kLampGlow | kLampGhosts)) || range <= 0) return 0;
     const float* m = place.m;
     const Vec3 to = {m[12] - camera.position.x, m[13] - camera.position.y, m[14] - camera.position.z};

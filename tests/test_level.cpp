@@ -519,7 +519,7 @@ RE_TEST_DATA(level_floor_light_at_the_start_of_m01_a) {
 RE_TEST(level_lens_flare_of_a_lamp) {
     sz::Lamp lamp;
     lamp.flags = sz::kLampSpot | sz::kLampGlow | sz::kLampGhosts;
-    lamp.far = 400;
+    lamp.reach = 400;
     lamp.power = 1;
     lamp.outer = 1;
     lamp.colour = {0.5f, 1, 0.5f};
@@ -591,8 +591,8 @@ RE_TEST_DATA(level_m01_b_street_lamps_glow) {
 RE_TEST(level_lamp_light) {
     sz::Model part;
     part.lamp.flags = sz::kLampPoint;
-    part.lamp.near = 10;
-    part.lamp.far = 30;
+    part.lamp.full = 10;
+    part.lamp.reach = 30;
     part.lamp.power = 2;
     part.lamp.colour = {1, 0.5f, 0};
     part.tracks["blink"].length = 10;
@@ -609,7 +609,7 @@ RE_TEST(level_lamp_light) {
     check(red(lamp, {0, 0, -11}) == 0, "nothing past far");
     check(red(lamp, {0, 0, 30}) == 0 && red(lamp, {0, 0, 30}, true) > 0, "from behind only what has two sides");
     lamp = sz::lamp_at(part, place, "blink", 10, false);
-    check(near_to(lamp.far, 50), "its keys change it");
+    check(near_to(lamp.reach, 50), "its keys change it");
     lamp = sz::lamp_at(part, place, "", 0, true);
     lamp.flags = sz::kLampSpot;
     lamp.inner = 0.2f;

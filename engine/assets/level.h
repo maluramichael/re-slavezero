@@ -72,11 +72,11 @@ struct Track {
 // the flag for the glow (the light itself) or the ghosts (what the lens makes of it) it flares (scene/flare.h).
 constexpr uint32_t kLampPoint = 0x2, kLampSpot = 0x4, kLampGlow = 0x40, kLampGhosts = 0x80, kLampNotOnVertices = 0x100;
 struct Lamp {
-    uint32_t flags = 0;                  // 0: none
-    float near = 0, far = 0, power = 0;  // full light up to near, none from far on
-    Vec3 colour;                         // 0 to 1
-    float inner = 0, outer = 0;          // half angles of a spot's cone, radians
-    Vec3 at, ahead;                      // in the world; ahead: where a spot looks away from
+    uint32_t flags = 0;                    // 0: none
+    float full = 0, reach = 0, power = 0;  // full light up to `full`, none from `reach` on
+    Vec3 colour;                           // 0 to 1
+    float inner = 0, outer = 0;            // half angles of a spot's cone, radians
+    Vec3 at, ahead;                        // in the world; ahead: where a spot looks away from
 };
 
 // A ball of a model that stops the player, as vehicles have them.

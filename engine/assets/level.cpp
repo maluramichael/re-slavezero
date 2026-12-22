@@ -169,8 +169,8 @@ Model model(const uint8_t* data, size_t size) {
         } else if (record.type == 121 && record.size >= kLampSize) {
             out.name = name(at, kName);  // a lamp has no record 102
             out.lamp.flags = u32(at + 32);
-            out.lamp.near = f32(at + 36);
-            out.lamp.far = f32(at + 40);
+            out.lamp.full = f32(at + 36);
+            out.lamp.reach = f32(at + 40);
             out.lamp.power = f32(at + 52);
             out.lamp.colour = vec3(at + 56);
             out.lamp.inner = f32(at + 68);
@@ -360,8 +360,8 @@ Lamp lamp_at(const Model& part, const Matrix& world, const std::string& animatio
     if (loop && track.length > 0) time = std::fmod(time, track.length);
     if (!track.colours.empty()) out.colour = spline(track.colours, time);
     out.power = curve(track.powers, time, out.power);
-    out.near = curve(track.nears, time, out.near);
-    out.far = curve(track.fars, time, out.far);
+    out.full = curve(track.nears, time, out.full);
+    out.reach = curve(track.fars, time, out.reach);
     return out;
 }
 
@@ -369,7 +369,7 @@ Lamp lamp_at(const Model& part, const Matrix& world, const std::string& animatio
 Vec3 lamp_light(const Lamp& lamp, const Vec3& at, const Vec3& normal, bool two_sided) {
     const Vec3 to = {lamp.at.x - at.x, lamp.at.y - at.y, lamp.at.z - at.z};
     const float square = to.x * to.x + to.y * to.y + to.z * to.z;
-    if (square > lamp.far * lamp.far || square <= 0) return {};
+    if (square > lamp.reach * lamp.reach || square <= 0) return {};
     const float distance = std::sqrt(square);
     float share = (to.x * normal.x + to.y * normal.y + to.z * normal.z) / distance;
     if (two_sided) share = std::fabs(share);
@@ -380,7 +380,7 @@ Vec3 lamp_light(const Lamp& lamp, const Vec3& at, const Vec3& normal, bool two_s
         if (along <= 0 || angle >= lamp.outer) return {};
         if (angle > lamp.inner) share *= (lamp.outer - angle) / (lamp.outer - lamp.inner);
     }
-    if (distance > lamp.near) share *= (lamp.far - distance) / (lamp.far - lamp.near);
+    if (distance > lamp.full) share *= (lamp.reach - distance) / (lamp.reach - lamp.full);
     share *= lamp.power;
     return {lamp.colour.x * share, lamp.colour.y * share, lamp.colour.z * share};
 }

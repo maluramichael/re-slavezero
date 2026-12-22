@@ -916,7 +916,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         lamps.erase(std::remove_if(lamps.begin(), lamps.end(),
                                    [](const Lamp& lamp) {
                                        return (lamp.flags & kLampNotOnVertices) != 0 ||
-                                              (lamp.flags & (kLampPoint | kLampSpot)) == 0 || lamp.far <= 0;
+                                              (lamp.flags & (kLampPoint | kLampSpot)) == 0 || lamp.reach <= 0;
                                    }),
                     lamps.end());
     }

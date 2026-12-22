@@ -862,14 +862,15 @@ void check_generator_blast(const std::string& game_dir, const std::string& level
     }
     check(generator->gone, "shot to pieces");
     const sz::Vec3 at = generator->at;
-    sz::Player far({at.x, at.y, at.z + 5000}, 0);
-    while (generator->gone && generator->fallen < generator->blast_step - 1) battle.step(mission.world, far, {});
+    sz::Player away_from_it({at.x, at.y, at.z + 5000}, 0);
+    while (generator->gone && generator->fallen < generator->blast_step - 1)
+        battle.step(mission.world, away_from_it, {});
 
     const std::vector<sz::Enemy> enemies = battle.enemies();
     const std::vector<sz::Prop> props = battle.props();
     battle.carry(full);
-    sz::Player near({at.x + away, at.y, at.z - 35}, 0);
-    battle.step(mission.world, near, {});
+    sz::Player beside({at.x + away, at.y, at.z - 35}, 0);
+    battle.step(mission.world, beside, {});
     const std::string where = level + ", " + std::to_string(away) + " away: ";
     check(battle.arms().health == full.health - (inside ? 50 : 0),
           where + "health " + std::to_string(battle.arms().health));
@@ -893,7 +894,7 @@ void check_generator_blast(const std::string& game_dir, const std::string& level
     }
     check((broken > 0) == (level == "m01_b"), where + std::to_string(broken) + " things hit, a carcass in m01_b");
     const float left = battle.arms().health;
-    battle.step(mission.world, near, {});
+    battle.step(mission.world, beside, {});
     check(battle.arms().health == left, where + "only once");
 }
 
