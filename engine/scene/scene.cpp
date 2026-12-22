@@ -105,7 +105,7 @@ struct Scene::Loader {
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
-    bool actor = false;                                    // what is being added is posed later
+    bool posed = false;                                    // what is being added is posed later
     std::set<std::string> cast = {};                       // objects a camera scene moves
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
 
@@ -169,7 +169,7 @@ struct Scene::Loader {
     void add(const Model& model, const Matrix& place, const Region& region, int& shadow, bool sky,
              uint8_t unlit = kUnlit) {
         // Those of actors come with pose().
-        if (model.lamp.flags && !actor) scene.lights_.push_back({&model, place, animation});
+        if (model.lamp.flags && !posed) scene.lights_.push_back({&model, place, animation});
         for (const Polygon& polygon : model.polygons) {
             const Shadow* light =
                 shadow >= 0 && static_cast<size_t>(shadow) < region.shadows.size() ? &region.shadows[shadow] : nullptr;
@@ -242,9 +242,9 @@ struct Scene::Loader {
         Actor actor{&model, scene.faces_.size(), 0};
         actor.first_lamp = scene.lamps_.size();
         int shadow = instance.shadow;
-        this->actor = true;
+        posed = true;
         add(model, instance.matrix, region, shadow, sky);
-        this->actor = false;
+        posed = false;
         actor.count = scene.faces_.size() - actor.first;
         actor.lamps = scene.lamps_.size() - actor.first_lamp;
         scene.actors_.push_back(actor);
@@ -436,7 +436,7 @@ int Scene::spawn(const std::string& name, bool stretches) {
     Actor actor{model, faces_.size(), 0};
     actor.first_lamp = lamps_.size();
     int shadow = -1;
-    loader_->actor = true;
+    loader_->posed = true;
     loader_->add(*model, Matrix{}, Region{}, shadow, false, kActorLight);
     actor.count = faces_.size() - actor.first;
     actor.lamps = lamps_.size() - actor.first_lamp;
@@ -692,7 +692,7 @@ void Scene::load(const Model& model) {
     Actor actor{&model, faces_.size(), 0};
     actor.first_lamp = lamps_.size();
     int shadow = -1;
-    loader_->actor = true;
+    loader_->posed = true;
     loader_->add(model, Matrix{}, Region{}, shadow, false, kActorLight);
     actor.count = faces_.size() - actor.first;
     actor.lamps = lamps_.size() - actor.first_lamp;
@@ -935,7 +935,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             const Point& p = points_[i];
             const Vec3 to = minus(p.at, camera.position);
             // The original adds max(0, -x) of the normal in view space to each vertex of the player's figure.
-            const float lamp = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;
+            const float beside = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;
             // In a flash the base light is the flash, at least half; what looks up gets three times that instead.
             Vec3 lit = {};
             if (flashed) {
@@ -949,7 +949,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                     lit = {lit.x + more.x, lit.y + more.y, lit.z + more.z};
                 }
             polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv,
-                               lamp, lit.x, lit.y, lit.z});
+                               beside, lit.x, lit.y, lit.z});
         }
         // The near plane and the four sides of the view, one pixel wider than the picture.
         clip([](const Corner& c) { return c.z - kNear; });

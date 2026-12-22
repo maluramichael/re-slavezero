@@ -14,7 +14,8 @@ if(APPLE)
   # No fused multiply-add: the steps of the game have to come out as on Windows.
   add_compile_options(-ffp-contract=off)
   set(ANVIL_SDL ON)
-  set(SLAVEZERO_WARNINGS -Wall -Wextra -Wno-missing-field-initializers -Werror)
+  # -Wshadow: MSVC reports it with /W4 and stops there.
+  set(SLAVEZERO_WARNINGS -Wall -Wextra -Wshadow -Wno-missing-field-initializers -Werror)
 else()
   enable_language(RC)
   set(SLAVEZERO_WARNINGS /W4 /WX)
