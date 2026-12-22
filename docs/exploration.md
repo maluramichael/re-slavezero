@@ -473,7 +473,7 @@ Stand 22.12.2026, umgesetzt in `engine/game/battle`, `engine/game/zexplosion` un
 - Höchstens 64 Brandflecken, der älteste weicht, keiner verblasst. Sie liegen 0,3 über der Fläche, auf Beweglichem entsteht keiner.
 - Wo Blut (`a_commando_blood`) und Funken des Faustschlags sitzen, ist gesetzt.
 - Der Skalierungsschlüssel bei Tick 0 ist die Ruhelage in voller Größe. Partikel wachsen deshalb ab Tick 1, sonst zeigt Rauch für einen Schritt eine 120 Einheiten breite Fläche.
-- Es fehlen: der Schaden im Umkreis eines zerstörten Generators (Radius 250, Schaden 50 in seinen Werten), der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
+- Es fehlen: der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
 
 ### Treffer auf Wasser
 
