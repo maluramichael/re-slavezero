@@ -198,7 +198,7 @@ Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 | `zAmbientAudio` | Wort 0 Startnummer (0: von Anfang an), Wort 2 volle Lautstärke bis, Wort 3 Hörweite, ab Byte 16 der Ton |
 | `z3DAudio` | Wort 0 Start, Wort 1 Stopp, ab Byte 8 der Ton, ab Byte 40 der Name des Objekts, von dem er kommt |
 
-Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch), zerstörte Objekte (`e_explosion_small_01`) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
+Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
 
 ## Original-Programm
 
@@ -370,10 +370,43 @@ Stand 20.12.2026, umgesetzt in `engine/game/zexplosion`, `engine/game/battle` un
 
 ### Vermutet oder vereinfacht
 
-- Die Hyena explodiert beim Aufschlag, über dem Nichts nach 5 Sekunden. Im Original sprengt sie auch ein zweiter Treffer, das fehlt.
+- Die Hyena explodiert beim Aufschlag, über dem Nichts nach 5 Sekunden. Ein zweiter Treffer im Fall sprengt sie sofort.
 - Welches Teil ein Gebäude auswirft, steht in der Engine je Gebäude fest. Es bleibt liegen: aufheben und damit schlagen fehlt.
 - `ParticleAnimFPS` liest die Engine als Tempo der Animation (ohne Angabe 1), `ParticleTextureFPS` ohne Angabe als 15.
 - Der Würfel der Partikel ist ein eigener, kein Nachbau des Originals.
+
+## Treffer und zerstörte Dinge
+
+Stand 22.12.2026, umgesetzt in `engine/game/battle`, `engine/game/zexplosion` und `engine/scene`.
+
+### Belegt (aus den Skript-DLLs, den Leveldateien und `Gallery.zip` gelesen)
+
+- `zBullet` ist das allgemeine Geschoss. Die Waffe gibt ihm Brandfleck, Treffereffekt, Treffereffekt auf Wasser und Explosion mit. Jeder Treffer an Wand oder Figur setzt den Effekt (`zEffect`), ausgerichtet an der Flächennormale, eine Wand bekommt zusätzlich den Fleck (`zPatch`).
+
+| Geschoss | Effekt | Fleck |
+|---|---|---|
+| Avenger | `w_avenger_hitfx` | `w_avenger_patch` |
+| IronRoar | `w_ironroar_hitfx` | `w_ironroar_patch` |
+| Plasma | `w_plasma200_hit` | `w_plasma200_patch` |
+| Rakete, StoneDog | `e_explosion_core` | `w_shrieker_patch` |
+| Piranha | `e_spark_center` | `w_ironroar_patch` |
+| Commando | `e_spark_commando` | `w_ironroar_patch` |
+| Panzer (Schienenschuss) | `w_m99_hitfx` | |
+| Titan (Schienenschuss) | `w_titanrail_hitfx` | |
+| Titan (Salve) | `e_explosion_core` | `w_shrieker_patch` |
+
+- Beim Tod zünden `zPiranha`, `zTitan` und `zWalker` `e_explosion_core`, `zTank` `e_explosion_corew`, `zAPC` dazu `e_slavestomp_wave`, `zFireFly` `e_explosion_aircar`. `zSentinel1` nennt keine Explosion.
+- Ein `zDestructible` nennt in seinen Werten den Ton (ab Wort 12), eine Betriebsart (Wort 20, 1: Kadaver, keine Explosion) und die Vorlage seiner Explosion (ab Wort 43, in `m01` `e_explosion_default`).
+- `zPlayer` nennt `w_slave_punchsparks` für den Faustschlag und `e_slavestomp_wave` für das Stampfen.
+- Am Original mit dem Orakel gesehen (Avenger, `m01_a`): oranges Feuer an der Mündung, eine kleine gelbliche Wolke am Einschlag, kleine schwarze Punkte, die auf dem Boden bleiben.
+
+### Vermutet oder vereinfacht
+
+- Dass die Feuerstrahlen der Hyena und des Titan in `e_explosion_firestreak` enden, ist aus `zFirestreak` geschlossen.
+- Höchstens 64 Brandflecken, der älteste weicht, keiner verblasst. Sie liegen 0,3 über der Fläche, auf Beweglichem entsteht keiner.
+- Wo Blut (`a_commando_blood`) und Funken des Faustschlags sitzen, ist gesetzt.
+- Der Skalierungsschlüssel bei Tick 0 ist die Ruhelage in voller Größe. Partikel wachsen deshalb ab Tick 1, sonst zeigt Rauch für einen Schritt eine 120 Einheiten breite Fläche.
+- Es fehlen: die eigenen Effekte für Treffer auf Wasser, die Rauchspur der Raketen (`w_rockettrail_medium`, `w_rockettrail_large`), der Schaden im Umkreis eines zerstörten Generators (Radius 250, Schaden 50 in seinen Werten), der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
 
 ## Missionsablauf
 
@@ -473,7 +506,7 @@ Aus den Daten gelesen (belegt):
 
 Am Original verglichen (belegt):
 
-- Die Waffe in der Hand ist das Modell `w_avenger_gun`, `w_ironroar_gun` oder `w_plasma200_gun` am Teil `a_slave0_live_point_weap_master`. Teile für das Mündungsfeuer zeichnet die Engine nicht, es gibt noch keines beim Schießen.
+- Die Waffe in der Hand ist das Modell `w_avenger_gun`, `w_ironroar_gun` oder `w_plasma200_gun` am Teil `a_slave0_live_point_weap_master`. Beim Schuss zeigt die Waffe ihr Mündungsfeuer: die Teile `..._flash01` und `..._flash02`, 15 Ticks lang nach den Skalierungsschlüsseln der Animation `fire`.
 - Waffenarm (`zPlayer.dll`, Stand 22.12.2026). Am Original mit dem Orakel Bild für Bild gemessen (`m01_a`, Feuer auf eine Taste gelegt, Avenger) und an zwei Videos des Originals gegengeprüft:
   - Feuer hebt den Arm in die Zielhaltung (`slave0_fireweap_type1_idle`), nach etwa 2 Bildern (8 Takte) steht sie. Der erste Schuss folgt 40 Takte nach dem Druck, auch wenn die Taste schon los ist (ein Klick, ein Schuss). Danach fällt alle 16 Takte ein Schuss (`FireDelayS=0.125`).
   - Der Arm bleibt 500 Takte nach dem letzten Feuer oben (gemessen: Senken 504 Takte nach dem letzten Schuss) und geht dann über 20 Takte hinunter. Ein Schuss aus dem gehobenen Arm fällt sofort.
@@ -489,7 +522,7 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Gegnergeschosse (aus den Skript-DLLs gelesen, an einem Video des Originals gesehen): Piranha `w_ironroar_bullet` (Leuchtspur), Sentinel `w_shrieker_bullet` mit `w_rockettrail_medium`, FireFly `w_firestreak_bullet`, APC `w_titan_firestreak`, Commando `e_spark_streak_a`. Es sind Modelle: dünne Streifen und kleine Raketen mit Schein, keine Kugeln. `w_dmat_bullet` (flache Scheibe mit schwarzem Loch, 50 Einheiten) benutzt keiner davon; bis 22.12.2026 tat es die Engine, und das sah aus wie flache violette Kugeln. Offen: Die Rauchfahne der Rakete zeichnet die Engine nicht, der Panzer schießt im Original einen Strahl (`w_m99_rail`), in der Engine ein Geschoss. Was die Polygonbits `0x40` und `0x80` an den quadratischen Scheinflächen tun (vermutlich zur Kamera drehen), ist offen: die Zeichenroutine bei `0x423070` prüft sie nicht.
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
-- Keine Lenkraketen. Explosionen und Partikel nur beim Einsturz eines Gebäudes und bei der abgeschossenen Hyena (siehe [Einsturz und Explosionen](#einsturz-und-explosionen)), Treffer und andere zerstörte Dinge zeigen noch nichts.
+- Keine Lenkraketen. Was Treffer und zerstörte Dinge zeigen, steht unter [Treffer und zerstörte Dinge](#treffer-und-zerstörte-dinge).
 - Von den 39 Gegnern, die in `m01_a` liegen, steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie. Dazu kommen bis zu 15 Commandos aus drei APCs.
 
 ### Zweiter Abschnitt: Titan, Lader, Verkehr
