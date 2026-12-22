@@ -27,7 +27,7 @@ With `-background`, `-shot`, `-scenario` or `SLAVEZERO_BACKGROUND=1` the window 
 .local/bin-mac/slavezero -data ~/Games/slavezero -level m01_a -autopilot 60 -shot /path/picture.bmp
 ```
 
-A hidden game takes input from the file `SLAVEZERO_INPUT` names, one event a line, read as lines are appended: `key 87` and `up 87` (Windows virtual key codes), `move 320 188`, `click 320 188`. On Windows the tests post messages to the window instead.
+A hidden game takes input from the file `SLAVEZERO_INPUT` names, one event a line, read as lines are appended: `key 87` and `up 87` (Windows virtual key codes), `move 320 188`, `click 320 188`. Such a game ends with the program that started it, so a test that is cut off leaves none behind. On Windows the tests post messages to the window instead.
 
 ## One implementation per platform
 

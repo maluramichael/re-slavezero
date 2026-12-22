@@ -22,7 +22,7 @@ std::FILE* create_file(const std::wstring& path);
 std::string narrow(const std::wstring& text, const char* what);
 // The same for the constructors of streams, which take wide names on Windows only.
 #ifdef _WIN32
-inline const std::wstring& stream_name(const std::wstring& path) {
+inline std::wstring stream_name(const std::wstring& path) {
     return path;
 }
 #else

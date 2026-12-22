@@ -1,8 +1,10 @@
 // The window on SDL2: re::sdl::Window (anvil) opens it, shows the pixels and scales, an event watch keeps the input in
 // the order it came. In background mode the window is hidden and keeps the size it was asked for; then the lines
 // appended to the file SLAVEZERO_INPUT names are input too ("key 87", "up 87", "move 320 188", "click 320 188"), as
-// tests on Windows post messages to the window.
+// tests on Windows post messages to the window. Such a game ends with the program that started it: a test cut off at
+// its time limit would leave it running unseen for good.
 #include <SDL.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -28,6 +30,7 @@ struct HWND__ {  // NOLINT(bugprone-reserved-identifier): what Window::handle() 
     bool looking = false;  // mouse_delta() was called since the last pump()
     uint32_t pumped = 0;
     std::unique_ptr<std::FILE, int (*)(std::FILE*)> script{nullptr, std::fclose};
+    pid_t parent = getppid();
 };
 
 namespace sz {
@@ -181,7 +184,7 @@ bool Window::pump() {
     }
     const bool open = handle_->window.pump_messages();
     read_script(*handle_);
-    return open;
+    return open && (!handle_->script || getppid() == handle_->parent);
 }
 
 void Window::hide_cursor() {
