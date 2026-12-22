@@ -92,6 +92,11 @@ void Player::shoot(const char* animation) {
     overlay_.time = 1;
 }
 
+void Player::drop_gun() {
+    keep_up_ = overlay_.weight = 0;
+    owes_ = false;
+}
+
 void Player::play(const char* animation, float speed, bool loops) {
     if (acting_ > 0 || animation_ == animation) return;
     change(animation);

@@ -513,6 +513,38 @@ RE_TEST_DATA(level_floor_light_at_the_start_of_m01_a) {
     check(!scene.floor_light({1247, -2896, -5000}, floor), "none below everything");
 }
 
+// How the original lights a point: by the angle, falling off from near to far and at the rim of a cone.
+RE_TEST(level_lamp_light) {
+    sz::Model part;
+    part.lamp.flags = sz::kLampPoint;
+    part.lamp.near = 10;
+    part.lamp.far = 30;
+    part.lamp.power = 2;
+    part.lamp.colour = {1, 0.5f, 0};
+    part.tracks["blink"].length = 10;
+    part.tracks["blink"].fars = {{0, 0, 0, 30}, {10, 0, 0, 50}};
+    sz::Matrix place;
+    place.m[14] = 20;
+    const auto red = [](const sz::Lamp& lamp, const sz::Vec3& at, bool two_sided = false) {
+        return sz::lamp_light(lamp, at, {0, 0, 1}, two_sided).x;
+    };
+    const auto near_to = [](float a, float b) { return std::abs(a - b) < 0.001f; };
+    sz::Lamp lamp = sz::lamp_at(part, place, "", 0, true);
+    check(near_to(red(lamp, {0, 0, 12}), 2) && near_to(red(lamp, {0, 0, 0}), 1), "full up to near, half way half");
+    check(near_to(sz::lamp_light(lamp, {0, 0, 0}, {0, 0, 1}, false).y, 0.5f), "in its colour");
+    check(red(lamp, {0, 0, -11}) == 0, "nothing past far");
+    check(red(lamp, {0, 0, 30}) == 0 && red(lamp, {0, 0, 30}, true) > 0, "from behind only what has two sides");
+    lamp = sz::lamp_at(part, place, "blink", 10, false);
+    check(near_to(lamp.far, 50), "its keys change it");
+    lamp = sz::lamp_at(part, place, "", 0, true);
+    lamp.flags = sz::kLampSpot;
+    lamp.inner = 0.2f;
+    lamp.outer = 0.6f;
+    lamp.ahead = {0, 0, 1};
+    check(near_to(red(lamp, {0, 0, 0}), 1), "inside the cone");
+    check(red(lamp, {20, 0, 0}) == 0, "outside of it nothing");
+}
+
 RE_TEST_DATA(level_every_mission_builds) {
     for (const std::string& mission : missions(game_dir)) try {
             const sz::Scene scene(game_dir, mission);

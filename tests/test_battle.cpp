@@ -262,6 +262,98 @@ RE_TEST(battle_camera_scene_reads_actor_events) {
     check(fma.actors().at(0).frame == -1, "the textures run again");
 }
 
+// Guns, trigger, target and an animation that starts further in, on made-up data.
+RE_TEST(battle_camera_scene_arms_its_actor) {
+    const auto object = [](const char* name, uint32_t sort, const char* target) {
+        sz::Instance instance;
+        instance.name = instance.object = name;
+        instance.script = "zfma";
+        instance.properties.resize((sz::kFmaStartup + 1) * 4);
+        instance.properties[sz::kFmaSort * 4] = static_cast<uint8_t>(sort);
+        instance.properties[sz::kFmaStartup * 4] = sort == sz::kFmaDirector;
+        std::memcpy(&instance.properties[sz::kFmaName * 4], target, std::strlen(target));
+        return instance;
+    };
+    sz::Model director, actor, mark;
+    director.first_animation = actor.first_animation = mark.first_animation = "play";
+    director.tracks["play"].length = mark.tracks["play"].length = 1000;
+    actor.tracks["play"].events = {{0, "give_weapon_W_IronRoar_gun"},
+                                   {0, "!roar f300 t60"},
+                                   {4, "aim_at_Mark"},
+                                   {4, "hand_fire_on"},
+                                   {8, "hand_fire_off"},
+                                   {8, "rocket_fire_on"},
+                                   {12, "aim_off"},
+                                   {12, "rocket_fire_off"}};
+    std::vector<sz::Instance> placed = {object("director", sz::kFmaDirector, ""), object("actor", sz::kFmaActor, "it"),
+                                        object("mark", sz::kFmaActor, "mark_ref")};
+    placed[2].matrix.m[12] = 100;
+    placed[2].matrix.m[14] = 40;
+    sz::ZFma fma(placed, [&](const std::string& name) {
+        return name == "director" ? &director : name == "actor" ? &actor : &mark;
+    });
+    std::vector<uint32_t> sent;
+    fma.step(sent);  // 4 ticks
+    sz::FmaPose pose = fma.actors().at(0);
+    check(pose.guns == std::vector<std::string>{"w_ironroar_gun"}, "it was given a gun");
+    check(pose.animation == "roar" && pose.time == 304, "the animation starts 300 ticks in");
+    check(pose.fires && !pose.rockets && pose.aims && pose.aim.x == 100 && pose.aim.z == 40, "it fires at the mark");
+
+    // The mark is 100 ahead and level with the eyes; from the side the chest turns to it, the head does not.
+    const sz::Player player({0, 0, 0}, 0);
+    sz::Overlay over = sz::Battle::played_overlay(player, pose);
+    check(std::abs(over.side) < 0.01f && std::abs(over.tilt) < 0.01f && over.head.empty(), "straight ahead");
+    pose.place = sz::standing({0, 0, 0}, 30);
+    pose.aim.z = 140;
+    over = sz::Battle::played_overlay(player, pose);
+    check(std::abs(over.side + 30) < 0.01f && std::abs(over.tilt - 45) < 0.01f, "to the right and up");
+
+    fma.step(sent);
+    pose = fma.actors().at(0);
+    check(!pose.fires && pose.rockets && pose.aims, "the rockets instead");
+    fma.step(sent);
+    pose = fma.actors().at(0);
+    check(!pose.fires && !pose.rockets && !pose.aims, "and nothing more");
+}
+
+// The intro gives the mech the Iron Roar and has it fire at a mark; after the scene it has its own gun again.
+RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
+    Mission mission(game_dir, "m00_intro");
+    sz::Player player = at_start(mission);
+    const auto played = [&] {
+        for (const sz::FmaPose& pose : mission.battle.fma().actors())
+            if (pose.target == sz::kFmaPlayer) return pose;
+        return sz::FmaPose();
+    };
+    const std::string own = mission.battle.arms().gun();
+    size_t most = 0;
+    bool towards = true;
+    sz::Vec3 aim;
+    int steps = 0;
+    for (; steps < 30 * 130 && !(most && !played().fires); ++steps) {
+        player.step(mission.world, {});
+        mission.battle.step(mission.world, player, {});
+        const sz::FmaPose pose = played();
+        if (pose.fires) aim = pose.aim;
+        most = std::max(most, mission.battle.shots().size());
+        for (const sz::Shot& shot : mission.battle.shots())
+            if (shot.age < 2)
+                towards &=
+                    shot.velocity.x * (aim.x - shot.position.x) + shot.velocity.y * (aim.y - shot.position.y) > 0;
+    }
+    check(most > 0 && towards, "shots fly at the mark, up to " + std::to_string(most) + " at once");
+    check(std::string(mission.battle.arms().gun()) == "w_ironroar_gun", "out of the Iron Roar");
+    check(player.overlay().weight == 1, "with the arm up");
+    sz::Keys skip;
+    skip.fire = true;
+    for (int i = 0; i < 4 && mission.battle.fma().running(); ++i) {
+        mission.battle.step(mission.world, player, i % 2 ? sz::Keys() : skip);
+    }
+    mission.battle.step(mission.world, player, {});
+    check(!mission.battle.fma().running() && mission.battle.arms().gun() == own && mission.battle.shots().empty(),
+          "after the scene it has its own gun again");
+}
+
 // The events of the Titan's scene (number 6010 of m01_b) on the objects its actors move: a part taken away is not
 // drawn, textures stay at a frame and the object gets a light of its own.
 RE_TEST_DATA(battle_camera_scene_hides_parts_of_its_actors) {

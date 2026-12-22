@@ -47,6 +47,8 @@ public:
     bool owes_shot() const { return owes_ && keep_up_ > 0; }
     // A shot from the raised gun: its recoil plays on the arm.
     void shoot(const char* animation);
+    // The arm down again at once, after a camera scene.
+    void drop_gun();
 
     // In ticks, as zPlayer.dll has them: from the pull to the first shot, and how long the arm stays up after.
     static constexpr float kRaise = 40, kKeepUp = 500;

@@ -17,9 +17,10 @@ namespace {
 
 constexpr float kNear = 2.0f;
 constexpr int kPage = 512;  // side of the textures the light maps share, so that faces share them too
-// ponytail: the original lights what has no light map from the light sources of the level, vertex by vertex; this one
-// brightness was measured on its pictures (docs/exploration.md). Real lights come with what moves.
+// What has no light map: the level's base light of 0.1, shown twice as bright (docs/exploration.md).
 constexpr uint8_t kUnlit = 51;
+// The same light where it is not doubled: on figures and on what shows through.
+constexpr uint32_t kBaseLight = 0x010101u * ((kUnlit + 1) / 2);
 // For actors that nobody lights (enemies, or the mech before it first stands on a lit floor).
 // ponytail: flat; the original lights each from the floor below it, as light() does for the mech.
 constexpr uint8_t kActorLight = 170;
@@ -103,6 +104,7 @@ struct Scene::Loader {
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
+    bool actor = false;                                    // what is being added is posed later
     std::set<std::string> cast = {};                       // objects a camera scene moves
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
 
@@ -165,6 +167,8 @@ struct Scene::Loader {
 
     void add(const Model& model, const Matrix& place, const Region& region, int& shadow, bool sky,
              uint8_t unlit = kUnlit) {
+        // Those of actors come with pose().
+        if (model.lamp.flags && !actor) scene.lamps_.push_back({&model, place, animation});
         for (const Polygon& polygon : model.polygons) {
             const Shadow* light =
                 shadow >= 0 && static_cast<size_t>(shadow) < region.shadows.size() ? &region.shadows[shadow] : nullptr;
@@ -181,8 +185,7 @@ struct Scene::Loader {
             face.lx = face.ly = face.width = face.height = 0;
             const uint32_t texture = scene.images_[face.texture].flags;
             if (texture & (kTexAlpha | kTexAdditive)) face.surface.blend = Blend::Alpha;
-            // The texture and the polygon can each take half of the opacity away.
-            face.share = (texture & kTexHalf ? 0.5f : 1.0f) * (polygon.flags & kPolygonHalfAlpha ? 0.5f : 1.0f);
+            face.share = polygon.flags & kPolygonHalfAlpha ? 0.5f : 1.0f;
             face.surface.alpha = static_cast<uint8_t>(face.share * 255);
             if (face.surface.alpha < 255) face.surface.blend = Blend::Alpha;
             face.scroll = flags & (kInstanceScrollSlow | kInstanceScroll | kInstanceScrollFast);
@@ -233,7 +236,9 @@ struct Scene::Loader {
     int place(const Model& model, const Instance& instance, const Region& region, bool sky) {
         Actor actor{&model, scene.faces_.size(), 0};
         int shadow = instance.shadow;
+        this->actor = true;
         add(model, instance.matrix, region, shadow, sky);
+        this->actor = false;
         actor.count = scene.faces_.size() - actor.first;
         scene.actors_.push_back(actor);
         return static_cast<int>(scene.actors_.size()) - 1;
@@ -340,7 +345,12 @@ struct Scene::Loader {
             if (taken.count(&instance)) continue;
             // What a camera scene moves is an actor, at its own place until then.
             const bool played = moves && cast.count(lower(instance.object));
-            const bool moves_it = played || (moves && moves(instance));
+            // A lamp some script switches is nothing to shoot at or run into.
+            const auto is_lamp = [&] {
+                const Model* model = find(instance.name);
+                return model && model->lamp.flags;
+            };
+            const bool moves_it = played || (moves && moves(instance) && !is_lamp());
             const auto building = buildings.find(&instance);
             if (building != buildings.end()) {
                 if (moves_it) add_building(instance, building->second, region, sky);
@@ -429,8 +439,9 @@ int Scene::spawn(const std::string& name, bool stretches) {
 
 void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop, const Fade& from,
                  const Overlay& over) {
-    const Actor& self = actors_.at(static_cast<size_t>(actor));
+    Actor& self = actors_.at(static_cast<size_t>(actor));
     size_t face_at = self.first;
+    self.lamps.clear();
     const auto unseen = [&](const Model& part) {
         return std::find(self.hidden.begin(), self.hidden.end(), part.name) != self.hidden.end();
     };
@@ -440,10 +451,15 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
             const auto held = self.held.find(model.name);
             if (held != self.held.end())
                 pose(held->second.thing, world, held->second.animation, held->second.time, held->second.loop);
+            if (model.lamp.flags && !flash) self.lamps.push_back(lamp_at(model, world, animation, time, loop));
             for (const Polygon& polygon : model.polygons) {
                 if (polygon.count < 3) continue;
                 Face& face = faces_[face_at++];
                 face.hidden = flash;
+                if (face.lamp_lit) {
+                    face.lamp_lit = false;
+                    face.surface.shade = face.surface.blend == Blend::Opaque ? 0x010101u * kUnlit : kBaseLight;
+                }
                 if (self.carried && !flash && animation == "fire" && model.name.find("flash") != std::string::npos) {
                     face.shaded = false;  // it glows by itself
                     face.two_sided = true;
@@ -490,16 +506,27 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
     walk(*self.model, place, unseen(*self.model), false);
 }
 
-void Scene::act(int actor, const FmaPose& played, const std::string& own) {
+void Scene::act(int actor, const FmaPose& played, const std::string& own, const Overlay& over) {
     Actor& self = actors_.at(static_cast<size_t>(actor));
     self.hidden = played.hidden;
-    pose(actor, played.place, played.animation.empty() ? own : played.animation, played.time, played.loop, played.from);
+    pose(actor, played.place, played.animation.empty() ? own : played.animation, played.time, played.loop, played.from,
+         over);
     const auto level = static_cast<uint32_t>(std::lround(std::min(std::max(played.ambient, 0.0f), 1.0f) * 255));
     for (size_t i = self.first; i < self.first + self.count; ++i) {
         Face& face = faces_[i];
         face.frame = played.frame;
         if (played.ambient >= 0 && face.shaded)
             face.surface.shade = 0x010101u * (face.surface.blend == Blend::Opaque ? level : (level + 1) / 2);
+    }
+}
+
+void Scene::shine(int actor, const FmaPose& played) {
+    const Actor& self = actors_.at(static_cast<size_t>(actor));
+    for (size_t i = self.first; i < self.first + self.count; ++i) {
+        Face& face = faces_[i];
+        if (!face.shaded) continue;
+        face.lamp_lit = true;
+        if (played.ambient < 0) face.surface.shade = kBaseLight;
     }
 }
 
@@ -551,7 +578,7 @@ bool Scene::floor_light(const Vec3& feet, uint32_t& color) const {
     return true;
 }
 
-void Scene::light(int actor, uint32_t floor) {
+void Scene::light(int actor, uint32_t floor, bool camera) {
     const Actor& a = actors_.at(static_cast<size_t>(actor));
     uint32_t shade = 0;
     // The base light of 0.1 on top. Unlike the level's surfaces, the figure is not shown twice as bright: measured on
@@ -560,9 +587,9 @@ void Scene::light(int actor, uint32_t floor) {
     for (size_t i = a.first; i < a.first + a.count; ++i)
         if (faces_[i].shaded) {
             faces_[i].surface.shade = shade;
-            faces_[i].camera_lit = true;
+            faces_[i].camera_lit = camera;
         }
-    for (const auto& held : a.held) light(held.second.thing, floor);
+    for (const auto& held : a.held) light(held.second.thing, floor, camera);
 }
 
 void Scene::hold(int actor, const std::string& part, int thing, const std::string& animation, float time, bool loop) {
@@ -574,7 +601,8 @@ void Scene::hold(int actor, const std::string& part, int thing, const std::strin
 }
 
 void Scene::hide(int actor) {
-    const Actor& a = actors_.at(static_cast<size_t>(actor));
+    Actor& a = actors_.at(static_cast<size_t>(actor));
+    a.lamps.clear();
     for (size_t i = a.first; i < a.first + a.count; ++i) faces_[i].hidden = true;
 }
 
@@ -850,6 +878,21 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         return value < 1 ? static_cast<int>(value * face.share * 255.0f) : 255;
     };
 
+    // What shines now, only gathered while something is lit by it.
+    std::vector<Lamp> lamps;
+    if (std::any_of(faces_.begin(), faces_.end(), [](const Face& face) { return face.lamp_lit && !face.hidden; })) {
+        for (const Fixed& fixed : lamps_)
+            lamps.push_back(
+                lamp_at(*fixed.part, fixed.place, fixed.animation, static_cast<float>(seconds * 120), true));
+        for (const Actor& actor : actors_) lamps.insert(lamps.end(), actor.lamps.begin(), actor.lamps.end());
+        lamps.erase(std::remove_if(lamps.begin(), lamps.end(),
+                                   [](const Lamp& lamp) {
+                                       return (lamp.flags & kLampNotOnVertices) != 0 ||
+                                              (lamp.flags & (kLampPoint | kLampSpot)) == 0 || lamp.far <= 0;
+                                   }),
+                    lamps.end());
+    }
+
     const auto paint = [&](const Face& face) {
         const int alpha = opacity(face);
         if (face.hidden || alpha == 0) return;
@@ -872,6 +915,11 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                 lit = up > 0 ? Vec3{flash.x * up * 3, flash.y * up * 3, flash.z * up * 3}
                              : Vec3{std::max(flash.x, 0.5f), std::max(flash.y, 0.5f), std::max(flash.z, 0.5f)};
             }
+            if (face.lamp_lit && !flashed)
+                for (const Lamp& lamp : lamps) {
+                    const Vec3 more = lamp_light(lamp, p.at, p.normal, face.two_sided);
+                    lit = {lit.x + more.x, lit.y + more.y, lit.z + more.z};
+                }
             polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv,
                                lamp, lit.x, lit.y, lit.z});
         }
@@ -889,7 +937,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             // The original samples at whole pixel coordinates: its picture lies half a pixel further right and down.
             const auto white = static_cast<uint32_t>(std::lround(std::min(c.lamp, 1.0f) * 255));
             uint32_t add = white * 0x010101u;
-            if (flashed) {
+            if (flashed || face.lamp_lit) {
                 const float half = alpha < 255 || face.surface.blend != Blend::Opaque ? 0.5f : 1.0f;
                 const auto channel = [&](float light) {
                     return static_cast<uint32_t>(

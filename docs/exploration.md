@@ -38,7 +38,7 @@ Innen stehen verschachtelte Sätze `u32 Typ | u32 Länge | Daten`, die Länge z�
 
 `u32 Breite | u32 Höhe | u32 Bilder | u32 Flags`, danach je Bild alle Bildpunkte. Flags: `0x8` Verkleinerungsstufen (je Seite halbiert, bis beide 1 sind), `0x200` 32 Bit, `0x800` 8 Bit, sonst 16 Bit. Damit passt die Größe aller 1552 Dateien auf das Byte (`tools/formats.py`). Die Zeilen stehen von unten nach oben (belegt an Schrift und Logos).
 
-Farbformate: 32 Bit sind die Bytes B, G, R, A (belegt), `0x80` ist ARGB1555 (belegt an `i_menu_dialogback.tex`). `0x800` ist 8 Bit Graustufe. Weitere Formate kommen in den Daten nicht vor. Flags zum Mischen: `0x1` Alpha, `0x4` addieren, `0x40` halbe Deckung.
+Farbformate: 32 Bit sind die Bytes B, G, R, A (belegt), `0x80` ist ARGB1555 (belegt an `i_menu_dialogback.tex`). `0x800` ist 8 Bit Graustufe. Weitere Formate kommen in den Daten nicht vor. Flags zum Mischen: `0x1` Alpha, `0x4` addieren, `0x40` halbe Deckung, aber nur ohne True-Color-Texturen (siehe "Zeichnen und Licht").
 
 ### Spielwerte
 
@@ -110,7 +110,10 @@ Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101
 | 116 | Kugeln je 20 Bytes: Mitte (3 `float`), Radius, `u32` Flags; mit Flag `0x1` steht eine Kugel der Figur im Weg |
 | 108 | Ereignisse der Animationen je 68 Bytes: Zeit (`float`, in Takten), Name (64 Bytes) |
 | 110 | Schlüssel der Deckkraft je 16 Bytes: Zeit, ankommende Tangente, abgehende Tangente, Deckkraft (je `float`); Zahl im Animationssatz ab 72, erster ab 76 |
-| 107, 109, 111 bis 115, 121, 125 | offen |
+| 107 | Schlüssel der Größe, aufgebaut wie 106; Zahl im Animationssatz ab 56, erster ab 60 |
+| 121 | Lampe, 140 Bytes, statt Satz 102: Name (32 Bytes), ab 32 Flags (`u32`: `0x2` Punkt, `0x4` Kegel, `0x100` nicht für Eckpunkte), dann je `float`: 36 nah, 40 fern, 44 fern im Quadrat, 48 Reichweite, 52 Stärke, 56 Farbe (3), 68 innerer und 72 äußerer Winkel des Kegels |
+| 109, 111, 114, 115 | Schlüssel einer Lampe: Farbe (wie 106), Stärke, nah und fern (je wie 110); Zahl und erster im Animationssatz ab 64, 88, 112 und 120 |
+| 112, 113, 125 | offen |
 
 Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht damit wie im Original):
 
@@ -121,24 +124,24 @@ Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht dami
 - Zwischen zwei Schlüsseln rechnet das Original Drehungen mit `squad` (`slerp(slerp(q0, q1, t), slerp(s0, s1, t), 2t(1-t))`) und Verschiebungen als Hermite-Kurve. Die Engine ebenso.
 - Beim Wechsel der Animation blendet das Original über (Aufrufe von `ChangeAnim` in `zPlayer.dll`: 5 bis 70 Takte, meist 20). Die Engine blendet aus der angehaltenen alten Haltung: 20 Takte, seitwärts 15, Landen, Fallen und Stampfen 10.
 
-Deckkraft (Flackern der Neonschilder), aus dem Programm gelesen (`0x4025c0`, `0x405254`, `0x431fc0`, `0x423240`): zwischen zwei Schlüsseln Hermite, davor und danach der Wert am Rand. Ein Objekt spielt ab dem Bauen die erste Animation seines Modells. Die Deckkraft kommt auf die halbe Deckung aus Textur- und Polygonflag obendrauf, ein Teil mit 0 wird nicht gezeichnet. Die Engine lässt Zierde (Objektflag `0x80`) stillhalten: die Tanks im Menü haben solche Schlüssel und sehen im Original nicht durchscheinend aus (gemessen; welche Stelle im Programm das bewirkt, ist offen).
+Deckkraft (Flackern der Neonschilder), aus dem Programm gelesen (`0x4025c0`, `0x405254`, `0x431fc0`, `0x423240`): zwischen zwei Schlüsseln Hermite, davor und danach der Wert am Rand. Ein Objekt spielt ab dem Bauen die erste Animation seines Modells. Die Deckkraft kommt auf die halbe Deckung aus dem Polygonflag obendrauf, ein Teil mit 0 wird nicht gezeichnet. Die Engine lässt Zierde (Objektflag `0x80`) stillhalten: die Tanks im Menü haben solche Schlüssel und sehen im Original nicht durchscheinend aus (gemessen; welche Stelle im Programm das bewirkt, ist offen).
 
 Die Matrix der Wurzel ist die Lage beim Bauen und wird nicht angewandt, es gilt die des Objekts. Ein Kind liegt relativ zum Elternteil: `Welt = Kind x Eltern` (Zeilenvektoren).
 
 Polygonflags: `0x4` von beiden Seiten sichtbar, `0x8` halb durchsichtig, `0x10` ohne Licht. Rückseite heißt: `Normale · (Kamera - erste Ecke) <= 0`. Die übrigen Bits sind offen. Die Zeilen der Texturen liegen von unten nach oben, gezeichnet wird mit `1 - v`.
 
-Ohne Modell bleiben in `m01_a` sieben Namen (`flashing light`, `center orange spot`, `oldone chair omni` ...), vermutet Lichtquellen und Helfer.
+Namen wie `flashing light`, `center orange spot` und `oldone chair omni` sind Lampen (Satz 121).
 
 ### Zeichnen und Licht
 
-Aus dem Zeichencode (`0x423070`, `0x423240`) gelesen: Texturflag `0x1` mischt nach Alpha, `0x4` verlangt Addieren, `0x40` halbiert die Deckung, Polygonflag `0x8` halbiert sie auch. Gemessen: der Direct3D-Treiber des Originals addiert nie, `0x4` mischt dort nach Alpha wie `0x1` (Tank im Hauptmenü).
+Aus dem Zeichencode (`0x423070`, `0x423240`) gelesen: Texturflag `0x1` mischt nach Alpha, `0x4` verlangt Addieren, `0x40` halbiert die Deckung, Polygonflag `0x8` halbiert sie auch. `0x40` wirkt im Auslieferungszustand nie: beim Laden löscht `0x438ba0` das Flag und setzt es nur ohne "Use True Color Textures" wieder. In zwei Aufnahmen decken die Augen und der Schriftzug am Ende des Vorspanns entsprechend voll. Gemessen: der Direct3D-Treiber des Originals addiert nie, `0x4` mischt dort nach Alpha wie `0x1` (Tank im Hauptmenü).
 
 Gemessen an Bildern des Originals (`oracle.md`):
 
 - Flächen mit Lichtkarte: Textur x Lichtkarte, ohne Verdopplung.
 - Flächen ohne Lichtkarte und ohne Flag `0x10` beleuchtet das Original je Eckpunkt (`0x4347f0`): Grundlicht 0,1, dazu einen Blitz, falls gerade einer leuchtet (unten). Deckende Flächen erscheinen doppelt so hell (0,2), durchsichtige nicht (0,1).
-- In den Missionsdaten steht keine Liste fester Lichtquellen (vermutet: das feste Licht steckt ganz in den Lichtkarten).
-- Zur Laufzeit gibt es außer dem Blitz keine Lichtquellen: unter den 369 Einträgen der Skriptfunktionen legt keine eine an, und sonst schreibt nichts in das Licht der Eckpunkte. Explosionen beleuchten also nichts.
+- Feste Lichtquellen stehen als Lampen in den Levels (Satz 121), einzeln oder als Teil eines Modells. Sie beleuchten nur Darsteller von Kameraszenen, siehe "Licht der Darsteller".
+- Zur Laufzeit kommt außer dem Blitz keine Lichtquelle dazu: unter den 369 Einträgen der Skriptfunktionen legt keine eine an. Explosionen beleuchten also nichts.
 
 Wandernde Texturen (`0x434b10`): Objektflags `0x8`, `0x10`, `0x20` ziehen von `v` der Datei die Zeit in Takten ab, ein Umlauf dauert 1024, 256 oder 64 Takte. Sind mehrere gesetzt, gilt das kleinste Flag.
 
@@ -354,7 +357,18 @@ Vereinfacht oder vermutet:
 
 Aus dem Code gelesen: Vor dem Zeichnen fragt das Original die Figur nach ihrem Grundlicht (Nachricht `0x40a`, `RetrieveAmbientLightLevel` bei `0x4254d0`). Es ist der Bildpunkt der Lichtkarte unter ihr (Lage im Rechteck der Bodenfläche entlang x und y) plus die 0,1 des Levels, und es ersetzt für die Eckpunkte der Figur das Grundlicht. Die Engine rechnet genauso (`Scene::floor_light`, `Scene::light`), in der Luft bleibt das Licht des letzten Bodens. Gemessen am Start von `m01_a`: ohne Verdopplung, anders als bei den Flächen des Levels. Der mittlere Farbfehler an der Figur sinkt gegenüber der festen Helligkeit von 27 auf 23, auf den abgewandten Flächen von 21 auf 9.
 
-Dazu kommt ein weißes Licht, das fest links von der Kamera steht (belegt: Code bei `0x424870` und Messung der Eckpunktfarben im laufenden Original). Je Eckpunkt wird die Normale in den Kameraraum gedreht, zu jedem Farbkanal kommt `max(0, -x)` hinzu (x zeigt nach rechts), begrenzt auf 1. Deshalb erscheinen die nach links zeigenden Panzerplatten fast weiß. Das Original schaltet es je Objekt ein (Objektflag `0x02000000`), für die Figur ist es an. Die Engine rechnet genauso, auch für die Waffe in der Hand (am Bild verglichen). Gegner haben weiter eine feste Helligkeit und kein Kameralicht (ob das Original es ihnen gibt, ist nicht geprüft).
+Dazu kommt ein weißes Licht, das fest links von der Kamera steht (belegt: Code bei `0x424870` und Messung der Eckpunktfarben im laufenden Original). Je Eckpunkt wird die Normale in den Kameraraum gedreht, zu jedem Farbkanal kommt `max(0, -x)` hinzu (x zeigt nach rechts), begrenzt auf 1. Deshalb erscheinen die nach links zeigenden Panzerplatten fast weiß. Das Original schaltet es je Objekt ein (Objektflag `0x02000000`), für die Figur ist es an. Die Engine rechnet genauso, auch für die Waffe in der Hand (am Bild verglichen). Das Original gibt es auch `zboss1`, `zboss2`, `zboss4`, `zshiva`, `zjammer` und `zslave1` (Flags in deren Setup gelesen), `zhyena` fragt nur nach dem Bodenlicht. In der Engine gilt das bisher nur in Kameraszenen, im Kampf haben Gegner weiter eine feste Helligkeit.
+
+### Licht der Darsteller
+
+Gelesen: `zFMA.dll` setzt seinem Zielobjekt für die Dauer der Szene das Flag `0x1000000` (`0x10001460`). `LightVertices` (`0x4347f0`) rechnet dann je Eckpunkt (`0x433020`, `0x4243e0`, `0x424560`) die Lampen seiner Region und der sichtbaren Regionen auf das Grundlicht 0,1, ohne Verdopplung:
+
+- Farbe x Stärke x Kosinus zwischen Normale und Richtung zur Lampe, bei zweiseitigen Flächen der Betrag. Bis "nah" voll, bis "fern" linear auf 0.
+- Kegel: innerhalb des inneren Winkels voll, bis zum äußeren linear auf 0.
+- Lampen mit Flag `0x100` zählen nicht. Objekte mit Kameralicht (`0x2000000`) bekommen keine Lampen.
+- Ist eine Lampe Teil eines Darstellers, wandert sie mit ihm und spielt ihre Schlüssel mit: `5_dyn_light` flackert im Vorspann mit dem Mündungsfeuer.
+
+Die Engine nimmt alle Lampen in Reichweite statt nur die sichtbarer Regionen (Annahme: bei den kleinen Reichweiten dasselbe). An einer Aufnahme verglichen: Der Mech der letzten Einstellung ist grün von links beleuchtet.
 
 Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
 
@@ -562,6 +576,8 @@ Stand 22.12.2026, umgesetzt in `engine/game/zfma`.
 - Abbrechen lässt den Regisseur seine kurze Animation `skip_fma_anim` spielen und ans Ende springen: nur deren Zahlen kommen, dann endet die Szene.
 - Zeile 0 der Kameramatrix ist die Blickrichtung, Zeile 2 oben (an den Daten geprüft: die Kameras zeigen mit Zeile 0 auf ihre Darsteller).
 - Auch die Animation eines Darstellers trägt Ereignisse. `hide_<Teil>` und `unhide_<Teil>` blenden dieses Teil seines Objekts samt allem darunter aus und wieder ein. Was `zFMA.dll` nicht kennt, reicht sie als Name an das Objekt weiter. `zGeneric.dll` versteht dort `#hold <n>` (die animierten Texturen bleiben auf Bild n, auch `#hold_<n>` geschrieben, `#play` lässt sie wieder laufen) und `ambient_<x>` (eigenes Grundlicht x). In der ersten Mission kommt das beim Auftritt des Titan vor: `#hold 00`, `hide_a_titan_cluster_fire`, `ambient_0.7`, beim Manta `#hold 01`. Ohne `ambient_0.7` war der Titan in der Engine fast schwarz, an einem Video des Originals ist er beleuchtet.
+- Hinter dem Namen der Animation kann `f<Ticks>` stehen: sie beginnt so weit hinten (`!slave0_roar f300 t60`).
+- Die Spielfigur versteht außerdem (`zPlayer.dll`, `0x100028f0`): `give_weapon_<Waffe>`, `aim_at_<Objekt>` und `aim_off`, `hand_fire_on/off`, `rocket_fire_on/off`, `switch_weapon`, `remove_weapons`, `restore_weapons`, `give_ammo X Y Z`. Feuer läuft durch den normalen Waffencode: Arm heben, 40 Ticks später der erste Schuss. Das Ziel ist der Darsteller dieses Namens und wandert mit ihm. Solange es gilt, dreht und neigt sich der Rumpf dorthin (`0x100094b0`, gemessen ab 40 über den Füßen), der Kopf bleibt in Ruhelage. Jeder Schuss streut je Achse um bis zu 6 (`0x1000bf00`).
 - Die Schritte der Figur sind Ereignisse ihrer Animationen (`left_step`, `right_step`), sie kommen auch, wenn ein Darsteller sie bewegt. Die anderen Darsteller der ersten Mission haben in ihren Szenen keine.
 - Beim Start einer Szene stellt `zFMA.dll` die Lautstärke der Musik auf 0,5 und danach wieder auf die aus den Optionen. Dass es die Musik ist, sagt der Regler des Menüs (`zSlider.dll`), der dieselbe Funktion ruft.
 
@@ -573,6 +589,7 @@ Szenen der ersten Mission: in `m01_a` der Vorspann (Kanal, Rebellenbasis, Straß
 - Abgebrochen wird mit neu gedrücktem Feuer (ein schon gehaltenes zählt nicht), ohne kurze Animation kommen die noch offenen Zahlen.
 - `@` läuft in Schleife, `!` einmal, `t<Ticks>` ist die Dauer der Überblendung (ohne Angabe 20).
 - Der Titan ist nicht zu sehen, solange er auf seine Zahl wartet: die Szene bringt ihn herein.
+- Die Waffen einer Szene gelten in der Engine nur für diese Szene, danach hat die Figur ihre eigenen wieder, und Schüsse der Szene verschwinden mit ihr. Munition zählt sie dabei nicht. `switch_weapon`, `remove_weapons`, `restore_weapons` und `give_ammo` fehlen noch (`m02_a`, `M07_A`, `M08_A`).
 - Objekte ohne eigenes Skript bedient `zGeneric.dll` (sonst hätten `#hold` und `ambient_` keinen Empfänger).
 - `ambient_<x>` nimmt die Engine als Helligkeit x der Flächen ohne Lichtkarte, nicht am Original nachgemessen.
 - Ist die Musik leiser als 0,5 eingestellt, bleibt sie in der Szene so (das Original stellt sie dann lauter).
@@ -587,7 +604,7 @@ Stand 22.12.2026. Ein neues Spiel zeigt `m00_intro` vor `m01_a`, wenn "Skip Movi
 - Ablauf: Der Regisseur `fma_prologue` (Szene 2, startet mit dem Level, 16794 Ticks) zeigt den Rollentext vor dem Bild der Galerie und schickt 789. Ein `zTimer` schickt danach 99, damit startet `fma_intro_dir` (Szene 1, 7500 Ticks) mit den Kamerafahrten und schickt am Ende 99999. Darauf hört der `zLevel` des Vorspanns (er nennt `m00`; die Engine geht stattdessen in die erste Mission).
 - Ton: zwei `zJukeBox`, `resmix` ab 5901 (bis 5900), `new_intro_test` (Sprache und Musik) ab 5900.
 - Rollentext: `wHud.dll` lädt auf 17500 die Datei `prologue.txt`: `#scrollspeed`, `#fontscale`, `#blanks <n>` (Leerzeilen), andere `#` sagen nichts, leere Zeilen zählen nicht. Die erste Zeile beginnt bei 0,75 der Bildhöhe plus einer Zeilenhöhe, der Zeilenabstand ist 1,4 Zeilenhöhen, die Farbe (0,2 / 1,0 / 0). Die Deckkraft ist f^4 mit f = (y - 0,05) * 2,0833 unter y = 0,53, sonst 1 - (y - 0,53) * 2,2727.
-- Aufnahmen: Der Text läuft mit dem doppelten Wert von `#scrollspeed` (0,04 Bildhöhen je Sekunde), und der Prolog ist nach rund 70 s vorbei, also läuft sein Regisseur mit 240 statt 120 Ticks je Sekunde; die Kamerafahrten danach laufen normal. Wo das Original verdoppelt, ist nicht gefunden.
+- Aufnahmen: Der Text läuft mit dem doppelten Wert von `#scrollspeed` (0,04 Bildhöhen je Sekunde), und der Prolog ist nach rund 70 s vorbei, also läuft sein Regisseur mit 240 statt 120 Ticks je Sekunde; die Kamerafahrten danach laufen normal. Wo das Original verdoppelt, ist nicht gefunden: `zFMA.dll` rechnet nirgends mit einem Faktor, die Zahl 9988, auf die der Regisseur auch hören könnte, schickt niemand, und `wHud.dll` merkt sich nur das Tempo des Textes (`0x100025f0`).
 - Aufnahmen: Jede Kameraszene, auch die in `m01_a`, steht zwischen schwarzen Balken (Zeile 0 bis 96 und 409 bis 480 von 480).
 - Aufnahme: Das Original zeigt den Vorspann beim Programmstart vor dem Hauptmenü. Die Engine zeigt ihn bei "New Game".
 - Die Personen des Vorspanns sind `zGeneric`-Objekte, die von Darstellern bewegt werden.
@@ -595,7 +612,8 @@ Stand 22.12.2026. Ein neues Spiel zeigt `m00_intro` vor `m01_a`, wenn "Skip Movi
 ### Vermutet oder vereinfacht
 
 - Abbrechen beendet den ganzen Vorspann; im Original hat jede der beiden Szenen ihre eigene kurze Animation.
-- Nicht gebaut: die Darsteller-Ereignisse `aim_at_`, `hand_fire_on/off` und `give_weapon_` (in Szene 5 schießt die Figur im Original), die Augen hinter dem Titelschriftzug, das helle Weiß des Blitzes davor.
+- Die Figur trägt im Vorspann keinen Raketenwerfer (Aufnahme): er kommt erst in `m01_a` mit `give_weapon_w_shrieker_gun`. Die Engine lässt ihn deshalb in `m00_intro` weg.
+- Die Aufnahmen des Vorspanns enthalten die Gammarampe nicht: ihre Farbwerte decken sich mit denen der Engine ohne Gamma. Sie laufen gegen `-autopilot <Sekunden>` um rund 1,8 s nach.
 
 ## Speichern und Laden
 

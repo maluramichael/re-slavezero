@@ -210,6 +210,8 @@ constexpr Trail kTrails[] = {
 };
 constexpr float kTrailHold = 36, kRailHold = 5, kRailFade = 0.05f;
 constexpr size_t kMostMarks = 64;   // assumed
+constexpr float kPlayedEyes = 40;   // above the feet, from where a camera scene has the mech aim
+constexpr float kPlayedSpread = 6;  // how far a shot of a camera scene goes past its target, each way
 constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
 constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43;  // words of its values
 
@@ -226,6 +228,10 @@ Vec3 emitter_of(const Model& weapon, float& end) {
     };
     walk(weapon, Matrix{});
     return emitter;
+}
+
+int steps_in(float seconds) {
+    return std::max(1, static_cast<int>(std::ceil(seconds * kStepsPerSecond - 0.001f)));
 }
 
 }  // namespace
@@ -657,16 +663,22 @@ Aim Battle::aim(const World& world, const Player& player) const {
 }
 
 Vec3 Battle::shot_origin(const World& world, const Player& player, bool rocket) const {
-    const Vec3 feet = player.position();
-    const Vec3 core = {feet.x, feet.y, feet.z + kMuzzle};
+    FmaPose body;
+    body.place = standing(player.position(), player.yaw());
+    body.animation = player.animation();
+    body.time = player.animation_time();
+    body.loop = player.animation_loops();
+    body.from = player.fade();
+    return barrel(world, body, player.overlay(), rocket);
+}
+
+Vec3 Battle::barrel(const World& world, const FmaPose& body, const Overlay& over, bool rocket) const {
+    const Matrix& at = body.place;
+    const Vec3 core = {at.m[12], at.m[13], at.m[14] + kMuzzle};
     Matrix part;
-    if (!mech_ ||
-        !part_world(*mech_, standing(feet, player.yaw()),
-                    rocket ? "a_slave0_live_point_rocket" : "a_slave0_live_point_weap_master", player.animation(),
-                    player.animation_time(), player.animation_loops(), player.fade(), player.overlay(), part)) {
-        const float radians = player.yaw() * kRadians;
-        return {core.x + std::sin(radians) * 9, core.y - std::cos(radians) * 9, core.z + (rocket ? 12 : 0)};
-    }
+    if (!mech_ || !part_world(*mech_, at, rocket ? "a_slave0_live_point_rocket" : "a_slave0_live_point_weap_master",
+                              body.animation, body.time, body.loop, body.from, over, part))
+        return {core.x + at.m[1] * 9, core.y - at.m[0] * 9, core.z + (rocket ? 12 : 0)};
     const Vec3 tip = tips_[arms_.energy_in_hand ? 2 : arms_.iron_roar ? 1 : 0];
     const Vec3 out = transform(rocket ? mouths_[arms_.stone_dog ? 1 : 0] : tip, part);
     // Up against a wall the barrel pokes through it: then the shot starts on this side.
@@ -691,6 +703,7 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     shot.splash = gun.splash;
     shot.splash_radius = gun.splash_radius;
     shot.mine = mine;
+    shot.played = played_;
     shot.tail = from;
     shots_.push_back(shot);
 }
@@ -760,9 +773,6 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     rocket_wait_ = std::max(rocket_wait_ - 1, 0);
     stomp_wait_ = std::max(stomp_wait_ - 1, 0);
     punched_ = std::max(punched_ - 1, 0);
-    const auto in_hand = [&] {
-        return arms_.energy_in_hand ? "zPlasma200" : arms_.iron_roar ? "zIronRoar" : "zAvenger";
-    };
     if (keys.switch_weapon && !switch_held_ && arms_.plasma) {
         arms_.energy_in_hand = !arms_.energy_in_hand;
         noise(named(in_hand(), "ReadySound"), player.position(), true);
@@ -772,9 +782,6 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     const float radians = player.yaw() * kRadians;
     const Vec3 ahead = {std::cos(radians), std::sin(radians), 0};
     const Vec3 feet = player.position();
-    const auto steps = [](float seconds) {
-        return std::max(1, static_cast<int>(std::ceil(seconds * kStepsPerSecond - 0.001f)));
-    };
 
     if (keys.stomp && stomp_wait_ == 0 && player.state() != Player::State::Air) {
         player.act("slave0_stomp", 120);
@@ -809,16 +816,8 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     // The trigger first brings the arm up, the shot waits for it.
     const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
     const bool trigger = (keys.fire || player.owes_shot()) && punched_ == 0 && arms_.ammo[kind] > 0;
-    const bool two_handed = arms_.iron_roar && !arms_.energy_in_hand;
-    const bool up = trigger && player.hold_gun(two_handed ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle",
-                                               !two_handed);
-    // The slug guns sound as long as they fire, the others once a shot.
-    const bool firing = up && !arms_.energy_in_hand;
-    if (firing)
-        noise(named(in_hand(), "FireSoundLoop"), feet, true, kGunLoop);
-    else if (firing_)
-        noise(named(in_hand(), "FireSoundOutro"), feet, true);
-    firing_ = firing;
+    const bool up = trigger && raise(player);
+    hum(up, feet);
     if (keys.fire && !fire_held_ && punched_ == 0 && arms_.ammo[arms_.energy_in_hand ? kEnergy : kSlug] == 0)
         noise(named(in_hand(), "DrySound"), feet, true);
     if (keys.rockets && !rocket_held_ && arms_.ammo[kMissile] == 0) noise(named("zShrieker", "DrySound"), feet, true);
@@ -834,32 +833,124 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
         return plus(target.point, enemy.velocity, length(minus(target.point, from)) / std::max(gun.speed, 1.0f));
     };
     if (fire) {
-        const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
         --arms_.ammo[kind];
         const Vec3 hand = shot_origin(world, player, false);  // out of the aim, before the recoil starts
-        // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
-        // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
-        if (two_handed)
-            player.shoot("slave0_fireweap_type2_fire_s");
-        else
-            player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2");
-        if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
-        shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
-              : arms_.iron_roar    ? "w_ironroar_bullet"
-                                   : "w_avenger_bullet01",
-              hand, lead(hand, gun), gun, true);
-        hand_wait_ = steps(gun.delay);
-        fired_ = steps_;
+        fire_hand(player, hand, lead(hand, arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_));
     }
     if (rocket && arms_.ammo[kMissile] > 0) {
         --arms_.ammo[kMissile];
         const Vec3 shoulder = shot_origin(world, player, true);
-        noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "FireSound"), shoulder, true);
-        const Gun& launcher = arms_.stone_dog ? stone_dog_ : shrieker_;
-        shoot(arms_.stone_dog ? "w_stonedog_bullet" : "w_shrieker_bullet", shoulder, lead(shoulder, launcher), launcher,
-              true);
-        rocket_wait_ = steps(launcher.delay);
+        fire_rocket(shoulder, lead(shoulder, arms_.stone_dog ? stone_dog_ : shrieker_));
     }
+}
+
+const char* Battle::in_hand() const {
+    return arms_.energy_in_hand ? "zPlasma200" : arms_.iron_roar ? "zIronRoar" : "zAvenger";
+}
+
+bool Battle::raise(Player& player) {
+    const bool two_handed = arms_.iron_roar && !arms_.energy_in_hand;
+    return player.hold_gun(two_handed ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle", !two_handed);
+}
+
+// The slug guns sound as long as they fire, the others once a shot.
+void Battle::hum(bool firing, const Vec3& at) {
+    firing = firing && !arms_.energy_in_hand;
+    if (firing)
+        noise(named(in_hand(), "FireSoundLoop"), at, true, kGunLoop);
+    else if (firing_)
+        noise(named(in_hand(), "FireSoundOutro"), at, true);
+    firing_ = firing;
+}
+
+void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
+    const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
+    // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
+    // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
+    if (arms_.iron_roar && !arms_.energy_in_hand)
+        player.shoot("slave0_fireweap_type2_fire_s");
+    else
+        player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2");
+    if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
+    shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
+          : arms_.iron_roar    ? "w_ironroar_bullet"
+                               : "w_avenger_bullet01",
+          hand, to, gun, true);
+    hand_wait_ = steps_in(gun.delay);
+    fired_ = steps_;
+}
+
+void Battle::fire_rocket(const Vec3& shoulder, const Vec3& to) {
+    noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "FireSound"), shoulder, true);
+    const Gun& launcher = arms_.stone_dog ? stone_dog_ : shrieker_;
+    shoot(arms_.stone_dog ? "w_stonedog_bullet" : "w_shrieker_bullet", shoulder, to, launcher, true);
+    rocket_wait_ = steps_in(launcher.delay);
+}
+
+// As zPlayer.dll (0x100094b0).
+Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
+    Overlay out = player.overlay();
+    out.tilt = 0;
+    out.head.clear();
+    if (!body.aims) return out;
+    const Matrix& at = body.place;
+    const Vec3 to = minus(body.aim, {at.m[12], at.m[13], at.m[14] + kPlayedEyes});
+    out.tilt = std::atan2(to.z, std::hypot(to.x, to.y)) / kRadians;
+    out.side = std::atan2(to.y * at.m[0] - to.x * at.m[1], to.x * at.m[0] + to.y * at.m[1]) / kRadians;
+    return out;
+}
+
+// ponytail: without "switch_weapon", "remove_weapons" and "restore_weapons" (m02_a, m07_a, m08_a) and without counting
+// ammunition; they come with those missions.
+void Battle::play_arms(const World& world, Player& player) {
+    const std::vector<FmaPose> played = fma().actors();
+    const auto body =
+        std::find_if(played.begin(), played.end(), [](const FmaPose& pose) { return pose.target == kFmaPlayer; });
+    if (body == played.end()) return;
+    if (!played_) {
+        if (body->guns.empty() && !body->fires && !body->rockets) return;
+        played_ = true;
+        own_ = arms_;
+        player.drop_gun();
+        hand_wait_ = rocket_wait_ = 0;
+    }
+    for (const std::string& gun : body->guns) {
+        if (gun == "w_shrieker_gun" || gun == "w_stonedog_gun") {
+            arms_.stone_dog = gun == "w_stonedog_gun";
+            arms_.shoulder = true;
+        } else {
+            arms_.energy_in_hand = gun == "w_plasma200_gun";
+            arms_.iron_roar = gun == "w_ironroar_gun";
+        }
+    }
+    hand_wait_ = std::max(hand_wait_ - 1, 0);
+    rocket_wait_ = std::max(rocket_wait_ - 1, 0);
+    const Matrix& at = body->place;
+    const bool up = body->fires && raise(player);
+    hum(up, {at.m[12], at.m[13], at.m[14]});
+    const Overlay over = played_overlay(player, *body);
+    const auto to = [&](const Vec3& from) {
+        if (!body->aims) return plus(from, {at.m[0], at.m[1], at.m[2]}, 1000);
+        const auto off = [&] { return between(-kPlayedSpread, kPlayedSpread); };
+        return Vec3{body->aim.x + off(), body->aim.y + off(), body->aim.z + off()};
+    };
+    if (up && hand_wait_ == 0) {
+        const Vec3 hand = barrel(world, *body, over, false);
+        fire_hand(player, hand, to(hand));
+    }
+    if (body->rockets && rocket_wait_ == 0) {
+        const Vec3 shoulder = barrel(world, *body, over, true);
+        fire_rocket(shoulder, to(shoulder));
+    }
+}
+
+void Battle::put_back(Player& player) {
+    played_ = false;
+    own_.health = arms_.health;
+    arms_ = own_;
+    player.drop_gun();
+    hand_wait_ = rocket_wait_ = 0;
+    shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& s) { return s.played; }), shots_.end());
 }
 
 // The scripts' orders to all: whoever waits for a number that came sets out.
@@ -1298,9 +1389,10 @@ void Battle::drive(const World& world, const Player& player, size_t index) {
     if (flat(mover.position, before) > 0.05f && length(step) < 50) mover.yaw = std::atan2(step.y, step.x) / kRadians;
 }
 
-void Battle::fly_shots(const World& world, const Player& player) {
+void Battle::fly_shots(const World& world, const Player& player, bool played) {
     const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     for (Shot& shot : shots_) {
+        if (shot.played != played) continue;
         if (shot.acceleration > 0 && shot.speed < shot.top_speed) {
             const float faster = std::min(shot.speed + shot.acceleration, shot.top_speed);
             const float share = faster / shot.speed;
@@ -1678,7 +1770,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (message_steps_ == 0) message_.clear();
     if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
     const bool watching = fma().running();
+    if (played_ && !watching) put_back(player);
     if (watching) {
+        play_arms(world, player);
         if (keys.fire && !fire_held_) messages_.skip_scene();  // a fire held from before does not
         fire_held_ = keys.fire;
     } else if (!dead()) {
@@ -1686,6 +1780,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         collect(player);
     }
     hear(player);
+    if (played_ && !next_level_.empty()) put_back(player);  // what goes on to the next level is its own
     if (fma().shake_ticks() > 0) player.quake(fma().shake(), fma().shake_ticks());
     for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
@@ -1697,7 +1792,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
             if (pose.target == kFmaPlayer) step_noises(player.position(), pose.animation, pose.time, pose.loop);
     if (!watching) enemy_noises();
     place_balls(world);
-    if (!watching) fly_shots(world, player);
+    if (!watching || played_) fly_shots(world, player, watching);
     shift(world, player);
     if (!dead() && arms_.health <= 0) {
         arms_.health = 0;

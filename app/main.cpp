@@ -331,7 +331,7 @@ struct Stage {
     void pose(const sz::Player& mech, const sz::Vec3& at) {
         scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()),
                    battle.muzzle() < 0 ? "" : "fire", std::max(battle.muzzle(), 0.0f));
-        scene.hold(player, "a_slave0_live_point_rocket", guns.at(battle.arms().launcher()));
+        if (battle.arms().shoulder) scene.hold(player, "a_slave0_live_point_rocket", guns.at(battle.arms().launcher()));
         scene.hold(player, "a_slave0_live_point_jets_master", jets, mech.jets(), mech.jets_time(), mech.jets_loop());
         scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
                    mech.animation_loops(), mech.fade(), mech.overlay());
@@ -339,7 +339,7 @@ struct Stage {
         uint32_t floor = 0;
         if (mech.state() != sz::Player::State::Air && scene.floor_light(mech.position(), floor))
             scene.light(player, floor);
-        cast();
+        cast(mech);
         const std::vector<sz::Visual> visuals = battle.visuals();
         for (size_t i = 0; i < visuals.size(); ++i) {
             const sz::Visual& v = visuals[i];
@@ -376,7 +376,7 @@ struct Stage {
     }
 
     // What the camera scenes move: at its own place, or where the running scene has it.
-    void cast() {
+    void cast(const sz::Player& mech) {
         const std::vector<sz::FmaPose> played = battle.fma().actors();
         for (size_t i = 0; i < scene.moving().size(); ++i) {
             const sz::Instance& object = scene.moving()[i];
@@ -392,10 +392,21 @@ struct Stage {
                 scene.pose(scene.actor_of(i), object.matrix, own, 0, true);
             else
                 scene.act(scene.actor_of(i), *part, own);
+            if (part == played.end()) continue;
+            // As the scripts set up their objects: the big enemies look for their floor's light and have the camera's
+            // as the player has, a gunship only the first; the lamps reach whoever is without the camera's.
+            static const std::set<std::string> kCameraLit = {"zboss1", "zboss2",  "zboss4",
+                                                             "zshiva", "zjammer", "zslave1"};
+            const bool camera = kCameraLit.count(object.script) != 0;
+            if (!camera) scene.shine(scene.actor_of(i), *part);
+            if (!camera && object.script != "zhyena") continue;
+            uint32_t floor = 0;
+            scene.floor_light({part->place.m[12], part->place.m[13], part->place.m[14]}, floor);
+            scene.light(scene.actor_of(i), floor, camera);
         }
         for (const sz::FmaPose& pose : played) {
             if (pose.target != sz::kFmaPlayer) continue;
-            scene.act(player, pose, "");
+            scene.act(player, pose, "", sz::Battle::played_overlay(mech, pose));
             uint32_t floor = 0;
             if (scene.floor_light({pose.place.m[12], pose.place.m[13], pose.place.m[14]}, floor))
                 scene.light(player, floor);
@@ -808,6 +819,11 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
         if (!scene.find(kStart)) throw std::runtime_error("the mission has no start for the player");
         Stage stage(scene, game);
         if (carried) stage.battle.carry(*carried);
+        if (level == kIntro) {
+            sz::Arms bare;
+            bare.shoulder = false;
+            stage.battle.carry(bare);
+        }
         scene.upload(renderer);
         re::log_line("level %s: %zu faces", level.c_str(), scene.faces());
         for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());

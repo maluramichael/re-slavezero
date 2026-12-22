@@ -13,7 +13,7 @@ constexpr float kBlend = 20;          // ticks an actor's animation takes to ble
 constexpr float kTicksASecond = 120;  // of the level's animations
 // The director of the prologue brings up its text (trigger_17500, wHud.dll) and then runs at twice the speed.
 // ponytail: measured, not read: in three recordings of the original its 16794 ticks are over after about 70 s, the city
-// after it runs at the usual speed; where the original doubles it is not found.
+// after it runs at the usual speed; where the original doubles it is not found (docs/exploration.md, "Vorspann").
 constexpr char kPrologue[] = "trigger_17500";
 constexpr char kExplosion[] = "explosion_";
 
@@ -50,7 +50,8 @@ ZFma::ZFma(const std::vector<Instance>& placed, const std::function<const Model*
             directors_.push_back(director);
             continue;
         }
-        const Part made = {scene, word(instance, kFmaCamera), fma_target(instance), part, instance.matrix};
+        const Part made = {
+            scene, word(instance, kFmaCamera), fma_target(instance), lower(instance.object), part, instance.matrix};
         if (sort == kFmaLens)
             cameras_.push_back(made);
         else if (!made.target.empty())
@@ -149,8 +150,9 @@ std::vector<FmaPose> ZFma::actors() const {
         pose.target = actor.target;
         pose.place = world(actor);
         pose.time = time_;
-        // "@name" loops and "!name" plays once, from the time of the event on.
-        float since = 0, blend = 0;
+        // "@name" loops and "!name" plays once, from the time of the event on; "f<ticks>" starts that far into it,
+        // "t<ticks>" is how long it blends over.
+        float since = 0, blend = 0, ahead = 0;
         for (const Event& event : actor.model->tracks.at(actor.model->first_animation).events) {
             if (event.time > time_ || event.name.empty()) continue;
             // "ambient_" and "#hold" zFMA hands on to the object, where zGeneric acts on them; the parts it hides
@@ -165,17 +167,32 @@ std::vector<FmaPose> ZFma::actors() const {
             if (starts_with(event.name, "#hold") && event.name.size() > 6)
                 pose.frame = std::atoi(event.name.c_str() + 6);
             if (starts_with(event.name, "#play")) pose.frame = -1;
+            if (starts_with(event.name, "give_weapon_")) pose.guns.push_back(lower(event.name.substr(12)));
+            if (starts_with(event.name, "hand_fire_")) pose.fires = event.name == "hand_fire_on";
+            if (starts_with(event.name, "rocket_fire_")) pose.rockets = event.name == "rocket_fire_on";
+            if (event.name == "aim_off") pose.aims = false;
+            if (starts_with(event.name, "aim_at_")) {
+                const std::string name = lower(event.name.substr(7));
+                for (const Part& at : actors_) {
+                    if (at.scene != scene || at.name != name) continue;
+                    const Matrix place = world(at);
+                    pose.aims = true;
+                    pose.aim = {place.m[12], place.m[13], place.m[14]};
+                }
+            }
             if (event.name[0] != '@' && event.name[0] != '!') continue;
-            if (!pose.animation.empty()) pose.from = {pose.animation, time_ - since, pose.loop, 1};
+            if (!pose.animation.empty()) pose.from = {pose.animation, time_ - since + ahead, pose.loop, 1};
             const size_t end = event.name.find(' ');
             pose.animation = lower(event.name.substr(1, end == std::string::npos ? end : end - 1));
             pose.loop = event.name[0] == '@';
             since = event.time;
             const size_t at = event.name.find(" t");
             blend = at == std::string::npos ? kBlend : static_cast<float>(std::atof(event.name.c_str() + at + 2));
-            pose.time = time_ - since;
+            const size_t from = event.name.find(" f");
+            ahead = from == std::string::npos ? 0 : static_cast<float>(std::atof(event.name.c_str() + from + 2));
+            pose.time = time_ - since + ahead;
         }
-        if (!pose.from.animation.empty() && blend > 0) pose.from.weight = std::min(pose.time / blend, 1.0f);
+        if (!pose.from.animation.empty() && blend > 0) pose.from.weight = std::min((time_ - since) / blend, 1.0f);
         out.push_back(pose);
     }
     return out;
