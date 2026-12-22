@@ -185,6 +185,10 @@ public:
     // seconds fire ends the mission as lost.
     void step(World& world, Player& player, const Keys& keys);
 
+    // Where a shot of the gun in hand starts, at the end of its barrel as the mech holds it now, or a rocket, at the
+    // launcher on the left shoulder. Without the models (tests) a point beside the body.
+    Vec3 shot_origin(const World& world, const Player& player, bool rocket) const;
+
     Aim aim(const World& world, const Player& player) const;
     const Arms& arms() const { return arms_; }
     const std::vector<Enemy>& enemies() const { return enemies_; }
@@ -327,6 +331,7 @@ private:
     std::vector<Noise> noises_;
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;  // the player's template
+    Vec3 tips_[3];                 // the end of each gun's barrel in its own space, in the order of Arms::gun()
     std::string heard_;            // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;

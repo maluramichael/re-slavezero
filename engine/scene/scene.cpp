@@ -448,19 +448,8 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
             }
         }
         for (const Model& child : model.children) {
-            PartPose pose = part_pose(child, animation, time, loop);
-            if (from.weight < 1)
-                pose = blend(part_pose(child, from.animation, from.time, from.loop), pose, from.weight);
-            const bool covered = (over_it || (over.weight > 0 && child.name == over.from)) && child.name != over.except;
-            if (covered && over.weight > 0) {
-                // The original crossfades into a new animation over 20 ticks (it passes 20 to PlayAnim), here
-                // out of the aim the recoil starts from: that damps the kick as on its pictures.
-                const PartPose top =
-                    blend(part_pose(child, over.animation, 1, false),
-                          part_pose(child, over.animation, over.time, false), std::min(over.time / 20.0f, 1.0f));
-                pose = blend(pose, top, over.weight);
-            }
-            Matrix place = part_place(child, pose);
+            const bool covered = overlaid(child, over, over_it);
+            Matrix place = posed_place(child, animation, time, loop, from, over, covered);
             bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
                                          child.name.find("muzzle") != std::string::npos);
             const auto shot = child.tracks.find(animation);

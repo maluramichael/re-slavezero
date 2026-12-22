@@ -1244,3 +1244,58 @@ RE_TEST_DATA(intro_prologue_text) {
     check(green(30) > 500, "text in the middle of it");
     check(green(75) == 0, "all gone");
 }
+
+// A shot starts at the end of the barrel of the gun as the mech holds it, a rocket at the launcher on its left
+// shoulder, wherever the view tips them.
+RE_TEST_DATA(battle_shots_start_at_the_posed_gun) {
+    Mission mission(game_dir);
+    const sz::Model* mech = mission.scene.model("a_slave0_live");
+    const sz::Player start = at_start(mission);
+    for (const bool two_handed : {false, true}) {
+        mission.battle.carry([&] {
+            sz::Arms arms = mission.battle.arms();
+            arms.iron_roar = two_handed;
+            return arms;
+        }());
+        float last_height = -1e9f;
+        for (const float pitch : {-60.0f, -30.0f, 0.0f, 30.0f, 60.0f}) {
+            sz::Player player = start;
+            player.face(player.yaw(), pitch);
+            for (int i = 0; i < 20; ++i) {
+                player.hold_gun(two_handed ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle", !two_handed);
+                player.step(mission.world, {});
+            }
+            const auto node = [&](const std::string& part) {
+                sz::Matrix at;
+                check(mech && sz::part_world(*mech, sz::standing(player.position(), player.yaw()), part,
+                                             player.animation(), player.animation_time(), player.animation_loops(),
+                                             player.fade(), player.overlay(), at),
+                      "the mech has " + part);
+                return sz::transform({}, at);
+            };
+            const sz::Vec3 muzzle = mission.battle.shot_origin(mission.world, player, false);
+            const sz::Vec3 rocket = mission.battle.shot_origin(mission.world, player, true);
+            const sz::Vec3 grip = node("a_slave0_live_point_weap_master");
+            const sz::Vec3 launcher = node("a_slave0_live_point_rocket");
+            const sz::Vec3 feet = player.position();
+            const float radians = player.yaw() * 0.01745329252f, up = pitch * 0.01745329252f;
+            const sz::Vec3 view = {std::cos(radians) * std::cos(up), std::sin(radians) * std::cos(up), std::sin(up)};
+            const sz::Vec3 barrel = {muzzle.x - grip.x, muzzle.y - grip.y, muzzle.z - grip.z};
+            const float length = std::hypot(barrel.x, barrel.y, barrel.z);
+            const float along = (barrel.x * view.x + barrel.y * view.y + barrel.z * view.z) / length;
+            const auto left = [&](const sz::Vec3& p) {
+                return std::cos(radians) * (p.y - feet.y) - std::sin(radians) * (p.x - feet.x);
+            };
+            std::printf(
+                "  pitch %.0f: barrel %.1f long, %.2f along the view, muzzle z %.1f left %.1f, rocket z %.1f left "
+                "%.1f\n",
+                pitch, length, along, muzzle.z - feet.z, left(muzzle), rocket.z - feet.z, left(rocket));
+            check(length > 10 && length < 30 && along > 0.9f, "the barrel points where the view does");
+            check(muzzle.z > last_height, "and rises with it");
+            last_height = muzzle.z;
+            check(std::hypot(rocket.x - launcher.x, rocket.y - launcher.y, rocket.z - launcher.z) < 0.01f &&
+                      left(rocket) > 3 && left(muzzle) < 0,
+                  "rocket from the left shoulder, shot from the right arm");
+        }
+    }
+}

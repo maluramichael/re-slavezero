@@ -66,7 +66,14 @@ public:
     float animation_time() const { return time_; }
     bool animation_loops() const { return loops_; }
     const Fade& fade() const { return fade_; }  // out of the animation before
-    const Overlay& overlay() const { return overlay_; }
+    // The raised gun, and the upper body tipped with the view; a dying mech lies as its animation says.
+    Overlay overlay() const {
+        Overlay out = overlay_;
+        out.tilt = animation_ == "slave0_death" ? 0 : pitch_;
+        out.chest = "a_slave0_live_body_torso";
+        out.head = "a_slave0_live_head_skull";
+        return out;
+    }
     // The animation of the jets on its back (a_slave0_jets), named as the mech's one; "slave0_hide": they are off.
     const std::string& jets() const { return jets_; }
     float jets_time() const { return jets_time_; }
@@ -81,7 +88,6 @@ private:
 
     Vec3 position_, start_;
     float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
-    float looked_ = 0;                  // degrees the mouse turned since the last step
     bool hoisting_ = false;             // pulling itself onto ledge_
     Vec3 ledge_{};
     float walked_ = 0;                          // way of the last step over the ground

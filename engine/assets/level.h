@@ -140,7 +140,7 @@ struct PartPose {
 // `time` ticks into the animation; beyond the end it starts over (`loop`) or stays.
 PartPose part_pose(const Model& part, const std::string& animation, float time, bool loop);
 // The place of the part in its parent.
-Matrix part_place(const Model& part, const PartPose& pose);
+Matrix part_place(const Model& part, const PartPose& pose, float tilt = 0);
 Matrix part_place(const Model& part, const std::string& animation, float time, bool loop);
 
 // The pose a change of animation comes from, and how much of the new one shows already, 1: all of it.
@@ -156,8 +156,21 @@ struct Overlay {
     std::string animation, from;
     float time = 0, weight = 0;
     std::string except;
+    // The parts named `chest` and `head` tip by `tilt` degrees about their own joints, positive up, on top of whatever
+    // animation shows: the mech follows the view. As zPlayer.dll turns the matrices its torso and skull sit on.
+    float tilt = 0;
+    std::string chest, head;
 };
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
+// Whether the overlay reaches `part`, `above` for its parent.
+bool overlaid(const Model& part, const Overlay& over, bool above);
+// The place of `part` in its parent with the animation, the fade it comes from, the overlay (where it `covered` the
+// part) and the tilt.
+Matrix posed_place(const Model& part, const std::string& animation, float time, bool loop, const Fade& from,
+                   const Overlay& over, bool covered);
+// Where the part named `name` below `root` stands when the model is posed like that at `place`; false: no such part.
+bool part_world(const Model& root, const Matrix& place, const std::string& name, const std::string& animation,
+                float time, bool loop, const Fade& from, const Overlay& over, Matrix& out);
 
 // The opacity `time` ticks into the animation of the track; 1 without keys. Never below 0.
 float track_opacity(const Track& track, float time);

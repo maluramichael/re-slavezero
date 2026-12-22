@@ -136,7 +136,13 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     if (distance > (armed(battle.arms()) ? range : kPunch)) return false;
     if (std::fabs(middle.z - feet.z - 60) > distance * 1.7f + 40) return false;  // too steep to look at
     const Vec3 hand = {feet.x, feet.y, feet.z + kMuzzle}, head = {feet.x, feet.y, feet.z + 68};
-    return world.ray(hand, middle) >= 1 && world.ray(head, middle) >= 1;
+    // The gun is beside the body, on the right arm, and the launcher on the left shoulder: at a corner the eye sees
+    // what neither of them reaches.
+    const float reach = 12 / std::max(distance, 1.0f);
+    const Vec3 side = {(middle.y - feet.y) * reach, (feet.x - middle.x) * reach, 0};
+    return world.ray(hand, middle) >= 1 && world.ray(head, middle) >= 1 &&
+           world.ray({hand.x + side.x, hand.y + side.y, hand.z}, middle) >= 1 &&
+           world.ray({hand.x - side.x, hand.y - side.y, hand.z}, middle) >= 1;
 }
 
 bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) {

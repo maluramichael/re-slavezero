@@ -312,3 +312,42 @@ RE_TEST_DATA(player_walks_m01_a) {
     check(near_to(static_cast<float>(flown.second), 34, 1) && near_to(player.position().z, 238, 1),
           "lands on the bridge after 34 frames: " + at(player));
 }
+
+// As zPlayer.dll: only the turn keys step the mech round, under the mouse it stands still and only its upper body
+// follows the view.
+RE_TEST(player_mouse_turns_and_tips_without_walking) {
+    const sz::World world(course());
+    sz::Player player({0, 0, 0}, 90);
+    player.step(world, {});
+    const std::string idle = player.animation();
+    for (int i = 0; i < 30; ++i) {
+        player.look(4, i % 2 ? 3.0f : -1.0f);
+        player.step(world, {});
+        check(player.state() == sz::Player::State::Idle && player.animation() == idle,
+              "turned by the mouse it stands: " + player.animation());
+    }
+    check(player.pitch() != 0 && player.overlay().tilt == player.pitch(), "the upper body tips with the view");
+    sz::Keys turn;
+    turn.turn_left = true;
+    player.step(world, turn);
+    check(player.state() == sz::Player::State::Turn && player.animation() == "slave0_walk", "the turn keys step");
+    player.act("slave0_death", 100);
+    check(player.overlay().tilt == 0, "a dying mech lies as its animation says");
+}
+
+// The camera moves without a jump as the view goes up and down, through level, over the floor and before a wall.
+RE_TEST(player_camera_path_is_smooth) {
+    const sz::World world(course());
+    for (const float x : {0.0f, 284.0f}) {  // in the open, and with the wall at x = 300 behind
+        const float yaw = x == 0 ? 0.0f : 180.0f;
+        sz::Vec3 last = sz::follow_camera(world, {x, 0, x == 0 ? 0.0f : 20.0f}, yaw, -70).position;
+        float most = 0;
+        for (int quarter = -279; quarter <= 280; ++quarter) {
+            const float pitch = static_cast<float>(quarter) / 4;
+            const sz::Vec3 now = sz::follow_camera(world, {x, 0, x == 0 ? 0.0f : 20.0f}, yaw, pitch).position;
+            most = std::max(most, std::hypot(now.x - last.x, now.y - last.y, now.z - last.z));
+            last = now;
+        }
+        check(most > 0 && most < 1.5f, "a quarter of a degree moves the camera by " + std::to_string(most));
+    }
+}

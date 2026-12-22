@@ -57,12 +57,10 @@ void Player::quake(float strength, float ticks) {
 
 void Player::look(float yaw, float pitch) {
     yaw_ = std::fmod(yaw_ + yaw, 360.0f);
-    looked_ += yaw;
     pitch_ = std::max(-kPitchLimit, std::min(kPitchLimit, pitch_ + pitch));
 }
 
 void Player::face(float yaw, float pitch) {
-    looked_ += std::remainder(yaw - yaw_, 360.0f);
     yaw_ = yaw;
     pitch_ = pitch;
 }
@@ -171,8 +169,6 @@ void Player::move(const World& world, const Keys& keys) {
     const float turned = static_cast<float>(keys.turn_left - keys.turn_right) * kTurn * ticks;
     look(turned, static_cast<float>(keys.look_up - keys.look_down) * kTurn * ticks);
     if (keys.center) pitch_ = 0;
-    const float turn = looked_;
-    looked_ = 0;
 
     const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
     const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
@@ -285,12 +281,12 @@ void Player::move(const World& world, const Keys& keys) {
     if (state_ == State::Air) return;
     const State was = state_;
     // Strafing wins over walking in what is shown.
-    state_ = left                   ? State::StrafeLeft
-             : right                ? State::StrafeRight
-             : forward              ? State::Walk
-             : back                 ? State::Back
-             : std::fabs(turn) >= 1 ? State::Turn
-                                    : State::Idle;
+    state_ = left          ? State::StrafeLeft
+             : right       ? State::StrafeRight
+             : forward     ? State::Walk
+             : back        ? State::Back
+             : turned != 0 ? State::Turn
+                           : State::Idle;
     switch (state_) {
         case State::Walk:
             play("slave0_run", 1.2f, true);

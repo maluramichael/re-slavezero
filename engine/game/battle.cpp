@@ -192,6 +192,21 @@ constexpr size_t kMostMarks = 64;   // assumed
 constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
 constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43;  // words of its values
 
+// The end of a held gun's barrel: it lies along -z of the gun, at the height of the part the script calls "emitter".
+// The flashes reach further than the barrel and do not count.
+Vec3 barrel_end(const Model& gun) {
+    Vec3 emitter;
+    float end = 0;
+    const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& model, const Matrix& place) {
+        if (model.name.find("flash") != std::string::npos || model.name.find("muzzle") != std::string::npos) return;
+        if (model.name.find("emitter") != std::string::npos) emitter = transform({}, place);
+        for (const Vec3& vertex : model.vertices) end = std::min(end, transform(vertex, place).z);
+        for (const Model& child : model.children) walk(child, multiply(child.matrix, place));
+    };
+    walk(gun, Matrix{});
+    return {emitter.x, emitter.y, end};
+}
+
 }  // namespace
 
 std::vector<std::string> Battle::effect_models() {
@@ -217,6 +232,11 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     dat_ = dat;
     if (model) messages_ = Messages(placed, model);
     if (model) mech_ = model("a_slave0_live");
+    if (model) {
+        const char* const guns[] = {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"};
+        for (int i = 0; i < 3; ++i)
+            if (const Model* gun = model(guns[i])) tips_[i] = barrel_end(*gun);
+    }
     for (const Instance& instance : placed)
         // A second object of the script lies in every level and waits for no number.
         if (instance.script == "zlevel" && zlevel(instance).ends != 0) level_ = zlevel(instance);
@@ -599,6 +619,24 @@ Aim Battle::aim(const World& world, const Player& player) const {
     return aim;
 }
 
+Vec3 Battle::shot_origin(const World& world, const Player& player, bool rocket) const {
+    const Vec3 feet = player.position();
+    const Vec3 core = {feet.x, feet.y, feet.z + kMuzzle};
+    Matrix part;
+    if (!mech_ ||
+        !part_world(*mech_, standing(feet, player.yaw()),
+                    rocket ? "a_slave0_live_point_rocket" : "a_slave0_live_point_weap_master", player.animation(),
+                    player.animation_time(), player.animation_loops(), player.fade(), player.overlay(), part)) {
+        const float radians = player.yaw() * kRadians;
+        return {core.x + std::sin(radians) * 9, core.y - std::cos(radians) * 9, core.z + (rocket ? 12 : 0)};
+    }
+    const Vec3 tip = tips_[arms_.energy_in_hand ? 2 : arms_.iron_roar ? 1 : 0];
+    const Vec3 out = transform(rocket ? Vec3{} : tip, part);
+    // Up against a wall the barrel pokes through it: then the shot starts on this side.
+    const float share = world.ray(core, out);
+    return share < 1 ? plus(core, minus(out, core), share * 0.9f) : out;
+}
+
 void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine) {
     const Vec3 way = minus(to, from);
     const float distance = std::max(length(way), 1.0f);
@@ -694,7 +732,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     switch_held_ = keys.switch_weapon;
 
     const float radians = player.yaw() * kRadians;
-    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0}, side = {std::sin(radians), -std::cos(radians), 0};
+    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0};
     const Vec3 feet = player.position();
     const auto steps = [](float seconds) {
         return std::max(1, static_cast<int>(std::ceil(seconds * kStepsPerSecond - 0.001f)));
@@ -730,8 +768,6 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
             break;
         }
     }
-    const Vec3 shoulder = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle + 12};
-    const Vec3 hand = {feet.x + side.x * 9, feet.y + side.y * 9, feet.z + kMuzzle};
     // The trigger first brings the arm up, the shot waits for it.
     const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
     const bool trigger = (keys.fire || player.owes_shot()) && punched_ == 0 && arms_.ammo[kind] > 0;
@@ -762,6 +798,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     if (fire) {
         const Gun& gun = arms_.energy_in_hand ? plasma_ : arms_.iron_roar ? iron_roar_ : avenger_;
         --arms_.ammo[kind];
+        const Vec3 hand = shot_origin(world, player, false);  // out of the aim, before the recoil starts
         // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
         // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
         if (two_handed)
@@ -778,6 +815,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     }
     if (rocket && arms_.ammo[kMissile] > 0) {
         --arms_.ammo[kMissile];
+        const Vec3 shoulder = shot_origin(world, player, true);
         noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "FireSound"), shoulder, true);
         const Gun& launcher = arms_.stone_dog ? stone_dog_ : shrieker_;
         shoot(arms_.stone_dog ? "w_stonedog_bullet" : "w_shrieker_bullet", shoulder, lead(shoulder, launcher), launcher,
