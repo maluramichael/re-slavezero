@@ -721,6 +721,87 @@ bool stand_before_enemy(Mission& mission, size_t index, sz::Player& player) {
     return false;
 }
 
+// A shot generator blows up 165 ticks later, at the event radius_damage of its wreck: who stands within its radius
+// loses health, who stands outside does not.
+void check_generator_blast(const std::string& game_dir, const std::string& level, float away, bool inside) {
+    Mission mission(game_dir, level);
+    sz::Battle& battle = mission.battle;
+    const sz::Prop* generator = nullptr;
+    size_t blasts = 0;
+    for (const sz::Prop& prop : battle.props()) {
+        blasts += prop.blast_step > 0;
+        if (prop.blast_step > 0 && !generator) generator = &prop;
+    }
+    check(blasts == (level == "m01_a" ? 1u : 2u), level + ": only the generators blow up, " + std::to_string(blasts));
+    if (!generator) return;
+    check(generator->blast_step == 42 && generator->blast_damage == 50, "after 165 ticks, with 50");
+    sz::Player player({0, 0, 0}, 0);
+    check(stand_before(mission, *generator, player), "a spot to shoot at the generator");
+    mission.skip_opening(player);
+    sz::Keys fire;
+    fire.fire = fire.rockets = true;
+    const sz::Arms full = battle.arms();
+    for (int i = 0; i < 30 * 20 && !generator->gone; ++i) {
+        battle.carry(full);
+        battle.step(mission.world, player, fire);
+    }
+    check(generator->gone, "shot to pieces");
+    const sz::Vec3 at = generator->at;
+    sz::Player far({at.x, at.y, at.z + 5000}, 0);
+    while (generator->gone && generator->fallen < generator->blast_step - 1) battle.step(mission.world, far, {});
+
+    const std::vector<sz::Enemy> enemies = battle.enemies();
+    const std::vector<sz::Prop> props = battle.props();
+    battle.carry(full);
+    sz::Player near({at.x + away, at.y, at.z - 35}, 0);
+    battle.step(mission.world, near, {});
+    const std::string where = level + ", " + std::to_string(away) + " away: ";
+    check(battle.arms().health == full.health - (inside ? 50 : 0),
+          where + "health " + std::to_string(battle.arms().health));
+    size_t hit = 0, spared = 0, broken = 0;
+    for (size_t i = 0; i < enemies.size(); ++i) {
+        if (!enemies[i].there()) continue;
+        const sz::Vec3 middle = enemies[i].middle();
+        const float gap = std::hypot(middle.x - at.x, middle.y - at.y, middle.z - at.z) - enemies[i].radius;
+        const float lost = enemies[i].health - battle.enemies()[i].health;
+        if (std::fabs(gap - generator->blast_radius) < 5) continue;  // it may have crossed the line in this step
+        const bool within = gap < generator->blast_radius;
+        ++(within ? hit : spared);
+        if (lost != (within ? 50 : 0)) check(false, where + enemies[i].name + " loses " + std::to_string(lost));
+    }
+    check(hit > 0 && spared > 0, where + std::to_string(hit) + " enemies hit, " + std::to_string(spared) + " spared");
+    for (size_t i = 0; i < props.size(); ++i) {
+        const float lost = props[i].health - battle.props()[i].health;
+        const bool within = !props[i].gone && props[i].shootable && props[i].distance(at) < generator->blast_radius;
+        broken += within;
+        if (lost != (within ? 50 : 0)) check(false, where + "a thing loses " + std::to_string(lost));
+    }
+    check((broken > 0) == (level == "m01_b"), where + std::to_string(broken) + " things hit, a carcass in m01_b");
+    const float left = battle.arms().health;
+    battle.step(mission.world, near, {});
+    check(battle.arms().health == left, where + "only once");
+}
+
+RE_TEST_DATA(battle_generator_hurts_what_stands_around_it) {
+    check_generator_blast(game_dir, "m01_a", 200, true);
+    check_generator_blast(game_dir, "m01_a", 275, false);
+    check_generator_blast(game_dir, "m01_b", 150, true);
+}
+
+// Without game data: explosions leave alone what szDestructible.dat says so of (the train of a later mission).
+RE_TEST(battle_a_destructible_may_refuse_splash) {
+    const sz::Dat dat = {{"Train_array", {{"Accept Splatter Damage", "0"}}},
+                         {"Power_Generator_1", {{"Accept Splatter Damage", "1"}}}};
+    const auto takes = [&](const std::string& name) {
+        sz::Instance instance;
+        instance.properties.assign(236, 0);
+        instance.properties.insert(instance.properties.end(), name.begin(), name.end());
+        instance.properties.push_back(0);
+        return sz::takes_splash(instance, dat);
+    };
+    check(!takes("Train_array") && takes("Power_Generator_1") && takes(""), "only the train refuses");
+}
+
 // A fallen building explodes, and about every other one throws out the girder it held.
 RE_TEST_DATA(battle_fallen_building_throws_out_its_girder) {
     Mission mission(game_dir);

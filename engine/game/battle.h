@@ -135,9 +135,13 @@ struct Prop {
     Vec3 at;
     std::string sound, explosion;
     float blast_radius = 0, blast_damage = 0;
+    int blast_step = 0;        // of a destructible: steps after its end until it hurts who stands around it, 0: never
+    bool takes_splash = true;  // explosions near it hurt it too
     int girder = -1;
 
     Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
+    // How far a point is from the box around its walls, 0: inside.
+    float distance(const Vec3& point) const;
     // Whether a point lies on it, or within `margin`.
     bool holds(const Vec3& point, float margin) const {
         return point.x > low.x - margin && point.x < high.x + margin && point.y > low.y - margin &&
@@ -298,6 +302,7 @@ private:
     void destroy(Mover& mover);
     void shift(World& world, Player& player);
     void fall(World& world, Player& player, Prop& prop);
+    void hurt_around(const Prop& prop, const Player& player);
     void explode(const std::string& model, const Vec3& at, float floor, const Vec3& normal = {});
     // A shot ends at `end`: on a wall with this normal, or on whom it hit.
     void strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed);

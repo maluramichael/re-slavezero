@@ -461,6 +461,9 @@ Stand 22.12.2026, umgesetzt in `engine/game/battle`, `engine/game/zexplosion` un
 
 - Beim Tod zünden `zPiranha`, `zTitan` und `zWalker` `e_explosion_core`, `zTank` `e_explosion_corew`, `zAPC` dazu `e_slavestomp_wave`, `zFireFly` `e_explosion_aircar`. `zSentinel1` nennt keine Explosion.
 - Ein `zDestructible` nennt in seinen Werten den Ton (ab Wort 12), eine Betriebsart (Wort 20, 1: Kadaver, keine Explosion) und die Vorlage seiner Explosion (ab Wort 43, in `m01` `e_explosion_default`).
+- Die Druckwelle eines `zDestructible`: Wort 30 ist ihr Radius, Wort 31 ihr Schaden (Generatoren 250 oder 200 und 50, die meisten anderen Objekte 10 und 1). Sie kommt nur, wenn die Animation `death` des Wracks (Name ab Wort 51, sonst `live` durch `dead` ersetzt) das Ereignis `radius_damage` trägt (`zDestructible.dll` 0x100021a0). Das haben in allen Missionen nur die Wracks der Generatoren, bei Tick 165 von 280: `m01_a` (1), `m01_b` (2) und `m13_b` (2).
+- Wen sie trifft (`zExplosion.dll` 0x10002180 und 0x10001a40, `slavezero.exe` 0x42b020): alle Objekte, deren Kugel in den Radius ragt, je einmal mit dem vollen Schaden, ohne Abnahme mit der Entfernung und ohne Rücksicht auf Wände. Das sind Spieler, Gegner, Fußgänger und Autos, Gebäude, Türen und andere `zDestructible`. Das Original sucht nur in der eigenen Region und ihren Nachbarn, die Engine überall.
+- `Accept Splatter Damage` in `szDestructible.dat`: bei 0 nimmt ein `zDestructible` keinen Schaden von Explosionen in der Nähe (`zDestructible.dll` 0x10002af7). Das gilt nur für `Train_array`.
 - `zPlayer` nennt `w_slave_punchsparks` für den Faustschlag und `e_slavestomp_wave` für das Stampfen.
 - Am Original mit dem Orakel gesehen (Avenger, `m01_a`): oranges Feuer an der Mündung, eine kleine gelbliche Wolke am Einschlag, kleine schwarze Punkte, die auf dem Boden bleiben.
 

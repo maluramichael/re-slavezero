@@ -314,6 +314,11 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.sends = word(instance, 2);
                 prop.falls_to = word(instance, 3);
                 prop.meter = health_meter(instance, dat);
+                prop.takes_splash = takes_splash(instance, dat);
+                const WreckBlast blast = wreck_blast(instance, model);
+                prop.blast_radius = blast.radius;
+                prop.blast_damage = blast.damage;
+                prop.blast_step = blast.step;
                 prop.at = {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
                 prop.sound = ZBuilding::text(instance, kDestructibleSound);
                 // The carcass of a dead piranha (mode 1) only lies down.
@@ -1371,7 +1376,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
                 if (prop.gone || !prop.shootable) continue;
                 if (hit < 0 && prop.holds(end, 3))
                     prop.health -= shot.damage;
-                else if (shot.splash_radius > 0 && prop.holds(end, shot.splash_radius))
+                else if (shot.splash_radius > 0 && prop.takes_splash && prop.holds(end, shot.splash_radius))
                     prop.health -= shot.splash;
             }
         }
@@ -1442,9 +1447,29 @@ void Battle::fall(World& world, Player& player, Prop& prop) {
     if (!prop.ruin.empty()) world.add(prop.ruin);
 }
 
+float Prop::distance(const Vec3& point) const {
+    const auto off = [](float at, float from, float to) { return std::max(std::max(from - at, at - to), 0.0f); };
+    return length({off(point.x, low.x, high.x), off(point.y, low.y, high.y), off(point.z, low.z, high.z)});
+}
+
+// The explosion a wreck sets off (zExplosion with a radius): everyone within it loses the full damage once, however far
+// away and whatever wall is between, the player, enemies, cars and walkers, and what can be shot to pieces.
+void Battle::hurt_around(const Prop& prop, const Player& player) {
+    const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    if (length(minus(body, prop.at)) < prop.blast_radius + kPlayerRadius) arms_.health -= prop.blast_damage;
+    for (size_t i = 0; i < enemies_.size(); ++i)
+        if (length(minus(enemies_[i].middle(), prop.at)) < prop.blast_radius + enemies_[i].radius)
+            damage(i, prop.blast_damage, player);
+    for (Mover& mover : movers_)
+        if (mover.dead < 0 && length(minus(mover.middle(), prop.at)) < prop.blast_radius + mover.radius) destroy(mover);
+    for (Prop& other : props_)
+        if (!other.gone && other.shootable && other.takes_splash && other.distance(prop.at) < prop.blast_radius)
+            other.health -= prop.blast_damage;
+}
+
 void Battle::shift(World& world, Player& player) {
     for (Prop& prop : props_) {
-        if (prop.gone) ++prop.fallen;
+        if (prop.gone && ++prop.fallen == prop.blast_step) hurt_around(prop, player);
         if (prop.gone || prop.health > 0 || prop.part < 0) continue;
         if (prop.wait > 0) {
             --prop.wait;
