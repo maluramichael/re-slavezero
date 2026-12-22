@@ -1770,7 +1770,6 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (message_steps_ == 0) message_.clear();
     if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
     const bool watching = fma().running();
-    if (played_ && !watching) put_back(player);
     if (watching) {
         play_arms(world, player);
         if (keys.fire && !fire_held_) messages_.skip_scene();  // a fire held from before does not
@@ -1780,7 +1779,8 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         collect(player);
     }
     hear(player);
-    if (played_ && !next_level_.empty()) put_back(player);  // what goes on to the next level is its own
+    // In the step the scene ends: what is saved, or goes on to the next level, is its own.
+    if (played_ && (!fma().running() || !next_level_.empty())) put_back(player);
     if (fma().shake_ticks() > 0) player.quake(fma().shake(), fma().shake_ticks());
     for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);

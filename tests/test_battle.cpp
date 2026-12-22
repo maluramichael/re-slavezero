@@ -349,7 +349,6 @@ RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
     for (int i = 0; i < 4 && mission.battle.fma().running(); ++i) {
         mission.battle.step(mission.world, player, i % 2 ? sz::Keys() : skip);
     }
-    mission.battle.step(mission.world, player, {});
     check(!mission.battle.fma().running() && mission.battle.arms().gun() == own && mission.battle.shots().empty(),
           "after the scene it has its own gun again");
 }
