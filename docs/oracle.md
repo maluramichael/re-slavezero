@@ -70,6 +70,8 @@ uv run --no-project python -I tools/build.py --no-test         # Engine bauen
 uv run --no-project python -I tools/sounds.py sound_m01_a      # Engine spielt dasselbe Szenario, dann der Vergleich
 ```
 
+`sound_music` statt `sound_m01_a` geht in `m01_a` ins Menü und zurück: daran sieht man, was die Musik im Menü tut.
+
 Das Original schreibt `sounds.log` neben seine Bilder, die Engine `.local/oracle/engine/<Szenario>.log`, der Vergleich `<Szenario>.diff.txt` daneben. Alles bleibt unter `.local/`. Ein Protokoll entsteht nur, wenn das Szenario den Ton einschaltet (`option Audio On=1`, für Musik und Umgebung auch `Music On` und `Ambient On`, dazu `option Use Hardware=0`).
 
 Eine Zeile je Ereignis, in beiden gleich: `<Bild> <play|set|stop|end> #<Stimme> <Name> loop=<0|1> vol=<mB> pan=<mB> [rate=<Hz>] [at=x,y,z]` (`stop` und `end` ohne Werte). `vol` und `pan` sind Hundertstel Dezibel wie bei DirectSound, `pan` positiv heißt nach rechts. `set` steht nur, wenn sich bei einem hörbaren Ton etwas ändert. `end` ist ein Ton, der zu Ende gespielt hat.

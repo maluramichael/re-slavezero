@@ -69,7 +69,8 @@ Soundscape::Soundscape(Audio& audio, const std::vector<Instance>& placed,
 }
 
 Soundscape::~Soundscape() {
-    audio_.mixer().stop(music_voice_);
+    duck(false);
+    for (const Track& track : tracks_) audio_.mixer().stop(track.voice);
     audio_.mixer().stop(speech_voice_);
     for (const Spot& spot : spots_) audio_.mixer().stop(spot.voice);
     for (const auto& loop : loops_) audio_.mixer().stop(loop.second);
@@ -93,31 +94,42 @@ int Soundscape::start(const std::string& name, const Vec3& at, bool own, bool lo
     return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop, own ? nullptr : &at);
 }
 
+// Every zJukeBox for itself, as in the original: its start number reaches it only while it has not played, its stop
+// number ends it for the rest of the level, playing or not. Two can play at once.
 void Soundscape::jukebox(uint32_t number) {
-    if (music_voice_ && number == music_stops_) {
-        audio_.mixer().stop(music_voice_);
-        music_voice_ = 0;
-        music_name_.clear();
+    if (number == 0) return;
+    for (Track& track : tracks_) {
+        if (track.gone) continue;
+        if (track.starts == number && !track.playing) {
+            track.playing = true;
+        } else if (track.stops == number) {
+            audio_.mixer().stop(track.voice);
+            track.voice = 0;
+            track.playing = false;
+            track.gone = true;
+        }
     }
-    for (const Track& track : tracks_) {
-        if (track.starts != number || track.name == music_name_) continue;
-        audio_.mixer().stop(music_voice_);
-        music_name_ = track.name;
-        music_stops_ = track.stops;
-        music_voice_ = music_volume() > 0
-                           ? audio_.mixer().play(audio_.sound(track.name),
-                                                 audio_.setting(track.name, true).gain * music_volume(), 0, true)
-                           : 0;
-    }
+    levels();
 }
 
 void Soundscape::levels() {
-    if (music_name_.empty()) return;
-    const float gain = audio_.setting(music_name_, true).gain * music_volume();
-    if (music_voice_)
-        audio_.mixer().set(music_voice_, gain, 0);
-    else if (gain > 0)
-        music_voice_ = audio_.mixer().play(audio_.sound(music_name_), gain, 0, true);
+    for (Track& track : tracks_) {
+        if (!track.playing) continue;
+        const float gain = audio_.setting(track.name, true).gain * audio_.music_gain();
+        if (track.voice) {
+            audio_.mixer().set(track.voice, gain, 0);
+        } else if (gain > 0) {
+            track.voice = audio_.mixer().play(audio_.sound(track.name), gain, 0, true);
+            audio_.mixer().carry_on(track.voice);  // the menu of a mission does not stop the music
+        }
+    }
+}
+
+std::string Soundscape::music() const {
+    std::string out;
+    for (const Track& track : tracks_)
+        if (track.playing) out += (out.empty() ? "" : " ") + track.name;
+    return out;
 }
 
 void Soundscape::play_first() {

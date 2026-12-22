@@ -1,0 +1,17 @@
+# The music of the first mission: full in the opening camera scenes' place, turned down during a scene, and what
+# the menu in the mission does to it (27 = Esc). Compare with tools/sounds.py (docs/oracle.md, "Sound log").
+level m01_a
+engine 121
+option Audio On=1
+option Music On=1
+option Ambient On=1
+option Use Hardware=0
+60 shot loading
+700 down 1
+706 up 1
+900 shot game
+1110 key 27
+1200 shot pause
+1300 key 27
+1400 shot resumed
+1500 quit

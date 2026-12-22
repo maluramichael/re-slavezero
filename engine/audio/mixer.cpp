@@ -89,6 +89,12 @@ void Mixer::pause(bool paused) {
     paused_ = paused;
 }
 
+void Mixer::carry_on(int id) {
+    const std::lock_guard<std::mutex> held(lock_);
+    for (Voice& voice : voices_)
+        if (voice.id == id) voice.carries = true;
+}
+
 size_t Mixer::voices() const {
     const std::lock_guard<std::mutex> held(lock_);
     return voices_.size();
@@ -106,12 +112,9 @@ size_t Mixer::heard() const {
 
 void Mixer::mix(int16_t* out, size_t frames) {
     const std::lock_guard<std::mutex> held(lock_);
-    if (paused_) {
-        std::fill(out, out + frames * 2, int16_t{0});
-        return;
-    }
     sum_.assign(frames * 2, 0.0f);
     for (Voice& voice : voices_) {
+        if (paused_ && !voice.carries) continue;
         const Sound& sound = *voice.sound;
         const size_t length = sound.frames(), channels = static_cast<size_t>(sound.channels);
         const double step = static_cast<double>(sound.rate) / kRate;
@@ -142,6 +145,7 @@ void Mixer::mix(int16_t* out, size_t frames) {
                   voices_.end());
     for (size_t i = 0; i < frames * 2; ++i)
         out[i] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, sum_[i])));
+    if (paused_) return;
     mixed_ += frames;
     for (size_t i = 0; i < frames; ++i) heard_ += out[i * 2] != 0 || out[i * 2 + 1] != 0;
 }

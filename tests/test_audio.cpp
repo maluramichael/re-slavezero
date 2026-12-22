@@ -1,7 +1,11 @@
 // Sound: the decoder and the mixer on made-up data, and with the game every sound and what a level plays.
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -116,6 +120,10 @@ RE_TEST(audio_mixer) {
     mixer.pause(false);
     mixer.mix(out, 1);
     check(out[0] == 7, "where it was");
+    mixer.carry_on(mixer.play(tone({9, 10}), 1));
+    mixer.pause(true);
+    mixer.mix(out, 1);
+    check(out[0] == 9, "a voice told to carry on plays through the pause, alone");
 }
 
 RE_TEST_DATA(audio_all_sounds) {
@@ -168,12 +176,25 @@ RE_TEST_DATA(audio_level) {
     };
     run(5900, 1);
     check(level.music() == "trainstoppingpt1mix", "first music: " + level.music());
-    // A camera scene turns the music down.
-    const float loud = level.music_volume();
+    // A camera scene halves the music, 10 dB on the original's curve, and it stays there afterwards.
+    const float loud = audio.music();
     level.duck(true);
-    check(loud > 0.5f && level.music_volume() == 0.5f, "quieter in a scene: " + std::to_string(level.music_volume()));
+    check(loud > 0.5f && audio.music() == 0.5f, "quieter in a scene: " + std::to_string(audio.music()));
+    check(std::abs(2000 * std::log10(audio.music_gain()) + 1000) < 1, "half the slider is 1000 millibels");
     level.duck(false);
-    check(level.music_volume() == loud, "and as before after it");
+    check(audio.music() == 0.5f, "and stays: " + std::to_string(audio.music()));
+    sz::Settings settings;
+    settings.music_volume = 0.9f;
+    audio.apply(settings);
+    check(audio.music() == 0.9f, "a moved slider counts again");
+    settings.music = false;
+    audio.apply(settings);
+    check(audio.music() == 0, "music off");
+    level.duck(true);
+    check(audio.music() == 0.5f, "a scene plays it all the same");
+    level.duck(false);
+    check(audio.music() == 0, "and off again");
+    audio.apply(sz::Settings{});
     run(5901, 1);
     check(level.music() == "aircitymix", "the mission's music: " + level.music());
     run(2500, 1);
@@ -187,6 +208,86 @@ RE_TEST_DATA(audio_level) {
     sz::Soundscape behind(audio, menu.placed(), [&](const std::string& name) { return menu.find(name); });
     behind.play_first();
     check(behind.music() == "amb2mix", "menu music: " + behind.music());
+}
+
+// Every level of the game: what plays after each of its music numbers. "number:pieces", '+' between two that play at
+// once, nothing after the colon: silence. Levels that are not in the list have no music.
+RE_TEST_DATA(audio_music_of_every_level) {
+    const std::map<std::string, std::string> levels = {
+        {"credits", "5900:endingbmix 5901:lite90mix"},
+        {"m00_intro", "5901:resmix 5900:new_intro_test"},
+        {"m00_startup", "4100:amb2mix"},
+        {"m01_a", "5900:trainstoppingpt1mix 5901:aircitymix 5902:trainstoppingpt4mix"},
+        {"m01_b", "8504:aircitymix 9:trainstoppingpt4mix"},
+        {"m02_a", "5900:holdpositionpt2 5901:holdpositionpt2+gravel2mix 5902:gravel2mix"},
+        {"m02_b", "5901:gravel2mix 5902:gravel2mix 5900:gravel2mix"},
+        {"m03_a", "5613:chugmix 5901:chugbossmix"},
+        {"m03_b", "1122:chugmix"},
+        {"m03_c", "4300:chugmix 4300:chugmix 12011:chugbossmix 4300:chugbossmix"},
+        {"m04_a", "5900:surfermix 5901:junglemix"},
+        {"m04_b", "5901:junglemix"},
+        {"m05_a", "5900:sovkhanmix 5901:dathangmix 5902:dathangbossmix"},
+        {"m05_b", "5901:dathangmix 5902:dathangbossmix"},
+        {"m06_a", "5901:dathangmix 5902:dathangbossmix"},
+        {"m07_a", "5900:mlobeebopmix 5901:beebop140mix 5902:"},
+        {"m07_b", "5901:beebop140mix 5902:"},
+        {"m07_c", "5901:beebop140mix 5902:trainstoppingpt1mix"},
+        {"m08_a", "5900:135mix"},
+        {"m08_b", "5900:135mix"},
+        {"m08_c", "5900:135mix"},
+        {"m09_a", "5900:scarysovkhanmix 5901:sleepwalkmix"},
+        {"m09_b", "5901:sleepwalkmix"},
+        {"m09_c", "5901:sleepwalkmix"},
+        {"m11_a", "5700:militarymix"},
+        {"m11_b", "5700:militarymix"},
+        {"m11_c", "5700:militarymix"},
+        {"m12_a", "5700:stealthmix"},
+        {"m12_b", "5700:stealthmix"},
+        {"m12_c", "5700:stealthmix"},
+        {"m13_a", "5800:gapmix 5801:"},
+        {"m13_b", "5800:gapmix 5801:"},
+        {"m13_c", "5800:gapmix 9150:gapmix+gapbossmix 9101:gapmix 5801:"},
+        {"m14_a", "5801:resmix"},
+        {"m14_b", "4107:resmix"},
+        {"m14_c", "50:resmix"},
+        {"m15_a", "5801:finalhivemix"},
+        {"m15_b", "4113:finalhivemix 45:"},
+        {"m15_c", "4113:finalhivemix 45:finalhivebossmix"},
+    };
+    sz::Audio audio(game_dir);
+    size_t seen = 0;
+    for (const auto& file : std::filesystem::directory_iterator(game_dir + "/Missions")) {
+        if (sz::lower(file.path().extension().string()) != ".zip") continue;
+        const std::string name = sz::lower(file.path().stem().string());
+        std::vector<sz::Instance> placed;
+        sz::ZipArchive archive(file.path().string());
+        for (const sz::ZipEntry& entry : archive.entries()) {
+            const std::string region = sz::lower(entry.name);
+            if (region.size() < 4 || region.compare(region.size() - 4, 4, ".reg") != 0) continue;
+            for (const sz::Instance& instance : sz::read_region(archive.read(entry)).instances)
+                if (instance.script == "zjukebox") placed.push_back(instance);
+        }
+        const auto expected = levels.find(name);
+        check((expected != levels.end()) == !placed.empty(), name + ": music objects " + std::to_string(placed.size()));
+        if (expected == levels.end()) continue;
+        ++seen;
+        sz::Soundscape level(audio, placed, [](const std::string&) -> const sz::Instance* { return nullptr; });
+        check(level.music().empty(), name + " plays before its number: " + level.music());
+        std::istringstream steps(expected->second);
+        for (std::string step; steps >> step;) {
+            const size_t colon = step.find(':');
+            level.catch_up({static_cast<uint32_t>(std::stoul(step.substr(0, colon)))});
+            std::vector<std::string> wanted, got;
+            std::istringstream names(step.substr(colon + 1)), playing(level.music());
+            for (std::string one; std::getline(names, one, '+');) wanted.push_back(one);
+            for (std::string one; playing >> one;) got.push_back(one);
+            std::sort(wanted.begin(), wanted.end());
+            std::sort(got.begin(), got.end());
+            check(got == wanted, name + " after " + step.substr(0, colon) + ": " + level.music());
+            for (const std::string& one : got) check(audio.sound(one) != nullptr, name + ": no sound " + one);
+        }
+    }
+    check(seen == levels.size(), "levels of the list found: " + std::to_string(seen));
 }
 
 // The loop of the rain starts once and plays until the rain is switched off.

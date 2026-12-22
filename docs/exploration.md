@@ -243,6 +243,15 @@ Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 
 Musik und Umgebung schließen sich aus: Umgebung und ihre Ton-Ströme spielen nur, wenn die Musik aus und `Ambient On` an ist (`zAmbientAudio` `0x10001460`, `wDSound.dll` `0x10004bd0`). Der Regler im Menü kennt vier Arten: Musik, Umgebung, nur Geräusche, alles aus (`SetAudioMode`, `SlaveZero.exe` `0x439430`).
 
+Musik (belegt aus den Skript-DLLs, `wDSound.dll`, `SlaveZero.exe` und dem Tonprotokoll, umgesetzt):
+
+- Jedes `zJukeBox` gilt für sich: Die Startnummer erreicht es nur, solange es noch nicht gespielt hat, die Stoppnummer beendet es für den Rest des Levels, auch wenn es noch wartet. Stücke wechseln hart, ohne Überblendung. Die Schleife beginnt am Ende der Datei nahtlos von vorn (`wDSound.dll` `0x10006970`).
+- Die Musik endet mit dem Level: `UnloadLevel` (`SlaveZero.exe` `0x424200`) löscht alle Objekte. Auch zwischen den Abschnitten einer Mission trägt sich nichts weiter; das neue Level ist still, bis eine seiner Zahlen kommt. Nach dem Laden eines Spielstands beginnt das laufende Stück von vorn (`zJukeBox` `0x10001300`).
+- Im Menü einer Mission läuft die Musik weiter, Geräusche und Sprache halten an (Tonprotokoll `sound_music`). Angehalten wird die Musik nur, wenn das Fenster den Fokus verliert (Nachricht 0x430).
+- Kein Kampf und kein Boss wechselt die Musik von sich aus, nur die Zahlen der Level. Tod, Sieg und Niederlage schicken keine, die Musik läuft weiter.
+- Der Regler wirkt mit 3322 · log10(Wert) Millibel, also 10 dB je Halbierung (`wDSound.dll` `0x100070c0`), dazu kommen `Volume` − `Base Volume`: voll aufgedreht -400, halb -1400.
+- **Fehler des Originals:** Eine Kameraszene stellt die Musik auf 0,5 und am Ende auf den Wert der Optionen zurück. `wDSound.dll` schreibt aber jeden gesetzten Wert in eben diese Optionen (`0x1000806c`): Zurückgestellt wird auf 0,5. Ab der ersten Szene bleibt die Musik 10 dB leiser, auch in den folgenden Levels, bis der Spieler den Regler bewegt (Tonprotokoll: in `m01_a` durchgehend -1399, in `m01_b` ohne Szene -400). Die Engine spielt es genauso, ändert aber die gespeicherte Einstellung nicht und macht eine leiser gestellte Musik nicht lauter.
+
 Sprache (`zVoiceOver`):
 
 - Rang: je kleiner die Zahl, desto wichtiger. Eine neue Zeile unterbricht eine laufende mit gleicher oder größerer Zahl; ist die laufende wichtiger, fällt die neue weg und wird nicht nachgeholt.
@@ -278,7 +287,7 @@ Töne der Spielskripte:
 | `zPed`, `zDriver` | Schrei, einer von zehn, beim Laden gelost: wenn die Figur näher als 80 Einheiten und zu sehen ist; ein Platschen beim Zertreten |
 | `zTrain` (`0x10001c30`) | Motor in Schleife vom Anfang bis zum Ende des Wegs |
 | `zDarkTarget` | nennt ab Byte 4 einen Ton, liest ihn aber nach dem Laden nicht mehr |
-| `zFMA` (`0x100012b0`) | siehe [Kameraszenen](#kameraszenen): stellt für die Szene auf Musik und deren Lautstärke auf 0,5 |
+| `zFMA` (`0x100012b0`) | siehe [Kameraszenen](#kameraszenen): stellt für die Szene auf Musik (außer bei ganz ausgeschaltetem Ton) und deren Lautstärke auf 0,5 |
 
 `RoarSound` und `StrafeOutroSound` stehen in `SlaveZero.dat`, `zPlayer.dll` liest sie nicht.
 
@@ -312,11 +321,11 @@ Lautstärke und Ort (`wDSound.dll`):
 
 Annahmen der Engine, die damit falsch oder geklärt sind (noch nicht umgesetzt): der Abfall mit der Entfernung, Wort 0 von `zAmbientAudio` als Startnummer, Musik und Umgebung zugleich, eine Schleife für das Kettengewehr. Zuordnungen nach Gefühl: Faustschlag und Landegeräusch beim Stampfen stimmen; die Türen nehmen im Original je nach Wort 4 zwei verschiedene Sätze. Es fehlen in der Engine: Hall, Verdeckung, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers, die zufälligen Abspielraten und die Dauertöne der Objekte.
 
-Offen: was die Worte 0 bis 3 von `zReverb` und Wort 10 von `zJukeBox` bedeuten sollten, ob der Warnton bei wenig Panzerung noch an einer zweiten Bedingung hängt (vermutet: die Figur lebt), was die 3D-Hardware aus den Entfernungen macht, und die Lautstärken von Musik und Funk im Vergleich darunter: Die gelesene Formel erklärt sie nicht von selbst.
+Offen: was die Worte 0 bis 3 von `zReverb` und Wort 10 von `zJukeBox` bedeuten sollten, ob der Warnton bei wenig Panzerung noch an einer zweiten Bedingung hängt (vermutet: die Figur lebt), was die 3D-Hardware aus den Entfernungen macht, und die Lautstärke des Funks: Die gelesene Formel erklärt sie nicht von selbst.
 
 Erster Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von `m01_a`, belegt; noch nicht behoben):
 
-- Lautstärke: die Musik ist in der Engine lauter (+4 und +10 dB), die Funksprüche sind 6 dB leiser. Schritte, Landung, Schrei und die eigenen Schüsse stimmen.
+- Lautstärke: die Funksprüche sind in der Engine 6 dB leiser. Die Musik stimmt inzwischen (Einsatz im selben Bild, Lautstärke auf 1 Millibel). Schritte, Landung, Schrei und die eigenen Schüsse stimmen.
 - Umgebung: Ton-Ströme der Umgebung (`e_lowrcty_traffic_01`) spielt das Original nur, wenn die Musik aus ist (Lauf mit `Music On=0`; in `wDSound.dll` `0x10004bd0`). Die Engine spielt Musik und Umgebung zugleich.
 - Nur im Original: `p_health_idle_loop` an den Heilkugeln, `m_m1_generator3_hum`, Wasserschritte (mit wechselnder Abspielrate), Hupen der Autos, `e_explosion_small_01`. Explosionen kommen dort mehrfach je Ereignis.
 - Das Kettengewehr startet im Original je Schuss einen Ton, die Engine spielt eine Schleife.
@@ -356,7 +365,7 @@ Stand 20.12.2026, gemessen an Bildern des Originals (Szenario `pause_menu`), umg
 - Listen: rechts der Kasten (x 283 bis 629, y 57 bis 362) mit 13 Zeilen im Abstand 23,33, links rechtsbündig "Save" bzw. "Load Game", "Delete", "Back". Die Speicherliste beginnt mit der Zeile "NEW SAVE" auf dunkelgrünem Balken. Eine Zeile ist Levelname (`SlaveZero.dat`, `Mission Chunk Names`), Datum und Uhrzeit.
 - Vor dem Überschreiben fragt das Original "OVERWRITE SAVED GAME?" (vorgewählt "NO"), vor dem Löschen in der Speicherliste "ARE YOU SURE?".
 - In den Listen wirken im Original nur die Tasten: Pfeile und Tab, die Maustaste tut nichts.
-- Abweichungen der Engine: Die Ladeliste fragt vor dem Löschen auch (das Original löscht dort sofort). Ein Mausklick wählt Zeilen und Knöpfe. Das Menü beginnt immer auf "Resume Game" (das Original merkt sich den letzten Eintrag), es dunkelt fest auf 25 % ab, Ton und Musik halten an. "Multiplayer" ist ohne Funktion, "Options" öffnet die Optionen, "Quit" beendet das Programm.
+- Abweichungen der Engine: Die Ladeliste fragt vor dem Löschen auch (das Original löscht dort sofort). Ein Mausklick wählt Zeilen und Knöpfe. Das Menü beginnt immer auf "Resume Game" (das Original merkt sich den letzten Eintrag), es dunkelt fest auf 25 % ab. Geräusche und Sprache halten an, die Musik läuft wie im Original weiter. "Multiplayer" ist ohne Funktion, "Options" öffnet die Optionen, "Quit" beendet das Programm.
 
 ## Optionen
 
@@ -677,7 +686,7 @@ Stand 22.12.2026, umgesetzt in `engine/game/zfma`.
 - Hinter dem Namen der Animation kann `f<Ticks>` stehen: sie beginnt so weit hinten (`!slave0_roar f300 t60`).
 - Die Spielfigur versteht außerdem (`zPlayer.dll`, `0x100028f0`): `give_weapon_<Waffe>`, `aim_at_<Objekt>` und `aim_off`, `hand_fire_on/off`, `rocket_fire_on/off`, `switch_weapon`, `remove_weapons`, `restore_weapons`, `give_ammo X Y Z`. Feuer läuft durch den normalen Waffencode: Arm heben, 40 Ticks später der erste Schuss. Das Ziel ist der Darsteller dieses Namens und wandert mit ihm. Solange es gilt, dreht und neigt sich der Rumpf dorthin (`0x100094b0`, gemessen ab 40 über den Füßen), der Kopf bleibt in Ruhelage. Jeder Schuss streut je Achse um bis zu 6 (`0x1000bf00`).
 - Die Schritte der Figur sind Ereignisse ihrer Animationen (`left_step`, `right_step`), sie kommen auch, wenn ein Darsteller sie bewegt. Die anderen Darsteller der ersten Mission haben in ihren Szenen keine.
-- Beim Start einer Szene stellt `zFMA.dll` die Lautstärke der Musik auf 0,5 und danach wieder auf die aus den Optionen. Dass es die Musik ist, sagt der Regler des Menüs (`zSlider.dll`), der dieselbe Funktion ruft.
+- Beim Start einer Szene stellt `zFMA.dll` die Lautstärke der Musik auf 0,5 und danach wieder auf die aus den Optionen, die da schon 0,5 sind (siehe [Ton](#ton), "Fehler des Originals"). Dass es die Musik ist, sagt der Regler des Menüs (`zSlider.dll`), der dieselbe Funktion ruft.
 
 Szenen der ersten Mission: in `m01_a` der Vorspann (Kanal, Rebellenbasis, Straße) und die Tür am Ende (13, `fma_chunkdir`), in `m01_b` der Auftritt des Titan (6010), sein Ende (6020) und der Abspann (45678).
 

@@ -36,7 +36,13 @@ public:
     // The sound options, at once.
     void apply(const Settings& settings);
     float effects() const { return effects_; }
-    float music() const { return music_; }  // 0: off
+    // The music slider as it counts now, 0: off.
+    float music() const;
+    // The same as a gain, on the original's curve.
+    float music_gain() const;
+    // A camera scene starts or ends. While it runs the music is at half at most, even with "Music On" off. After it
+    // the music stays there until the slider is moved, as in the original (docs/exploration.md, "Ton").
+    void scene(bool running);
     bool ambient() const { return ambient_; }
 
 private:
@@ -48,8 +54,8 @@ private:
     std::map<std::string, Entry> entries_;  // by name in lower case, without the ending
     std::map<std::string, std::shared_ptr<const Sound>> read_;
     Dat settings_;  // audio.dat, sections in lower case
-    float base_ = 0, effects_ = 1, music_ = 1;
-    bool ambient_ = true;
+    float base_ = 0, effects_ = 1, slider_ = 1;
+    bool ambient_ = true, audio_on_ = true, music_on_ = true, scene_ = false, halved_ = false;
     Mixer mixer_;
     std::unique_ptr<Speaker> speaker_;  // after mixer_: ends before it
 };

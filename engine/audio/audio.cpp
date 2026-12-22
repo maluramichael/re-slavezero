@@ -47,9 +47,27 @@ Audio::Audio(const std::string& game, const std::string& own) {
 
 void Audio::apply(const Settings& settings) {
     effects_ = settings.audio ? settings.sfx_volume : 0;
-    music_ = settings.audio && settings.music ? settings.music_volume : 0;
+    if (settings.music_volume != slider_) halved_ = false;  // a moved slider ends what a scene left behind
+    slider_ = settings.music_volume;
+    audio_on_ = settings.audio;
+    music_on_ = settings.music;
     ambient_ = settings.audio && settings.ambient;
     if (settings.audio && !speaker_) speaker_ = std::make_unique<Speaker>(mixer_);  // off again only goes quiet
+}
+
+void Audio::scene(bool running) {
+    scene_ = running;
+    halved_ = halved_ || running;
+}
+
+float Audio::music() const {
+    if (!audio_on_ || (!music_on_ && !scene_)) return 0;
+    return scene_ || halved_ ? std::min(slider_, 0.5f) : slider_;
+}
+
+// wDSound.dll turns the slider into 3322 * log10 millibels: half of it is 10 dB quieter.
+float Audio::music_gain() const {
+    return std::pow(music(), 3322.0f / 2000);
 }
 
 std::shared_ptr<const Sound> Audio::sound(const std::string& name) {

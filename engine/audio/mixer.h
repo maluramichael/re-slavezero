@@ -27,8 +27,9 @@ public:
     void watch(std::function<void(const std::string&)> watch);
     void set(int voice, float gain, float pan);
     void stop(int voice);
-    // Silence, and every voice stays where it is.
+    // Silence, and every voice stays where it is, but for those told to carry on.
     void pause(bool paused);
+    void carry_on(int voice);
     bool playing(int voice) const;
     size_t voices() const;
     // The next `frames` moments, left and right behind each other.
@@ -43,8 +44,8 @@ private:
         std::shared_ptr<const Sound> sound;
         double at = 0;  // frame of `sound`
         float left = 0, right = 0;
-        bool loop = false;
-        int volume = 0, pan = 0;  // millibels, as last reported
+        bool loop = false, carries = false;  // carries: plays through a pause
+        int volume = 0, pan = 0;             // millibels, as last reported
     };
     void report(const char* what, const Voice& voice, bool values, const Vec3* at = nullptr) const;
     std::function<void(const std::string&)> watch_;
