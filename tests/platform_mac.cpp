@@ -104,7 +104,7 @@ struct Program::Process {
 };
 
 Program::Program(const std::string& arguments) : process_(std::make_unique<Process>()) {
-    std::ofstream(process_->input, std::ios::trunc);  // empty: the game opens it when it starts
+    std::ofstream(process_->input, std::ios::trunc).flush();  // empty: the game opens it when it starts
     setenv("SLAVEZERO_INPUT", process_->input.c_str(), 1);
     std::string shell = "/bin/sh", option = "-c", command = "exec '" + sz::exe_folder() + "slavezero' " + arguments;
     char* argv[] = {&shell[0], &option[0], &command[0], nullptr};
