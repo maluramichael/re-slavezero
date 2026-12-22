@@ -2,6 +2,7 @@
 // Everything goes below setup-test next to the build (/testroot): the user's Start menu and Apps stay as they are.
 #include <windows.h>
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -101,9 +102,13 @@ RE_TEST_DATA(setup_installs_starts_and_uninstalls) {
     const std::string program = root + "\\Program\\";
     const std::string menu = root + "\\StartMenu\\re-slavezero\\re-slavezero.lnk";
     const std::string desktop = root + "\\Desktop\\re-slavezero.lnk";
-    const std::string setup = "\"" + exe_dir() + "re-slavezero-setup.exe\" /S /testroot \"" + root + "\"";
+    // With forward slashes, as a shell or a typed folder may give them: the setup copy must still find itself.
+    std::string slashed = root;
+    std::replace(slashed.begin(), slashed.end(), '\\', '/');
+    const std::string setup = "\"" + exe_dir() + "re-slavezero-setup.exe\" /S /testroot \"" + slashed + "\"";
     const std::string install = setup + " /game \"" + game_dir + "\" /desktop";
-    const std::string uninstall = "\"" + program + "re-slavezero-setup.exe\" /S /uninstall /testroot \"" + root + "\"";
+    const std::string uninstall =
+        "\"" + program + "re-slavezero-setup.exe\" /S /uninstall /testroot \"" + slashed + "\"";
     for (const char* name : {"slavezero.ini", "slavezero.sav", "shot.bmp"}) DeleteFileA((program + name).c_str());
 
     const std::string fake = fake_game(root + "\\game");

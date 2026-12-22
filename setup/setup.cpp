@@ -12,6 +12,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -83,8 +84,10 @@ bool exists(const std::wstring& path) {
     return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-// Without the quotes and the backslash that people and Explorer leave around a folder.
+// Without the quotes and the backslash that people and Explorer leave around a folder, with backslashes only: the
+// uninstaller compares its own path with the installed one.
 std::wstring trimmed(std::wstring s) {
+    std::replace(s.begin(), s.end(), L'/', L'\\');
     while (!s.empty() && (s.back() == L' ' || s.back() == L'"')) s.pop_back();
     while (!s.empty() && (s.front() == L' ' || s.front() == L'"')) s.erase(0, 1);
     while (s.size() > 3 && s.back() == L'\\') s.pop_back();
