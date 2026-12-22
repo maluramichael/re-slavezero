@@ -181,13 +181,25 @@ constexpr Impact kImpacts[] = {
     {"w_shrieker_bullet", true, kRocketBlast, "w_shrieker_patch"},
     {"w_shrieker_bullet", false, kRocketBlast, "w_shrieker_patch"},
     {"w_stonedog_bullet", true, kRocketBlast, "w_shrieker_patch"},
-    {"w_m99_bullet", false, "w_m99_hitfx", ""},
+    {"w_m99_rail", false, "w_m99_hitfx", ""},
     {"w_firestreak_bullet", false, "e_explosion_firestreak", ""},
     {"w_titan_firestreak", false, "e_explosion_firestreak", ""},
     {"e_spark_streak_a", false, "e_spark_commando", "w_ironroar_patch"},
     {"titan rail", false, "w_titanrail_hitfx", ""},
     {"titan streak", false, "e_explosion_core", "w_shrieker_patch"},
 };
+// What the scripts zRocket, zGuidedRocket and zTitanCluster leave behind their rockets: a piece every other step, full
+// for 36 ticks, then fading.
+struct Trail {
+    const char *shot, *model;
+    float fade;  // a tick
+};
+constexpr Trail kTrails[] = {
+    {"w_shrieker_bullet", "w_rockettrail_medium", 0.005f},
+    {"w_stonedog_bullet", "w_rockettrail_large", 1.0f / 350},
+    {"titan streak", "w_rockettrail_medium", 1.0f / 350},
+};
+constexpr float kTrailHold = 36, kRailHold = 5, kRailFade = 0.05f;
 constexpr size_t kMostMarks = 64;   // assumed
 constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
 constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43;  // words of its values
@@ -210,8 +222,9 @@ Vec3 emitter_of(const Model& weapon, float& end) {
 }  // namespace
 
 std::vector<std::string> Battle::effect_models() {
-    std::vector<std::string> out = {"e_explosion_aircar", "e_explosion_core", "e_explosion_corew",  kCarBlast,
-                                    "e_slavestomp_wave",  "a_commando_blood", "w_slave_punchsparks"};
+    std::vector<std::string> out = {"e_explosion_aircar", "e_explosion_core", "e_explosion_corew",   kCarBlast,
+                                    "e_slavestomp_wave",  "a_commando_blood", "w_slave_punchsparks", "w_m99_rail"};
+    for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
         if (*impact.mark) out.push_back(impact.mark);
@@ -220,9 +233,9 @@ std::vector<std::string> Battle::effect_models() {
 }
 
 const std::vector<std::string>& Battle::shot_models() {
-    static const std::vector<std::string> kModels = {"w_avenger_bullet01",  "w_ironroar_bullet",  "w_plasma200_bullet",
-                                                     "w_shrieker_bullet",   "w_stonedog_bullet",  "w_m99_bullet",
-                                                     "w_firestreak_bullet", "w_titan_firestreak", "e_spark_streak_a"};
+    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet", "w_plasma200_bullet",
+                                                     "w_shrieker_bullet",  "w_stonedog_bullet", "w_firestreak_bullet",
+                                                     "w_titan_firestreak", "e_spark_streak_a"};
     return kModels;
 }
 
@@ -432,9 +445,9 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             wakes = 11, dies = 22;
             mind.section = "zTank";
             enemy.health = read("zTank", "Health");
-            mind.gun = {read("zTank", "Shot Damage"), read("zTank", "Shot Speed")};
-            mind.gun.gravity = read("zTank", "Shot Gravity");
-            mind.shot = "w_m99_bullet";
+            // The script reads Shot Speed and Shot Gravity too and does not use them: its beam hits at once.
+            mind.gun = {read("zTank", "Shot Damage")};
+            mind.tank = ZTank(field(instance, 18, 360), field(instance, 19, 360), field(instance, 20, 2800));
             mind.delay_min = read("zTank", "Shot Delay Min");
             mind.delay_max = read("zTank", "Shot Delay Max");
             mind.sight = field(instance, 21, 600);
@@ -515,6 +528,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         // Who has a path waits at its start; where the level file puts them is outside the level.
         if (mind.path) enemy.position = mind.path.at(0);
         mind.animation = mind.idle;
+        if (instance.script == "ztank")
+            mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
         mind.body = model ? model(instance.name) : nullptr;
         enemies_.push_back(enemy);
         minds_.push_back(mind);
@@ -661,6 +676,7 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     shot.splash = gun.splash;
     shot.splash_radius = gun.splash_radius;
     shot.mine = mine;
+    shot.tail = from;
     shots_.push_back(shot);
 }
 
@@ -960,6 +976,51 @@ void Battle::unload(const World& world, size_t index) {
     mind.loop = true;
 }
 
+// zTank's shot: from the emitter of the gun along the turret, to whatever is in the way first.
+void Battle::rail(const World& world, const Player& player, size_t index) {
+    const Enemy& enemy = enemies_[index];
+    const Mind& mind = minds_[index];
+    Vec3 from = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
+    Matrix part;
+    if (mind.body && part_world(*mind.body, standing(enemy.position, enemy.yaw), "v_m99_gun_emitter", mind.animation,
+                                mind.time, true, {}, {}, part))
+        from = transform({}, part);
+    const float yaw = enemy.yaw * kRadians, up = mind.tank.raised * kRadians;
+    const Vec3 way = {std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
+    const Vec3 far = plus(from, way, ZTank::kRange);
+    Vec3 face;
+    bool fixed = false;
+    const float wall = world.ray(from, far, &face, &fixed);
+    const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    const float at = dead() ? 2.0f : meets(from, far, body, kPlayerRadius, kPlayerHeight);
+    const bool hit = at <= 1 && at <= wall;
+    const float share = std::min({hit ? at : wall, 1.0f});
+    const Vec3 end = plus(from, way, ZTank::kRange * share);
+    if (hit) arms_.health -= mind.gun.damage;
+    if (share < 1) {
+        Shot beam;
+        beam.model = "w_m99_rail";
+        beam.velocity = way;
+        strike(beam, end, face, !hit, fixed);
+    }
+    streaks_.push_back({"w_m99_rail", from, end, false, kRailHold, kRailFade});
+}
+
+// The piece of smoke from where the last one ended to the rocket.
+void Battle::smoke(Shot& shot) {
+    const std::string key = shot.as ? shot.as : shot.model;
+    for (const Trail& trail : kTrails) {
+        if (key != trail.shot) continue;
+        const Vec3 way = minus(shot.position, shot.tail);
+        const float flown = length(way);
+        if (flown <= 0) return;
+        // Three units longer than the way, so that the pieces meet.
+        streaks_.push_back(
+            {trail.model, shot.tail, plus(shot.tail, way, (flown + 3) / flown), true, kTrailHold, trail.fade});
+        shot.tail = shot.position;
+    }
+}
+
 // Along its path and away; with the player in range and in sight it fires a volley.
 void Battle::fly(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
@@ -1031,7 +1092,15 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     }
 
     const float wanted = std::atan2(target.y - eye.y, target.x - eye.x) / kRadians;
-    enemy.yaw += std::max(-kEnemyTurn, std::min(kEnemyTurn, turn_of(wanted - enemy.yaw)));
+    if (enemy.script == "ztank") {
+        // ponytail: the whole tank turns as its turret does; the barrel does not tilt.
+        ZTank& tank = mind.tank;
+        tank.yaw.turn(enemy.yaw, wanted, tank.most, tank.gain, tank.brake);
+        const float up = std::atan2(target.z - eye.z, std::max(distance, 1.0f)) / kRadians;
+        tank.pitch.turn(tank.raised, up, tank.most, tank.gain, tank.brake);
+    } else {
+        enemy.yaw += std::max(-kEnemyTurn, std::min(kEnemyTurn, turn_of(wanted - enemy.yaw)));
+    }
 
     // Closer while too far, back while too close. Out of sight it holds where it is: without the original's way
     // finding it would only walk into corners.
@@ -1074,9 +1143,13 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     }
     if (!sees) return;
     if (--mind.wait > 0) return;
-    // The shot takes a moment after the enemy turned to the player.
-    if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
-    shoot(mind.shot, eye, target, mind.gun, false);
+    if (enemy.script == "ztank") {
+        rail(world, player, index);
+    } else {
+        // The shot takes a moment after the enemy turned to the player.
+        if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
+        shoot(mind.shot, eye, target, mind.gun, false);
+    }
     const std::string bang = named(mind.section, "Fire Sound");
     noise(bang.empty() ? named(mind.section, "Fire Sound Outro") : bang, eye);
     if (mind.burst > 1) {
@@ -1158,6 +1231,7 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
         shot.splash = mind.titan.streak_splash;
         shot.splash_radius = mind.titan.streak_radius;
         shot.as = "titan streak";
+        shot.tail = shot.position;
         shots_.push_back(shot);
     }
 }
@@ -1259,6 +1333,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
         }
         if (hit < 0 && wall >= 1) {
             shot.position = next;
+            if (shot.age % 2 == 0) smoke(shot);
             shot.gone = shot.age > kShotLife;
             continue;
         }
@@ -1541,6 +1616,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
     noises_.clear();
     for (Blast& blast : blasts_) ++blast.steps;
+    for (Streak& streak : streaks_) ++streak.steps;
+    streaks_.erase(std::remove_if(streaks_.begin(), streaks_.end(), [](const Streak& s) { return s.opacity() <= 0; }),
+                   streaks_.end());
     blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
                                  [](const Blast& blast) { return blast.steps > ZExplosion::kSteps; }),
                   blasts_.end());

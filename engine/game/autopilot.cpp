@@ -20,9 +20,9 @@ constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;  // VK_LBUTTON, VK_RBUTTON
 bool armed(const Arms& arms) {
     return arms.ammo[kSlug] > 0 || arms.ammo[kMissile] > 0 || (arms.plasma && arms.ammo[kEnergy] > 0);
 }
-// ponytail: thresholds tuned on m01_a; fetching sooner drags it to pickups it cannot come back from.
+// ponytail: thresholds tuned on the first mission; fetching far sooner drags it to pickups it cannot come back from.
 bool is_hurt(const Arms& arms) {
-    return arms.health < 30;
+    return arms.health < 50;
 }
 bool is_dry(const Arms& arms) {
     return arms.ammo[kSlug] < 25 && arms.ammo[kMissile] < 5;

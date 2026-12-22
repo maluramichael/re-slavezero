@@ -448,7 +448,18 @@ Stand 22.12.2026, umgesetzt in `engine/game/battle`, `engine/game/zexplosion` un
 - Höchstens 64 Brandflecken, der älteste weicht, keiner verblasst. Sie liegen 0,3 über der Fläche, auf Beweglichem entsteht keiner.
 - Wo Blut (`a_commando_blood`) und Funken des Faustschlags sitzen, ist gesetzt.
 - Der Skalierungsschlüssel bei Tick 0 ist die Ruhelage in voller Größe. Partikel wachsen deshalb ab Tick 1, sonst zeigt Rauch für einen Schritt eine 120 Einheiten breite Fläche.
-- Es fehlen: die eigenen Effekte für Treffer auf Wasser, die Rauchspur der Raketen (`w_rockettrail_medium`, `w_rockettrail_large`), der Schaden im Umkreis eines zerstörten Generators (Radius 250, Schaden 50 in seinen Werten), der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
+- Es fehlen: die eigenen Effekte für Treffer auf Wasser, der Schaden im Umkreis eines zerstörten Generators (Radius 250, Schaden 50 in seinen Werten), der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
+
+### Strahl und Rauchspur
+
+Beide sind Effektobjekte aus einem Streifen von einer Einheit Länge, von einem Punkt zum anderen gestreckt. Belegt aus `zTank.dll`, `zRocket.dll`, `zGuidedRocket.dll`, `zTitanCluster.dll` und der Zeichenschleife der Engine (`0x4347f0`):
+
+- Der Panzer schießt keinen Körper. Sein Schuss ist ein Strahl `w_m99_rail` ab `v_m99_gun_emitter` entlang des Turms, höchstens 1000 weit, der sofort trifft. Am Ende zündet `w_m99_hitfx`. Er steht 5 Takte voll und verliert dann 0,05 Deckung je Takt. `Shot Speed` und `Shot Gravity` liest das Skript und benutzt sie nicht.
+- Vor dem Schuss prüft das Skript nur Sichtweite und Wartezeit, keinen Winkel. Die erste Wartezeit würfelt es wie die späteren.
+- Der Turm läuft nach (`GetLagYaw`, `0x409110`): Höchsttempo, Anfahren und Bremsen stehen in den Wörtern 18 bis 20 des Panzers (360, 360 und 2800 Grad je Sekunde). Er schwingt über das Ziel hinaus und kommt zurück.
+- Hinter den Raketen von Shrieker und Sentinel (`w_rockettrail_medium`), StoneDog (`w_rockettrail_large`) und der Titansalve (`w_rockettrail_medium`) entsteht jeden zweiten Schritt ein Stück Rauch vom letzten Punkt bis zur Rakete, 3 Einheiten länger als der Weg. Es steht 36 Takte voll und verliert dann je Takt 0,005 (Shrieker, Sentinel) bzw. 1/350 (die anderen). Das Objektflag `0x100000` dreht den Streifen um seine Länge zur Kamera, der Panzerstrahl hat es nicht.
+
+Vereinfacht: Der ganze Panzer dreht sich mit dem Turm, das Rohr neigt sich nicht sichtbar (der Strahl schon). Ohne Sicht bleibt der Turm stehen, im Original dreht er zurück. Ob die Wartezeit auch ohne Sicht läuft, ist nicht gelesen: in der Engine läuft sie nur mit Sicht.
 
 ## Düsen des Mechs
 
@@ -584,7 +595,7 @@ Am Original verglichen (belegt):
 Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 
 - Gegner drehen sich zum Spieler, halten ihren Abstand und schießen. Ohne Sicht bleiben sie stehen. Keine Deckung, kein Knien, kein Ausweichen, keine Wegsuche.
-- Gegnergeschosse (aus den Skript-DLLs gelesen, an einem Video des Originals gesehen): Piranha `w_ironroar_bullet` (Leuchtspur), Sentinel `w_shrieker_bullet` mit `w_rockettrail_medium`, FireFly `w_firestreak_bullet`, APC `w_titan_firestreak`, Commando `e_spark_streak_a`. Es sind Modelle: dünne Streifen und kleine Raketen mit Schein, keine Kugeln. `w_dmat_bullet` (flache Scheibe mit schwarzem Loch, 50 Einheiten) benutzt keiner davon; bis 22.12.2026 tat es die Engine, und das sah aus wie flache violette Kugeln. Ein Geschoss spielt wie jedes Objekt ab dem Bauen die erste Animation seines Modells, samt Skalierungsschlüsseln: `tolength` zieht die Leuchtspur von `w_ironroar_bullet` und `w_avenger_bullet01` in 6 Takten von 57 auf 171 Einheiten (aus den Modellen gelesen; die langen dünnen Linien sind im Video zu sehen). Offen: Die Rauchfahne der Rakete zeichnet die Engine nicht, der Panzer schießt im Original einen Strahl (`w_m99_rail`), in der Engine ein Geschoss. Was die Polygonbits `0x40` und `0x80` an den quadratischen Scheinflächen tun (vermutlich zur Kamera drehen), ist offen: die Zeichenroutine bei `0x423070` prüft sie nicht.
+- Gegnergeschosse (aus den Skript-DLLs gelesen, an einem Video des Originals gesehen): Piranha `w_ironroar_bullet` (Leuchtspur), Sentinel `w_shrieker_bullet` mit `w_rockettrail_medium`, FireFly `w_firestreak_bullet`, APC `w_titan_firestreak`, Commando `e_spark_streak_a`. Es sind Modelle: dünne Streifen und kleine Raketen mit Schein, keine Kugeln. `w_dmat_bullet` (flache Scheibe mit schwarzem Loch, 50 Einheiten) benutzt keiner davon; bis 22.12.2026 tat es die Engine, und das sah aus wie flache violette Kugeln. Ein Geschoss spielt wie jedes Objekt ab dem Bauen die erste Animation seines Modells, samt Skalierungsschlüsseln: `tolength` zieht die Leuchtspur von `w_ironroar_bullet` und `w_avenger_bullet01` in 6 Takten von 57 auf 171 Einheiten (aus den Modellen gelesen; die langen dünnen Linien sind im Video zu sehen). Panzerstrahl und Rauchspur stehen unter [Strahl und Rauchspur](#strahl-und-rauchspur). Offen: Was die Polygonbits `0x40` und `0x80` an den quadratischen Scheinflächen tun (vermutlich zur Kamera drehen): die Zeichenroutine bei `0x423070` prüft sie nicht.
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz und das Geschosstempo des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
 - Keine Lenkraketen. Was Treffer und zerstörte Dinge zeigen, steht unter [Treffer und zerstörte Dinge](#treffer-und-zerstörte-dinge).

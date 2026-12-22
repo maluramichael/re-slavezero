@@ -254,6 +254,23 @@ void ZExplosion::puffs(const Blast& blast, const Camera& camera, const Find& fin
     walk(scope, *model, chain, 0);
 }
 
+void ZExplosion::puffs(const Streak& streak, const Camera& camera, const Find& find, std::vector<Puff>& out) const {
+    const Model* model = find(streak.model);
+    const Vec3 along = {streak.to.x - streak.from.x, streak.to.y - streak.from.y, streak.to.z - streak.from.z};
+    const float length = std::sqrt(along.x * along.x + along.y * along.y + along.z * along.z);
+    if (!model || length <= 0 || streak.opacity() <= 0) return;
+    const Vec3 x = normal(along);
+    Vec3 y = normal({-x.y, x.x, 0}), z = {x.y * y.z - x.z * y.y, x.z * y.x - x.x * y.z, x.x * y.y - x.y * y.x};
+    if (streak.turns) {
+        const Vec3 eye = {camera.position.x - streak.from.x, camera.position.y - streak.from.y,
+                          camera.position.z - streak.from.z};
+        const float share = eye.x * x.x + eye.y * x.y + eye.z * x.z;
+        z = normal({eye.x - x.x * share, eye.y - x.y * share, eye.z - x.z * share});
+        y = {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+    }
+    out.push_back({model, laid(x, y, z, {length, 1, 1}, streak.from), streak.opacity(), 0});
+}
+
 std::vector<const Model*> ZExplosion::parts(const std::string& blast, const Find& find) const {
     std::vector<const Model*> out;
     const std::function<void(const Model&, const std::string&, int)> collect =
