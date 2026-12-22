@@ -851,8 +851,9 @@ RE_TEST_DATA(battle_lift_carries_the_player) {
     const sz::Instance* lift = mission.scene.find("h_trigger_99990a");
     check(lift != nullptr, "the trigger on the lift");
     if (!lift) return;
-    sz::Player player({lift->matrix.m[12], lift->matrix.m[13], lift->matrix.m[14]}, 0);
-    mission.skip_opening(player);
+    sz::Player player({0, 0, 5000}, 0);
+    mission.skip_opening(player);  // which leaves the mech where its scene ends
+    player.put({lift->matrix.m[12], lift->matrix.m[13], lift->matrix.m[14]}, 0);
     for (int i = 0; i < 10; ++i) player.step(mission.world, {});
     const float low = player.position().z;
     float high = low;
