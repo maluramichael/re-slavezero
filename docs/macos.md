@@ -17,7 +17,7 @@ The first run downloads anvil and zlib. The tests take the game data from `SLAVE
 
 `-t` starts a process for each case, six at a time. What each printed is in `.local/build-mac/tests/<name>.log`.
 
-`.githooks/pre-push` runs `tools/build-mac.sh -t` on macOS in place of `tools/check.ps1` and `tools/shots.ps1`. Format and clang-tidy are only checked on Windows (`tools/check.ps1`), so run that there now and then.
+`.githooks/pre-push` runs `tools/check.sh` on macOS in place of `tools/check.ps1`: format, clang-tidy over the changed files, and a build with AddressSanitizer whose tests run without game data, as on Windows. So run `tools/build-mac.sh -t` before a push. Files only the Windows build compiles are checked there.
 
 ## Unseen and silent
 
