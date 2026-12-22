@@ -119,8 +119,8 @@ std::string save_title(const std::string& path, const std::map<std::string, std:
     for (const auto& level : levels)
         if (lower(level.first) == lower(name)) name = level.second;
     char when[32];
-    std::snprintf(when, sizeof(when), " %d/%d/%d %d:%02d.%02d%s", at.tm_mon + 1, at.tm_mday,
-                  at.tm_year % 100, (at.tm_hour + 11) % 12 + 1, at.tm_min, at.tm_sec, at.tm_hour < 12 ? "AM" : "PM");
+    std::snprintf(when, sizeof(when), " %d/%d/%d %d:%02d.%02d%s", at.tm_mon + 1, at.tm_mday, at.tm_year % 100,
+                  (at.tm_hour + 11) % 12 + 1, at.tm_min, at.tm_sec, at.tm_hour < 12 ? "AM" : "PM");
     return name + when;
 }
 

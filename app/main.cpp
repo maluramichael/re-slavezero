@@ -105,8 +105,8 @@ Options parse(const std::vector<std::wstring>& argv) {
             options.level = sz::narrow(argv[++i], "-level");
         } else if (arg == L"-camera" && i + 1 < argc) {
             View& v = options.view;
-            if (std::swscanf(argv[++i].c_str(), L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z, &v.yaw,
-                          &v.pitch, &v.roll) < 5)
+            if (std::swscanf(argv[++i].c_str(), L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z,
+                             &v.yaw, &v.pitch, &v.roll) < 5)
                 throw std::runtime_error("-camera needs x,y,z,yaw,pitch[,roll]");
             options.placed = true;
         } else if (arg == L"-autopilot" && i + 1 < argc) {
@@ -548,8 +548,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const std::vector<uint32_t>& all = stage.battle.numbers();
         const std::vector<uint32_t> out(all.begin() + static_cast<std::ptrdiff_t>(heard), all.end());
         heard = all.size();
-        for (const uint32_t number : out)
-            stage.scene.hear(number, sz::ticks() * 0.001);  // the clock of draw_frame()
+        for (const uint32_t number : out) stage.scene.hear(number, sz::ticks() * 0.001);  // the clock of draw_frame()
         return out;
     };
     const auto sound = [&](std::vector<sz::Noise> noises) {

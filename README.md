@@ -64,7 +64,7 @@ The GOG and Steam releases are not tested, the engine is developed against the C
 
 To run: Windows XP or later. The XP target is checked at build time only, not yet on an XP machine.
 
-To build: Windows 10 or later, Visual Studio 2022 with the `v141_xp` toolset, CMake 3.20 or newer, git,
+To build for Windows: Windows 10 or later, Visual Studio 2022 with the `v141_xp` toolset, CMake 3.20 or newer, git,
 [uv](https://docs.astral.sh/uv/). The tests with game data need the files of your own CD.
 
 ## Build
@@ -83,6 +83,8 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
               [-skipintro] [-res <width>x<height>]
 ```
+
+On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, no launcher yet): [docs/macos.md](docs/macos.md).
 
 ### Launcher
 

@@ -85,7 +85,8 @@ RE_TEST_DATA_WINDOWS(app_shot_same_picture_from_both_renderers) {
         check(code == 0, std::string(renderers[i]) + ": exit code " + std::to_string(code));
         check(foreground == 0, std::string(renderers[i]) + ": never in the foreground");
         // Without this a silent fall back to GDI would compare GDI with itself.
-        check(content(sz::exe_folder() + "slavezero.log").find(std::string("renderer: ") + renderers[i]) != std::string::npos,
+        check(content(sz::exe_folder() + "slavezero.log").find(std::string("renderer: ") + renderers[i]) !=
+                  std::string::npos,
               std::string(renderers[i]) + ": really used");
         pictures[i] = content(shot);
     }
@@ -112,10 +113,9 @@ RE_TEST_DATA(app_level_shot_higher_resolution) {
     for (const char* renderer : kRenderers) {
         sz::delete_file(shot);
         int foreground = 0;
-        const int code =
-            run_game("-data \"" + game_dir + "\" -renderer " + renderer + " -res 1600x1200 -level m01_a " +
-                         "-camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"",
-                     foreground);
+        const int code = run_game("-data \"" + game_dir + "\" -renderer " + renderer + " -res 1600x1200 -level m01_a " +
+                                      "-camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"",
+                                  foreground);
         check(code == 0, std::string(renderer) + ": exit code " + std::to_string(code));
         check(content(shot).size() == 54 + 1600 * 1200 * 4, std::string(renderer) + ": 1600x1200 picture");
     }

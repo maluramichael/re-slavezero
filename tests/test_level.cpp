@@ -518,8 +518,9 @@ RE_TEST_DATA(level_frame_times) {
     sz::Window window(L"test", 640, 480);
     window.pump();
     std::string error;
-    const auto renderer = sz::make_d3d9_renderer(window.handle(), error);
-    if (!renderer) return;  // no Direct3D here
+    auto renderer = sz::make_d3d9_renderer(window.handle(), error);
+    if (!renderer) renderer = sz::make_soft_renderer(window.handle());  // no Direct3D here
+    std::printf("  renderer: %s\n", renderer->name());
     for (const char* mission : {"m01_a", "m15_a", "M07_C"}) {
         sz::Scene scene(game_dir, mission);
         const sz::Instance* start = scene.find("player_start_1");
