@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-struct HWND__;  // HWND of windows.h
+struct HWND__;  // NOLINT(bugprone-reserved-identifier): the type behind HWND; window_sdl.cpp has its own
 
 namespace sz {
 
