@@ -37,6 +37,11 @@ public:
         fit_width_ = width;
         fit_height_ = height;
     }
+    // The largest client area the screen the window is on has room for.
+    void room(int& width, int& height) const;
+    // Gives the window that client area, in the middle of its screen. Does nothing in fullscreen; in background mode
+    // the window stays where it is.
+    void resize(int width, int height);
     // A borderless window over the whole screen it is on, or back to what it was. Does nothing in background mode.
     void set_fullscreen(bool on);
     bool fullscreen() const { return fullscreen_; }

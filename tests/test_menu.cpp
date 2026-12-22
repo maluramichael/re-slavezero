@@ -181,9 +181,11 @@ RE_TEST(settings_files) {
     changed.mouse_speed = 1.75f;
     changed.invert_mouse = changed.first_person = changed.fullscreen = true;
     changed.modern = changed.skip_movies = false;
+    changed.resolution = 960;
     const sz::Settings again = sz::Settings::read(changed.text());
     check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f &&
-              again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies,
+              again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies &&
+              again.resolution == 960,
           "what is written reads back");
     // The same text steers the keys: the sensitivity, the mouse direction and the view of the mech.
     const sz::Controls controls(original + changed.text(), changed.modern);
@@ -246,6 +248,21 @@ RE_TEST_DATA(menu_options_pages) {
     at(sz::Screen::Video, "Fullscreen");
     menu.adjust(1);
     check(menu.settings().fullscreen, "fullscreen");
+    menu.select(1);
+    at(sz::Screen::Video, "Resolution");
+    menu.adjust(-1);
+    check(menu.settings().resolution == 0, "auto is the lowest choice");
+    menu.adjust(1);
+    check(menu.settings().resolution == 480, "right goes to the original's size");
+    for (int i = 0; i < 20; ++i) menu.adjust(1);
+    check(menu.settings().resolution == 1440, "the arrows stop at the largest");
+    menu.activate();
+    check(menu.settings().resolution == 0, "enter goes round to auto");
+    sz::Settings odd = menu.settings();
+    odd.resolution = 1080;  // from -res
+    menu.set_settings(odd);
+    menu.adjust(-1);
+    check(menu.settings().resolution == 960, "from a height of its own to the next one");
     menu.select(1);
     at(sz::Screen::Video, "Skip Movies");
     menu.adjust(1);

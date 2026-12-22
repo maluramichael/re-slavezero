@@ -25,12 +25,13 @@ The main menu works, and the first mission runs from its start through the level
 - the flow of the first mission: triggers, doors, collapsing buildings, generators with a health bar, the change to the second level, the screens for victory and death
 - the mini boss of the first mission with its rail gun, sabre and shield, plus the walker and the cars in the second level
 - the menu of a mission (resume, restart, new game, load, save, quit) with named save slots, asking before one is written over or deleted, compared with pictures of the original
-- the options menu with its Audio, Video and Controls pages (volumes, music and ambience, fullscreen, skip movies, mouse speed and direction, first person view, modern controls), kept in `slavezero.ini` next to the program
+- the options menu with its Audio, Video and Controls pages (volumes, music and ambience, fullscreen, resolution, skip movies, mouse speed and direction, first person view, modern controls), kept in `slavezero.ini` next to the program
 - quick save and quick load, and a save of its own at each new section
 - an autopilot that plays the whole first mission from the start to victory, with the same key and mouse input a player has
 - the levels of all missions with textures, light maps and models, also seen through a free camera
 - readers for the game's ZIP archives and chunk containers, tested on all 51 mission archives of the CD version
 - a window with a Direct3D 9 renderer and a software fallback that draw the same pixels
+- higher resolutions: by default the 3D view is drawn as large as the picture is shown, or at a size chosen on the video page; HUD and menus are stretched to match. The picture stays 4:3
 - the brightness of the original: the `Gamma` value of `szOptions.ini` goes over the whole picture, as the original's display ramp did
 - `-shot` to write a frame to a file without showing a window
 - notes on the file formats, the missions and a plan up to the end of the first mission
@@ -68,11 +69,14 @@ The first command needs 7-Zip and unpacks the game data to `.local/game`. The se
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
               [-background] [-shot picture.bmp]
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
+              [-skipintro] [-res <width>x<height>]
 ```
 
 In the menu the mouse or the arrow keys select (left and right change a value on the options pages), Tab moves between the buttons of a list, Enter or a click activates, Esc goes back.
 
 In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc opens the menu of the mission, where the game can be saved into named slots and loaded again. Ctrl+6 quick saves and Ctrl+7 loads that, with modern controls also F5 and F9. The quick save is also written when a new section starts, and the load list shows it first. Saves lie next to the program: `slavezero.sav` and `savegame01.sav` to `savegame99.sav`.
+
+The options menu sets the resolution under Video: "auto" draws the picture as large as it is shown and starts in a window of the largest whole multiple of 640x480 that fits the screen; a fixed size (640x480, the original's default, up to 1920x1440) gives the window that size. `-res` does the same for one start and takes any size, also off screen for `-shot`.
 
 `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
 

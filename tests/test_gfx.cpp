@@ -294,3 +294,68 @@ RE_TEST(gfx_fit_keeps_the_frame_size) {
         check(image.width == 100 && image.height == 100, std::string(renderer->name()) + ": frame of the fitted size");
     }
 }
+
+RE_TEST(gfx_frame_and_window_sizes) {
+    const auto is = [](const sz::Rect& size, int width, int height) {
+        return size.width == width && size.height == height;
+    };
+    check(is(sz::frame_size(1920, 1080, 640, 480, 0), 1440, 1080), "as shown");
+    check(is(sz::frame_size(300, 1000, 640, 480, 0), 640, 480), "as shown, never below the fitted size");
+    check(is(sz::frame_size(1920, 1080, 640, 480, 600), 800, 600), "a chosen height");
+    check(is(sz::frame_size(1920, 1080, 640, 480, sz::Renderer::kAsFitted), 640, 480), "as fitted");
+    check(is(sz::frame_size(1000, 500, 0, 0, 0), 1000, 500), "not fitted: the client area");
+    check(is(sz::window_size(1900, 1009, 640, 480, 0), 1280, 960), "the largest whole multiple");
+    check(is(sz::window_size(500, 400, 640, 480, 0), 500, 375), "a small screen");
+    check(is(sz::window_size(1900, 1009, 640, 480, 768), 1024, 768), "the chosen size");
+    check(is(sz::window_size(1900, 1009, 640, 480, 1440), 1345, 1009), "no more than the screen has room for");
+}
+
+// A fitted frame drawn larger: both renderers stretch the picture over it, its see-through parts too.
+RE_TEST(gfx_resolution_stretches_the_picture_in_both_renderers) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    sz::Image source;
+    source.width = 160;
+    source.height = 120;
+    for (int y = 0; y < source.height; ++y)
+        for (int x = 0; x < source.width; ++x) {
+            // Left half solid, right half lets the frame through.
+            const uint32_t below = x < 80 ? 0u : 0x80000000u;
+            source.pixels.push_back(below | static_cast<uint32_t>((x / 8 + y / 8) % 2 ? 0x604020 : 0x102030 + x % 16));
+        }
+    for (const int lines : {120, 200, 240}) {
+        const auto show = [&](sz::Renderer& renderer) {
+            renderer.fit(160, 120);
+            renderer.resolution(lines);
+            sz::Image image;
+            if (renderer.begin_frame(0x404040)) {
+                renderer.picture(source);
+                renderer.end_frame(&image);
+            }
+            return image;
+        };
+        const std::string label = std::to_string(lines) + " lines: ";
+        sz::Image hard;
+        {
+            std::string error;
+            const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+            check(d3d9 != nullptr, "Direct3D 9 device " + error);
+            if (!d3d9) return;
+            hard = show(*d3d9);
+        }
+        const auto soft = sz::make_soft_renderer(window.handle());
+        const sz::Image image = show(*soft);
+        check(image.width == lines * 4 / 3 && image.height == lines && hard.width == image.width, label + "size");
+        if (hard.pixels.size() != image.pixels.size()) return;
+        size_t off = 0;
+        for (size_t i = 0; i < image.pixels.size(); ++i)
+            for (int shift = 0; shift <= 16; shift += 8)
+                off += std::abs(static_cast<int>(image.pixels[i] >> shift & 255) -
+                                static_cast<int>(hard.pixels[i] >> shift & 255)) > 3;
+        check(off == 0, label + "same picture, channels off " + std::to_string(off));
+        // The last pixel is the last one of the picture over the frame, not something beside it in the texture.
+        const uint32_t last = image.pixels.back(), end = source.pixels.back();
+        check((last & 0xFF) >= (end & 0xFF) + 0x1F && (last & 0xFF) <= (end & 0xFF) + 0x21,
+              label + "covered to the edge: " + std::to_string(last));
+    }
+}
