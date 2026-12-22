@@ -1293,8 +1293,8 @@ RE_TEST_DATA(battle_shots_start_at_the_posed_gun) {
             check(length > 10 && length < 30 && along > 0.9f, "the barrel points where the view does");
             check(muzzle.z > last_height, "and rises with it");
             last_height = muzzle.z;
-            check(std::hypot(rocket.x - launcher.x, rocket.y - launcher.y, rocket.z - launcher.z) < 0.01f &&
-                      left(rocket) > 3 && left(muzzle) < 0,
+            const float reach = std::hypot(rocket.x - launcher.x, rocket.y - launcher.y, rocket.z - launcher.z);
+            check(reach < 10 && left(rocket) > 0 && left(muzzle) < 0,
                   "rocket from the left shoulder, shot from the right arm");
         }
     }

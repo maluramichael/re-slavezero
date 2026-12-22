@@ -53,6 +53,8 @@ struct Arms {
     const char* gun() const {
         return energy_in_hand ? "w_plasma200_gun" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun";
     }
+    // The model of the rocket launcher on the left shoulder.
+    const char* launcher() const { return stone_dog ? "w_stonedog_gun" : "w_shrieker_gun"; }
 };
 
 struct Enemy {
@@ -186,7 +188,7 @@ public:
     void step(World& world, Player& player, const Keys& keys);
 
     // Where a shot of the gun in hand starts, at the end of its barrel as the mech holds it now, or a rocket, at the
-    // launcher on the left shoulder. Without the models (tests) a point beside the body.
+    // mouth of the launcher on its left shoulder. Without the models (tests) a point beside the body.
     Vec3 shot_origin(const World& world, const Player& player, bool rocket) const;
 
     Aim aim(const World& world, const Player& player) const;
@@ -332,6 +334,7 @@ private:
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;  // the player's template
     Vec3 tips_[3];                 // the end of each gun's barrel in its own space, in the order of Arms::gun()
+    Vec3 mouths_[2];               // the emitter of each launcher in its own space: Shrieker, Stone Dog
     std::string heard_;            // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;

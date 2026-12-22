@@ -1,0 +1,37 @@
+# First mission, standing: the camera and the mech while the view goes up to 70 degrees, down to -70 and back.
+# 87 = W fires here, 38 = up, 40 = down, 2 = right mouse button (rockets).
+level m01_a
+option FIRE1_1=W
+option FORWARD_1=NONE
+890 track p
+900 shot level
+905 down 40
+925 up 40
+935 shot down
+940 down 38
+975 up 38
+985 shot up
+990 down 87
+1010 shot up_fire
+1014 shot up_fire2
+1018 up 87
+1020 down 40
+1038 up 40
+1045 down 87
+1065 shot level_fire
+1069 shot level_fire2
+1070 up 87
+1080 down 2
+1083 shot level_rocket
+1086 shot level_rocket2
+1090 up 2
+1095 down 40
+1115 up 40
+1116 down 87
+1130 shot down_fire
+1134 shot down_fire2
+1140 up 87
+1145 down 2
+1148 shot down_rocket
+1152 up 2
+1160 quit

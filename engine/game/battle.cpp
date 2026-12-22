@@ -192,19 +192,19 @@ constexpr size_t kMostMarks = 64;   // assumed
 constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
 constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43;  // words of its values
 
-// The end of a held gun's barrel: it lies along -z of the gun, at the height of the part the script calls "emitter".
-// The flashes reach further than the barrel and do not count.
-Vec3 barrel_end(const Model& gun) {
+// The place of the part a weapon's script calls "emitter", in the weapon's own space, and in `end` how far the weapon
+// reaches along -z, where the barrel of a held gun lies. The flashes reach further than the barrel and do not count.
+Vec3 emitter_of(const Model& weapon, float& end) {
     Vec3 emitter;
-    float end = 0;
+    end = 0;
     const std::function<void(const Model&, const Matrix&)> walk = [&](const Model& model, const Matrix& place) {
         if (model.name.find("flash") != std::string::npos || model.name.find("muzzle") != std::string::npos) return;
         if (model.name.find("emitter") != std::string::npos) emitter = transform({}, place);
         for (const Vec3& vertex : model.vertices) end = std::min(end, transform(vertex, place).z);
         for (const Model& child : model.children) walk(child, multiply(child.matrix, place));
     };
-    walk(gun, Matrix{});
-    return {emitter.x, emitter.y, end};
+    walk(weapon, Matrix{});
+    return emitter;
 }
 
 }  // namespace
@@ -234,8 +234,15 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     if (model) mech_ = model("a_slave0_live");
     if (model) {
         const char* const guns[] = {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"};
+        float end = 0;
         for (int i = 0; i < 3; ++i)
-            if (const Model* gun = model(guns[i])) tips_[i] = barrel_end(*gun);
+            if (const Model* gun = model(guns[i])) {
+                const Vec3 emitter = emitter_of(*gun, end);
+                tips_[i] = {emitter.x, emitter.y, end};
+            }
+        const char* const launchers[] = {"w_shrieker_gun", "w_stonedog_gun"};
+        for (int i = 0; i < 2; ++i)
+            if (const Model* launcher = model(launchers[i])) mouths_[i] = emitter_of(*launcher, end);
     }
     for (const Instance& instance : placed)
         // A second object of the script lies in every level and waits for no number.
@@ -631,7 +638,7 @@ Vec3 Battle::shot_origin(const World& world, const Player& player, bool rocket) 
         return {core.x + std::sin(radians) * 9, core.y - std::cos(radians) * 9, core.z + (rocket ? 12 : 0)};
     }
     const Vec3 tip = tips_[arms_.energy_in_hand ? 2 : arms_.iron_roar ? 1 : 0];
-    const Vec3 out = transform(rocket ? Vec3{} : tip, part);
+    const Vec3 out = transform(rocket ? mouths_[arms_.stone_dog ? 1 : 0] : tip, part);
     // Up against a wall the barrel pokes through it: then the shot starts on this side.
     const float share = world.ray(core, out);
     return share < 1 ? plus(core, minus(out, core), share * 0.9f) : out;
