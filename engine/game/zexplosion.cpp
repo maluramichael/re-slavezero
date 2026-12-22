@@ -11,7 +11,8 @@ namespace sz {
 namespace {
 
 constexpr float kRadians = 0.017453292f;
-constexpr int kMost = 600;  // particles of one emitter
+constexpr int kMost = 600;    // particles of one emitter
+constexpr float kStill = 30;  // ticks a template without animation shows (assumed)
 
 // The same numbers for the same particle in every picture: 0 to 1.
 struct Dice {
@@ -41,6 +42,24 @@ Matrix laid(const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& size, const
              z.y * size.z, z.z * size.z, 0, at.x, at.y, at.z, 1}};
 }
 
+bool placed_on(const Vec3& normal) {
+    return normal.x != 0 || normal.y != 0 || normal.z != 0;
+}
+
+// The axes of what lies on a surface: x out of it.
+Matrix surface(const Vec3& normal) {
+    const Vec3 x = sz::normal(normal);
+    const Vec3 y = sz::normal(std::fabs(x.z) < 0.9f ? Vec3{-x.y, x.x, 0} : Vec3{0, -x.z, x.y});
+    return laid(x, y, {x.y * y.z - x.z * y.y, x.z * y.x - x.x * y.z, x.x * y.y - x.y * y.x}, {1, 1, 1}, {});
+}
+
+// Scorch marks, floor flashes and shock rings stay flat where they lie; the rest turns to the viewer.
+bool lies(const Model& part) {
+    for (const char* word : {"patch", "floor", "ground", "ring_plane"})
+        if (part.name.find(word) != std::string::npos) return true;
+    return false;
+}
+
 // A flat thing of a model (in its y-z plane) turned to the viewer.
 Matrix facing(const Camera& camera, const Vec3& size, const Vec3& at) {
     const Vec3 back = {-camera.forward.x, -camera.forward.y, -camera.forward.z};
@@ -68,6 +87,8 @@ struct ZExplosion::Scope {
     // Where the last part of `chain` lies `ticks` into the template's animation.
     Matrix place(const std::vector<const Model*>& chain, float ticks) const {
         Matrix world = part_place(*chain.front(), animation, ticks, false);
+        world.m[12] = world.m[13] = world.m[14] = 0;
+        if (placed_on(blast.normal)) world = multiply(world, surface(blast.normal));
         world.m[12] = at.x;
         world.m[13] = at.y;
         world.m[14] = at.z;
@@ -125,14 +146,22 @@ void ZExplosion::walk(const Scope& scope, const Model& part, std::vector<const M
     const float ticks = static_cast<float>(scope.blast.steps * 4) - scope.start;
     const Track* track = track_of(part, scope.animation);
 
-    // A flash: a flat part that grows and fades with the animation.
-    if (chain.size() > 1 && !part.polygons.empty() && track && ticks < track->length) {
-        const float opacity = track_opacity(*track, ticks);
+    // A flash: a flat part that grows and fades with the animation. A template that is itself one and has none (a
+    // scorch mark, the sparks of the tank's rail) is just there.
+    if (!part.polygons.empty() && (track ? ticks < track->length : chain.size() == 1 && ticks < kStill)) {
+        const float opacity = track ? track_opacity(*track, ticks) : 1;
+        const Vec3 size = track ? track_scale(*track, ticks) : Vec3{1, 1, 1};
         const Matrix world = scope.place(chain, ticks);
-        if (opacity > 0)
-            scope.out.push_back(
-                {&part, facing(scope.camera, track_scale(*track, ticks), {world.m[12], world.m[13], world.m[14]}),
-                 opacity, 0});
+        Matrix place = facing(scope.camera, size, {world.m[12], world.m[13], world.m[14]});
+        if (lies(part)) {
+            const float* m = world.m;
+            const Vec3 x = {m[0], m[1], m[2]}, y = {m[4], m[5], m[6]}, z = {m[8], m[9], m[10]},
+                       at = {m[12], m[13], m[14]};
+            // A floor flash on a wall: it is modelled flat in x and y, so those two go into the surface.
+            const bool turn = placed_on(scope.blast.normal) && std::fabs(part.polygons.front().normal.z) > 0.9f;
+            place = turn ? laid(y, z, x, size, at) : laid(x, y, z, size, at);
+        }
+        if (opacity > 0) scope.out.push_back({&part, place, opacity, 0});
     }
 
     float starts = -1, stops = 1e9f;
@@ -188,7 +217,9 @@ void ZExplosion::walk(const Scope& scope, const Model& part, std::vector<const M
             const Vec3 at = {from.x + way.x * speed * age, from.y + way.y * speed * age,
                              std::max(scope.blast.floor, from.z + way.z * speed * age - 0.03f * e.gravity * age * age)};
 
-            const Vec3 size = grows ? track_scale(*grows, std::min(age * e.anim_speed, grows->length)) : Vec3{1, 1, 1};
+            // The key at tick 0 is the part at rest, full size; a smoke particle starts to grow at tick 1.
+            const Vec3 size = grows ? track_scale(*grows, std::max(std::min(age * e.anim_speed, grows->length), 1.0f))
+                                    : Vec3{1, 1, 1};
             Puff puff;
             puff.model = particle;
             if (e.align) {
@@ -225,9 +256,9 @@ void ZExplosion::puffs(const Blast& blast, const Camera& camera, const Find& fin
 
 std::vector<const Model*> ZExplosion::parts(const std::string& blast, const Find& find) const {
     std::vector<const Model*> out;
-    const std::function<void(const Model&, const std::string&, int, bool)> collect =
-        [&](const Model& part, const std::string& animation, int depth, bool root) {
-            if (!root && !part.polygons.empty()) out.push_back(&part);
+    const std::function<void(const Model&, const std::string&, int)> collect =
+        [&](const Model& part, const std::string& animation, int depth) {
+            if (!part.polygons.empty()) out.push_back(&part);
             const auto emitter = emitters_.find(part.name);
             if (emitter != emitters_.end())
                 if (const Model* particle = find(emitter->second.object)) out.push_back(particle);
@@ -235,10 +266,10 @@ std::vector<const Model*> ZExplosion::parts(const std::string& blast, const Find
                 for (const Event& event : track->events)
                     if (event.name.rfind("explosion_", 0) == 0 && depth < 3)
                         if (const Model* other = find(event.name.substr(10)))
-                            collect(*other, other->first_animation, depth + 1, true);
-            for (const Model& child : part.children) collect(child, animation, depth, false);
+                            collect(*other, other->first_animation, depth + 1);
+            for (const Model& child : part.children) collect(child, animation, depth);
         };
-    if (const Model* model = find(blast)) collect(*model, model->first_animation, 0, true);
+    if (const Model* model = find(blast)) collect(*model, model->first_animation, 0);
     return out;
 }
 

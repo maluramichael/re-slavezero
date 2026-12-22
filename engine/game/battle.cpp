@@ -163,6 +163,47 @@ bool battle_moves(const Instance& instance) {
            s == "zwalker" || s == "ztraffic" || (s == "zanimplayer" && (instance.flags & kInstanceHidden) != 0);
 }
 
+namespace {
+
+// What a shot leaves where it ends: a hit effect or explosion and, on a wall, a scorch mark ("": none). As the scripts
+// zBullet, zPlasmaBullet, zRocket, zTitanCluster and the guns that set them up name them; which streak of an enemy
+// bursts into e_explosion_firestreak is assumed from zFirestreak.
+struct Impact {
+    const char* shot;
+    bool mine;
+    const char *burst, *mark;
+};
+constexpr Impact kImpacts[] = {
+    {"w_avenger_bullet01", true, "w_avenger_hitfx", "w_avenger_patch"},
+    {"w_ironroar_bullet", true, "w_ironroar_hitfx", "w_ironroar_patch"},
+    {"w_ironroar_bullet", false, "e_spark_center", "w_ironroar_patch"},
+    {"w_plasma200_bullet", true, "w_plasma200_hit", "w_plasma200_patch"},
+    {"w_shrieker_bullet", true, kRocketBlast, "w_shrieker_patch"},
+    {"w_shrieker_bullet", false, kRocketBlast, "w_shrieker_patch"},
+    {"w_stonedog_bullet", true, kRocketBlast, "w_shrieker_patch"},
+    {"w_m99_bullet", false, "w_m99_hitfx", ""},
+    {"w_firestreak_bullet", false, "e_explosion_firestreak", ""},
+    {"w_titan_firestreak", false, "e_explosion_firestreak", ""},
+    {"e_spark_streak_a", false, "e_spark_commando", "w_ironroar_patch"},
+    {"titan rail", false, "w_titanrail_hitfx", ""},
+    {"titan streak", false, "e_explosion_core", "w_shrieker_patch"},
+};
+constexpr size_t kMostMarks = 64;   // assumed
+constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
+constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43;  // words of its values
+
+}  // namespace
+
+std::vector<std::string> Battle::effect_models() {
+    std::vector<std::string> out = {"e_explosion_aircar", "e_explosion_core", "e_explosion_corew",  kCarBlast,
+                                    "e_slavestomp_wave",  "a_commando_blood", "w_slave_punchsparks"};
+    for (const Impact& impact : kImpacts) {
+        out.push_back(impact.burst);
+        if (*impact.mark) out.push_back(impact.mark);
+    }
+    return out;
+}
+
 const std::vector<std::string>& Battle::shot_models() {
     static const std::vector<std::string> kModels = {"w_avenger_bullet01",  "w_ironroar_bullet",  "w_plasma200_bullet",
                                                      "w_shrieker_bullet",   "w_stonedog_bullet",  "w_m99_bullet",
@@ -233,6 +274,11 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.sends = word(instance, 2);
                 prop.falls_to = word(instance, 3);
                 prop.meter = health_meter(instance, dat);
+                prop.at = {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
+                prop.sound = ZBuilding::text(instance, kDestructibleSound);
+                // The carcass of a dead piranha (mode 1) only lies down.
+                if (word(instance, kDestructibleMode) != 1)
+                    prop.explosion = ZBuilding::text(instance, kDestructibleBlast);
             } else if (instance.script == "zbuilding") {
                 const ZBuilding building(instance);
                 prop.health = building.health;
@@ -577,6 +623,11 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
     const bool boss = enemy.script == "ztitan";
+    if (enemy.tumbles()) {
+        enemy.away = true;
+        explode("e_explosion_aircar", enemy.middle(), -1e9f);
+        noise(named(mind.section, "Explosion Sound"), enemy.middle());
+    }
     if (!enemy.there() || (boss && mind.titan.shelled())) return;
     enemy.awake = true;
     enemy.health -= amount;
@@ -593,13 +644,13 @@ void Battle::damage(size_t index, float amount, const Player& player) {
         break;
     }
     enemy.dead = 0;
+    blow_up(enemy);
     if (enemy.script == "zhyena") {  // it goes on tumbling
         const auto either = [&] { return (between(0, 1) < 0.5f ? -1.0f : 1.0f) * between(6, 12); };
         mind.spin.x = between(-4, 4);
         mind.spin.y = either();
         mind.spin.z = either();
         enemy.velocity = {enemy.velocity.x * 0.8f, enemy.velocity.y * 0.8f, enemy.velocity.z * 0.8f};
-        explode("e_explosion_aircar", enemy.middle(), -1e9f);
     } else {
         enemy.velocity = {};
     }
@@ -611,6 +662,20 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     if (flat(enemy.position, player.position()) < mind.death_radius + kPlayerRadius &&
         std::fabs(enemy.position.z - player.position().z) < kPlayerHeight)
         arms_.health -= mind.death_damage;
+}
+
+// What a script shows when its enemy dies; zSentinel1 shows nothing.
+void Battle::blow_up(const Enemy& enemy) {
+    if (enemy.script == "zpiranha" || enemy.script == "ztitan")
+        explode("e_explosion_core", enemy.middle(), enemy.position.z);
+    else if (enemy.script == "ztank" || enemy.script == "zapc")
+        explode("e_explosion_corew", enemy.middle(), enemy.position.z);
+    else if (enemy.script == "zfirefly" || enemy.script == "zhyena")
+        explode("e_explosion_aircar", enemy.middle(), -1e9f);
+    else if (enemy.script == "zcommando")
+        explode("a_commando_blood", enemy.middle(), enemy.position.z);
+    if (enemy.script == "zapc")
+        explode("e_slavestomp_wave", {enemy.position.x, enemy.position.y, enemy.position.z + 0.5f}, -1e9f, {0, 0, 1});
 }
 
 // The player's weapons, melee and stomp.
@@ -639,6 +704,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
         player.act("slave0_stomp", 120);
         stomp_wait_ = 45;
         noise(named("zPlayer", "LandSound"), feet, true);  // the script has no sound of its own for it (assumed)
+        explode("e_slavestomp_wave", {feet.x, feet.y, feet.z + 0.5f}, -1e9f, {0, 0, 1});
         for (size_t i = 0; i < enemies_.size(); ++i)
             if (flat(enemies_[i].position, feet) < stomp_radius_ + enemies_[i].radius &&
                 std::fabs(enemies_[i].position.z - feet.z) < kEnemyStepUp)
@@ -659,6 +725,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
             hand_wait_ = 17;
             punched_ = 17;
             noise("w_slave0_punch_hit", feet, true);
+            explode("w_slave_punchsparks", plus(enemy.middle(), ahead, -enemy.radius), -1e9f, {-ahead.x, -ahead.y, 0});
             damage(i, punch_damage_, player);
             break;
         }
@@ -707,6 +774,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
                                    : "w_avenger_bullet01",
               hand, lead(hand, gun), gun, true);
         hand_wait_ = steps(gun.delay);
+        fired_ = steps_;
     }
     if (rocket && arms_.ammo[kMissile] > 0) {
         --arms_.ammo[kMissile];
@@ -1025,6 +1093,7 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
         const Vec3 way = minus(mind.locked, eye);
         const float far = std::max(length(way), 1.0f);
         shoot("w_firestreak_bullet", eye, plus(eye, way, 1000 / far), {mind.titan.rail_damage, kRailSpeed}, false);
+        shots_.back().as = "titan rail";
     }
     if (!deed.streaks) return;
     // Five streaks high up and down around the player.
@@ -1043,6 +1112,7 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
         shot.damage = mind.titan.streak_damage;
         shot.splash = mind.titan.streak_splash;
         shot.splash_radius = mind.titan.streak_radius;
+        shot.as = "titan streak";
         shots_.push_back(shot);
     }
 }
@@ -1050,7 +1120,10 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
 // A walker goes to pieces; a car blows up, falls over and stays as its wreck.
 void Battle::destroy(Mover& mover) {
     mover.dead = 0;
-    if (mover.walker) return noise("e_explosion_small_02", mover.position);
+    if (mover.walker) {
+        explode("e_explosion_core", mover.middle(), mover.position.z);
+        return noise("e_explosion_small_02", mover.position);
+    }
     noise("v_car_crash", mover.position);
     noise("e_explosion_generic_01", mover.position);
     explode(kCarBlast, mover.position, mover.position.z + mover.lift - mover.height / 2);
@@ -1102,12 +1175,14 @@ void Battle::fly_shots(const World& world, const Player& player) {
         }
         shot.velocity.z += shot.gravity;
         const Vec3 next = plus(shot.position, shot.velocity);
-        const float wall = world.ray(shot.position, next);
+        Vec3 face;           // normal of the wall in the way
+        bool fixed = false;  // and whether it is there to stay
+        const float wall = world.ray(shot.position, next, &face, &fixed);
         float first = wall;
         int hit = -1;  // the enemy, or any value from 0 for the player
         if (shot.mine) {
             for (size_t i = 0; i < enemies_.size(); ++i) {
-                if (!enemies_[i].there()) continue;
+                if (!enemies_[i].there() && !enemies_[i].tumbles()) continue;
                 const float at =
                     meets(shot.position, next, enemies_[i].middle(), enemies_[i].radius + 2, enemies_[i].height + 4);
                 if (at <= 1 && at <= first) {
@@ -1129,6 +1204,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
             const float at = meets(shot.position, next, mover.middle(), mover.radius, mover.height);
             if (at > 1 || at > first) continue;
             destroy(mover);
+            strike(shot, plus(shot.position, shot.velocity, at), {}, false, false);
             struck = true;
             break;
         }
@@ -1144,13 +1220,13 @@ void Battle::fly_shots(const World& world, const Player& player) {
         const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
         if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet") {
             noise(named("zRocket", "ExplosionSound"), end);
-            explode(kRocketBlast, end, hit < 0 ? end.z - 1 : -1e9f);  // its debris stays above the ground it hit
         } else if (shot.model == "w_plasma200_bullet")
             noise(named("zPlasmaBullet", "ExplosionSound"), end);
         else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0)
             noise(named("zTitanCluster", "ExplosionSound"), end);
         else if (hit < 0)
             noise(named("zBullet", "Riccochet" + std::to_string(shot.age % 3 + 1) + "Sound"), end);
+        strike(shot, end, face, hit < 0, fixed);
         if (hit >= 0) {
             if (shot.mine)
                 damage(static_cast<size_t>(hit), shot.damage, player);
@@ -1197,9 +1273,34 @@ void Battle::place_balls(World& world) const {
 }
 
 // Takes away the walls of what is gone or open, and puts back those of what closes.
-void Battle::explode(const std::string& model, const Vec3& at, float floor) {
+void Battle::explode(const std::string& model, const Vec3& at, float floor, const Vec3& normal) {
     if (model.empty()) return;
-    blasts_.push_back({model, at, floor, static_cast<uint32_t>(steps_) * 31 + static_cast<uint32_t>(blasts_.size())});
+    const uint32_t seed = static_cast<uint32_t>(steps_) * 31 + static_cast<uint32_t>(blasts_.size());
+    blasts_.push_back({model, at, floor, seed, 0, normal});
+}
+
+void Battle::strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed) {
+    const std::string key = shot.as ? shot.as : shot.model;
+    if (!wall) normal = {-shot.velocity.x, -shot.velocity.y, -shot.velocity.z};  // back where it came from
+    const float length_of_it = std::max(length(normal), 1e-3f);
+    const float side = dot(normal, shot.velocity) > 0 ? -length_of_it : length_of_it;
+    normal = {normal.x / side, normal.y / side, normal.z / side};
+    for (const Impact& impact : kImpacts) {
+        if (key != impact.shot || shot.mine != impact.mine) continue;
+        // An explosion (zexplosion) lies as its template does, a hit effect (zeffect) on the surface.
+        const bool explosion = std::strncmp(impact.burst, "e_explosion", 11) == 0;
+        const bool ground = wall && (explosion || normal.z > 0.5f);  // debris stays above what was hit
+        explode(impact.burst, explosion ? end : plus(end, normal, 1), ground ? end.z - 1 : -1e9f,
+                explosion ? Vec3{} : normal);
+        if (!wall || !fixed || !*impact.mark) continue;
+        if (marks_.size() >= kMostMarks) marks_.erase(marks_.begin());
+        marks_.push_back({impact.mark, plus(end, normal, 0.3f), -1e9f, 0, 0, normal});
+    }
+}
+
+float Battle::muzzle() const {
+    const float ticks = static_cast<float>(steps_ - fired_) * 4;
+    return ticks < kMuzzleTicks ? ticks : -1;
 }
 
 // As the script zBuilding, apart from its walls: it explodes, shakes the camera, may throw a girder out and hurts who
@@ -1230,10 +1331,13 @@ void Battle::shift(World& world, Player& player) {
             continue;
         }
         prop.gone = true;
-        // zdestructible names no sound in the tables (assumed).
-        if (!prop.building && prop.shootable) noise("e_explosion_small_01", prop.middle());
         world.remove(prop.part);
-        if (prop.building) fall(world, player, prop);
+        if (prop.building) {
+            fall(world, player, prop);
+        } else if (prop.shootable) {
+            noise(prop.sound, prop.middle());
+            explode(prop.explosion, prop.at, prop.low.z);
+        }
         if (prop.sends) messages_.send(prop.sends);
         ++changes_;
     }

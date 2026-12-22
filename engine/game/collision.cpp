@@ -177,7 +177,7 @@ bool World::ceiling(float x, float y, float bottom, float radius, float& height)
     return level_face(x, y, bottom, radius, false, height);
 }
 
-float World::ray(const Vec3& from, const Vec3& to) const {
+float World::ray(const Vec3& from, const Vec3& to, Vec3* normal, bool* fixed) const {
     float first = 1;
     const Vec3 along = minus(to, from);
     visit(std::min(from.x, to.x), std::min(from.y, to.y), std::max(from.x, to.x), std::max(from.y, to.y),
@@ -188,7 +188,10 @@ float World::ray(const Vec3& from, const Vec3& to) const {
               if (std::fabs(det) < 1e-6f) return;
               const Vec3 s = minus(from, t.a), q = cross(s, e1);
               const float u = dot(s, p) / det, v = dot(along, q) / det, hit = dot(e2, q) / det;
-              if (u >= 0 && v >= 0 && u + v <= 1 && hit >= 0 && hit < first) first = hit;
+              if (u < 0 || v < 0 || u + v > 1 || hit < 0 || hit >= first) return;
+              first = hit;
+              if (normal) *normal = t.normal;
+              if (fixed) *fixed = t.part == 0;
           });
     return first;
 }

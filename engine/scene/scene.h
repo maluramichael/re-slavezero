@@ -60,8 +60,9 @@ public:
               const Fade& from = {}, const Overlay& over = {});
     void hide(int actor);
     // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
-    // in the hand. What was held there before is hidden. Muzzle flashes of a held thing are not drawn.
-    void hold(int actor, const std::string& part, int thing);
+    // in the hand. What was held there before is hidden. Its muzzle flashes show `fired` ticks into its animation
+    // "fire", -1: they do not.
+    void hold(int actor, const std::string& part, int thing, float fired = -1);
     // Size of a template; empty box: no such template.
     Box box(const std::string& model);
     // Its balls that stop the player, in its own coordinates.
@@ -142,6 +143,7 @@ private:
         size_t first, count;    // in faces_
         std::string grip = {};  // the part that carries `held`
         int held = -1;          // actor, -1: nothing
+        float fired = -1;       // of `held`: ticks into its shot
         bool carried = false;   // is held: no muzzle flashes
     };
 

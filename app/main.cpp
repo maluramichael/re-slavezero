@@ -293,7 +293,8 @@ struct Stage {
         }
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
-        std::set<std::string> blasts = {"e_explosion_aircar", sz::kRocketBlast, sz::kCarBlast};
+        std::set<std::string> blasts;
+        for (const std::string& blast : sz::Battle::effect_models()) blasts.insert(blast);
         for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);
         for (const sz::Prop& prop : battle.props())
             if (!prop.explosion.empty()) blasts.insert(prop.explosion);
@@ -308,13 +309,14 @@ struct Stage {
     // What is to be seen of the explosions, for this camera.
     void flash(const sz::Camera& camera) {
         std::vector<sz::Puff> puffs;
+        for (const sz::Blast& mark : battle.marks()) explosions.puffs(mark, camera, models(), puffs);
         for (const sz::Blast& blast : battle.blasts()) explosions.puffs(blast, camera, models(), puffs);
         scene.puffs(puffs);
     }
 
     // Puts everything where the battle has it.
     void pose(const sz::Player& mech, const sz::Vec3& at) {
-        scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()));
+        scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()), battle.muzzle());
         scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
                    mech.animation_loops(), mech.fade(), mech.overlay());
         // In the air it keeps the light of the floor it left.

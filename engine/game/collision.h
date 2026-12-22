@@ -26,8 +26,9 @@ public:
     bool floor(float x, float y, float top, float radius, float& height) const;
     // Height of the lowest ceiling at or above `bottom` over the same disc.
     bool ceiling(float x, float y, float bottom, float radius, float& height) const;
-    // How far along from -> to the first face lies, 0 to 1; 1: nothing in the way.
-    float ray(const Vec3& from, const Vec3& to) const;
+    // How far along from -> to the first face lies, 0 to 1; 1: nothing in the way. Of that face: its normal and
+    // whether it belongs to the level itself, not to something that can go.
+    float ray(const Vec3& from, const Vec3& to, Vec3* normal = nullptr, bool* fixed = nullptr) const;
 
 private:
     struct Triangle {

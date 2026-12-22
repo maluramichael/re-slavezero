@@ -28,7 +28,7 @@
 
 namespace sz {
 
-// What a rocket of the shoulder launchers bursts into (assumed: the original's zRocket names none in its tables).
+// What a rocket of the shoulder launchers bursts into (zRocket).
 inline constexpr const char* kRocketBlast = "e_explosion_core";
 inline constexpr const char* kCarBlast = "e_explosion_car";  // zTraffic: a car that is hit blows up
 
@@ -69,6 +69,8 @@ struct Enemy {
     HealthMeter meter;      // the bar of a boss
     bool shielded = false;  // nothing hurts it: the titan in its shell
     bool there() const { return dead < 0 && !away; }
+    // A shot gunship still in the air: a second hit blows it up.
+    bool tumbles() const { return script == "zhyena" && dead > 0 && !away; }
     Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
 };
 
@@ -125,8 +127,8 @@ struct Prop {
     HealthMeter meter;
     int wait = 0;    // steps its walls stay after its end: a blocker plays "up"
     int fallen = 0;  // steps since it is gone
-    // A building: where it stands, its explosion and the girder it may throw out (index in Battle::pickups(), -1:
-    // none).
+    // A building or a destructible: where it stands, its sound and explosion; a building also the girder it may throw
+    // out (index in Battle::pickups(), -1: none).
     Vec3 at;
     std::string sound, explosion;
     float blast_radius = 0, blast_damage = 0;
@@ -156,6 +158,7 @@ struct Shot {
     float damage = 0, splash = 0, splash_radius = 0;
     int age = 0;
     bool mine = false, gone = false;
+    const char* as = nullptr;  // what it does where it ends is not what its model says (the titan's weapons)
 };
 
 // Where the middle of the picture points: at an enemy (its index) or at the level.
@@ -189,6 +192,10 @@ public:
     const std::vector<Mover>& movers() const { return movers_; }
     const std::vector<Shot>& shots() const { return shots_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
+    // Scorch marks on the walls, the oldest first; drawn like blasts that do not age.
+    const std::vector<Blast>& marks() const { return marks_; }
+    // Ticks since the gun in hand fired, while its muzzle flash shows; -1: it does not.
+    float muzzle() const;
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
     const std::vector<Door>& doors() const { return doors_; }
@@ -222,6 +229,8 @@ public:
 
     // Every template a shot can have.
     static const std::vector<std::string>& shot_models();
+    // Every explosion, hit effect and mark that can show up, without those the level's objects name.
+    static std::vector<std::string> effect_models();
 
 private:
     struct Gun {
@@ -278,7 +287,10 @@ private:
     void destroy(Mover& mover);
     void shift(World& world, Player& player);
     void fall(World& world, Player& player, Prop& prop);
-    void explode(const std::string& model, const Vec3& at, float floor);
+    void explode(const std::string& model, const Vec3& at, float floor, const Vec3& normal = {});
+    // A shot ends at `end`: on a wall with this normal, or on whom it hit.
+    void strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed);
+    void blow_up(const Enemy& enemy);
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player);
     void collect(const Player& player);
@@ -296,7 +308,8 @@ private:
     std::vector<Door> doors_;
     size_t changes_ = 0;
     std::vector<Shot> shots_;
-    std::vector<Blast> blasts_;
+    std::vector<Blast> blasts_, marks_;
+    int fired_ = -100;  // step of the last shot of the gun in hand
     Messages messages_;
     Arms arms_;
     Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;

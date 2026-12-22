@@ -413,11 +413,18 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
     const std::function<void(const Model&, const Matrix&, bool, bool)> walk = [&](const Model& model,
                                                                                   const Matrix& world, bool flash,
                                                                                   bool over_it) {
-        if (self.held >= 0 && model.name == self.grip) pose(self.held, world, "", 0, true);
+        if (self.held >= 0 && model.name == self.grip)
+            pose(self.held, world, self.fired < 0 ? "" : "fire", std::max(self.fired, 0.0f), false);
         for (const Polygon& polygon : model.polygons) {
             if (polygon.count < 3) continue;
             Face& face = faces_[face_at++];
             face.hidden = flash;
+            if (self.carried && !flash && animation == "fire" && model.name.find("flash") != std::string::npos) {
+                face.shaded = false;  // it glows by itself
+                face.two_sided = true;
+                face.surface.shade = Surface{}.shade;
+                face.surface.blend = Blend::Alpha;
+            }
             const auto track = model.tracks.find(animation);
             float ticks = time;
             if (track != model.tracks.end() && loop && track->second.length > 0)
@@ -448,10 +455,16 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                           part_pose(child, over.animation, over.time, false), std::min(over.time / 20.0f, 1.0f));
                 pose = blend(pose, top, over.weight);
             }
-            walk(child, multiply(part_place(child, pose), world),
-                 flash || (self.carried && (child.name.find("flash") != std::string::npos ||
-                                            child.name.find("muzzle") != std::string::npos)),
-                 covered);
+            Matrix place = part_place(child, pose);
+            bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
+                                         child.name.find("muzzle") != std::string::npos);
+            const auto shot = child.tracks.find(animation);
+            if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length) {
+                dark = false;
+                const Vec3 size = track_scale(shot->second, time);
+                place = multiply({{size.x, 0, 0, 0, 0, size.y, 0, 0, 0, 0, size.z, 0, 0, 0, 0, 1}}, place);
+            }
+            walk(child, multiply(place, world), flash || dark, covered);
         }
     };
     walk(*self.model, place, false, false);
@@ -512,11 +525,12 @@ void Scene::light(int actor, uint32_t floor) {
     if (a.held >= 0) light(a.held, floor);
 }
 
-void Scene::hold(int actor, const std::string& part, int thing) {
+void Scene::hold(int actor, const std::string& part, int thing, float fired) {
     Actor& a = actors_.at(static_cast<size_t>(actor));
     if (a.held >= 0 && a.held != thing) hide(a.held);
     a.grip = part;
     a.held = thing;
+    a.fired = fired;
     actors_.at(static_cast<size_t>(thing)).carried = true;
 }
 

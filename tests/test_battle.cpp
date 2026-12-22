@@ -633,6 +633,29 @@ bool stand_before(Mission& mission, const sz::Prop& prop, sz::Player& player) {
     return false;
 }
 
+// The same for an enemy: a spot on the level's floor with the camera on it.
+bool stand_before_enemy(Mission& mission, size_t index, sz::Player& player) {
+    const sz::Vec3 middle = mission.battle.enemies()[index].middle();
+    for (int way = 0; way < 64; ++way) {
+        const float yaw = static_cast<float>(way % 16) * 22.5f, radians = yaw * 3.14159265f / 180;
+        const float away = 120.0f + 40.0f * static_cast<float>(way - way % 16) / 16;
+        sz::Vec3 from = {middle.x - std::cos(radians) * away, middle.y - std::sin(radians) * away, 0};
+        if (!mission.world.floor(from.x, from.y, middle.z, 4, from.z)) continue;
+        player = sz::Player(from, yaw);
+        player.step(mission.world, {});
+        for (int i = 0; i < 4; ++i) {
+            const sz::Camera camera = sz::player_camera(mission.world, player, player.position());
+            const float pitch = std::atan2(middle.z - camera.position.z,
+                                           std::hypot(middle.x - camera.position.x, middle.y - camera.position.y));
+            player.look(0, pitch * 180 / 3.14159265f - player.pitch());
+        }
+        if (mission.battle.aim(mission.world, player).enemy == static_cast<int>(index) &&
+            mission.world.ray({from.x, from.y, from.z + 45}, middle) >= 1)
+            return true;
+    }
+    return false;
+}
+
 // A fallen building explodes, and about every other one throws out the girder it held.
 RE_TEST_DATA(battle_fallen_building_throws_out_its_girder) {
     Mission mission(game_dir);
@@ -663,6 +686,138 @@ RE_TEST_DATA(battle_fallen_building_throws_out_its_girder) {
         check(!battle.wanted(girder) && !girder.taken, "and stays there");
     }
     check(thrown == 1, "a building threw out its girder, the " + std::to_string(fallen) + ". that fell");
+}
+
+bool shows(const std::vector<sz::Blast>& blasts, const std::string& model) {
+    return std::any_of(blasts.begin(), blasts.end(), [&](const sz::Blast& blast) { return blast.model == model; });
+}
+
+// A player on a floor of its own this far west of the target and below it, the camera on the target.
+sz::Player sights_on(const sz::World& world, const sz::Vec3& target, float away, float below) {
+    sz::Player player = armed({target.x - away, target.y, target.z - below}, 0);
+    for (int i = 0; i < 4; ++i) {
+        const sz::Camera camera = sz::player_camera(world, player, player.position());
+        const float pitch = std::atan2(target.z - camera.position.z,
+                                       std::hypot(target.x - camera.position.x, target.y - camera.position.y));
+        player.look(0, pitch * 180 / 3.14159265f - player.pitch());
+    }
+    return player;
+}
+
+// Shots into the street: the muzzle flashes, the hit shows its effect and the wall keeps a mark.
+RE_TEST_DATA(battle_hits_show_their_effects) {
+    for (const bool rockets : {false, true}) {
+        Mission mission(game_dir);
+        sz::Battle& battle = mission.battle;
+        sz::Player player = at_start(mission);
+        mission.skip_opening(player);
+        player.look(0, -20 - player.pitch());
+        sz::Keys keys;
+        keys.fire = !rockets;
+        keys.rockets = rockets;
+        bool flashed = false, hit = false;
+        const std::string burst = rockets ? sz::kRocketBlast : "w_avenger_hitfx";
+        const std::string mark = rockets ? "w_shrieker_patch" : "w_avenger_patch";
+        for (int i = 0; i < 60; ++i) {
+            player.step(mission.world, {});
+            battle.step(mission.world, player, keys);
+            flashed |= battle.muzzle() >= 0;
+            hit |= shows(battle.blasts(), burst);
+        }
+        check(hit, "a hit sets off " + burst);
+        check(shows(battle.marks(), mark), "and leaves " + mark);
+        check(flashed != rockets, "only the gun in hand has a muzzle flash");
+        check(battle.marks().size() <= 64, "marks do not pile up");
+    }
+}
+
+// A destroyed tank and a destroyed generator go up in the explosions their scripts name.
+RE_TEST_DATA(battle_destroyed_things_explode) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    const sz::Arms full = battle.arms();
+    sz::Keys keys;
+    keys.fire = keys.rockets = true;
+    size_t tank = battle.enemies().size();
+    for (size_t i = 0; i < battle.enemies().size(); ++i)
+        if (battle.enemies()[i].script == "ztank") tank = i;
+    check(tank < battle.enemies().size(), "a tank");
+    if (tank >= battle.enemies().size()) return;
+    sz::Player gunner({0, 0, 0}, 0);
+    check(stand_before_enemy(mission, tank, gunner), "a spot to shoot at " + battle.enemies()[tank].name);
+    for (int i = 0; i < 30 * 60 && battle.enemies()[tank].dead < 0; ++i) {
+        if (i % 30 == 0) battle.carry(full);
+        gunner.step(mission.world, {});
+        battle.step(mission.world, gunner, keys);
+    }
+    check(battle.enemies()[tank].dead >= 0, "the tank is destroyed");
+    check(shows(battle.blasts(), "e_explosion_corew"), "and explodes");
+
+    bool found = false;
+    for (const sz::Prop& prop : battle.props()) {
+        if (found || prop.meter.on == 0) continue;
+        found = true;
+        check(prop.explosion == "e_explosion_default" && prop.sound == "e_explosion_generator",
+              "the generator as the level describes it: " + prop.explosion + ", " + prop.sound);
+        sz::Player player({0, 0, 0}, 0);
+        check(stand_before(mission, prop, player), "a spot to shoot at it");
+        for (int i = 0; i < 30 * 60 && !prop.gone; ++i) {
+            if (i % 30 == 0) battle.carry(full);
+            battle.step(mission.world, player, keys);
+        }
+        check(prop.gone && shows(battle.blasts(), "e_explosion_default"), "it explodes");
+    }
+    check(found, "a generator");
+}
+
+// A gunship that is hit again while it tumbles blows up in the air.
+RE_TEST_DATA(battle_second_hit_blows_up_a_hyena) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    const sz::Arms full = battle.arms();
+    sz::Player away({0, 0, 5000}, 0);
+    mission.skip_opening(away);
+    battle.send(3);  // the first generator's number: three of them set out
+    for (int i = 0; i < 60; ++i) battle.step(mission.world, away, {});
+    size_t hyena = battle.enemies().size();
+    for (size_t i = 0; i < battle.enemies().size(); ++i)
+        if (battle.enemies()[i].script == "zhyena" && battle.enemies()[i].there()) hyena = i;
+    check(hyena < battle.enemies().size(), "a hyena in the air");
+    if (hyena >= battle.enemies().size()) return;
+    const sz::Enemy& ship = battle.enemies()[hyena];
+    sz::Keys keys;
+    keys.fire = true;
+    int down = -1, up = -1;  // the steps it was hit and blew up
+    for (int i = 0; i < 30 * 30 && up < 0; ++i) {
+        if (i % 30 == 0) battle.carry(full);
+        sz::Player player = sights_on(mission.world, ship.middle(), 100, 40);
+        battle.step(mission.world, player, keys);
+        if (down < 0 && ship.dead >= 0) down = i;
+        if (ship.away) up = i;
+    }
+    check(down >= 0 && up > down, "hit, then blown up: " + std::to_string(down) + " and " + std::to_string(up));
+    check(up - down < 60, "by the second shot, long before the longest fall: " + std::to_string(up - down) + " steps");
+}
+
+// Every hit effect, mark and explosion the battle can set off has a template that shows something.
+RE_TEST_DATA(zexplosion_every_effect_draws) {
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const sz::ZExplosion explosions(game_dir);
+    const sz::ZExplosion::Find find = [&](const std::string& name) { return scene.model(name); };
+    sz::Camera camera;
+    camera.forward = {1, 0, 0};
+    camera.right = {0, -1, 0};
+    camera.up = {0, 0, 1};
+    for (const std::string& name : sz::Battle::effect_models()) {
+        sz::Blast blast{name, {}, -1000, 1, 0, {0, 0, 1}};
+        std::vector<sz::Puff> puffs;
+        for (; blast.steps <= sz::ZExplosion::kSteps && puffs.empty(); ++blast.steps)
+            explosions.puffs(blast, camera, find, puffs);
+        check(!puffs.empty(), name + " shows something");
+        const std::vector<const sz::Model*> parts = explosions.parts(name, find);
+        for (const sz::Puff& puff : puffs)
+            check(std::find(parts.begin(), parts.end(), puff.model) != parts.end(), name + " loads what it shows");
+    }
 }
 
 // An explosion has something to show from its start, and nothing is left when the battle forgets it.

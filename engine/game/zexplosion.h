@@ -1,6 +1,7 @@
-// The scripts zExplosion and zSpecialEffect: an explosion is a template whose parts flash, set off further explosions
-// and pour out particles, as its animation events and Data/dat.zip: Emitters.dat say. Nothing here is kept between two
-// pictures: what is to be seen follows from the template and the time since it went off.
+// The scripts zExplosion, zSpecialEffect, zEffect and zPatch: an explosion, the effect of a hit or a scorch mark is a
+// template whose parts flash, set off further explosions and pour out particles, as its animation events and
+// Data/dat.zip: Emitters.dat say. Nothing here is kept between two pictures: what is to be seen follows from the
+// template and the time since it went off.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -13,13 +14,14 @@
 
 namespace sz {
 
-// An explosion going on in the level.
+// An explosion or a hit effect going on in the level, or a mark left on it.
 struct Blast {
     std::string model;  // of the explosion, e_explosion_default
     Vec3 at;
     float floor = 0;    // nothing of it flies below this height
     uint32_t seed = 0;  // its dice
     int steps = 0;      // since it went off
+    Vec3 normal;        // of the surface it lies on: its x axis points there; zero: as the template lies
 };
 
 class ZExplosion {
