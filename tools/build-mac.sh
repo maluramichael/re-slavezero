@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the engine natively on macOS with clang and SDL2 (docs/macos.md): brew install cmake sdl2
 #   tools/build-mac.sh                  builds into .local/build-mac, the programs land in .local/bin-mac
-#   tools/build-mac.sh -t [name]        then runs the tests, all of them or those with `name` in their name
+#   tools/build-mac.sh -t [name]        then runs the tests: those with `name` in their name, or all, several at a time
+#                                       (what each printed: .local/build-mac/tests/<name>.log)
 #   tools/build-mac.sh -a [-t [name]]   the same with AddressSanitizer and UBSan, in .local/build-mac-asan
 # Game data: SLAVEZERO_GAME_DIR, else .local/game of the main work tree, else ~/Games/slavezero.
 # ANVIL_DIR=<path> takes a local checkout of anvil instead of the tag in CMakeLists.txt.
@@ -24,4 +25,20 @@ for folder in "$main/.local/game" "$HOME/Games/slavezero"; do
   if [ -z "$game" ] && [ -d "$folder/Missions" ]; then game=$folder; fi
 done
 cd "$root"
-nice -n 10 "$root/.local/bin-$name/slavezero_test" "${game:-none}" ${2:+"$2"}
+export TEST="$root/.local/bin-$name/slavezero_test" GAME="${game:-none}" LOGS="$root/.local/build-$name/tests"
+export SLAVEZERO_TEST_TIMEOUT_S="${SLAVEZERO_TEST_TIMEOUT_S:-900}"
+if [ -n "${2:-}" ]; then exec nice -n 10 "$TEST" "$GAME" "$2"; fi
+mkdir -p "$LOGS"
+rm -f "$LOGS"/*.log
+[ "$GAME" != none ] || echo "no game data: the cases that need it are skipped"
+# A process for each case. Those of app_ and assets_ share files, so each of these groups stays in one process.
+cases=$(sed -nE 's/^RE_TEST[A-Z_]*\(([a-z0-9_]+).*/\1/p' tests/*.cpp | grep -vE '^(app|assets)_' | sort -u)
+[ -n "$cases" ] || { echo "no test cases found" >&2; exit 1; }
+if printf '%s\n' app_ battle_autopilot_plays_the_first_mission assets_ $cases | awk '!seen[$0]++' |
+  nice -n 10 xargs -P 6 -n 1 sh -c 'log="$LOGS/$0.log"
+    "$TEST" "$GAME" "$0" > "$log" 2>&1 && exit 0
+    echo "FAILED $0"; grep -E "^FAIL" "$log" || tail -n 5 "$log"; exit 1'; then
+  echo "all tests passed: $(cat "$LOGS"/*.log | grep -c '^== .*[a-z]$') cases, $(cat "$LOGS"/*.log | grep -c '^== .*)$') skipped"
+else
+  exit 1
+fi

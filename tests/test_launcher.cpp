@@ -13,6 +13,7 @@
 
 #include "game/controls.h"
 #include "model.h"
+#include "platform.h"
 #include "platform/keys.h"
 #include "platform/system.h"
 #include "re/test.h"
@@ -115,7 +116,8 @@ RE_TEST(launcher_writes_only_what_was_changed) {
           "the chosen keys, not the game folder's");
     check(sz::with_values("a=1\r\n;note\r\nb=2\r\n", {{"b", "3"}, {"c", "4"}}) == "a=1\r\n;note\r\nb=3\r\nc=4\r\n",
           "other lines stay");
-    check(problem(sz::exe_folder() + "nowhere", now).find("Data\\dat.zip") != std::string::npos, "a folder without the game");
+    check(problem(sz::exe_folder() + "nowhere", now).find("Data\\dat.zip") != std::string::npos,
+          "a folder without the game");
 }
 
 RE_TEST_DATA(launcher_refuses_what_the_game_would_misread) {
@@ -185,4 +187,8 @@ RE_TEST(launcher_window_takes_its_picture) {
     check(code == 0, "exit code " + std::to_string(code));
     check(content(folder + "window.bmp").size() > 100000, "a picture of the window");
 }
+#else
+RE_TEST_WINDOWS(launcher_command_line_survives_windows) {}
+RE_TEST_WINDOWS(launcher_starts_the_game_as_chosen) {}
+RE_TEST_WINDOWS(launcher_window_takes_its_picture) {}
 #endif
