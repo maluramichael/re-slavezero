@@ -172,6 +172,21 @@ RE_TEST_DATA(app_level_shot_higher_resolution) {
     }
 }
 
+// A scenario of the oracle, played without drawing, leaves the sound log tools/sounds.py compares.
+RE_TEST_DATA(app_scenario_writes_sound_log) {
+    const std::string scenario = exe_dir() + "scenario.txt", log = exe_dir() + "sounds.log";
+    std::ofstream(scenario) << "level m01_a\noption Music On=1\nengine 100\n130 down 87\n160 quit\n";
+    DeleteFileA(log.c_str());
+    int foreground = 0;
+    const DWORD code = run_game(
+        "-data \"" + game_dir + "\" -level m01_a -background -scenario \"" + scenario + "\" -soundlog \"" + log + "\"",
+        foreground);
+    check(code == 0, "exit code " + std::to_string(code));
+    check(foreground == 0, "never in the foreground");
+    check(content(log).find("100 play #1 trainstoppingpt1mix loop=1 vol=") != std::string::npos,
+          "the first music in the first frame: " + content(log).substr(0, 200));
+}
+
 // W moves the free camera forward, here along +y; Enter logs where it is.
 RE_TEST_DATA(app_free_camera_moves) {
     DeleteFileA((exe_dir() + "slavezero.log").c_str());

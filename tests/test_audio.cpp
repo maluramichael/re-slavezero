@@ -70,6 +70,29 @@ RE_TEST(audio_wav) {
     check(sound.samples == std::vector<int16_t>({0, 127 * 256}), "8 bit samples");
 }
 
+// The lines the comparison with the original reads (tools/sounds.py).
+RE_TEST(audio_mixer_watch) {
+    sz::Mixer mixer;
+    std::vector<std::string> lines;
+    mixer.watch([&](const std::string& line) { lines.push_back(line); });
+    const sz::Vec3 at{1, -2, 3};
+    const int once = mixer.play(tone({1000}), 0.1f);
+    const int loop = mixer.play(tone({1}), 1, 0.9f, true, &at);
+    mixer.set(loop, 1, 0.9f);  // nothing new, no line
+    mixer.set(loop, 0, 0);
+    int16_t out[8] = {};
+    mixer.mix(out, 4);
+    mixer.stop(loop);
+    mixer.stop(once);  // over already, no line
+    const std::vector<std::string> expected = {"play #1  loop=0 vol=-2000 pan=0",
+                                               "play #2  loop=1 vol=0 pan=2000 at=1,-2,3",
+                                               "set #2  loop=1 vol=-10000 pan=0", "end #1 ", "stop #2 "};
+    for (size_t i = 0; i < expected.size(); ++i)
+        check(i < lines.size() && lines[i] == expected[i],
+              "line " + std::to_string(i) + ": " + expected[i] + " is " + (i < lines.size() ? lines[i] : "missing"));
+    check(lines.size() == expected.size(), "no further lines: " + std::to_string(lines.size()));
+}
+
 RE_TEST(audio_mixer) {
     sz::Mixer mixer;
     const int once = mixer.play(tone({1000, 2000}), 1);

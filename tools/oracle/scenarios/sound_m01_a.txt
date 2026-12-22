@@ -1,0 +1,22 @@
+# Sound of the first mission: what the original starts, stops and turns up or down, and when (87 = W, 71 = G, 72 = H).
+# Mouse clicks do not fire in the oracle, so both weapons sit on keys.
+# The pictures show where in the level the run was (docs/oracle.md, "Sound log").
+level m01_a
+# The engine's first step is here: the original's loading picture ends after 120 frames.
+engine 121
+option Audio On=1
+option Music On=1
+option Ambient On=1
+option Use Hardware=0
+option FIRE1_1=G
+option FIRE2_1=H
+60 shot loading
+900 shot start
+910 down 87
+1210 up 87
+1220 down 71
+1340 up 71
+1350 down 72
+1356 up 72
+1500 shot fought
+1501 quit

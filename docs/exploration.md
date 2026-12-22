@@ -181,7 +181,7 @@ Die Archive unter `Data/`: `audio.zip` (Geräusche, `.wav` mit PCM), `ambient.zi
 | 16 | u32 Abtastrate (11025 oder 22050) |
 | 20 | u32 Länge dekodiert, u32 Länge der Daten |
 
-Die Daten stehen in Blöcken zu 500 Byte, bei Stereo ist die erste Hälfte jedes Blocks links, die zweite rechts. Vorhersage und Index beginnen bei 0 und laufen über die Blöcke weiter. Der Decoder der Engine (`engine/assets/sound.cpp`) wurde auf allen 652 `.wv2` mit dem Decoder des Originals (Funktion bei `0x10001580`) verglichen: Wert für Wert gleich. Fünf Musikstücke tragen 47 Byte mehr Daten, als der Kopf angibt; die Engine hört bei der angegebenen Länge auf. Eine Aufnahme aus dem laufenden Original gibt es nicht (das Orakel sperrt den Ton): Mischung, Lautstärken und Entfernungen sind damit nicht verglichen.
+Die Daten stehen in Blöcken zu 500 Byte, bei Stereo ist die erste Hälfte jedes Blocks links, die zweite rechts. Vorhersage und Index beginnen bei 0 und laufen über die Blöcke weiter. Der Decoder der Engine (`engine/assets/sound.cpp`) wurde auf allen 652 `.wv2` mit dem Decoder des Originals (Funktion bei `0x10001580`) verglichen: Wert für Wert gleich. Fünf Musikstücke tragen 47 Byte mehr Daten, als der Kopf angibt; die Engine hört bei der angegebenen Länge auf. Was das laufende Original wann wie laut spielt, schreibt das Orakel mit (`docs/oracle.md`, "Tonprotokoll").
 
 **Welcher Ton wann** (belegt: die Namen und Werte; vermutet: die Deutung der Zahlen, wo nichts anderes steht):
 
@@ -199,6 +199,14 @@ Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 | `z3DAudio` | Wort 0 Start, Wort 1 Stopp, ab Byte 8 der Ton, ab Byte 40 der Name des Objekts, von dem er kommt |
 
 Annahmen der Engine, die erst ein Vergleich mit dem Original bestätigen kann: Geräusche mit Ort werden jenseits von `MinDis` mit 1/Entfernung leiser und jenseits von `MaxDis` unhörbar, `zAmbientAudio` fällt linear ab, links/rechts folgt der Kamera. Faustschlag (`w_slave0_punch_hit`), Stampfen (Landegeräusch) und Türen (`zDoor`, Geräusche der Irisblende) sind nach Gefühl zugeordnet, weil die Tabellen dort nichts nennen. Es fehlen: Hall (`zReverb`, `reverb.ini`), Verdeckung, Regen, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers.
+
+Erster Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von `m01_a`, belegt; noch nicht behoben):
+
+- Lautstärke: die Musik ist in der Engine lauter (+4 und +10 dB), die Funksprüche sind 6 dB leiser. Schritte, Landung, Schrei und die eigenen Schüsse stimmen.
+- Umgebung: Ton-Ströme der Umgebung (`e_lowrcty_traffic_01`) spielt das Original nur, wenn die Musik aus ist (Lauf mit `Music On=0`; in `wDSound.dll` `0x10004bd0`). Die Engine spielt Musik und Umgebung zugleich.
+- Nur im Original: `p_health_idle_loop` an den Heilkugeln, `m_m1_generator3_hum`, Wasserschritte (mit wechselnder Abspielrate), Hupen der Autos, `e_explosion_small_01`. Explosionen kommen dort mehrfach je Ereignis.
+- Das Kettengewehr startet im Original je Schuss einen Ton, die Engine spielt eine Schleife.
+- Schritte haben im Original eine zufällige Abspielrate (rund 18 bis 25 kHz), die Engine spielt 22050 Hz.
 
 ## Original-Programm
 
@@ -600,4 +608,4 @@ Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Me
 ## Offen
 
 - Innerer Aufbau der Chunks für Skriptwerte; der Octree der Regionen (206 bis 208), die Engine benutzt ein eigenes Raster.
-- Ton gegen eine Aufnahme des Originals: Lautstärken, Entfernungen, Hall (Abschnitt "Ton").
+- Ton gegen das Original: die Abweichungen aus dem Tonprotokoll (Abschnitt "Ton"), Entfernungen, Hall.

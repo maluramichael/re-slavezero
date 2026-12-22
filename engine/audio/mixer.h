@@ -2,10 +2,13 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
+#include "assets/level.h"
 #include "assets/sound.h"
 
 namespace sz {
@@ -15,8 +18,13 @@ public:
     static constexpr int kRate = 22050;
     static constexpr size_t kMostVoices = 64;
 
-    // `gain` 0 to 1, `pan` -1 (left) to 1. Returns a number for the voice, 0: too many are playing already.
-    int play(std::shared_ptr<const Sound> sound, float gain, float pan = 0, bool loop = false);
+    // `gain` 0 to 1, `pan` -1 (left) to 1. Returns a number for the voice, 0: too many are playing already. `at` is
+    // where in the level it comes from, only for the log.
+    int play(std::shared_ptr<const Sound> sound, float gain, float pan = 0, bool loop = false,
+             const Vec3* at = nullptr);
+    // Told of every start, change and end of a voice, one line each, as the oracle writes them of the original
+    // (docs/oracle.md, "Sound log"). Volume and balance are in millibels, as DirectSound takes them.
+    void watch(std::function<void(const std::string&)> watch);
     void set(int voice, float gain, float pan);
     void stop(int voice);
     // Silence, and every voice stays where it is.
@@ -33,7 +41,10 @@ private:
         double at = 0;  // frame of `sound`
         float left = 0, right = 0;
         bool loop = false;
+        int volume = 0, pan = 0;  // millibels, as last reported
     };
+    void report(const char* what, const Voice& voice, bool values, const Vec3* at = nullptr) const;
+    std::function<void(const std::string&)> watch_;
     mutable std::mutex lock_;
     std::vector<Voice> voices_;
     std::vector<float> sum_;

@@ -90,7 +90,7 @@ int Soundscape::start(const std::string& name, const Vec3& at, bool own, bool lo
     float gain = own ? setting.gain : placed_gain(setting, at, pan);
     // A loop that is out of earshot now may come near.
     if (gain <= 0 && !loop) return 0;
-    return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop);
+    return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop, own ? nullptr : &at);
 }
 
 void Soundscape::jukebox(uint32_t number) {

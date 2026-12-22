@@ -61,7 +61,9 @@ std::shared_ptr<const Sound> Audio::sound(const std::string& name) {
     if (found != entries_.end()) {
         // ponytail: whole tracks in memory, a few MB each; stream them if that ever hurts.
         try {
-            out = std::make_shared<Sound>(read_sound(archives_[found->second.archive]->read(found->second.name)));
+            auto read = std::make_shared<Sound>(read_sound(archives_[found->second.archive]->read(found->second.name)));
+            read->name = found->second.name.substr(0, found->second.name.find_last_of('.'));
+            out = std::move(read);
         } catch (const std::runtime_error& error) {
             re::log_line("cannot read sound %s: %s", key.c_str(), error.what());
         }

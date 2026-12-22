@@ -4,7 +4,7 @@
 // frame: that frame never reaches the screen. Instead the call counts the frame, moves the game clock on by a fixed
 // step, applies the scenario and reads pictures from the back buffer. So a run depends on frames, not on wall time.
 //
-// It also locks everything that could be heard, seen or felt outside: sound, message boxes, display modes, the real
+// It also locks everything that could be heard (sound.cpp only writes it down), seen or felt outside: sound, message boxes, display modes, the real
 // mouse and keyboard.
 #define _CRT_SECURE_NO_WARNINGS
 #define DIRECTINPUT_VERSION 0x0500
@@ -20,6 +20,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
+
+#include "sound.h"
 
 namespace {
 
@@ -190,9 +192,6 @@ MMRESULT WINAPI no_waveOutOpen(void*, UINT, const void*, DWORD_PTR, DWORD_PTR, D
 MCIERROR WINAPI no_mciSendString(const void*, void*, UINT, HANDLE) {
     return MCIERR_DEVICE_NOT_INSTALLED;
 }
-HRESULT WINAPI no_DirectSoundCreate(const GUID*, void**, void*) {
-    return static_cast<HRESULT>(0x88780078);
-}  // DSERR_NODRIVER
 // DirectInput with a mouse and a keyboard that only know what the scenario says. The input library of the game asks it
 // for the buttons; it takes the position of the mouse from GetCursorPos.
 struct FakeDevice : IDirectInputDeviceA {
@@ -447,6 +446,7 @@ char __cdecl show_frame(void* context) {
     BYTE* data = *reinterpret_cast<BYTE**>(static_cast<BYTE*>(context) + 0x0C);
     auto* back = *reinterpret_cast<IDirectDrawSurface4**>(data + 0x12C);
     ++g_frame;
+    sound_frame();
     InterlockedExchange(&g_spins, 0);
     if (g_frame == 1) logf("first frame");
     if (g_frame % 300 == 0) logf("frame %ld", g_frame);
@@ -499,13 +499,14 @@ void setup() {
     replace("winmm.dll", "PlaySoundA", no_PlaySound);
     replace("winmm.dll", "waveOutOpen", no_waveOutOpen);
     replace("winmm.dll", "mciSendStringA", no_mciSendString);
-    replace("dsound.dll", "DirectSoundCreate", no_DirectSoundCreate);
+    replace("dsound.dll", "DirectSoundCreate", fake_DirectSoundCreate);
     replace("dinput.dll", "DirectInputCreateA", no_DirectInputCreate);
     replace("kernel32.dll", "GetModuleFileNameA", my_GetModuleFileNameA);
     replace("kernel32.dll", "GetTickCount", my_GetTickCount);
     replace("winmm.dll", "timeGetTime", my_timeGetTime);
     replace("kernel32.dll", "QueryPerformanceCounter", my_QueryPerformanceCounter);
     replace("msvcrt.dll", "time", my_time);
+    sound_setup(g_out, &g_frame);
     logf("locks set, %u steps", static_cast<unsigned>(g_steps.size()));
 }
 

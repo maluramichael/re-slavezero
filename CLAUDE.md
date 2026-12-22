@@ -1,6 +1,6 @@
 # re-slavezero
 
-Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und getrennt von der Engine. Stand: Die erste Mission läuft vom Start bis Sieg oder Niederlage, mit Speichern und Laden (Schritte 1 bis 7 von `docs/plan.md`) und mit Ton (Schritt 8 ohne Vorspann), mit den Kameraszenen der ersten Mission.
+Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-Spieldaten und baut das Spiel nach: kein Code aus den Original-Programmen, keine Hooks, keine Original-DLLs. Nur `tools/oracle/` hängt sich in das laufende Original ein, für Vergleichsbilder und das Tonprotokoll und getrennt von der Engine. Stand: Die erste Mission läuft vom Start bis Sieg oder Niederlage, mit Speichern und Laden (Schritte 1 bis 7 von `docs/plan.md`) und mit Ton (Schritt 8 ohne Vorspann), mit den Kameraszenen der ersten Mission.
 
 ## Regeln
 
@@ -24,6 +24,7 @@ Eigene Engine für Slave Zero (Infogrames, 1999) in C++. Sie liest die Original-
 | Fremde Projekte und Lizenzen | `docs/quellen.md` |
 | Aufbau der Engine | `docs/architecture.md` |
 | Vergleichsbilder aus dem Original | `tools/oracle.py <Szenario>`, `docs/oracle.md` |
+| Ton gegen das Original | erst `tools/oracle.py sound_m01_a`, dann `tools/sounds.py sound_m01_a` |
 | Funktionsliste | `progress/features.txt` |
 | Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
 | Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |

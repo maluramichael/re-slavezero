@@ -1,6 +1,6 @@
-# Orakel: Vergleichsbilder aus dem Original
+# Orakel: Vergleichsbilder und Tonprotokoll aus dem Original
 
-Stand 18.12.2026, CD-Fassung 1.0. Das Original läuft nativ auf einem eigenen, unsichtbaren Desktop und liefert Standbilder, gegen die die Engine verglichen wird (Playbook Abschnitt 24). Nichts davon ist Teil der Engine.
+Stand 22.12.2026, CD-Fassung 1.0. Das Original läuft nativ auf einem eigenen, unsichtbaren Desktop und liefert Standbilder und ein Protokoll seiner Töne, gegen die die Engine verglichen wird (Playbook Abschnitt 24). Nichts davon ist Teil der Engine.
 
 ## Aufruf
 
@@ -33,14 +33,14 @@ Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Mis
 | `track <Name>` | ab hier je Bild die Kamera als `camera <Name>-<Bild>` ins Protokoll, damit misst man Tempo und Sprung |
 | `quit` | Lauf beenden |
 
-Im Hauptmenü wählt die Maus den Eintrag aus, ausgelöst wird er mit Enter (13). Ein Mausklick hat dort in der Probe nichts bewirkt; die Ursache ist nicht untersucht.
+Im Hauptmenü wählt die Maus den Eintrag aus, ausgelöst wird er mit Enter (13). Ein Mausklick hat dort in der Probe nichts bewirkt; die Ursache ist nicht untersucht. Im Level feuert die Maustaste ebenfalls nicht: Feuer mit `option FIRE1_1=G` auf eine Taste legen.
 
 ## Wie es funktioniert
 
 - `tools/oracle/runner.cpp` legt den Desktop an, startet das Spiel angehalten in einem Job (1536 MB, ein Prozess) und lädt `oracle.dll` hinein. Ein Wächter auf dem sichtbaren Desktop beendet den Lauf bei Fenster, Fokus, geändertem Anzeigemodus oder Tonsitzung.
 - `tools/oracle/dll.cpp` ersetzt `hwAPI_ShowViewSurface` aus `d3d.dll`: Statt anzuzeigen zählt es das Bild, führt das Szenario aus und liest auf Wunsch den Back Buffer. Das Original dieser Funktion läuft nie, auf den Bildschirm kommt nichts.
 - Gezeichnet wird mit `d3d.dll` des Spiels über dgVoodoo 2 auf WARP, also auf dem Prozessor.
-- Ton, Meldungsfenster, Moduswechsel, Mausfang und die echten Eingabegeräte sind gesperrt. DirectInput ist eine Attrappe mit Maus und Tastatur, die nur das Szenario kennen.
+- Ton, Meldungsfenster, Moduswechsel, Mausfang und die echten Eingabegeräte sind gesperrt. DirectSound ist eine Attrappe, die nur mitschreibt ("Tonprotokoll"). DirectInput ist eine Attrappe mit Maus und Tastatur, die nur das Szenario kennen.
 
 ### Damit zwei Läufe gleich sind
 
@@ -61,6 +61,28 @@ Die Dateien bleiben unverändert. Im Speicher, jeweils erst nach Prüfung der er
 
 Außerdem meldet `GetModuleFileNameA` dem Spiel als seinen Ordner `.`: Es baut Pfade wie `<Ordner>\prologue.txt` in Puffern von 64 Byte zusammen und stürzt bei einem tiefen Ordner in `wHud.dll` ab (belegt).
 
+## Tonprotokoll
+
+```
+uv run --no-project python -I tools/oracle.py sound_m01_a      # Original: zwei Läufe, die Protokolle müssen gleich sein
+uv run --no-project python -I tools/build.py --no-test         # Engine bauen
+uv run --no-project python -I tools/sounds.py sound_m01_a      # Engine spielt dasselbe Szenario, dann der Vergleich
+```
+
+Das Original schreibt `sounds.log` neben seine Bilder, die Engine `.local/oracle/engine/<Szenario>.log`, der Vergleich `<Szenario>.diff.txt` daneben. Alles bleibt unter `.local/`. Ein Protokoll entsteht nur, wenn das Szenario den Ton einschaltet (`option Audio On=1`, für Musik und Umgebung auch `Music On` und `Ambient On`, dazu `option Use Hardware=0`).
+
+Eine Zeile je Ereignis, in beiden gleich: `<Bild> <play|set|stop|end> #<Stimme> <Name> loop=<0|1> vol=<mB> pan=<mB> [rate=<Hz>] [at=x,y,z]` (`stop` und `end` ohne Werte). `vol` und `pan` sind Hundertstel Dezibel wie bei DirectSound, `pan` positiv heißt nach rechts. `set` steht nur, wenn sich bei einem hörbaren Ton etwas ändert. `end` ist ein Ton, der zu Ende gespielt hat.
+
+Die Szenario-Zeile `engine <Bild>` nennt das Bild des Originals, in dem der erste Schritt der Engine liegt (bei `m01_a` 121: 120 Bilder Ladebild). Die Engine spielt das Szenario mit `-scenario <Datei> -soundlog <Ziel>` ohne zu zeichnen ab, mit den `option`-Zeilen des Szenarios über ihrer `szOptions.ini`.
+
+Im Original:
+
+- `tools/oracle/sound.cpp` ersetzt `DirectSoundCreate`. Die Attrappe öffnet kein Gerät, die Puffer laufen mit den Bildern weiter. Weil sie keine Hardware-Stimmen meldet, rechnet `wDSound.dll` Entfernung und Seite selbst aus und setzt Lautstärke und Balance je Puffer: genau das steht im Protokoll.
+- Die Namen kommen aus den Nachrichten des Spiels an seine Ton-Bibliothek (`WDSOUND_Gateway_Callback` von `wDSound.dll`: `0x838` legt einen Ton mit Namen an, `0x839` spielt ihn mit dem Schleifen-Flag, `0x83c` setzt seinen Ort). `at` ist dieser Ort.
+- Der Wächter des Runners bleibt an: eine Tonsitzung des Spiels würde den Lauf beenden.
+
+Der Vergleich (`tools/sounds.py`) zählt, wann ein Ton zu hören ist (leiser als -6000 mB gilt als still), und paart die Einsätze, die höchstens 30 Bilder auseinander liegen. `frames`, `vol`, `pan` und `end` sind Engine minus Original. Zufällig gewählte Töne (Treffer am Mech) und alles, was von der Lage der Gegner abhängt, weichen auch dann ab, wenn die Engine richtig liegt.
+
 ## dgVoodoo 2
 
 Grafik-Wrapper von Dege, nicht quelloffen, kostenlos. Er liegt nicht im Repo und wird nicht weitergegeben; Bezug beim Autor: <https://github.com/dege-diosg/dgVoodoo2/releases>. Geprüft mit Dateiversion 4.7.1.3000:
@@ -74,12 +96,15 @@ Grafik-Wrapper von Dege, nicht quelloffen, kostenlos. Er liegt nicht im Repo und
 
 Belegt:
 
+- `sound_m01_a` (22.12.2026): zwei Läufe mit Byte für Byte gleichem `sounds.log` (Musik, Funksprüche, Umgebung, Schritte, Waffen, Treffer), alle Stimmen mit Namen; zwei Läufe der Engine ebenso. Die erste Musik und die Funksprüche setzen in beiden im selben Bild ein (höchstens 2 Bilder Abweichung).
+
 - `menu` (Hauptmenü `m00_startup`, Maus auf "Options", Optionsmenü, Schwierigkeit, Rückfrage beim Beenden) und `m01_a` (Ladebild, Eröffnungsszene, Spielbeginn, einige Schritte vorwärts): alle neun Bilder in zwei Läufen Byte für Byte gleich, auf demselben Rechner. Der Testfall `menu_picture_like_original` vergleicht die Menübilder der Engine mit `menu-1`; fehlen sie, wird er als übersprungen gemeldet.
 
 - `pause_menu` (Menü im Spiel, Speichern auf einen Platz, Rückfrage, Ladeliste, Löschen): alle Bilder in zwei Läufen Byte für Byte gleich. Die Listen des Originals reagieren nur auf Pfeiltasten und Tab, nicht auf die Maustaste. Der Testfall `menu_pause_picture_like_original` vergleicht die Engine mit `pause_menu-1`.
 
 Offen:
 
+- Der Ton mit Hardware-Stimmen (`Use Hardware=1` und eine Soundkarte, die welche meldet) ist nicht aufgenommen, ebenso Hall und Verdeckung (EAX, A3D).
 - Ob ein anderer Rechner dieselben Pixel liefert, ist nicht geprüft.
 - In der Eröffnungsszene von `m01_a` liegen um einige Figuren rechteckige Flecken. Ob das am Wrapper liegt oder im Original so ist, ist nicht geprüft.
 - `3dfx.dll` und die GOG-Fassung sind nicht probiert.

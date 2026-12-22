@@ -1,4 +1,4 @@
-"""Pictures of the original game, invisible and silent, the same in every run (docs/oracle.md).
+"""Pictures and the sound log of the original game, invisible and silent, the same in every run (docs/oracle.md).
 
 uv run --no-project python -I tools/oracle.py <scenario> [<scenario> ...]     run twice each and compare
   --once          run each scenario only once, no comparison
@@ -50,7 +50,8 @@ def build():
     script.write_text(
         "@echo off\n"
         f'call "{vs}\\VC\\Auxiliary\\Build\\vcvars32.bat" >NUL || exit /b 1\n'
-        f'{flags} /LD "{SOURCE / "dll.cpp"}" /Fe:oracle.dll /link user32.lib gdi32.lib winmm.lib || exit /b 1\n'
+        f'{flags} /LD "{SOURCE / "dll.cpp"}" "{SOURCE / "sound.cpp"}" /Fe:oracle.dll '
+        '/link user32.lib gdi32.lib winmm.lib dxguid.lib || exit /b 1\n'
         f'{flags} "{SOURCE / "runner.cpp"}" /Fe:runner.exe /link user32.lib ole32.lib || exit /b 1\n',
         encoding="mbcs")
     subprocess.run([sys.executable, "-I", guard.__file__, "cmd", "/c", str(script)], cwd=BUILD, check=True)
@@ -64,8 +65,9 @@ def prepare_game(level, options):
     for name in WRAPPER:
         if not (DGVOODOO / name).is_file():
             raise SystemExit(f"{DGVOODOO / name} is missing, see docs/oracle.md")
-    if not RUN_GAME.is_dir():
-        shutil.copytree(game, RUN_GAME)
+    # Only what is missing: the game data may have grown since the copy was made (music, speech).
+    shutil.copytree(game, RUN_GAME, dirs_exist_ok=True,
+                    copy_function=lambda source, to: os.path.exists(to) or shutil.copy2(source, to))
     for name in WRAPPER:
         shutil.copy2(DGVOODOO / name, RUN_GAME / name)
     shutil.copy2(BUILD / "oracle.dll", RUN_GAME / "oracle.dll")
@@ -169,6 +171,10 @@ def main():
             count = different_pixels(first / f"{name}.bmp", second / f"{name}.bmp")
             print(f"{scenario.stem}/{name}: {'equal' if count == 0 else f'{count} pixels differ'}")
             failed |= count != 0
+        if (first / "sounds.log").is_file():
+            same = (first / "sounds.log").read_bytes() == (second / "sounds.log").read_bytes()
+            print(f"{scenario.stem}/sounds.log: {'equal' if same else 'differs'}")
+            failed |= not same
     return int(failed)
 
 

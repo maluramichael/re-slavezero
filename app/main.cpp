@@ -1,6 +1,6 @@
 // slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic] [-background]
 //               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
-//               [-skipintro] [-res <width>x<height>]
+//               [-skipintro] [-res <width>x<height>] [-level <mission> -scenario <file> -soundlog <file>]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
 // the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front), right
@@ -12,6 +12,7 @@
 // -autopilot lets the engine's autopilot play instead; it plays the first <seconds> without drawing, then on the screen
 // (or one frame with -shot), through every section of the first mission. -controls classic takes the file as it is;
 // modern (default, or as the options menu has it) also jumps with space and looks up when the mouse goes up. With
+// -scenario plays a scenario of the oracle without drawing and writes what is heard to -soundlog (docs/oracle.md).
 // -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change
 // the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
 // Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls) keeps its settings in
@@ -39,6 +40,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "assets/zip.h"
 #include "audio/soundscape.h"
@@ -55,6 +57,7 @@
 #include "menu/menu.h"
 #include "platform/window.h"
 #include "re/log.h"
+#include "scenario.h"
 #include "scene/scene.h"
 
 namespace {
@@ -78,7 +81,7 @@ struct View {
 struct Options {
     sz::RendererKind renderer = sz::RendererKind::Auto;
     bool background = false;
-    std::wstring shot;
+    std::wstring shot, scenario, sound_log;
     std::string data;
     std::string level;
     bool modern = true;  // -controls
@@ -130,6 +133,11 @@ Options parse(int argc, wchar_t** argv) {
         } else if (arg == L"-shot" && i + 1 < argc) {
             options.shot = argv[++i];
             options.background = true;
+        } else if (arg == L"-scenario" && i + 1 < argc) {
+            options.scenario = argv[++i];
+            options.background = true;
+        } else if (arg == L"-soundlog" && i + 1 < argc) {
+            options.sound_log = argv[++i];
         } else if (arg == L"-renderer" && i + 1 < argc) {
             const std::wstring kind = argv[++i];
             if (kind == L"d3d9")
@@ -605,6 +613,29 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                 advance({});
         }
         if (!stage.battle.next_level().empty()) return onward("over");
+    }
+    if (!options.scenario.empty()) {
+        // As the loop below, but the input comes from the file, nothing is drawn and the sound is only written down.
+        sz::Scenario scenario(options.scenario);
+        const std::string ini = scenario.with_options(sz::options_text(game, settings_path()));
+        controls = sz::Controls(ini, false);  // the original's keys, as the oracle plays them
+        audio.apply(sz::Settings::read(ini));
+        std::ofstream log(options.sound_log);
+        if (!log) throw std::runtime_error("-scenario needs a -soundlog that can be written");
+        int frame = scenario.start;
+        audio.mixer().watch([&](const std::string& line) { log << frame << ' ' << line << '\n'; });
+        soundscape.catch_up(new_numbers());
+        std::vector<int16_t> mixed(2 * sz::Mixer::kRate / 30);  // one step of sound, so that sounds come to their end
+        for (; frame < scenario.quit && !left() && !over(); ++frame) {
+            int dx = 0, dy = 0;
+            scenario.advance(frame, dx, dy);
+            if (!stage.battle.fma().running()) player.look(controls.yaw(dx), controls.pitch(dy));
+            advance(controls.keys(scenario.held));
+            if (!over()) sound(stage.battle.noises());
+            audio.mixer().mix(mixed.data(), mixed.size() / 2);
+        }
+        audio.mixer().watch(nullptr);
+        return {};
     }
     // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it.
     soundscape.catch_up(new_numbers());

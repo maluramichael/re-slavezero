@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace sz {
 namespace {
@@ -12,9 +13,32 @@ void volumes(float gain, float pan, float& left, float& right) {
     right = gain * std::min(1.0f, 1 + pan);
 }
 
+// Hundredths of a decibel below full, as DirectSound counts them.
+int millibels(float gain) {
+    return gain > 0.00001f ? static_cast<int>(std::lround(2000 * std::log10(gain))) : -10000;
+}
+
 }  // namespace
 
-int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool loop) {
+void Mixer::watch(std::function<void(const std::string&)> watch) {
+    const std::lock_guard<std::mutex> held(lock_);
+    watch_ = std::move(watch);
+}
+
+void Mixer::report(const char* what, const Voice& voice, bool values, const Vec3* at) const {
+    if (!watch_) return;
+    char text[256];
+    int length = std::snprintf(text, sizeof(text), "%s #%d %s", what, voice.id, voice.sound->name.c_str());
+    if (values && length > 0 && length < static_cast<int>(sizeof(text)))
+        length += std::snprintf(text + length, sizeof(text) - static_cast<size_t>(length), " loop=%d vol=%d pan=%d",
+                                voice.loop ? 1 : 0, voice.volume, voice.pan);
+    if (at && length > 0 && length < static_cast<int>(sizeof(text)))
+        std::snprintf(text + length, sizeof(text) - static_cast<size_t>(length), " at=%.0f,%.0f,%.0f", at->x, at->y,
+                      at->z);
+    watch_(text);
+}
+
+int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool loop, const Vec3* at) {
     if (!sound || sound->samples.empty()) return 0;
     const std::lock_guard<std::mutex> held(lock_);
     if (voices_.size() >= kMostVoices) return 0;
@@ -23,19 +47,35 @@ int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool 
     voice.sound = std::move(sound);
     voice.loop = loop;
     volumes(gain, pan, voice.left, voice.right);
+    voice.volume = millibels(std::max(voice.left, voice.right));
+    voice.pan = millibels(voice.right) - millibels(voice.left);
+    report("play", voice, true, at);
     voices_.push_back(std::move(voice));
     return ids_;
 }
 
 void Mixer::set(int id, float gain, float pan) {
     const std::lock_guard<std::mutex> held(lock_);
-    for (Voice& voice : voices_)
-        if (voice.id == id) volumes(gain, pan, voice.left, voice.right);
+    for (Voice& voice : voices_) {
+        if (voice.id != id) continue;
+        volumes(gain, pan, voice.left, voice.right);
+        const int volume = millibels(std::max(voice.left, voice.right));
+        const int balance = millibels(voice.right) - millibels(voice.left);
+        if (volume == voice.volume && balance == voice.pan) continue;
+        voice.volume = volume;
+        voice.pan = balance;
+        report("set", voice, true);
+    }
 }
 
 void Mixer::stop(int id) {
     const std::lock_guard<std::mutex> held(lock_);
-    voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [&](const Voice& v) { return v.id == id; }),
+    voices_.erase(std::remove_if(voices_.begin(), voices_.end(),
+                                 [&](const Voice& v) {
+                                     if (v.id != id) return false;
+                                     report("stop", v, false);
+                                     return true;
+                                 }),
                   voices_.end());
 }
 
@@ -83,10 +123,13 @@ void Mixer::mix(int16_t* out, size_t frames) {
             voice.at += step;
         }
     }
-    voices_.erase(
-        std::remove_if(voices_.begin(), voices_.end(),
-                       [](const Voice& v) { return !v.loop && v.at >= static_cast<double>(v.sound->frames()); }),
-        voices_.end());
+    voices_.erase(std::remove_if(voices_.begin(), voices_.end(),
+                                 [&](const Voice& v) {
+                                     if (v.loop || v.at < static_cast<double>(v.sound->frames())) return false;
+                                     report("end", v, false);
+                                     return true;
+                                 }),
+                  voices_.end());
     for (size_t i = 0; i < frames * 2; ++i)
         out[i] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, sum_[i])));
 }
