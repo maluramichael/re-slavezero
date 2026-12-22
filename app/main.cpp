@@ -280,6 +280,7 @@ struct Stage {
           hud(game),
           explosions(game) {
         player = scene.spawn(kActor);
+        jets = scene.spawn("a_slave0_jets");
         for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"}) guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
@@ -316,7 +317,9 @@ struct Stage {
 
     // Puts everything where the battle has it.
     void pose(const sz::Player& mech, const sz::Vec3& at) {
-        scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()), battle.muzzle());
+        scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()),
+                   battle.muzzle() < 0 ? "" : "fire", std::max(battle.muzzle(), 0.0f));
+        scene.hold(player, "a_slave0_live_point_jets_master", jets, mech.jets(), mech.jets_time(), mech.jets_loop());
         scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
                    mech.animation_loops(), mech.fade(), mech.overlay());
         // In the air it keeps the light of the floor it left.
@@ -388,7 +391,7 @@ struct Stage {
     sz::Scene& scene;
     sz::Battle battle;
     sz::Hud hud;
-    int player = 0;
+    int player = 0, jets = 0;
     std::map<std::string, int> guns;  // by model, the one in the hand is shown
     std::vector<int> things;          // one for each Visual of the battle
     std::vector<int> props;

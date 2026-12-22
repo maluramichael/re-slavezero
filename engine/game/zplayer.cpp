@@ -114,7 +114,45 @@ void Player::change(const char* animation) {
     animation_ = next;
 }
 
+void Player::burn(const std::string& animation) {
+    if (jets_ == animation) return;
+    jets_ = animation;
+    jets_time_ = 1;
+}
+
+// As zPlayer.dll: the jets fire when the mech strafes and when it pulls itself up, not when it jumps. Strafing off a
+// ledge they stay on until it lands; let go of the key standing, the flames die down.
+// ponytail: without the original's blend between the two, 70 ticks into "slave0_flaredown".
+void Player::thrust(State was) {
+    const bool strafed = jets_.find("strafe") != std::string::npos;
+    if (hoisting_) {
+        burn("slave0_hoist");
+    } else if (animation_ == "slave0_death") {
+        burn("slave0_hide");
+    } else if (state_ == State::Air) {
+        // What they were doing goes on; a strafe that began on the ground still reaches its apex.
+        const size_t launch = jets_.find("launch");
+        if (launch != std::string::npos && jets_time_ >= 73) burn(jets_.substr(0, launch) + "apex");
+    } else if (state_ == State::StrafeLeft || state_ == State::StrafeRight) {
+        // A punch in between shows in place of the strafe and leaves them as they are.
+        if (animation_.find("strafe") != std::string::npos && animation_.find("land") == std::string::npos)
+            burn(animation_);
+    } else if (was != State::Air && (state_ == State::Idle || state_ == State::Turn) &&
+               (strafed || jets_ == "slave0_flaredown")) {
+        burn("slave0_flaredown");
+    } else {
+        burn("slave0_hide");
+    }
+}
+
 void Player::step(const World& world, const Keys& keys) {
+    const State was = state_;
+    jets_time_ += static_cast<float>(kTicks);
+    move(world, keys);
+    thrust(was);
+}
+
+void Player::move(const World& world, const Keys& keys) {
     const float ticks = static_cast<float>(kTicks);
     time_ += ticks * speed_;
     if (fade_.weight < 1) fade_.weight = std::min(fade_.weight + ticks / fade_ticks_, 1.0f);
@@ -154,6 +192,7 @@ void Player::step(const World& world, const Keys& keys) {
         state_ = State::Air;
         fall_ = kJump;
         play("slave0_jump_big_rise", 1, false);
+        burn("slave0_hide");
     }
 
     float floor = 0;

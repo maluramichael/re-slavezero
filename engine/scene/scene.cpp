@@ -413,8 +413,9 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
     const std::function<void(const Model&, const Matrix&, bool, bool)> walk = [&](const Model& model,
                                                                                   const Matrix& world, bool flash,
                                                                                   bool over_it) {
-        if (self.held >= 0 && model.name == self.grip)
-            pose(self.held, world, self.fired < 0 ? "" : "fire", std::max(self.fired, 0.0f), false);
+        const auto held = self.held.find(model.name);
+        if (held != self.held.end())
+            pose(held->second.thing, world, held->second.animation, held->second.time, held->second.loop);
         for (const Polygon& polygon : model.polygons) {
             if (polygon.count < 3) continue;
             Face& face = faces_[face_at++];
@@ -459,9 +460,12 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
             bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
                                          child.name.find("muzzle") != std::string::npos);
             const auto shot = child.tracks.find(animation);
-            if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length) {
-                dark = false;
-                const Vec3 size = track_scale(shot->second, time);
+            if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length) dark = false;
+            // What is held grows and shrinks by the scale keys: the flash of a shot, the flames of the jets.
+            if (!dark && self.carried && shot != child.tracks.end() && !shot->second.scales.empty()) {
+                float ticks = time;
+                if (loop && shot->second.length > 0) ticks = std::fmod(ticks, shot->second.length);
+                const Vec3 size = track_scale(shot->second, ticks);
                 place = multiply({{size.x, 0, 0, 0, 0, size.y, 0, 0, 0, 0, size.z, 0, 0, 0, 0, 1}}, place);
             }
             walk(child, multiply(place, world), flash || dark, covered);
@@ -522,15 +526,14 @@ void Scene::light(int actor, uint32_t floor) {
             faces_[i].surface.shade = shade;
             faces_[i].camera_lit = true;
         }
-    if (a.held >= 0) light(a.held, floor);
+    for (const auto& held : a.held) light(held.second.thing, floor);
 }
 
-void Scene::hold(int actor, const std::string& part, int thing, float fired) {
+void Scene::hold(int actor, const std::string& part, int thing, const std::string& animation, float time, bool loop) {
     Actor& a = actors_.at(static_cast<size_t>(actor));
-    if (a.held >= 0 && a.held != thing) hide(a.held);
-    a.grip = part;
-    a.held = thing;
-    a.fired = fired;
+    const auto before = a.held.find(part);
+    if (before != a.held.end() && before->second.thing != thing) hide(before->second.thing);
+    a.held[part] = {thing, animation, time, loop};
     actors_.at(static_cast<size_t>(thing)).carried = true;
 }
 
