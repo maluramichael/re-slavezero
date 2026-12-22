@@ -357,12 +357,11 @@ struct Stage {
             if (part == played.end())
                 scene.pose(scene.actor_of(i), object.matrix, own, 0, true);
             else
-                scene.pose(scene.actor_of(i), part->place, part->animation.empty() ? own : part->animation, part->time,
-                           part->loop, part->from);
+                scene.act(scene.actor_of(i), *part, own);
         }
         for (const sz::FmaPose& pose : played) {
             if (pose.target != sz::kFmaPlayer) continue;
-            scene.pose(player, pose.place, pose.animation, pose.time, pose.loop, pose.from);
+            scene.act(player, pose, "");
             uint32_t floor = 0;
             if (scene.floor_light({pose.place.m[12], pose.place.m[13], pose.place.m[14]}, floor))
                 scene.light(player, floor);
@@ -499,6 +498,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const sz::Camera ear = stage.battle.view(world, player, player.position());
         const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
         if (const char* thunder = stage.scene.thunder(GetTickCount() * 0.001)) noises.push_back({thunder, {}, true});
+        soundscape.duck(stage.battle.fma().running());
         soundscape.step(ear.position, ear.right, numbers, noises);
     };
     size_t alive = stage.battle.alive();

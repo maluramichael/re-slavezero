@@ -409,6 +409,9 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                  const Overlay& over) {
     const Actor& self = actors_.at(static_cast<size_t>(actor));
     size_t face_at = self.first;
+    const auto unseen = [&](const Model& part) {
+        return std::find(self.hidden.begin(), self.hidden.end(), part.name) != self.hidden.end();
+    };
     // The same order as Loader::add: the faces of a part, then its children.
     const std::function<void(const Model&, const Matrix&, bool, bool)> walk = [&](const Model& model,
                                                                                   const Matrix& world, bool flash,
@@ -449,12 +452,33 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 pose = blend(pose, top, over.weight);
             }
             walk(child, multiply(part_place(child, pose), world),
-                 flash || (self.carried && (child.name.find("flash") != std::string::npos ||
-                                            child.name.find("muzzle") != std::string::npos)),
+                 flash || unseen(child) ||
+                     (self.carried && (child.name.find("flash") != std::string::npos ||
+                                       child.name.find("muzzle") != std::string::npos)),
                  covered);
         }
     };
-    walk(*self.model, place, false, false);
+    walk(*self.model, place, unseen(*self.model), false);
+}
+
+void Scene::act(int actor, const FmaPose& played, const std::string& own) {
+    Actor& self = actors_.at(static_cast<size_t>(actor));
+    self.hidden = played.hidden;
+    pose(actor, played.place, played.animation.empty() ? own : played.animation, played.time, played.loop, played.from);
+    const auto level = static_cast<uint32_t>(std::lround(std::min(std::max(played.ambient, 0.0f), 1.0f) * 255));
+    for (size_t i = self.first; i < self.first + self.count; ++i) {
+        Face& face = faces_[i];
+        if (played.frame >= 0) face.frame = played.frame;
+        if (played.ambient >= 0 && face.shaded)
+            face.surface.shade = 0x010101u * (face.surface.blend == Blend::Opaque ? level : (level + 1) / 2);
+    }
+}
+
+size_t Scene::shown(int actor) const {
+    const Actor& a = actors_.at(static_cast<size_t>(actor));
+    return static_cast<size_t>(std::count_if(faces_.begin() + static_cast<std::ptrdiff_t>(a.first),
+                                             faces_.begin() + static_cast<std::ptrdiff_t>(a.first + a.count),
+                                             [](const Face& face) { return !face.hidden; }));
 }
 
 // As the original: the floor's polygon is measured along x and y, not by its corners on the light map.

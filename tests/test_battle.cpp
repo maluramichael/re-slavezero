@@ -184,18 +184,23 @@ RE_TEST_DATA(battle_camera_scene_takes_the_picture_and_gives_it_back) {
     const sz::Vec3 first = mission.battle.view(mission.world, player, player.position()).position;
     float travelled = 0;
     bool played = false;
+    int footsteps = 0;
+    const std::map<std::string, std::string> sounds = sz::battle_tables(game_dir).at("zPlayer");
     walk.fire = false;
     for (; mission.battle.fma().running() && steps < 1000; ++steps) {
         save.step(mission.world, player, mission.battle, walk);
         for (const sz::FmaPose& pose : mission.battle.fma().actors())
             played |= pose.target == "playerctrl1" && pose.animation == "slave0_run";
         if (!mission.battle.fma().running()) break;
+        for (const sz::Noise& noise : mission.battle.noises())
+            footsteps += noise.name == sounds.at("StepSoundLeft") || noise.name == sounds.at("StepSoundRight");
         const sz::Vec3 at = mission.battle.view(mission.world, player, player.position()).position;
         travelled = std::max(travelled, std::hypot(at.x - first.x, at.y - first.y, at.z - first.z));
     }
     check(steps >= 619 && steps <= 621, "it takes its 2477 ticks: " + std::to_string(steps) + " steps");
     check(travelled > 1000, "the cameras move through the level: " + std::to_string(travelled));
     check(played, "an actor runs the mech through it");
+    check(footsteps >= 8 && footsteps <= 20, "and its steps are heard: " + std::to_string(footsteps));
     check(away(mission, player) == 0, "the camera is the player's again");
     check(player.position().x == start.x && player.position().y == start.y &&
               mission.battle.arms().ammo[sz::kSlug] == slugs,
@@ -228,6 +233,39 @@ RE_TEST_DATA(battle_camera_scene_is_skipped_with_fire) {
     int steps = 0;
     for (; mission.battle.next_level().empty() && steps < 200; ++steps) mission.battle.step(mission.world, player, {});
     check(mission.battle.next_level() == "m01_b" && steps > 60, "which loads m01_b at its end");
+}
+
+// The events of the Titan's scene (number 6010 of m01_b) on the objects its actors move: a part taken away is not
+// drawn, textures stay at a frame and the object gets a light of its own.
+RE_TEST_DATA(battle_camera_scene_hides_parts_of_its_actors) {
+    Mission mission(game_dir, "m01_b");
+    sz::Player player = at_start(mission);
+    mission.battle.send(6010);
+    for (int i = 0; i < 3; ++i) mission.battle.step(mission.world, player, {});
+    size_t seen = 0;
+    for (const sz::FmaPose& pose : mission.battle.fma().actors()) {
+        if (pose.target == "fma_miniboss_manta_ref") {
+            ++seen;
+            check(pose.frame == 1 && pose.hidden.empty() && pose.ambient < 0, "the manta holds its second picture");
+        }
+        if (pose.target != "fma_miniboss_titan_ref") continue;
+        ++seen;
+        check(pose.frame == 0 && pose.ambient == 0.7f, "the Titan holds its first picture and has its own light");
+        check(pose.hidden == std::vector<std::string>{"a_titan_cluster_fire"}, "without the fire of its launcher");
+        for (size_t i = 0; i < mission.scene.moving().size(); ++i) {
+            if (sz::lower(mission.scene.moving()[i].object) != pose.target) continue;
+            const int actor = mission.scene.actor_of(i);
+            sz::FmaPose whole = pose;
+            whole.hidden.clear();
+            mission.scene.act(actor, whole, "");
+            const size_t all = mission.scene.shown(actor);
+            mission.scene.act(actor, pose, "");
+            check(all > 100 && mission.scene.shown(actor) == all - 1,
+                  "the hidden part is not drawn: " + std::to_string(mission.scene.shown(actor)) + " of " +
+                      std::to_string(all));
+        }
+    }
+    check(seen == 2, "the scene moves the Titan and the manta");
 }
 
 RE_TEST_DATA(battle_noises) {

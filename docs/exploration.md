@@ -401,7 +401,7 @@ Ablauf der ersten Mission: In `m01_a` schickt ein Auslöser die 13, der Regisseu
 
 ## Kameraszenen
 
-Stand 20.12.2026, umgesetzt in `engine/game/zfma`.
+Stand 22.12.2026, umgesetzt in `engine/game/zfma`.
 
 ### Belegt (aus `zFMA.dll` und den Leveldateien gelesen)
 
@@ -411,6 +411,9 @@ Stand 20.12.2026, umgesetzt in `engine/game/zfma`.
 - Kameras fahren nach der Animation ihres Modells. Ein Darsteller setzt sein Objekt an seine eigene Stelle, bewegt nach der eigenen Animation; die Ereignisse `@<Name>` und `!<Name>` nennen die Animation, die das Objekt dabei spielt. Danach steht das Objekt wieder an seinem Platz.
 - Abbrechen lässt den Regisseur seine kurze Animation `skip_fma_anim` spielen und ans Ende springen: nur deren Zahlen kommen, dann endet die Szene.
 - Zeile 0 der Kameramatrix ist die Blickrichtung, Zeile 2 oben (an den Daten geprüft: die Kameras zeigen mit Zeile 0 auf ihre Darsteller).
+- Auch die Animation eines Darstellers trägt Ereignisse. `hide_<Teil>` und `unhide_<Teil>` blenden dieses Teil seines Objekts samt allem darunter aus und wieder ein. Was `zFMA.dll` nicht kennt, reicht sie als Name an das Objekt weiter. `zGeneric.dll` versteht dort `#hold <n>` (die animierten Texturen bleiben auf Bild n) und `ambient_<x>` (eigenes Grundlicht x). In der ersten Mission kommt das beim Auftritt des Titan vor: `#hold 00`, `hide_a_titan_cluster_fire`, `ambient_0.7`, beim Manta `#hold 01`. Ohne `ambient_0.7` war der Titan in der Engine fast schwarz, an einem Video des Originals ist er beleuchtet.
+- Die Schritte der Figur sind Ereignisse ihrer Animationen (`left_step`, `right_step`), sie kommen auch, wenn ein Darsteller sie bewegt. Die anderen Darsteller der ersten Mission haben in ihren Szenen keine.
+- Beim Start einer Szene stellt `zFMA.dll` die Lautstärke der Musik auf 0,5 und danach wieder auf die aus den Optionen. Dass es die Musik ist, sagt der Regler des Menüs (`zSlider.dll`), der dieselbe Funktion ruft.
 
 Szenen der ersten Mission: in `m01_a` der Vorspann (Kanal, Rebellenbasis, Straße) und die Tür am Ende (13, `fma_chunkdir`), in `m01_b` der Auftritt des Titan (6010), sein Ende (6020) und der Abspann (45678).
 
@@ -420,7 +423,11 @@ Szenen der ersten Mission: in `m01_a` der Vorspann (Kanal, Rebellenbasis, Straß
 - Abgebrochen wird mit neu gedrücktem Feuer (ein schon gehaltenes zählt nicht), ohne kurze Animation kommen die noch offenen Zahlen.
 - `@` läuft in Schleife, `!` einmal, `t<Ticks>` ist die Dauer der Überblendung (ohne Angabe 20).
 - Der Titan ist nicht zu sehen, solange er auf seine Zahl wartet: die Szene bringt ihn herein.
-- Nicht gebaut: `hide_`/`unhide_`, `ambient_`, `#hold`, die Schritte der Darsteller, das Leiserstellen während der Szene und die Option "skip movies" (sie kommt mit dem Vorspann `m00_intro`).
+- Objekte ohne eigenes Skript bedient `zGeneric.dll` (sonst hätten `#hold` und `ambient_` keinen Empfänger).
+- `ambient_<x>` nimmt die Engine als Helligkeit x der Flächen ohne Lichtkarte, nicht am Original nachgemessen.
+- Ist die Musik leiser als 0,5 eingestellt, bleibt sie in der Szene so (das Original stellt sie dann lauter).
+- Vor dem Leiserstellen fragt `zFMA.dll` eine Nachricht (`0x42a`) ab; wer sie beantwortet, ist offen. Die Engine stellt immer leiser.
+- Nicht gebaut: die Option "skip movies" (sie kommt mit dem Vorspann `m00_intro`).
 
 ## Speichern und Laden
 
