@@ -333,9 +333,11 @@ struct Stage {
         for (const sz::Shot& shot : battle.shots()) {
             const size_t i = used[shot.model]++;
             if (i < shots[shot.model].size())
-                scene.pose(shots[shot.model][i],
-                           sz::standing(shot.position, std::atan2(shot.velocity.y, shot.velocity.x) * 57.29578f), "", 0,
-                           true);
+                scene.pose(
+                    shots[shot.model][i],
+                    sz::standing(shot.position, std::atan2(shot.velocity.y, shot.velocity.x) * 57.29578f,
+                                 std::atan2(shot.velocity.z, std::hypot(shot.velocity.x, shot.velocity.y)) * 57.29578f),
+                    "", 0, true);
         }
         for (const auto& pool : shots)
             for (size_t i = used[pool.first]; i < pool.second.size(); ++i) scene.hide(pool.second[i]);

@@ -164,9 +164,9 @@ bool battle_moves(const Instance& instance) {
 }
 
 const std::vector<std::string>& Battle::shot_models() {
-    static const std::vector<std::string> kModels = {"w_avenger_bullet01", "w_ironroar_bullet",   "w_plasma200_bullet",
-                                                     "w_shrieker_bullet",  "w_dmat_bullet",       "w_stonedog_bullet",
-                                                     "w_m99_bullet",       "w_firestreak_bullet", "w_titan_firestreak"};
+    static const std::vector<std::string> kModels = {"w_avenger_bullet01",  "w_ironroar_bullet",  "w_plasma200_bullet",
+                                                     "w_shrieker_bullet",   "w_stonedog_bullet",  "w_m99_bullet",
+                                                     "w_firestreak_bullet", "w_titan_firestreak", "e_spark_streak_a"};
     return kModels;
 }
 
@@ -309,7 +309,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.section = s;
             enemy.health = read(s, "Health");
             mind.gun = {read(s, "Shot Damage"), read(s, "Shot Speed")};
-            mind.shot = "w_dmat_bullet";
+            mind.shot = "w_ironroar_bullet";
             mind.delay_min = read(s, "Shot Delay Min");
             mind.delay_max = read(s, "Shot Delay Max");
             mind.death_radius = read(s, "Death Radius");
@@ -334,7 +334,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.gun.splash_radius = read(s, "Missile Splatter Radius");
             mind.gun.top_speed = read(s, "Missile Max Speed");
             mind.gun.acceleration = read(s, "Missile Acceleration");
-            mind.shot = "w_stonedog_bullet";
+            mind.shot = "w_shrieker_bullet";
             mind.delay_min = read(s, "Shot Delay2 Min");
             mind.delay_max = read(s, "Shot Delay2 Max");
             mind.burst_delay_min = std::max(read(s, "Shot Delay Min"), 0.3f);
@@ -375,7 +375,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             enemy.health = read("zAPC", "Health");
             // The file has no delay and no speed for its gun: assumed.
             mind.gun = {read("zAPC", "Shot Damage"), 6};
-            mind.shot = "w_dmat_bullet";
+            mind.shot = "w_titan_firestreak";
             mind.delay_min = 0.5f;
             mind.delay_max = 1.5f;
             mind.sight = field(instance, 10, 400);
@@ -416,7 +416,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.section = "zFireFly";
             enemy.health = read("zFireFly", "Health");
             mind.gun = {read("zFireFly", "Shot Damage"), read("zFireFly", "Shot Speed")};
-            mind.shot = "w_dmat_bullet";
+            mind.shot = "w_firestreak_bullet";
             mind.delay_min = read("zFireFly", "Shot Delay Min");
             mind.delay_max = read("zFireFly", "Shot Delay Max");
             mind.burst_delay_min = read("zFireFly", "Shot Delay2 Min");
@@ -498,7 +498,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.section = "zCommando";
             mind.body = model ? model(enemy.model) : nullptr;
             mind.gun = {number(dat, "zCommando", "Shot Damage"), number(dat, "zCommando", "Shot Speed")};
-            mind.shot = "w_dmat_bullet";
+            mind.shot = "e_spark_streak_a";
             // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
             mind.delay_min = 1;
             mind.delay_max = 5;
@@ -1147,7 +1147,7 @@ void Battle::fly_shots(const World& world, const Player& player) {
             explode(kRocketBlast, end, hit < 0 ? end.z - 1 : -1e9f);  // its debris stays above the ground it hit
         } else if (shot.model == "w_plasma200_bullet")
             noise(named("zPlasmaBullet", "ExplosionSound"), end);
-        else if (shot.model == "w_titan_firestreak")
+        else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0)
             noise(named("zTitanCluster", "ExplosionSound"), end);
         else if (hit < 0)
             noise(named("zBullet", "Riccochet" + std::to_string(shot.age % 3 + 1) + "Sound"), end);
