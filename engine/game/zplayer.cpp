@@ -26,12 +26,16 @@ constexpr float kHardLanding = -6;
 // The camera trembles after coming down faster than this: a new offset every other step, this far at first, fading.
 constexpr float kShakeFall = -3, kShake = 6, kShakeTicks = 80, kShakeHold = 6;
 constexpr float kRadians = 3.14159265f / 180;
+// Leaning into a turn: per degree turned, at most, and what is left of it a step after the turn.
+constexpr float kLean = 0.1f, kLeanMost = 5, kLeanLeft = (1.01f - Player::kTicks / 120.0f) * 0.8f;
+// The head: per degree the mouse turned, at most, and what is left of it each step.
+constexpr float kGlance = 0.5f, kGlanceMost = 45, kGlanceLeft = 0.8f;
 // How long the gun arm takes up and down, measured on the original's pictures.
 constexpr float kArmUp = 8, kArmDown = 20;
 
 }  // namespace
 
-Player::Player(const Vec3& position, float yaw) : position_(position), start_(position), yaw_(yaw) {
+Player::Player(const Vec3& position, float yaw) : position_(position), start_(position), yaw_(yaw), faced_(yaw) {
     play("slave0_idle01", 1, true);
 }
 
@@ -151,8 +155,31 @@ void Player::thrust(State was) {
 void Player::step(const World& world, const Keys& keys) {
     const State was = state_;
     jets_time_ += static_cast<float>(kTicks);
+    sway(keys);
     move(world, keys);
+    walking_ = keys.forward != keys.back && !hoisting_;
+    faced_ = yaw_;
     thrust(was);
+}
+
+// As zPlayer.dll (0x10006f90, 0x100096d0), once per frame of 4 ticks: the original's do not scale with the frame rate.
+void Player::sway(const Keys& keys) {
+    // From the angles and not from look(), so that a saved game, which holds only them, sways the same.
+    const float mouse = -std::remainder(yaw_ - faced_, 360.0f);
+    const float mean = (swung_[0] + swung_[1] + mouse) / 3;
+    swung_[0] = swung_[1];
+    swung_[1] = mouse;
+
+    leant_ = lean_;
+    const bool walks = walking_ && state_ != State::Air && !hoisting_;
+    const float turn = keys.turn_left != keys.turn_right ? (keys.turn_right ? kTurn : -kTurn) * kTicks : mean;
+    lean_ = walks && turn != 0 ? std::clamp(lean_ + turn * kLean, -kLeanMost, kLeanMost) : lean_ * kLeanLeft;
+
+    glanced_ = glance_;
+    if (hoisting_) return;
+    // Past its limit it goes back there a step later, as the original's.
+    glance_ = std::fabs(glance_) > kGlanceMost ? std::copysign(kGlanceMost, glance_)
+                                               : (glance_ - mouse * kGlance) * kGlanceLeft;
 }
 
 void Player::move(const World& world, const Keys& keys) {

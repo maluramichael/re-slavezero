@@ -62,6 +62,13 @@ public:
     bool first_person() const { return first_person_; }
     void set_first_person(bool on) { first_person_ = on; }
     float pitch() const { return pitch_; }  // positive up
+    // Leaning into a turn while walking, degrees, positive to the right: the mech and the picture behind it alike.
+    // `share` of the way through the last step, as the picture is drawn between two of them.
+    float lean(float share = 1) const { return leant_ + (lean_ - leant_) * share; }
+    // How far the head is turned to the left, to where the mouse is heading.
+    float glance(float share = 1) const { return glanced_ + (glance_ - glanced_) * share; }
+    // Where it stands with its feet at `at`, turned and leaning.
+    Matrix place(const Vec3& at, float share = 1) const { return standing(at, yaw_, 0, lean(share)); }
     State state() const { return state_; }
     // For Scene::pose.
     const std::string& animation() const { return animation_; }
@@ -69,9 +76,11 @@ public:
     bool animation_loops() const { return loops_; }
     const Fade& fade() const { return fade_; }  // out of the animation before
     // The raised gun, and the upper body tipped with the view; a dying mech lies as its animation says.
-    Overlay overlay() const {
+    Overlay overlay(float share = 1) const {
         Overlay out = overlay_;
-        out.tilt = animation_ == "slave0_death" ? 0 : pitch_;
+        const bool dying = animation_ == "slave0_death";
+        out.tilt = dying ? 0 : pitch_;
+        out.glance = dying ? 0 : glance(share);
         out.chest = "a_slave0_live_body_torso";
         out.head = "a_slave0_live_head_skull";
         return out;
@@ -83,6 +92,7 @@ public:
 
 private:
     void move(const World& world, const Keys& keys);
+    void sway(const Keys& keys);
     void thrust(State was);
     void burn(const std::string& animation);
     void play(const char* animation, float speed, bool loops);
@@ -92,7 +102,12 @@ private:
     float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
     bool hoisting_ = false;             // pulling itself onto ledge_
     Vec3 ledge_{};
-    float walked_ = 0;                          // way of the last step over the ground
+    float walked_ = 0;  // way of the last step over the ground
+    // lean() and glance(), and what they were a step earlier.
+    float lean_ = 0, leant_ = 0, glance_ = 0, glanced_ = 0;
+    float faced_;           // yaw at the end of the last step: what is off it since, the mouse turned
+    float swung_[2] = {};   // the mouse in the two steps before, degrees to the right
+    bool walking_ = false;  // the last step walked forward or back
     float shake_ = 0, quake_ = 0, quaked_ = 0;  // quake_: ticks left, quaked_: since the last new offset
     float quake_strength_ = 0, quake_ticks_ = 0;
     uint32_t noise_ = 1;

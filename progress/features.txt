@@ -36,6 +36,7 @@ Interface | Modern mouse and keyboard controls | player_keys_from_the_options_fi
 
 Player | Walking, turning, jumping, collision | player_moves_on_a_course,player_walks_m01_a,app_player_walks
 Player | Follow camera | player_walks_m01_a
+Player | Head follows the mouse, mech and picture lean into turns | player_head_follows_the_mouse,player_leans_into_turns_while_walking
 Player | First person view | player_moves_on_a_course
 Player | Fist and stomp | battle_weapons_on_a_floor
 Player | Picking up and throwing objects | -

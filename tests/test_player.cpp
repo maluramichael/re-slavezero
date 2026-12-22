@@ -335,6 +335,84 @@ RE_TEST(player_mouse_turns_and_tips_without_walking) {
     check(player.overlay().tilt == 0, "a dying mech lies as its animation says");
 }
 
+// As zPlayer.dll (0x100096d0): half of what the mouse turns, a fifth of it gone each step, 45 degrees at most.
+RE_TEST(player_head_follows_the_mouse) {
+    const sz::World world(course());
+    sz::Player player({0, 0, 0}, 170);
+    player.step(world, {});
+    player.look(20, 0);  // over the seam of the angles
+    player.step(world, {});
+    check(near_to(player.glance(), 8, 0.01f), "20 degrees to the left: " + std::to_string(player.glance()));
+    check(near_to(player.glance(0.5f), 4, 0.01f), "half of it half way through the step");
+    check(player.overlay().glance == player.glance() && player.lean() == 0, "standing only the head turns");
+    player.step(world, {});
+    check(near_to(player.glance(), 6.4f, 0.01f), "and eases back: " + std::to_string(player.glance()));
+    for (int i = 0; i < 40; ++i) {
+        player.look(-30, 0);
+        player.step(world, {});
+        check(player.glance() < 0 && player.glance() > -60.1f, "to the right: " + std::to_string(player.glance()));
+    }
+    player.look(-30, 0);
+    player.step(world, {});
+    player.look(-30, 0);
+    player.step(world, {});
+    check(std::fabs(player.glance()) >= 45, "as far as it goes");
+    steps(player, world, {}, 30);
+    check(std::fabs(player.glance()) < 0.1f, "ahead again");
+    sz::Keys turn;
+    turn.turn_left = true;
+    steps(player, world, turn, 10);
+    check(std::fabs(player.glance()) < 0.1f, "the turn keys leave it");
+}
+
+// As zPlayer.dll (0x10006f90) and wCamera.dll: a tenth of the turn, 5 degrees at most, only while walking.
+RE_TEST(player_leans_into_turns_while_walking) {
+    const sz::World world(course());
+    sz::Player player({0, 0, 0}, 0);
+    sz::Keys turn, both;
+    turn.turn_right = both.turn_right = both.forward = true;
+    steps(player, world, turn, 10);
+    check(player.lean() == 0, "not while it turns on the spot");
+    steps(player, world, both, 1);
+    check(player.lean() == 0, "nor in the first step");
+    steps(player, world, both, 1);
+    check(near_to(player.lean(), 0.4f, 0.001f), "4 degrees to the right lean it by 0.4");
+    steps(player, world, both, 20);
+    check(player.lean() == 5, "5 degrees at most");
+
+    // Its left side comes up, the camera goes over to the same side; that one aims where it did.
+    const sz::Matrix place = player.place(player.position());
+    check(near_to(place.m[6], std::sin(5 * 0.01745329f), 0.001f), "the mech's left side is up");
+    const sz::Camera leaning = sz::player_camera(world, player, player.position());
+    const sz::Camera level = sz::follow_camera(world, player.position(), player.yaw(), player.pitch());
+    check(near_to(leaning.right.z, -std::sin(5 * 0.01745329f), 0.001f), "the picture's right side is down");
+    check(leaning.forward.x == level.forward.x && leaning.position.x == level.position.x &&
+              leaning.position.z == level.position.z,
+          "the camera stays where it is");
+    sz::Player inside = player;
+    inside.set_first_person(true);
+    check(near_to(sz::player_camera(world, inside, inside.position()).right.z, 0, 0.001f), "not out of the head");
+
+    sz::Keys forward;
+    forward.forward = true;
+    steps(player, world, forward, 1);
+    check(near_to(player.lean(), 5 * 0.7813f, 0.01f), "straight on it comes up: " + std::to_string(player.lean()));
+    steps(player, world, forward, 30);
+    check(std::fabs(player.lean()) < 0.01f, "upright again");
+
+    // The mouse counts as the mean of three steps. A saved game holds only the angles and must sway the same.
+    sz::Player saved = player;
+    for (int i = 0; i < 12; ++i) {
+        player.look(i < 6 ? 6.3f : 0, 0);
+        saved.face(player.yaw(), player.pitch());
+        player.step(world, forward);
+        saved.step(world, forward);
+        if (i == 0) check(near_to(player.lean(), -0.21f, 0.01f), "a third at once: " + std::to_string(player.lean()));
+        check(player.lean() == saved.lean() && player.glance() == saved.glance(), "the same to the bit");
+    }
+    check(player.lean() < 0, "to the left");
+}
+
 // The camera moves without a jump as the view goes up and down, through level, over the floor and before a wall.
 RE_TEST(player_camera_path_is_smooth) {
     const sz::World world(course());

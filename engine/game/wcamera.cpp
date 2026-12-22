@@ -6,7 +6,7 @@
 
 namespace sz {
 
-Camera follow_camera(const World& world, const Vec3& position, float yaw, float pitch, float shake) {
+Camera follow_camera(const World& world, const Vec3& position, float yaw, float pitch, float shake, float lean) {
     const Vec3 pivot = {position.x, position.y, position.z + 60};
     Camera camera = camera_at(pivot, yaw, pitch);
     // Behind the pivot, closer when looking down, and off it by a fifth of the pitch.
@@ -19,6 +19,12 @@ Camera follow_camera(const World& world, const Vec3& position, float yaw, float 
     const float share = world.ray(pivot, {pivot.x + offset.x, pivot.y + offset.y, pivot.z + offset.z}) - 0.9f / length;
     camera.position = {pivot.x + offset.x * share + camera.right.x * shake,
                        pivot.y + offset.y * share + camera.right.y * shake, pivot.z + offset.z * share + shake};
+    // Only the picture leans, about its middle: neither the place of the camera nor what it aims at moves.
+    if (lean != 0) {
+        const Camera leaning = camera_at(camera.position, yaw, pitch, -lean);
+        camera.right = leaning.right;
+        camera.up = leaning.up;
+    }
     return camera;
 }
 
@@ -44,9 +50,10 @@ Camera head_camera(const Vec3& position, float yaw, float pitch, float shake) {
     return camera;
 }
 
-Camera player_camera(const World& world, const Player& player, const Vec3& at) {
-    return player.first_person() ? head_camera(at, player.yaw(), player.pitch(), player.shake())
-                                 : follow_camera(world, at, player.yaw(), player.pitch(), player.shake());
+Camera player_camera(const World& world, const Player& player, const Vec3& at, float share) {
+    return player.first_person()
+               ? head_camera(at, player.yaw(), player.pitch(), player.shake())
+               : follow_camera(world, at, player.yaw(), player.pitch(), player.shake(), player.lean(share));
 }
 
 }  // namespace sz

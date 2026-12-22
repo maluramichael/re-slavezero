@@ -327,14 +327,14 @@ struct Stage {
         scene.puffs(puffs);
     }
 
-    // Puts everything where the battle has it.
-    void pose(const sz::Player& mech, const sz::Vec3& at) {
+    // Puts everything where the battle has it; the mech `share` of the way through a step.
+    void pose(const sz::Player& mech, const sz::Vec3& at, float share) {
         scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()),
                    battle.muzzle() < 0 ? "" : "fire", std::max(battle.muzzle(), 0.0f));
         if (battle.arms().shoulder) scene.hold(player, "a_slave0_live_point_rocket", guns.at(battle.arms().launcher()));
         scene.hold(player, "a_slave0_live_point_jets_master", jets, mech.jets(), mech.jets_time(), mech.jets_loop());
-        scene.pose(player, sz::standing(at, mech.yaw()), mech.animation(), mech.animation_time(),
-                   mech.animation_loops(), mech.fade(), mech.overlay());
+        scene.pose(player, mech.place(at, share), mech.animation(), mech.animation_time(), mech.animation_loops(),
+                   mech.fade(), mech.overlay(share));
         // In the air it keeps the light of the floor it left.
         uint32_t floor = 0;
         if (mech.state() != sz::Player::State::Air && scene.floor_light(mech.position(), floor))
@@ -655,7 +655,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const sz::Vec3 &now = player.position(),
                        at = {before.x + (now.x - before.x) * share, before.y + (now.y - before.y) * share,
                              before.z + (now.z - before.z) * share};
-        stage.pose(player, at);
+        stage.pose(player, at, share);
         const bool watching = stage.battle.fma().running();
         if (menu_over) {
         } else if (watching || intro) {
@@ -666,7 +666,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
             stage.hud.draw_events(overlay, stage.battle);
         }
-        const sz::Camera camera = stage.battle.view(world, player, at);
+        const sz::Camera camera = stage.battle.view(world, player, at, share);
         stage.flash(camera, share);
         stage.scene.flares(camera,
                            [&](const sz::Vec3& eye, const sz::Vec3& lamp) { return world.ray(eye, lamp) >= 1; });

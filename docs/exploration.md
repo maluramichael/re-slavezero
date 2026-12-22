@@ -438,7 +438,17 @@ Belegt:
 Vereinfacht oder vermutet:
 
 - Ein Schuss der Handwaffe beginnt in der Engine am Ende des Laufs (Höhe des Emitters, so weit entlang der Waffe, wie ihr Netz reicht), eine Rakete am Emitter des Werfers. Steht eine Wand dazwischen, beginnt er diesseits.
-- Nicht nachgebaut: Das Original dreht den Kopf bis 45 Grad der Mausbewegung nach (`0x100096d0`) und neigt Figur und Bild beim Drehen im Lauf um bis zu 5 Grad.
+
+### Kopf und Neigung in der Kurve
+
+Aus dem Code gelesen (22.12.2026), nachgebaut in `Player::sway`:
+
+- Kopf (`zPlayer.dll`, `0x100096d0`): Je Bild kommt die Hälfte der Mausdrehung dazu, dann bleiben 80 Prozent. Über 45 Grad springt er im nächsten Bild auf 45 zurück. Drehtasten bewegen ihn nicht, beim Hochziehen bleibt er stehen.
+- Neigung (`0x10006f90`): Beim Gehen vorwärts oder rückwärts kommt je Bild ein Zehntel der Drehung dazu, höchstens 5 Grad, nach rechts in der Rechtskurve. Die Drehtasten zählen direkt, die Maus als Mittel der letzten drei Bilder. Ohne Drehung, im Stand und in der Luft bleiben je Bild `(1,01 - Takte / 120) * 0,8` davon, also 78 Prozent bei 30 Bildern je Sekunde.
+- Die Figur dreht sich um ihre Längsachse, die Füße bleiben. `wCamera.dll` (`0x100014f0`) dreht das Bild der Verfolgerkamera um denselben Winkel zur selben Seite, Ort und Blickrichtung bleiben. Die Ich-Ansicht neigt sich nicht.
+- Das Original rechnet je gezeichnetem Bild, die Wirkung hängt also an der Bildrate. Die Engine rechnet mit 30 Bildern je Sekunde wie das Orakel und zeichnet dazwischen fließend.
+
+Am Video des PC-Originals gesehen (`knR6zvpDl_0`, 2:54): In der Linkskurve im Lauf kippen die senkrechten Hauskanten im Bild nach rechts, nach der Kurve steht das Bild wieder gerade. Winkel und Ablauf sind nicht mit dem Orakel gemessen.
 
 ### Licht der Figur
 
@@ -457,7 +467,7 @@ Gelesen: `zFMA.dll` setzt seinem Zielobjekt für die Dauer der Szene das Flag `0
 
 Die Engine nimmt alle Lampen in Reichweite statt nur die sichtbarer Regionen (Annahme: bei den kleinen Reichweiten dasselbe). An einer Aufnahme verglichen: Der Mech der letzten Einstellung ist grün von links beleuchtet.
 
-Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (vermutet, nicht am Original gemessen). `SUPER_JUMP` tut im Einzelspieler nichts.
+Tasten: `szOptions.ini`, Abschnitt `[Controls]`, je Aktion `_1` bis `_3`. `JUMP` liegt auf E. Die Maus dreht mit 0,25 Grad je Schritt mal `Mouse Sensitivity` (belegt: `wInputKBM.dll`, `0x10002f6f` und `0x100036ea`). Das Original schneidet Schritte mal Empfindlichkeit je Bild auf ganze Zahlen ab, die Engine nicht, damit langsame Bewegungen nicht verloren gehen. `SUPER_JUMP` tut im Einzelspieler nichts.
 
 ## Auslöser
 

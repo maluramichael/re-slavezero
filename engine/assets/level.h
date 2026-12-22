@@ -177,6 +177,7 @@ struct Overlay {
     float tilt = 0;
     std::string chest, head;  // head empty: it stays as it is
     float side = 0;           // and the chest turns by this to the left: at what a camera scene has it aim at
+    float glance = 0;         // the head by this: where the mouse is heading
 };
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
 // Whether the overlay reaches `part`, `above` for its parent.

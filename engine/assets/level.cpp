@@ -436,8 +436,9 @@ Matrix posed_place(const Model& part, const std::string& animation, float time, 
         pose = blend(pose, top, over.weight);
     }
     if (part.name.empty()) return part_place(part, pose);
-    const bool chest = part.name == over.chest;
-    return part_place(part, pose, chest || part.name == over.head ? over.tilt : 0, chest ? over.side : 0);
+    if (part.name == over.chest) return part_place(part, pose, over.tilt, over.side);
+    if (part.name == over.head) return part_place(part, pose, over.tilt, over.glance);
+    return part_place(part, pose);
 }
 
 bool part_world(const Model& root, const Matrix& place, const std::string& name, const std::string& animation,

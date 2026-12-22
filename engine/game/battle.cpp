@@ -664,7 +664,7 @@ Aim Battle::aim(const World& world, const Player& player) const {
 
 Vec3 Battle::shot_origin(const World& world, const Player& player, bool rocket) const {
     FmaPose body;
-    body.place = standing(player.position(), player.yaw());
+    body.place = player.place(player.position());
     body.animation = player.animation();
     body.time = player.animation_time();
     body.loop = player.animation_loops();
@@ -891,7 +891,7 @@ void Battle::fire_rocket(const Vec3& shoulder, const Vec3& to) {
 Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
     Overlay out = player.overlay();
     out.tilt = 0;
-    out.head.clear();
+    out.head.clear();  // it neither tips nor glances aside
     if (!body.aims) return out;
     const Matrix& at = body.place;
     const Vec3 to = minus(body.aim, {at.m[12], at.m[13], at.m[14] + kPlayedEyes});
@@ -1805,9 +1805,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     }
 }
 
-Camera Battle::view(const World& world, const Player& player, const Vec3& at) const {
+Camera Battle::view(const World& world, const Player& player, const Vec3& at, float share) const {
     Matrix place;
-    if (!fma().camera(place)) return player_camera(world, player, at);
+    if (!fma().camera(place)) return player_camera(world, player, at, share);
     Camera camera = camera_from(place);
     camera.position = {camera.position.x + camera.right.x * player.shake(),
                        camera.position.y + camera.right.y * player.shake(), camera.position.z + player.shake()};

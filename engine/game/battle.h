@@ -226,7 +226,7 @@ public:
     // The upper body of the mech in a camera scene that poses it like this: it turns to what it aims at.
     static Overlay played_overlay(const Player& player, const FmaPose& body);
     // The camera of the picture, with the mech's feet at `at`: the scene's while one runs, else the player's.
-    Camera view(const World& world, const Player& player, const Vec3& at) const;
+    Camera view(const World& world, const Player& player, const Vec3& at, float share = 1) const;
     Outcome outcome() const { return outcome_; }
     // The mission that follows, once zLevel has been told to load it; empty before.
     const std::string& next_level() const { return next_level_; }
