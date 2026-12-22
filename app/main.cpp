@@ -657,6 +657,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         }
         const sz::Camera camera = stage.battle.view(world, player, at);
         stage.flash(camera, share);
+        stage.scene.flares(camera,
+                           [&](const sz::Vec3& eye, const sz::Vec3& lamp) { return world.ray(eye, lamp) >= 1; });
         // Between two scenes of the intro there is nothing to see.
         return draw_frame(renderer, intro && !watching ? nullptr : &stage.scene, camera,
                           menu_over ? menu_over : &overlay, capture);

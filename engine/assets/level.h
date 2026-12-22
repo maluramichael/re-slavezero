@@ -71,6 +71,16 @@ struct Ball {
     float radius = 0;
 };
 
+// A lamp of a model (record 121). It lights nothing; what is seen of it is its flare in the lens (scene/flare.h).
+struct Lamp {
+    uint32_t flags = 0;
+    float range = 0;  // from further away there is no flare
+    float cone = 0;   // of a spot: how far from its axis it is seen, radians
+    Vec3 color;       // 0 to 1
+};
+// A spot shines down its z axis; the glow is the light itself, the ghosts are what the lens makes of it.
+constexpr uint32_t kLampSpot = 0x4, kLampGlow = 0x40, kLampGhosts = 0x80;
+
 struct Model {
     std::string name;
     Matrix matrix;                        // of a child: its place in the parent; of a whole template: not used
@@ -78,6 +88,7 @@ struct Model {
     std::vector<Corner> corners;
     std::vector<Polygon> polygons;
     std::vector<Ball> balls;
+    std::vector<Lamp> lamps;  // none or one: a lamp is a part of its own, without faces
     std::vector<Model> children;
     std::map<std::string, Track> tracks;  // by animation name, lower case
     std::string first_animation;          // the one the file names first, the one an object without script plays

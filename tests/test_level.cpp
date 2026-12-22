@@ -16,10 +16,12 @@
 #include "assets/menu_data.h"
 #include "assets/zip.h"
 #include "audio/audio.h"
+#include "game/battle.h"
 #include "game/messages.h"
 #include "platform.h"
 #include "platform/window.h"
 #include "re/test.h"
+#include "scene/flare.h"
 #include "scene/scene.h"
 
 using re::test::check;
@@ -511,6 +513,77 @@ RE_TEST_DATA(level_floor_light_at_the_start_of_m01_a) {
     check(scene.floor_light({1247, -2896, 238}, floor), "a lit floor under the start");
     check(floor == 0x312110, "its colour " + std::to_string(floor));
     check(!scene.floor_light({1247, -2896, -5000}, floor), "none below everything");
+}
+
+// A lamp's flare in the lens by the numbers of the original: how strong it is and where its ghosts lie.
+RE_TEST(level_lens_flare_of_a_lamp) {
+    sz::Lamp lamp;
+    lamp.flags = sz::kLampSpot | sz::kLampGlow | sz::kLampGhosts;
+    lamp.range = 400;
+    lamp.cone = 1;
+    lamp.color = {0.5f, 1, 0.5f};
+    const sz::Camera camera = sz::camera_at({0, 0, 0}, 0, 0);
+    // Its z axis points along x, away from the camera: that is the side the original sees it from.
+    sz::Matrix place;
+    const float axes[] = {0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 100, 0, 0, 1};
+    std::copy(std::begin(axes), std::end(axes), place.m);
+    const auto strength = [&] { return sz::flare_strength(lamp, place, camera); };
+    check(std::abs(strength() - 0.75f) < 1e-6f, "a quarter of the range away");
+    place.m[12] = 401;
+    check(strength() == 0, "out of range");
+    place.m[12] = -100;
+    check(strength() == 0, "behind the camera");
+    place.m[12] = 100;
+    place.m[13] = 106;
+    check(strength() > 0, "just outside the view, its ball still touches it");
+    place.m[13] = 108;
+    check(strength() == 0, "outside the view");
+    place.m[13] = 0;
+    place.m[8] = -1;
+    check(strength() == 0, "a spot that shines the other way");
+    lamp.flags &= ~sz::kLampSpot;
+    check(strength() > 0, "any other lamp shines all around");
+    place.m[8] = 1;
+
+    std::vector<sz::Ghost> ghosts = sz::flare_ghosts(lamp, 0.5f, 0.1f, 0.3f);
+    if (ghosts.size() != 10) return check(false, "a glow and nine ghosts");
+    check(ghosts[0].frame == 0 && ghosts[0].x == 0.1f && ghosts[0].y == 0.3f && ghosts[0].opacity == 0.5f,
+          "the glow is where the lamp is");
+    check(ghosts[1].frame == 2 && std::abs(ghosts[1].x - 0.2f) < 1e-6f && std::abs(ghosts[1].y - 0.35f) < 1e-6f &&
+              std::abs(ghosts[1].opacity - 0.2f) < 1e-6f && ghosts[1].size == 0.15f,
+          "the first ring a quarter of the way to the middle");
+    check(ghosts[1].color.y == 0.9f && ghosts[4].color.y == 1, "coloured by the lamp, up to white");
+    check(std::abs(ghosts[9].x - 1.2f) < 1e-6f && std::abs(ghosts[9].y - 0.85f) < 1e-6f, "the last one far beyond it");
+    lamp.flags = sz::kLampGlow;
+    check(sz::flare_ghosts(lamp, 1, 0, 0).size() == 1, "a glow alone");
+    lamp.flags = 0x102;
+    check(strength() == 0 && sz::flare_ghosts(lamp, 1, 0, 0).empty(), "most lamps have no flare");
+}
+
+// The six lamps over the street behind the gate of m01_b glow yellow, as long as no wall stands in between.
+RE_TEST_DATA(level_m01_b_street_lamps_glow) {
+    sz::Scene scene(game_dir, "m01_b");
+    Recorder recorder;
+    scene.upload(recorder);
+    const sz::Camera camera = sz::camera_at({-464, 1500, 470}, -90, 0);
+    const auto drawn = [&] {
+        Recorder now = recorder;
+        scene.draw(now, camera, 640, 480);
+        return now.alphas.size();
+    };
+    const size_t dark = drawn();
+    scene.flares(camera, [](const sz::Vec3&, const sz::Vec3&) { return true; });
+    check(scene.flaring() == 6, "lamps that glow: " + std::to_string(scene.flaring()));
+    check(drawn() == dark + 6, "each is one more thing to draw");
+    scene.flares(camera, [](const sz::Vec3&, const sz::Vec3&) { return false; });
+    check(scene.flaring() == 0 && drawn() == dark, "none behind a wall");
+
+    // Two lamps at a generator have the script zdestructible. The autopilot would shoot at them for good.
+    const sz::Scene played(game_dir, "m01_b", "", sz::battle_moves);
+    bool known = false, target = false;
+    for (const sz::Instance& instance : played.placed()) known |= instance.name == "l_generator_02_flash";
+    for (const sz::Instance& instance : played.moving()) target |= instance.name == "l_generator_02_flash";
+    check(known && !target, "a lamp is no target");
 }
 
 RE_TEST_DATA(level_every_mission_builds) {

@@ -53,7 +53,7 @@ std::string name(const uint8_t* at, size_t size) {
 
 constexpr uint32_t kStatic = 100, kAnimated = 101;
 constexpr size_t kName = 32, kMatrix = 64, kPolygonSize = 40, kVertexSize = 24, kCornerSize = 12;
-constexpr size_t kBallSize = 20;
+constexpr size_t kBallSize = 20, kLampSize = 76;
 
 // Record 104 names the animations of a part and says which keys of 105 (turns), 106 (moves) and 107 (scales) and
 // which events of 108 belong to each.
@@ -155,6 +155,11 @@ Model model(const uint8_t* data, size_t size) {
         } else if (record.type == 119) {
             for (size_t i = 0; i + kCornerSize <= record.size; i += kCornerSize)
                 out.corners.push_back({f32(at + i), f32(at + i + 4), u32(at + i + 8)});
+        } else if (record.type == 121 && record.size >= kLampSize) {
+            // Its name stands here, there is no record 102.
+            out.name = name(at, kName);
+            out.lamps.push_back(
+                {u32(at + 32), f32(at + 40) * f32(at + 52), f32(at + 72), {f32(at + 56), f32(at + 60), f32(at + 64)}});
         } else if (record.type == 120) {
             textures = at;
             textures_size = record.size;

@@ -295,6 +295,30 @@ RE_TEST_DATA(battle_camera_scene_hides_parts_of_its_actors) {
     check(seen == 2, "the scene moves the Titan and the manta");
 }
 
+// The bubble around the Titan as it comes down, and the yellow glow of its shoulders once it has landed: the flares of
+// the two lamps on its torso, which turn away from the camera in between.
+RE_TEST_DATA(battle_titan_comes_down_in_a_lens_flare) {
+    Mission mission(game_dir, "m01_b");
+    sz::Player player = at_start(mission);
+    mission.battle.send(6010);
+    int steps = 0;
+    const auto flaring = [&](int until) {
+        for (; steps < until; ++steps) mission.battle.step(mission.world, player, {});
+        for (const sz::FmaPose& pose : mission.battle.fma().actors())
+            for (size_t i = 0; i < mission.scene.moving().size(); ++i)
+                if (sz::lower(mission.scene.moving()[i].object) == pose.target)
+                    mission.scene.act(mission.scene.actor_of(i), pose, "");
+        const sz::Camera camera = mission.battle.view(mission.world, player, player.position());
+        mission.scene.flares(
+            camera, [&](const sz::Vec3& eye, const sz::Vec3& lamp) { return mission.world.ray(eye, lamp) >= 1; });
+        return mission.scene.flaring();
+    };
+    check(flaring(60) == 0, "none before it is there");
+    check(flaring(225) == 2, "both on the way down");
+    check(flaring(300) == 0, "none while it falls past the camera");
+    check(flaring(340) == 2, "both after it has landed");
+}
+
 RE_TEST_DATA(battle_noises) {
     Mission mission(game_dir);
     const sz::Instance* start = mission.scene.find("player_start_1");

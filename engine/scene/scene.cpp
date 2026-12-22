@@ -11,6 +11,7 @@
 
 #include "assets/zip.h"
 #include "game/zfma.h"
+#include "scene/flare.h"
 
 namespace sz {
 namespace {
@@ -226,15 +227,22 @@ struct Scene::Loader {
             }
             scene.faces_.push_back(face);
         }
+        for (const Lamp& lamp : model.lamps) {
+            if (!(lamp.flags & (kLampGlow | kLampGhosts))) continue;
+            if (scene.flare_image_ < 0) scene.flare_image_ = image("e_lensflare");
+            scene.lamps_.push_back({lamp, place});
+        }
         for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky, unlit);
     }
 
     // The faces of a placed object as an actor of its own, which can be posed and hidden.
     int place(const Model& model, const Instance& instance, const Region& region, bool sky) {
         Actor actor{&model, scene.faces_.size(), 0};
+        actor.first_lamp = scene.lamps_.size();
         int shadow = instance.shadow;
         add(model, instance.matrix, region, shadow, sky);
         actor.count = scene.faces_.size() - actor.first;
+        actor.lamps = scene.lamps_.size() - actor.first_lamp;
         scene.actors_.push_back(actor);
         return static_cast<int>(scene.actors_.size()) - 1;
     }
@@ -358,7 +366,8 @@ struct Scene::Loader {
                 if (!hidden && absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
                 continue;
             }
-            const bool moving = moves_it && (!hidden || gate);
+            // Some lamps have the script of things to be shot to pieces, but there is nothing of them to hit.
+            const bool moving = moves_it && (!hidden || gate) && model->lamps.empty();
             Moving thing;
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
@@ -417,9 +426,11 @@ int Scene::spawn(const std::string& name, bool stretches) {
     const Model* model = loader_->find(lower(name));
     if (!model) throw std::runtime_error("no model: " + name);
     Actor actor{model, faces_.size(), 0};
+    actor.first_lamp = lamps_.size();
     int shadow = -1;
     loader_->add(*model, Matrix{}, Region{}, shadow, false, kActorLight);
     actor.count = faces_.size() - actor.first;
+    actor.lamps = lamps_.size() - actor.first_lamp;
     actor.stretches = stretches;
     actors_.push_back(actor);
     const int id = static_cast<int>(actors_.size()) - 1;
@@ -430,11 +441,11 @@ int Scene::spawn(const std::string& name, bool stretches) {
 void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop, const Fade& from,
                  const Overlay& over) {
     const Actor& self = actors_.at(static_cast<size_t>(actor));
-    size_t face_at = self.first;
+    size_t face_at = self.first, lamp_at = self.first_lamp;
     const auto unseen = [&](const Model& part) {
         return std::find(self.hidden.begin(), self.hidden.end(), part.name) != self.hidden.end();
     };
-    // The same order as Loader::add: the faces of a part, then its children.
+    // The same order as Loader::add: the faces of a part, its lamps, then its children.
     const std::function<void(const Model&, const Matrix&, bool, bool)> walk =
         [&](const Model& model, const Matrix& world, bool flash, bool over_it) {
             const auto held = self.held.find(model.name);
@@ -466,6 +477,11 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                     face.middle.y += at.y / static_cast<float>(polygon.count);
                     face.middle.z += at.z / static_cast<float>(polygon.count);
                 }
+            }
+            for (const Lamp& lamp : model.lamps) {
+                if (!(lamp.flags & (kLampGlow | kLampGhosts))) continue;
+                lamps_[lamp_at].place = world;
+                lamps_[lamp_at++].hidden = flash;
             }
             for (const Model& child : model.children) {
                 const bool covered = overlaid(child, over, over_it);
@@ -576,6 +592,7 @@ void Scene::hold(int actor, const std::string& part, int thing, const std::strin
 void Scene::hide(int actor) {
     const Actor& a = actors_.at(static_cast<size_t>(actor));
     for (size_t i = a.first; i < a.first + a.count; ++i) faces_[i].hidden = true;
+    for (size_t i = a.first_lamp; i < a.first_lamp + a.lamps; ++i) lamps_[i].hidden = true;
 }
 
 // The same number for the same place in every picture: 0 to 1.
@@ -647,9 +664,11 @@ void Scene::fell(size_t object, float ticks) {
 void Scene::load(const Model& model) {
     if (loaded_.count(&model)) return;
     Actor actor{&model, faces_.size(), 0};
+    actor.first_lamp = lamps_.size();
     int shadow = -1;
     loader_->add(model, Matrix{}, Region{}, shadow, false, kActorLight);
     actor.count = faces_.size() - actor.first;
+    actor.lamps = lamps_.size() - actor.first_lamp;
     actors_.push_back(actor);
     loaded_[&model] = actors_.size() - 1;
     hide(static_cast<int>(actors_.size()) - 1);
@@ -684,6 +703,16 @@ void Scene::puffs(const std::vector<Puff>& list) {
             face.frame = puff.frame;
             faces_.push_back(face);
         }
+    }
+}
+
+void Scene::flares(const Camera& camera, const std::function<bool(const Vec3&, const Vec3&)>& clear) {
+    shining_.clear();
+    for (size_t i = 0; i < lamps_.size(); ++i) {
+        const Placed& it = lamps_[i];
+        const float strength = it.hidden ? 0 : flare_strength(it.lamp, it.place, camera);
+        if (strength > 0 && clear(camera.position, {it.place.m[12], it.place.m[13], it.place.m[14]}))
+            shining_.push_back({i, strength});
     }
 }
 
@@ -931,6 +960,32 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     std::stable_sort(seen_through.begin(), seen_through.end(),
                      [](const auto& a, const auto& b) { return a.first > b.first; });
     for (const auto& entry : seen_through) paint(*entry.second);
+
+    // The flares lie in the lens, over everything.
+    const auto wide = static_cast<float>(width), high = static_cast<float>(height);
+    for (const Shining& it : shining_) {
+        const Placed& lamp = lamps_[it.lamp];
+        const Vec3 to = minus({lamp.place.m[12], lamp.place.m[13], lamp.place.m[14]}, camera.position);
+        const float ahead = std::max(dot(to, camera.forward), kNear);
+        const float x = (middle_x + dot(to, camera.right) / ahead * focal) / wide,
+                    y = (middle_y - dot(to, camera.up) / ahead * focal) / high;
+        for (const Ghost& ghost : flare_ghosts(lamp.lamp, it.strength, x, y)) {
+            const float left = (ghost.x - ghost.size / 2) * wide + 0.5f, top = (ghost.y - ghost.size / 2) * high + 0.5f;
+            const float right = left + ghost.size * wide, bottom = top + ghost.size * high;
+            const Vertex corners[] = {{left, top, 1, 0, 0, 0, 0},
+                                      {right, top, 1, 1, 0, 0, 0},
+                                      {right, bottom, 1, 1, 1, 0, 0},
+                                      {left, bottom, 1, 0, 1, 0, 0}};
+            Surface surface;
+            surface.texture = handles_[static_cast<size_t>(flare_image_ + ghost.frame)];
+            const auto channel = [](float share) { return static_cast<uint32_t>(std::lround(share * 255)); };
+            surface.shade = channel(ghost.color.x) << 16 | channel(ghost.color.y) << 8 | channel(ghost.color.z);
+            surface.alpha = static_cast<uint8_t>(ghost.opacity * 255);
+            surface.blend = Blend::Alpha;
+            surface.depth = Depth::Off;
+            renderer.polygon(corners, 4, surface);
+        }
+    }
 }
 
 const Instance* Scene::find(const std::string& name) const {

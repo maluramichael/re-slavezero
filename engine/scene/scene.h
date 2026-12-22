@@ -1,5 +1,6 @@
 // A mission as one still 3D picture: all regions, placed templates, textures and light maps, seen by a free camera.
 #pragma once
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -101,6 +102,12 @@ public:
     // What the next draw() shows besides the level and its actors, in place of the last ones.
     void puffs(const std::vector<Puff>& list);
 
+    // The next draw() shows the flares of the lamps this camera sees; `clear` says whether no wall stands between two
+    // points. Without a call there are none.
+    void flares(const Camera& camera, const std::function<bool(const Vec3&, const Vec3&)>& clear);
+    // How many lamps that were.
+    size_t flaring() const { return shining_.size(); }
+
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
     // `seconds` since the start picks the frame of animated textures.
@@ -174,6 +181,7 @@ private:
         bool carried = false;                   // is held: no muzzle flashes
         bool stretches = false;                 // takes the scale keys without being held
         std::vector<std::string> hidden = {};   // parts that are not drawn, with all below them
+        size_t first_lamp = 0, lamps = 0;       // in lamps_
     };
 
     std::vector<Instance> instances_, moving_;
@@ -190,6 +198,18 @@ private:
     std::vector<std::string> missing_;
     std::vector<Vec3> solid_, water_;
     std::vector<Actor> actors_;
+    struct Placed {
+        Lamp lamp;
+        Matrix place;
+        bool hidden = false;
+    };
+    std::vector<Placed> lamps_;  // that flare
+    struct Shining {
+        size_t lamp;  // in lamps_
+        float strength;
+    };
+    std::vector<Shining> shining_;
+    int flare_image_ = -1;                       // first frame of e_lensflare in images_
     std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
     size_t level_faces_ = 0, level_points_ = 0;  // without the puffs
     // What a weather object makes of the storm and of the rain when its number comes.

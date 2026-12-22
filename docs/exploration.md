@@ -110,7 +110,8 @@ Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101
 | 116 | Kugeln je 20 Bytes: Mitte (3 `float`), Radius, `u32` Flags; mit Flag `0x1` steht eine Kugel der Figur im Weg |
 | 108 | Ereignisse der Animationen je 68 Bytes: Zeit (`float`, in Takten), Name (64 Bytes) |
 | 110 | Schlüssel der Deckkraft je 16 Bytes: Zeit, ankommende Tangente, abgehende Tangente, Deckkraft (je `float`); Zahl im Animationssatz ab 72, erster ab 76 |
-| 107, 109, 111 bis 115, 121, 125 | offen |
+| 121 | Lampe, 140 Bytes: Name (32), Flags (`u32`), ab 40 äußere Reichweite, ab 52 Faktor, ab 56 Farbe (3 `float`), ab 72 halber Öffnungswinkel im Bogenmaß; ein solches Teil hat keinen Satz 102 und keine Flächen, siehe [Linsenreflexe](#linsenreflexe) |
+| 107, 109, 111 bis 115, 125 | offen |
 
 Animationen, belegt an `a_slave0_live` (die Figur läuft, springt und steht damit wie im Original):
 
@@ -127,7 +128,7 @@ Die Matrix der Wurzel ist die Lage beim Bauen und wird nicht angewandt, es gilt 
 
 Polygonflags: `0x4` von beiden Seiten sichtbar, `0x8` halb durchsichtig, `0x10` ohne Licht. Rückseite heißt: `Normale · (Kamera - erste Ecke) <= 0`. Die übrigen Bits sind offen. Die Zeilen der Texturen liegen von unten nach oben, gezeichnet wird mit `1 - v`.
 
-Ohne Modell bleiben in `m01_a` sieben Namen (`flashing light`, `center orange spot`, `oldone chair omni` ...), vermutet Lichtquellen und Helfer.
+Namen wie `flashing light`, `center orange spot` oder `oldone chair omni` sind Lampen (Satz 121): das Modell besteht nur aus ihr.
 
 ### Zeichnen und Licht
 
@@ -141,6 +142,19 @@ Gemessen an Bildern des Originals (`oracle.md`):
 - Zur Laufzeit gibt es außer dem Blitz keine Lichtquellen: unter den 369 Einträgen der Skriptfunktionen legt keine eine an, und sonst schreibt nichts in das Licht der Eckpunkte. Explosionen beleuchten also nichts.
 
 Wandernde Texturen (`0x434b10`): Objektflags `0x8`, `0x10`, `0x20` ziehen von `v` der Datei die Zeit in Takten ab, ein Umlauf dauert 1024, 256 oder 64 Takte. Sind mehrere gesetzt, gilt das kleinste Flag.
+
+### Linsenreflexe
+
+Aus dem Programm gelesen (`0x4233c0`, `0x423370`, `0x423400`), umgesetzt in `engine/scene/flare`. Eine Lampe beleuchtet zur Laufzeit nichts, aber mit Flag `0x40` oder `0x80` zeichnet das Original ihren Reflex in der Linse, mit der Textur `e_lensflare` (drei Bilder: Glühen, Scheibe, Ring).
+
+- **Wann:** Eine Kugel vom Radius 5 um die Lampe liegt im Sichtfeld, keine Wand steht dazwischen, und sie ist näher als Reichweite mal Faktor. Ein Strahler (Flag `0x4`) muss außerdem innerhalb seines Öffnungswinkels stehen, gemessen zwischen seiner z-Achse und der Richtung Kamera zu Lampe.
+- **Stärke:** 1 - Entfernung / Reichweite.
+- **Flag `0x40`:** das Glühen am Ort der Lampe, 0,1 der Bildbreite breit und 0,1 der Bildhöhe hoch, in der Farbe der Lampe.
+- **Flag `0x80`:** neun Scheiben und Ringe auf der Geraden von der Lampe durch die Bildmitte, bei 1, 2, 3, 6, 7, 8, 9, 10 und 11 Vierteln des Wegs zur Mitte, mit eigener Größe, Deckkraft und Färbung (Tabelle `kGhosts`).
+
+In `m01_b` ergibt das die durchscheinende Blase um den Titan beim Auftritt und das gelbe Leuchten seiner Schultern nach der Landung (zwei Strahler am Rumpf, `a_titan_light_glow02` und `_03`), ebenso die sechs gelben Lichter über der Straße hinter dem Tor (`l_glarelight_m8in06`). Verglichen mit einer PC-Aufnahme: gleiche Stellen, gleiche Zeitpunkte, Farbe der Scheibe auf dunklem Grund bis auf zwei Stufen gleich. Auch Geschosse (`w_shrieker_bullet`, `w_stonedog_bullet`, `w_plasma200_bullet` ...) tragen solche Lampen, nur mit Flag `0x80`.
+
+Vereinfacht: Verdeckt wird nur durch Wände, nicht durch Figuren (welche Objekte der Strahl des Originals trifft, Flags `0x1103`, ist nicht untersucht; an der Aufnahme verdecken Titan und Manta die Lampen nicht). Animierte Lampen (Satz 109) und solche an Teilen, deren Bewegung die Engine nicht zeigt (Alarmleuchten), stehen still. Im Hauptmenü zeichnet das Original die Reflexe auch (Antenne, vorbeifahrende Autos), die Engine noch nicht.
 
 ### Gewitter
 
