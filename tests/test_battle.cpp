@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1048,25 +1049,21 @@ RE_TEST(battle_level_numbers) {
     check(sent(outside, 6) == Numbers{3}, "a timer runs once");
 }
 
-// Without game data: what flies at the player is what the original's script of each enemy creates: tracers, small
-// rockets and streaks, never the flat disc of w_dmat_bullet.
-RE_TEST(battle_enemy_shot_models) {
-    const struct {
-        const char *script, *section, *model;
-    } kEnemies[] = {{"zpiranha", "zPiranha (Industrial)", "w_ironroar_bullet"},
-                    {"zsentinel1", "zSentinel1 (Industrial)", "w_shrieker_bullet"},
-                    {"zfirefly", "zFireFly", "w_firestreak_bullet"},
-                    {"zapc", "zAPC", "w_titan_firestreak"}};
-    sz::World world({{-500, -500, 0}, {500, -500, 0}, {500, 500, 0}, {-500, -500, 0}, {500, 500, 0}, {-500, 500, 0}});
-    for (const auto& enemy : kEnemies) {
+// Without game data: one enemy of a script 150 in front of the player on a floor, every number 1.
+struct Duel {
+    sz::World world{{{-500, -500, 0}, {500, -500, 0}, {500, 500, 0}, {-500, -500, 0}, {500, 500, 0}, {-500, 500, 0}}};
+    sz::Player player{{0, 0, 0}, 0};
+    std::unique_ptr<sz::Battle> battle;
+
+    Duel(const char* script, const char* section) {
         sz::Instance placed;
-        placed.name = enemy.script;
-        placed.script = enemy.script;
+        placed.name = script;
+        placed.script = script;
         placed.matrix.m[0] = placed.matrix.m[5] = placed.matrix.m[10] = placed.matrix.m[15] = 1;
         placed.matrix.m[12] = 150;
         sz::Dat dat;
-        const auto put = [&](const char* section, std::initializer_list<const char*> keys) {
-            for (const char* key : keys) dat[section][key] = "1";
+        const auto put = [&](const char* name, std::initializer_list<const char*> keys) {
+            for (const char* key : keys) dat[name][key] = "1";
         };
         put("zAvenger", {"BulletDamage", "BulletSpeed", "FireDelayS"});
         put("zIronRoar", {"BulletDamage", "BulletSpeed", "FireDelay"});
@@ -1076,43 +1073,104 @@ RE_TEST(battle_enemy_shot_models) {
         put("zPlayer",
             {"Punch Hand Damage", "Punch Hand Range", "Stomp Radius", "Stomp Damage", "Max Slug Ammo",
              "Max Energy Ammo", "Max Missile Ammo", "Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"});
-        put(enemy.section, {"Health",
-                            "Shot Damage",
-                            "Shot Speed",
-                            "Shot Delay Min",
-                            "Shot Delay Max",
-                            "Shot Delay2 Min",
-                            "Shot Delay2 Max",
-                            "Num Shots Min",
-                            "Num Shots Max",
-                            "Missile Damage",
-                            "Missile Start Speed",
-                            "Missile Max Speed",
-                            "Missile Splatter Damage",
-                            "Missile Splatter Radius",
-                            "Missile Acceleration",
-                            "Death Radius",
-                            "Death Radius Damage",
-                            "Hand Attack Range",
-                            "Punch Damage",
-                            "Pursuit Speed Min"});
-        sz::Battle battle(
-            dat, {placed}, [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
+        put(section, {"Health",
+                      "Shot Damage",
+                      "Shot Speed",
+                      "Shot Delay Min",
+                      "Shot Delay Max",
+                      "Shot Delay2 Min",
+                      "Shot Delay2 Max",
+                      "Num Shots Min",
+                      "Num Shots Max",
+                      "Missile Damage",
+                      "Missile Start Speed",
+                      "Missile Max Speed",
+                      "Missile Splatter Damage",
+                      "Missile Splatter Radius",
+                      "Missile Acceleration",
+                      "Death Radius",
+                      "Death Radius Damage",
+                      "Hand Attack Range",
+                      "Punch Damage",
+                      "Pursuit Speed Min"});
+        battle = std::make_unique<sz::Battle>(
+            dat, std::vector<sz::Instance>{placed},
+            [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
             [](const std::string&) -> const sz::Instance* { return nullptr; });
-        battle.enter(world, [](size_t) { return std::vector<sz::Vec3>(); });
-        sz::Player player({0, 0, 0}, 0);
+        battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); });
+    }
+
+    void step() {
+        player.step(world, {});
+        battle->step(world, player, {});
+    }
+};
+
+// What flies at the player is what the original's script of each enemy creates: tracers, small rockets and streaks,
+// never the flat disc of w_dmat_bullet. Behind a rocket lies a trail, one piece every other step.
+RE_TEST(battle_enemy_shot_models) {
+    const struct {
+        const char *script, *section, *model;
+    } kEnemies[] = {{"zpiranha", "zPiranha (Industrial)", "w_ironroar_bullet"},
+                    {"zsentinel1", "zSentinel1 (Industrial)", "w_shrieker_bullet"},
+                    {"zfirefly", "zFireFly", "w_firestreak_bullet"},
+                    {"zapc", "zAPC", "w_titan_firestreak"}};
+    for (const auto& enemy : kEnemies) {
+        Duel duel(enemy.script, enemy.section);
+        sz::Battle& battle = *duel.battle;
         std::string seen;
+        sz::Vec3 from, to;
         for (int step = 0; step < 300 && seen.empty(); ++step) {
-            player.step(world, {});
-            battle.step(world, player, {});
+            duel.step();
             for (const sz::Shot& shot : battle.shots())
-                if (!shot.mine) seen = shot.model;
+                if (!shot.mine) seen = shot.model, from = shot.position;
         }
         check(seen == enemy.model, std::string(enemy.script) + " shoots " + seen);
         const auto& drawn = sz::Battle::shot_models();
         check(std::find(drawn.begin(), drawn.end(), enemy.model) != drawn.end(),
               std::string(enemy.model) + " is drawn");
+
+        for (int step = 0; step < 4; ++step) duel.step();
+        const bool rocket = enemy.model == std::string("w_shrieker_bullet");
+        check(battle.streaks().empty() != rocket,
+              std::string(enemy.model) + (rocket ? " leaves" : " has no") + " trail");
+        if (!rocket || battle.streaks().size() < 2) continue;
+        const sz::Streak &first = battle.streaks()[0], &second = battle.streaks()[1];
+        check(first.model == std::string("w_rockettrail_medium") && first.turns, "the rocket's smoke");
+        check(std::fabs(second.from.x - first.to.x - 3) < 1 && second.to.x < second.from.x,
+              "the next piece goes on, 3 over");
     }
+}
+
+// The tank's gun is a beam: it hurts as it fires, nothing flies, and the beam fades away within 25 ticks. Its turret
+// lags behind what it aims at.
+RE_TEST(battle_tank_rail) {
+    Duel duel("ztank", "zTank");
+    sz::Battle& battle = *duel.battle;
+    const float health = battle.arms().health;
+    bool flew = false;
+    // The turret swings round first: it passes the player before it rests on them.
+    for (int steps = 0; steps < 900 && battle.arms().health == health; ++steps) {
+        duel.step();
+        flew = flew || !battle.shots().empty();
+    }
+    check(battle.arms().health < health && !flew, "it hits, and nothing flies");
+    if (battle.streaks().empty()) return check(false, "the tank fires");
+    const sz::Streak beam = battle.streaks().back();
+    check(beam.model == std::string("w_m99_rail") && !beam.turns, "its rail");
+    check(std::fabs(beam.to.x) < 12 && beam.from.x > 100, "from the tank to the player, not beyond");
+    check(sz::Streak{beam.model, {}, {}, false, 5, 0.05f, 1}.opacity() == 1, "in full at first");
+    int shown = 0;
+    while (!battle.streaks().empty() && battle.streaks()[0].from.x == beam.from.x && shown < 20) duel.step(), ++shown;
+    check(shown == 7, "gone after 25 ticks, at step " + std::to_string(shown));
+
+    sz::Lag lag;
+    float angle = 0, most = 0;
+    for (int step = 0; step < 15; ++step) lag.turn(angle, 90, 3, 0.1f, 0.78f);
+    check(angle > 20 && angle < 90, "still on its way after half a second: " + std::to_string(angle));
+    for (int step = 0; step < 300; ++step) lag.turn(angle, 90, 3, 0.1f, 0.78f), most = std::max(most, angle);
+    check(std::fabs(angle - 90) < 5, "then on the target: " + std::to_string(angle));
+    check(most > 90, "after going past it");
 }
 
 // Without game data: a floor, a piranha in front of the player and two things to pick up.

@@ -23,6 +23,7 @@
 #include "game/zlevel.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
+#include "game/ztank.h"
 #include "game/ztitan.h"
 #include "scene/scene.h"
 
@@ -161,6 +162,7 @@ struct Shot {
     int age = 0;
     bool mine = false, gone = false;
     const char* as = nullptr;  // what it does where it ends is not what its model says (the titan's weapons)
+    Vec3 tail = {};            // up to where its smoke trail lies
 };
 
 // Where the middle of the picture points: at an enemy (its index) or at the level.
@@ -198,6 +200,7 @@ public:
     const std::vector<Mover>& movers() const { return movers_; }
     const std::vector<Shot>& shots() const { return shots_; }
     const std::vector<Blast>& blasts() const { return blasts_; }
+    const std::vector<Streak>& streaks() const { return streaks_; }
     // Scorch marks on the walls, the oldest first; drawn like blasts that do not age.
     const std::vector<Blast>& marks() const { return marks_; }
     // Ticks since the gun in hand fired, while its muzzle flash shows; -1: it does not.
@@ -269,6 +272,7 @@ private:
         ZHyena hyena;
         Vec3 spin;  // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
+        ZTank tank;
         Vec3 locked;               // where the titan's rail gun points
         const char* section = "";  // of SlaveZero.dat, for its sounds
         const Model* body = nullptr;
@@ -300,6 +304,8 @@ private:
     void blow_up(const Enemy& enemy);
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player);
+    void smoke(Shot& shot);
+    void rail(const World& world, const Player& player, size_t index);
     void collect(const Player& player);
     void damage(size_t enemy, float amount, const Player& player);
     void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);
@@ -316,6 +322,7 @@ private:
     size_t changes_ = 0;
     std::vector<Shot> shots_;
     std::vector<Blast> blasts_, marks_;
+    std::vector<Streak> streaks_;
     int fired_ = -100;  // step of the last shot of the gun in hand
     Messages messages_;
     Arms arms_;

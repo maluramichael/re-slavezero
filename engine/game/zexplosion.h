@@ -24,6 +24,21 @@ struct Blast {
     Vec3 normal;        // of the surface it lies on: its x axis points there; zero: as the template lies
 };
 
+// A beam or a piece of rocket smoke: a zEffect of a strip one unit long, stretched from one point to another. It
+// shows in full for `hold` ticks and then loses `fade` of its opacity every tick.
+struct Streak {
+    const char* model;  // w_m99_rail, w_rockettrail_medium
+    Vec3 from, to;
+    bool turns;  // its flat side round its length to the viewer: the object flag 0x100000 (0x428d50)
+    float hold, fade;
+    int steps = 0;
+
+    float opacity() const {
+        const float over = static_cast<float>(steps * 4) - hold;
+        return over > 0 ? 1 - over * fade : 1;
+    }
+};
+
 class ZExplosion {
 public:
     static constexpr int kSteps = 240;  // after eight seconds nothing of any blast is left
@@ -36,6 +51,7 @@ public:
     std::vector<const Model*> parts(const std::string& blast, const Find& find) const;
     // What of the blast is to be seen now, added to `out`.
     void puffs(const Blast& blast, const Camera& camera, const Find& find, std::vector<Puff>& out) const;
+    void puffs(const Streak& streak, const Camera& camera, const Find& find, std::vector<Puff>& out) const;
 
 private:
     // One section of Emitters.dat; times in ticks.

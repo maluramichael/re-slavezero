@@ -336,6 +336,7 @@ struct Stage {
         std::vector<sz::Puff> puffs;
         for (const sz::Blast& mark : battle.marks()) explosions.puffs(mark, camera, models(), puffs);
         for (const sz::Blast& blast : battle.blasts()) explosions.puffs(blast, camera, models(), puffs);
+        for (const sz::Streak& streak : battle.streaks()) explosions.puffs(streak, camera, models(), puffs);
         scene.puffs(puffs);
     }
 
