@@ -46,7 +46,8 @@ Combat | Pickups and repairs | battle_weapons_on_a_floor
 Combat | Enemy sentinels and vehicles of the first mission | battle_autopilot_plays_the_first_mission
 Combat | Troop carriers set down commandos, paths wait when blocked and chain | battle_apc_deploys_troops,battle_path_waits_and_goes_on
 Combat | Infantry and aircraft | -
-Combat | Destructible buildings and objects | battle_building_breaks,battle_generator_hurts_what_stands_around_it,battle_autopilot_plays_the_first_mission
+Combat | Destructible buildings and objects | battle_building_breaks,battle_autopilot_plays_the_first_mission
+Combat | Generators hurt what stands around them when they blow up | battle_generator_hurts_what_stands_around_it
 Combat | Mini boss of the first mission (Titan) | battle_autopilot_plays_the_first_mission
 Combat | Walkers and traffic along their paths | battle_cars_drive_and_the_walker_dies_of_a_shot
 Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
