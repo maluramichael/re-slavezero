@@ -19,6 +19,7 @@
   "audio_level",
   "audio_mixer",
   "audio_mixer_watch",
+  "audio_music_of_every_level",
   "audio_rain_plays_until_it_is_switched_off",
   "audio_wav",
   "battle_a_destructible_may_refuse_splash",
