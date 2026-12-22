@@ -1,5 +1,5 @@
-// What one level sounds like: its music (zjukebox), speech (zvoiceover), ambience (zambientaudio), placed sounds
-// (z3daudio) and the noises of the fight. Fed once a step; stands for those scripts.
+// What one level sounds like: its music (zjukebox), ambience (zambientaudio), placed sounds (z3daudio), the noises of
+// the fight and the speech that game/zvoiceover.h says. Fed once a step; stands for those scripts.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -10,6 +10,7 @@
 #include "assets/level.h"
 #include "audio/audio.h"
 #include "audio/noise.h"
+#include "game/zvoiceover.h"
 
 namespace sz {
 
@@ -35,6 +36,8 @@ public:
     void play_first();
     // Numbers that came while nothing was heard (a loaded game): only the music follows them.
     void catch_up(const std::vector<uint32_t>& numbers);
+    // The line of speech of now; one that has not started here yet is played from its start.
+    void speak(const Voice& voice);
     // One step of a thirtieth of a second: `ear` and `right` are the camera's, `numbers` the level's new ones.
     void step(const Vec3& ear, const Vec3& right, const std::vector<uint32_t>& numbers,
               const std::vector<Noise>& noises);
@@ -49,11 +52,6 @@ private:
         std::string name;
         bool playing = false, gone = false;  // gone: stopped, it never starts again
         int voice = 0;
-    };
-    struct Line {
-        uint32_t starts = 0, priority = 0, next = 0;
-        float millibels = 0, delay = 0;  // seconds before `next`
-        std::string name;
     };
     // A sound at a place: ambience (fades between near and far) or z3daudio (as audio.dat has it).
     struct Spot {
@@ -74,13 +72,11 @@ private:
 
     Audio& audio_;
     std::vector<Track> tracks_;
-    std::vector<Line> lines_;
     std::vector<Spot> spots_;
     std::map<int, int> loops_;  // Noise::loop to voice
     std::string speech_name_;
     int speech_voice_ = 0;
-    uint32_t priority_ = 0, next_ = 0;
-    int speaking_ = 0, waiting_ = 0;  // steps
+    uint32_t spoken_ = 0;  // Voice::starts heard last
     bool ducked_ = false;
     Vec3 ear_, right_;
 };

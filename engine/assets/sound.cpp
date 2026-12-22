@@ -2,9 +2,14 @@
 
 #include <algorithm>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <stdexcept>
 
 #include "assets/bytes.h"
+#include "assets/level.h"
+#include "assets/zip.h"
+#include "re/log.h"
 
 namespace sz {
 namespace {
@@ -96,6 +101,30 @@ Sound read_sound(const std::vector<uint8_t>& data) {
     if (data.size() >= 12 && std::memcmp(data.data(), "RIFF", 4) == 0 && std::memcmp(&data[8], "WAVE", 4) == 0)
         return read_wav(data);
     throw std::runtime_error("not a sound file");
+}
+
+std::function<float(const std::string&)> sound_seconds(const std::string& game) {
+    std::shared_ptr<ZipArchive> archive;
+    std::map<std::string, std::string> entries;  // by name in lower case, without the ending
+    try {
+        archive = std::make_shared<ZipArchive>(game + "/Data/vo.zip");
+        for (const ZipEntry& entry : archive->entries()) {
+            const std::string file = lower(entry.name);
+            entries.emplace(file.substr(0, file.find_last_of('.')), entry.name);
+        }
+    } catch (const std::runtime_error& error) {
+        re::log_line("no speech: %s", error.what());
+    }
+    return [archive, entries](const std::string& name) {
+        const auto found = entries.find(lower(name));
+        if (found == entries.end()) return 0.0f;
+        try {
+            const Sound sound = read_sound(archive->read(found->second));
+            return static_cast<float>(sound.frames()) / static_cast<float>(sound.rate);
+        } catch (const std::runtime_error&) {
+            return 0.0f;
+        }
+    };
 }
 
 }  // namespace sz

@@ -27,12 +27,16 @@ constexpr bool Keys::* kKeys[] = {&Keys::forward,   &Keys::back,          &Keys:
                                   &Keys::turn_left, &Keys::turn_right,    &Keys::look_up, &Keys::look_down,
                                   &Keys::center,    &Keys::jump,          &Keys::fire,    &Keys::rockets,
                                   &Keys::stomp,     &Keys::switch_weapon, &Keys::view};
+// Not a key: the game was loaded before this step (Save::rehear).
+constexpr unsigned kReheard = 1u << 31;
 
 }  // namespace
 
 void Save::step(World& world, Player& player, Battle& battle, const Keys& held) {
     unsigned bits = 0;
     for (size_t i = 0; i < std::size(kKeys); ++i) bits |= static_cast<unsigned>(held.*kKeys[i]) << i;
+    if (reheard_) bits |= kReheard;
+    reheard_ = false;
     steps_.push_back({bits, player.yaw(), player.pitch()});
     player.step(world, battle.takes_keys() ? held : Keys{});
     battle.step(world, player, held);
@@ -44,6 +48,7 @@ bool Save::replay(World& world, Player& player, Battle& battle) const {
     for (const Step& step : steps_) {
         Keys held;
         for (size_t i = 0; i < std::size(kKeys); ++i) held.*kKeys[i] = (step.keys >> i & 1) != 0;
+        if (step.keys & kReheard) battle.rehear();
         player.face(step.yaw, step.pitch);
         player.step(world, battle.takes_keys() ? held : Keys{});
         battle.step(world, player, held);

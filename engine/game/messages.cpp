@@ -31,8 +31,9 @@ void corners(const Model& model, const Matrix& place, Vec3& low, Vec3& high) {
 
 }  // namespace
 
-Messages::Messages(const std::vector<Instance>& placed, const std::function<const Model*(const std::string&)>& model)
-    : fma_(placed, model) {
+Messages::Messages(const std::vector<Instance>& placed, const std::function<const Model*(const std::string&)>& model,
+                   const std::function<float(const std::string&)>& seconds)
+    : fma_(placed, model), voices_(placed, seconds) {
     for (const Instance& instance : placed) {
         if (instance.script == "zcounter") counters_.emplace_back(instance);
         if (instance.script != "ztrigger" && instance.script != "ztimer") continue;
@@ -57,6 +58,7 @@ std::vector<uint32_t> Messages::step(const Vec3* feet) {
     for (ZTrigger& trigger : triggers_)
         if (feet && trigger.touch(*feet)) send(trigger.sends());
     for (ZTimer& timer : timers_) timer.step(kTicks, sent_);
+    voices_.step(kTicks, sent_);
     fma_.step(sent_);
     for (size_t i = 0; i < sent_.size() && i < kMostNumbers; ++i) {
         const uint32_t number = sent_[i];
@@ -64,10 +66,21 @@ std::vector<uint32_t> Messages::step(const Vec3* feet) {
         for (ZCounter& counter : counters_) counter.receive(number, sent_);
         for (ZTimer& timer : timers_) timer.receive(number);
         fma_.receive(number);
+        voices_.receive(number);
     }
     std::vector<uint32_t> out;
     out.swap(sent_);
     return out;
+}
+
+void Messages::can_send(std::set<uint32_t>& out) const {
+    for (const ZTrigger& trigger : triggers_) out.insert(trigger.sends());
+    for (const ZCounter& counter : counters_) out.insert(counter.sends());
+    for (const ZTimer& timer : timers_) timer.can_send(out);
+    fma_.can_send(out);
+    std::vector<uint32_t> starts, sends;
+    voices_.numbers(starts, sends);
+    out.insert(sends.begin(), sends.end());
 }
 
 }  // namespace sz

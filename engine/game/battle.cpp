@@ -257,9 +257,10 @@ const std::vector<std::string>& Battle::shot_models() {
 
 Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::function<Box(const std::string&)>& box,
                const std::function<const Instance*(const std::string&)>& find, const std::vector<Instance>& placed,
-               const std::function<const Model*(const std::string&)>& model) {
+               const std::function<const Model*(const std::string&)>& model,
+               const std::function<float(const std::string&)>& seconds) {
     dat_ = dat;
-    if (model) messages_ = Messages(placed, model);
+    if (model) messages_ = Messages(placed, model, seconds);
     if (model) mech_ = model("a_slave0_live");
     if (model) {
         const char* const guns[] = {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun"};
@@ -1799,10 +1800,26 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         dead_ = 0;
         player.act("slave0_death", static_cast<float>(kStayDead * 4));
         noise(named("zPlayer", "DeathSound"), player.position(), true);
+        messages_.send(kPlayerDied);  // as zPlayer::StartDeath: counters and timers end, the radio has a last word
     } else if (!dead() && arms_.health < health && ouch_wait_ == 0) {
         noise(named("zPlayer", "Ouch Sound " + std::to_string(steps_ % 4 + 1)), player.position(), true);
         ouch_wait_ = kStepsPerSecond;
     }
+}
+
+std::set<uint32_t> Battle::can_send() const {
+    std::set<uint32_t> out = {level_.starts, kPlayerDied};
+    messages_.can_send(out);
+    for (const Prop& prop : props_) out.insert(prop.sends);
+    std::vector<std::string> events;
+    for (const Mind& mind : minds_) {
+        out.insert(mind.last_words);
+        if (mind.path) mind.path.events(0, 1e9f, events);
+    }
+    for (const auto& path : chained_) path.second.events(0, 1e9f, events);
+    for (const std::string& event : events) out.insert(event_number(event));
+    out.erase(0);
+    return out;
 }
 
 Camera Battle::view(const World& world, const Player& player, const Vec3& at, float share) const {

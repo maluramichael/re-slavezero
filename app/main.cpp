@@ -303,7 +303,7 @@ struct Stage {
           battle(
               sz::battle_tables(game), scene.moving(), [&](const std::string& model) { return scene.box(model); },
               [&](const std::string& name) { return scene.find(name); }, scene.placed(),
-              [&](const std::string& name) { return scene.model(name); }),
+              [&](const std::string& name) { return scene.model(name); }, sz::sound_seconds(game)),
           hud(game),
           explosions(game) {
         player = scene.spawn(kActor);
@@ -567,6 +567,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         }
         save = std::move(*load);
         load.reset();
+        save.rehear(stage.battle);
         re::log_line(session.says ? "game loaded: %s, %zu steps" : "section restarted: %s, %zu steps", level.c_str(),
                      save.steps());
         if (session.says) stage.battle.say(session.says);
@@ -598,6 +599,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         stage.scene.weather_noises(sz::ticks() * 0.001, noises);
         if (!over()) rainfall(ear);
         soundscape.duck(stage.battle.fma().running());
+        soundscape.speak(stage.battle.voice());
         soundscape.step(ear.position, ear.right, numbers, noises);
     };
     size_t alive = stage.battle.alive();
@@ -668,8 +670,10 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         audio.mixer().watch(nullptr);
         return {};
     }
-    // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it.
+    // What happened while nothing was heard, loading or the autopilot unseen: only the music follows it, and the line
+    // that is being said.
     soundscape.catch_up(new_numbers());
+    soundscape.speak(stage.battle.voice());
     // Rain that began meanwhile has been falling for a while.
     for (int i = 0; i < 600 && stage.scene.rain().on(); ++i)
         rainfall(stage.battle.view(world, player, player.position()));

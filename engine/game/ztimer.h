@@ -2,6 +2,7 @@
 // event of it.
 #pragma once
 #include <cstdint>
+#include <set>
 #include <vector>
 
 #include "assets/level.h"
@@ -17,6 +18,8 @@ public:
     void receive(uint32_t number);
     // `ticks` later; the numbers of the events passed are added to `out`.
     void step(float ticks, std::vector<uint32_t>& out);
+    // Every number its animation sends.
+    void can_send(std::set<uint32_t>& out) const;
 
 private:
     const Track* track_;

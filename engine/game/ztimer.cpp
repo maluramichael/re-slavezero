@@ -35,4 +35,8 @@ void ZTimer::step(float ticks, std::vector<uint32_t>& out) {
     gone_ = mode_ != kAgain;
 }
 
+void ZTimer::can_send(std::set<uint32_t>& out) const {
+    for (const Event& event : track_->events) out.insert(event_number(event.name));
+}
+
 }  // namespace sz

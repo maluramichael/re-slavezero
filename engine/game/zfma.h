@@ -4,6 +4,7 @@
 // and it can be skipped. Read from the original's zFMA.dll (docs/exploration.md, "Kameraszenen").
 #pragma once
 #include <functional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -69,6 +70,8 @@ public:
     float shake() const { return shake_; }
     float shake_ticks() const { return shake_ticks_; }
     const std::vector<std::pair<std::string, Vec3>>& blasts() const { return blasts_; }
+    // Every number a director of the level can send.
+    void can_send(std::set<uint32_t>& out) const;
     // Every explosion an actor of the level can set off.
     std::vector<std::string> blast_models() const;
 

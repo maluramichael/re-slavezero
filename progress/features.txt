@@ -83,6 +83,7 @@ Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mis
 
 Sound | Effects, ambience and speech (.wav, .wv2) | audio_adpcm,audio_wav,audio_mixer,audio_all_sounds,audio_level,battle_noises
 Sound | Music of every level, started, changed, looped and turned down as in the original | audio_all_sounds,audio_level,audio_music_of_every_level,audio_mixer
+Sound | Radio messages: priority, follow-up lines and timing as in the original | voice_priority_chain_and_cut,voice_chain_keeps_its_time,voice_lines_of_every_level,app_radio_like_original
 Sound | Intro and cut scenes | intro_plays_to_its_end,intro_prologue_text,app_new_game_plays_the_intro
 
 Multiplayer | Network game on the twelve maps | -

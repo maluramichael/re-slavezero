@@ -198,6 +198,13 @@ std::vector<FmaPose> ZFma::actors() const {
     return out;
 }
 
+void ZFma::can_send(std::set<uint32_t>& out) const {
+    for (const Director& director : directors_)
+        for (const Track* track : {director.play, director.cut})
+            if (track)
+                for (const Event& event : track->events) out.insert(event_number(event.name));
+}
+
 std::vector<std::string> ZFma::blast_models() const {
     std::vector<std::string> out;
     for (const Part& actor : actors_)

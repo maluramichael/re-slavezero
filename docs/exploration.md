@@ -235,7 +235,7 @@ Die Skriptobjekte im Level (Werte als u32, Namen ab dem genannten Byte):
 | Skript | Werte | Verhalten |
 |---|---|---|
 | `zJukeBox` | Wort 0 Startnummer, Byte 4 das Stück, Wort 9 Stoppnummer; Wort 10 (1 bis 10 als float) liest das Skript nicht | läuft in Schleife ohne Überblendung; die Stoppnummer entfernt das Objekt, es startet nie wieder (`0x10001390`). Mehrere Stücke laufen unabhängig, wer wechseln will, stoppt das alte mit derselben Zahl |
-| `zVoiceOver` | Wort 0 Startnummer, Wort 1 Musik absenken (nur ob, nicht wie viel), Wort 2 Rang, Byte 12 die Zeile, Wort 11 wiederholbar, Wort 12 Nummer danach, Wort 13 Pause in Sekunden (float) | siehe unten (`0x10001410`, `0x100015b0`) |
+| `zVoiceOver` | Wort 0 Startnummer, Wort 1 Musik absenken (nur ob, nicht wie viel; keine Lautstärke der Zeile), Wort 2 Rang, Byte 12 die Zeile, Wort 11 wiederholbar, Wort 12 Nummer danach, Wort 13 Pause in Sekunden (float) | siehe unten (`0x10001410`, `0x100015b0`) |
 | `zAmbientAudio` | Wort 0 nur nach vorn hörbar, Wort 1 Winkel dazu (90 Grad zu jeder Seite), Wort 2 volle Lautstärke bis, Wort 3 Hörweite (beide float, Wort 1 auch), Byte 16 der Ton | keine Startnummer: läuft in Schleife, solange die Kamera in Hörweite ist (`0x10001460`), immer mittig. Nur ein Objekt von 244 hat Wort 0 ungleich 0 |
 | `z3DAudio` | Wort 0 Start, Wort 1 Stopp, Byte 8 der Ton, Byte 40 der Name des Objekts, von dem er kommt, Wort 18 Höhe darüber, Wort 19 Schleife, Wort 20 wiederholbar | folgt dem Objekt, endet mit dessen Zerstörung (`0x10001410`, `0x10001510`) |
 | `zReverb` | Wort 4 Startnummer; Worte 0 bis 3 vermutet Hallwerte, das Skript nutzt sie nicht erkennbar | schaltet den Hall aus `reverb.dat`, Abschnitt mit dem Namen des Objekts (`EAX Environment`); immer nur einer (`0x100012f0`). Nur mit EAX zu hören |
@@ -254,12 +254,28 @@ Musik (belegt aus den Skript-DLLs, `wDSound.dll`, `SlaveZero.exe` und dem Tonpro
 
 Sprache (`zVoiceOver`):
 
+- Eine Zeile hört auf ihre Startnummer nur, solange sie ruht: nicht, während sie spricht oder ohne Wiederholbarkeit ihre Pause abwartet (Zustand 1 in `0x10001410`).
 - Rang: je kleiner die Zahl, desto wichtiger. Eine neue Zeile unterbricht eine laufende mit gleicher oder größerer Zahl; ist die laufende wichtiger, fällt die neue weg und wird nicht nachgeholt.
 - Nach dem Ende einer Zeile, auch einer unterbrochenen, vergeht die Pause (Sekunden mal 120 Ticks), dann schickt sie ihre Nummer danach, wenn diese größer als 0 ist. So hängen die Funksprüche aneinander.
 - Ohne Nummer danach und ohne Wiederholung ist das Objekt nach dem Ende weg, die Zeile kommt also einmal.
-- Die Zahl 17005 bricht die laufende Zeile samt Folge ab. Pause und Fortsetzen folgen dem Menü.
+- Die Zahl 17005 bricht die laufende Zeile samt Folge ab; bereits laufende Pausen gehen weiter. Sie kommt aus den Animationen von Kameraszenen (`trigger_17005` in Direktor-Modellen, etwa `m00_intro`, `m01_a`, `m02_a`), keine Skript-DLL außer `zvoiceover.dll` kennt die Zahl. Pause und Fortsetzen folgen dem Menü.
+- Nach dem Laden eines Spielstands spielt eine Zeile, die gerade lief, wieder von vorn (vermutet: Nachricht 0x850 lädt und startet sie, `0x10001340`).
+- Auf dem HUD zeigt eine Sprachzeile nichts: Das Skript ruft nur Tonfunktionen und schickt seine Nummer. Die Missionsmeldungen sind ein eigenes Skript (`zMessage`).
+- Die Figur schickt 17004 beim Tod (`zPlayer::StartDeath` `0x1000cfc0`); in `m01_b` hängt daran `vo_m1cgw_li_12`.
 - Die Absenkung der Musik kommt aus `audio.dat` (`VO Volume Decrement`) und steht dort auf 0: Sie ist in den Daten abgeschaltet.
 - Wer spricht, sagt nur der Dateiname (`vo_m2_li_03a`: Li, `oldone`, `sentinel`, `sovkhan` ...). Belegt ist damit der Name, nicht die Stimme.
+
+**In der Engine** (`engine/game/zvoiceover.cpp`): Die Zeilen sind Teil der Spiellogik und nicht der Tonausgabe, weil andere Skripte auf die Folgenummern warten (Trigger, Zähler, Türen, Warnleuchten und das Levelende in `m05_a`, `m05_b`, `m06_a`, `m11_a`, `m11_b`, `m14_c`) und ein Spielstand sie auf denselben Schritt zurückbringen muss. Die Länge einer Zeile kommt aus `vo.zip`. Der Test `voice_lines_of_every_level` hält für alle 51 Level fest, welche Zeilen die Engine auslösen kann. Die übrigen haben entweder keinen Absender (nächster Absatz) oder einen, dessen Skript oder Ereignis noch fehlt:
+
+| Level | Absender, der in der Engine fehlt |
+|---|---|
+| `m05_a`, `m05_b`, `m09_b`, `m09_c`, `m11_a` bis `m13_b`, `m03_b` | Ereignisse auf Wegen (`zPath`) von Fahrzeugen und Gegnern, die es noch nicht gibt (Konvoi, Manta, Shiva, UmberKnight, Landeschiff, Nemesis) |
+| `m04_b`, `m06_a` | Ereignisse der Animationen von Türen (`zDoor`) |
+| `m07_c`, `m11_a`, `m13_c` | Ereignisse der Animationen von `zAnimPlayer` |
+| `m08_c` | Tod der Shiva (`zShiva`) |
+| `m15_c` | Phasen des Endgegners (`zBoss5`) |
+
+In `m01_a` und `m01_b` fehlt kein Absender. Gegen das Tonprotokoll des Originals (`sound_m01_a`) setzen alle sechs Funksprüche der Eröffnung höchstens ein Bild versetzt ein und sind gleich laut (Test `app_radio_like_original`).
 
 Zahlen ohne Absender: In 35 der 51 Level haben zusammen 290 Einträge von `zVoiceOver` eine Startnummer, die kein Objekt des Levels schickt (`--silent`). Dem Anschein nach sind es Reste kopierter Sätze, etwa die Spottzeilen `vo_mx_titan_*` und `vo_mx_umberknight_*` in den Missionen 11 bis 13 und in `m01_a` die Zahlen 2512 bis 2517. Keine der Skript-DLLs enthält diese Zahlen, `vo_`-Namen oder Rechnungen, die sie ergäben: Vermutet wird deshalb, dass das Original sie nie spielt. `m01_a`: Die dritte Musik (5902) startet niemand, und die zweite stoppt niemand.
 
