@@ -24,6 +24,7 @@
   "battle_cars_drive_and_the_walker_dies_of_a_shot",
   "battle_death_loses_the_mission",
   "battle_door_opens_on_its_trigger",
+  "battle_enemy_shot_models",
   "battle_fallen_building_throws_out_its_girder",
   "battle_generator_has_a_health_bar",
   "battle_hud_shows_the_arms",
@@ -64,9 +65,9 @@
   "menu_readers",
   "menu_screens",
   "player_animation_between_keys",
+  "player_gun_arm_comes_up_stays_up_and_goes_down",
   "player_keys_from_the_options_file",
   "player_moves_on_a_course",
-  "player_shot_lays_an_animation_over_the_upper_body",
   "player_walks_m01_a",
   "settings_files",
   "zexplosion_shows_and_ends"
