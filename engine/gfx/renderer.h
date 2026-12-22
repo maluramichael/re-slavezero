@@ -84,13 +84,49 @@ inline Rect fit_rect(int client_width, int client_height, int width, int height)
     return {(client_width - w) / 2, (client_height - h) / 2, w, h};
 }
 
+// The size of a frame fitted to width x height (Renderer::fit()) and drawn `lines` high: 0 as high as the window shows
+// it, but never below `height`; below 0 `height` itself. Without a fitted size it is the client area.
+inline Rect frame_size(int client_width, int client_height, int width, int height, int lines) {
+    if (width <= 0 || height <= 0) return {0, 0, client_width, client_height};
+    if (lines == 0) {
+        const Rect shown = fit_rect(client_width, client_height, width, height);
+        if (shown.height >= height) return {0, 0, shown.width, shown.height};
+    }
+    if (lines <= 0) lines = height;
+    return {0, 0, static_cast<int>(static_cast<int64_t>(lines) * width / height), lines};
+}
+
+// The client area of a window for frames `lines` high in the aspect of width x height, 0: the largest whole multiple
+// of that size. Never more than the room there is.
+inline Rect window_size(int room_width, int room_height, int width, int height, int lines) {
+    if (lines <= 0) {
+        const int times = room_width / width < room_height / height ? room_width / width : room_height / height;
+        lines = height * (times > 1 ? times : 1);
+    }
+    const Rect wanted = frame_size(0, 0, width, height, lines);
+    if (wanted.width <= room_width && wanted.height <= room_height) return wanted;
+    const Rect most = fit_rect(room_width, room_height, width, height);
+    return {0, 0, most.width, most.height};
+}
+
 class Renderer {
 public:
+    static constexpr int kAsFitted = -1;
     virtual ~Renderer() = default;
     virtual const char* name() const = 0;
-    // From now on a frame is exactly width x height pixels and is shown as large as the window allows, in its
-    // aspect with black bars (fit_rect). Without this a frame has the client size of the window.
-    virtual void fit(int, int) {}
+    // From now on a frame is width x height pixels and is shown as large as the window allows, in its aspect with black
+    // bars (fit_rect). Without this a frame has the client size of the window.
+    void fit(int width, int height) {
+        fit_width_ = width;
+        fit_height_ = height;
+    }
+    // A fitted frame is drawn `lines` pixels high in the same aspect, pictures stretched to match: see frame_size().
+    // kAsFitted (the start) keeps the size of fit().
+    void resolution(int lines) { lines_ = lines; }
+    int lines() const { return lines_; }
+    // Of the frame, from begin_frame() on.
+    int width() const { return width_; }
+    int height() const { return height_; }
     // Every frame from now on is shown through gamma_ramp(gamma), all of it, as the original's display did it; 1
     // (the start) changes nothing. A captured frame is what is shown.
     virtual void gamma(float) {}
@@ -104,10 +140,23 @@ public:
     virtual void drop_textures() = 0;
     // Convex polygon, textures filtered bilinearly within a level.
     virtual void polygon(const Vertex* vertices, int count, const Surface& surface) = 0;
-    // Puts the picture over the top left of the frame, one pixel to one pixel.
+    // Puts the picture over the top left of the frame, one pixel of it over one pixel of the size given to fit().
     virtual void picture(const Image& image) = 0;
     // Shows the frame; with `capture` also copies it out.
     virtual void end_frame(Image* capture = nullptr) = 0;
+
+protected:
+    void size_frame(int client_width, int client_height, int lines) {
+        const Rect size = frame_size(client_width, client_height, fit_width_, fit_height_, lines);
+        width_ = size.width;
+        height_ = size.height;
+    }
+    // Pictures are drawn that much larger.
+    float scale_x() const { return fit_width_ ? static_cast<float>(width_) / static_cast<float>(fit_width_) : 1.0f; }
+    float scale_y() const { return fit_height_ ? static_cast<float>(height_) / static_cast<float>(fit_height_) : 1.0f; }
+
+    int fit_width_ = 0, fit_height_ = 0;
+    int lines_ = kAsFitted, width_ = 0, height_ = 0;
 };
 
 enum class RendererKind { Auto, D3d9, Gdi };

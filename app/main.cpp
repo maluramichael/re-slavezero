@@ -1,6 +1,6 @@
 // slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic] [-background]
 //               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
-//               [-skipintro]
+//               [-skipintro] [-res <width>x<height>]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
 // the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front), right
@@ -16,6 +16,10 @@
 // the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
 // Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls) keeps its settings in
 // slavezero.ini next to the program, which is read after szOptions.ini.
+// The picture is 4:3, shown with black bars where the window is not. "Resolution" on the video page says how large it
+// is drawn: a fixed size, which the window then takes if the screen has room, or "auto" (default): as large as it is
+// shown, in a window of the largest whole multiple of 640x480 that fits. -res gives the window that size for one start
+// and the picture what fits into it (also off screen, for pictures with -shot).
 // A new game starts with the intro m00_intro when the option "Skip Movies" is off (it is on unless turned off;
 // -skipintro turns it on); fire or Esc skip the intro.
 #include <windows.h>
@@ -79,7 +83,8 @@ struct Options {
     std::string level;
     bool modern = true;  // -controls
     bool modern_forced = false;
-    bool skip_intro = false;  // -skipintro
+    bool skip_intro = false;    // -skipintro
+    int width = 0, height = 0;  // -res
     View view;
     bool placed = false;   // by -camera
     float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
@@ -114,6 +119,10 @@ Options parse(int argc, wchar_t** argv) {
             if (kind != L"modern" && kind != L"classic") throw std::runtime_error("-controls needs modern or classic");
             options.modern = kind == L"modern";
             options.modern_forced = true;
+        } else if (arg == L"-res" && i + 1 < argc) {
+            if (swscanf_s(argv[++i], L"%dx%d", &options.width, &options.height) != 2 || options.width < 1 ||
+                options.height < 1)
+                throw std::runtime_error("-res needs <width>x<height>");
         } else if (arg == L"-skipintro") {
             options.skip_intro = true;
         } else if (arg == L"-background") {
@@ -169,7 +178,7 @@ bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera
                 sz::Image* capture) {
     if (!renderer.begin_frame(0)) return false;
     // A picture taken for a file shows the animations at their start, so that it can be repeated.
-    if (scene) scene->draw(renderer, camera, sz::Menu::kWidth, sz::Menu::kHeight, capture ? 0 : GetTickCount() * 0.001);
+    if (scene) scene->draw(renderer, camera, renderer.width(), renderer.height(), capture ? 0 : GetTickCount() * 0.001);
     if (over) renderer.picture(*over);
     renderer.end_frame(capture);
     return true;
@@ -255,14 +264,35 @@ sz::Controls read_controls(const std::string& game, const Options& options) {
     return sz::Controls(text, options.modern_forced ? options.modern : sz::Settings::read(text).modern);
 }
 
+// The window for a chosen resolution, see window_size(). Off screen it keeps its size.
+void size_window(sz::Window& window, int lines) {
+    if (sz::background_mode()) return;
+    int width = 0, height = 0;
+    window.room(width, height);
+    const sz::Rect size = sz::window_size(width, height, sz::Menu::kWidth, sz::Menu::kHeight, lines);
+    window.resize(size.width, size.height);
+}
+
+// The lines of the picture that fits into the window of -res.
+int res_lines(const Options& options) {
+    return sz::fit_rect(options.width, options.height, sz::Menu::kWidth, sz::Menu::kHeight).height;
+}
+
 // Keeps what the options menu changed and puts it to work; true: something changed. `sounds` is what plays now.
-bool settings_changed(sz::Menu& menu, sz::Window& window, sz::Audio& audio, sz::Soundscape* sounds) {
+bool settings_changed(sz::Menu& menu, sz::Window& window, sz::Renderer& renderer, sz::Audio& audio,
+                      sz::Soundscape* sounds) {
     if (!menu.take_changed()) return false;
     const sz::Settings& now = menu.settings();
     if (!now.save(settings_path())) re::log_line("cannot write %s", settings_path().c_str());
     audio.apply(now);
     if (sounds) sounds->levels();
+    const bool left_fullscreen = window.fullscreen() && !now.fullscreen;
     window.set_fullscreen(now.fullscreen);
+    // Only when it changed (or the window comes back from fullscreen): one the player has sized keeps its size.
+    if (now.resolution != renderer.lines() || (left_fullscreen && now.resolution)) {
+        renderer.resolution(now.resolution);
+        size_window(window, now.resolution);
+    }
     re::log_line("options changed");
     return true;
 }
@@ -630,7 +660,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                 sz::Menu& menu = *session.menu;
                 steer(menu, input);
                 // First person is read when a mission starts, the rest counts from now on.
-                if (settings_changed(menu, window, audio, &soundscape)) controls = read_controls(game, options);
+                if (settings_changed(menu, window, renderer, audio, &soundscape))
+                    controls = read_controls(game, options);
                 report(menu, reported);
                 if (menu.quit()) return go({});
                 switch (menu.take_pick()) {
@@ -754,13 +785,21 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
     }
 }
 
-// The window's renderer: 640x480 pictures through the game's Gamma setting.
+// The window's renderer: 4:3 pictures laid out in 640x480, at the chosen resolution and through the Gamma setting.
 std::unique_ptr<sz::Renderer> open_renderer(sz::Window& window, const Options& options, const std::string& game) {
     auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
     renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
     window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
-    renderer->gamma(sz::Settings::load(game, settings_path()).gamma);
+    const sz::Settings settings = sz::Settings::load(game, settings_path());
+    renderer->gamma(settings.gamma);
+    if (options.height) {
+        window.resize(options.width, options.height);
+        renderer->resolution(res_lines(options));
+    } else {
+        renderer->resolution(settings.resolution);
+        size_window(window, settings.resolution);
+    }
     return renderer;
 }
 
@@ -799,6 +838,7 @@ int run(const Options& options) {
     sz::Settings settings = sz::Settings::load(game, settings_path());
     if (options.modern_forced) settings.modern = options.modern;
     if (options.skip_intro) settings.skip_movies = true;
+    if (options.height) settings.resolution = res_lines(options);
     menu.set_settings(settings);
     // Behind the menu stands the start level, seen from the camera object the game puts there.
     sz::Scene scene(game, "m00_startup", "r_startup_menu");
@@ -826,7 +866,7 @@ int run(const Options& options) {
     while (!menu.quit() && window.pump()) {
         for (const sz::Input& input : window.take_input()) {
             steer(menu, input);
-            settings_changed(menu, window, audio, behind.get());
+            settings_changed(menu, window, *renderer, audio, behind.get());
             report(menu, last);
         }
         const sz::Pick pick = menu.take_pick();

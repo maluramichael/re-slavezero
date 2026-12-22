@@ -84,23 +84,56 @@ void raster(const float (&px)[3], const float (&py)[3], int width, int height, c
     }
 }
 
+// The picture sx by sy times as large, as Direct3D 9 stretches a texture: bilinear, edges clamped, every channel on
+// its own.
+Image stretched(const Image& from, float sx, float sy) {
+    Image out;
+    out.width = static_cast<int>(std::ceil(static_cast<float>(from.width) * sx - 0.5f));
+    out.height = static_cast<int>(std::ceil(static_cast<float>(from.height) * sy - 0.5f));
+    out.pixels.resize(static_cast<size_t>(out.width) * out.height);
+    // The two texels around the centre of pixel `at`, and the weight of the second in 256ths.
+    const auto around = [](int at, float scale, int size, int& first, int& second) {
+        const float texel = (static_cast<float>(at) + 0.5f) / scale - 0.5f;
+        const float inside = std::max(0.0f, std::min(static_cast<float>(size - 1), texel));
+        first = static_cast<int>(inside);
+        second = std::min(first + 1, size - 1);
+        return static_cast<uint32_t>((inside - static_cast<float>(first)) * 256.0f);
+    };
+    // Two channels at a time: each lands in the upper byte of its 16 bits.
+    const auto mix = [](uint32_t a, uint32_t b, uint32_t weight) {
+        const uint32_t even = ((a & 0xFF00FF) * (256 - weight) + (b & 0xFF00FF) * weight + 0x800080) >> 8;
+        const uint32_t odd = (a >> 8 & 0xFF00FF) * (256 - weight) + (b >> 8 & 0xFF00FF) * weight + 0x800080;
+        return (even & 0xFF00FF) | (odd & 0xFF00FF00);
+    };
+    for (int row = 0; row < out.height; ++row) {
+        int top, bottom;
+        const uint32_t down = around(row, sy, from.height, top, bottom);
+        const uint32_t* upper = &from.pixels[static_cast<size_t>(top) * from.width];
+        const uint32_t* lower = &from.pixels[static_cast<size_t>(bottom) * from.width];
+        for (int col = 0; col < out.width; ++col) {
+            int left, right;
+            const uint32_t along = around(col, sx, from.width, left, right);
+            out.pixels[static_cast<size_t>(row) * out.width + col] =
+                mix(mix(upper[left], upper[right], along), mix(lower[left], lower[right], along), down);
+        }
+    }
+    return out;
+}
+
 class SoftRenderer : public Renderer {
 public:
     explicit SoftRenderer(HWND window) : window_(window) {}
 
     const char* name() const override { return "gdi"; }
 
-    void fit(int width, int height) override {
-        fit_width_ = width;
-        fit_height_ = height;
-    }
-
     bool begin_frame(uint32_t clear) override {
         RECT client = {};
         GetClientRect(window_, &client);
         if (client.right <= 0 || client.bottom <= 0) return false;
-        frame_.width = fit_width_ ? fit_width_ : client.right;
-        frame_.height = fit_height_ ? fit_height_ : client.bottom;
+        // ponytail: following the window would cost a multiple of the CPU time; only a chosen height is drawn larger.
+        size_frame(client.right, client.bottom, lines_ == 0 ? kAsFitted : lines_);
+        frame_.width = width_;
+        frame_.height = height_;
         frame_.pixels.assign(static_cast<size_t>(frame_.width) * frame_.height, clear);
         depth_.assign(frame_.pixels.size(), 0.0f);
         return true;
@@ -130,6 +163,16 @@ public:
     }
 
     void picture(const Image& image) override {
+        if (scale_x() == 1.0f && scale_y() == 1.0f) return compose(image);
+        compose(stretched(image, scale_x(), scale_y()));
+    }
+
+    void gamma(float value) override {
+        ramp_on_ = value != 1.0f;
+        ramp_ = gamma_ramp(value);
+    }
+
+    void compose(const Image& image) {
         const int columns = std::min(image.width, frame_.width), rows = std::min(image.height, frame_.height);
         for (int row = 0; row < rows; ++row) {
             const uint32_t* from = &image.pixels[static_cast<size_t>(row) * image.width];
@@ -147,11 +190,6 @@ public:
                 to[col] = color;
             }
         }
-    }
-
-    void gamma(float value) override {
-        ramp_on_ = value != 1.0f;
-        ramp_ = gamma_ramp(value);
     }
 
     void end_frame(Image* capture) override {
@@ -282,7 +320,6 @@ private:
     std::array<uint8_t, 256> ramp_ = {};
     bool ramp_on_ = false;
     std::vector<float> depth_;
-    int fit_width_ = 0, fit_height_ = 0;
     std::vector<std::vector<Pixels>> textures_;  // the levels of each, the largest first
 };
 

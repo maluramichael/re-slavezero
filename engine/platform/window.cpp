@@ -55,6 +55,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             FillRect(reinterpret_cast<HDC>(wparam), &area, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
             return 1;
         }
+        case WM_GETMINMAXINFO:
+            // Larger than the screen is allowed: pictures of higher resolutions (-res) in background mode.
+            reinterpret_cast<MINMAXINFO*>(lparam)->ptMaxTrackSize = {16384, 16384};
+            return 0;
         case WM_CLOSE:
             // Remembered on the window itself: a WM_QUIT would also end the next window of the same thread.
             ShowWindow(window, SW_HIDE);
@@ -110,6 +114,34 @@ Window::~Window() {
     RemovePropW(handle_, kOwnPointer);
     RemovePropW(handle_, kClosed);
     DestroyWindow(handle_);
+}
+
+void Window::room(int& width, int& height) const {
+    MONITORINFO monitor = {sizeof monitor};
+    GetMonitorInfoW(MonitorFromWindow(handle_, MONITOR_DEFAULTTONEAREST), &monitor);
+    RECT frame = {};
+    AdjustWindowRect(&frame, WS_OVERLAPPEDWINDOW, FALSE);
+    width = (monitor.rcWork.right - monitor.rcWork.left) - (frame.right - frame.left);
+    height = (monitor.rcWork.bottom - monitor.rcWork.top) - (frame.bottom - frame.top);
+}
+
+void Window::resize(int width, int height) {
+    if (fullscreen_) return;
+    RECT outer = {0, 0, width, height};
+    AdjustWindowRect(&outer, WS_OVERLAPPEDWINDOW, FALSE);
+    const int w = outer.right - outer.left, h = outer.bottom - outer.top;
+    UINT flags = SWP_NOZORDER | SWP_NOACTIVATE;
+    int x = 0, y = 0;
+    if (background_mode()) {
+        flags |= SWP_NOMOVE;
+    } else {
+        if (IsZoomed(handle_)) ShowWindow(handle_, SW_RESTORE);
+        MONITORINFO monitor = {sizeof monitor};
+        GetMonitorInfoW(MonitorFromWindow(handle_, MONITOR_DEFAULTTONEAREST), &monitor);
+        x = (monitor.rcWork.left + monitor.rcWork.right - w) / 2;
+        y = (monitor.rcWork.top + monitor.rcWork.bottom - h) / 2;
+    }
+    SetWindowPos(handle_, nullptr, x, y, w, h, flags);
 }
 
 void Window::set_fullscreen(bool on) {

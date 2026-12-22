@@ -97,7 +97,7 @@ bool logged(const std::string& line, int times = 1) {
     };
     const ULONGLONG begin = GetTickCount();
     while (!found()) {
-        if (GetTickCount() - begin > 30000) return false;
+        if (GetTickCount() - begin > 90000) return false;  // AddressSanitizer is slow
         Sleep(20);
     }
     return true;
@@ -110,6 +110,16 @@ RE_TEST(app_background_window_stays_invisible) {
     check(window.pump(), "window open");
     check(MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONULL) == nullptr, "window on no screen");
     check(!in_foreground(GetCurrentProcessId()), "not in the foreground");
+    int room_width = 0, room_height = 0;
+    window.room(room_width, room_height);
+    check(room_width >= 640 && room_height >= 480, "room on the screen");
+    // Also larger than any screen (-res).
+    window.resize(3200, 2400);
+    RECT area = {};
+    GetClientRect(window.handle(), &area);
+    check(area.right == 3200 && area.bottom == 2400,
+          "resized: " + std::to_string(area.right) + "x" + std::to_string(area.bottom));
+    check(MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONULL) == nullptr, "still on no screen");
     PostMessageW(window.handle(), WM_CLOSE, 0, 0);
     check(!window.pump(), "closing ends the loop");
 }
@@ -145,6 +155,21 @@ RE_TEST_DATA(app_level_shot) {
     check(code == 0, "exit code " + std::to_string(code));
     check(foreground == 0, "never in the foreground");
     check(content(shot).size() == 54 + 640 * 480 * 4, "640x480 picture");
+}
+
+// -res draws the picture larger, off screen as well.
+RE_TEST_DATA(app_level_shot_higher_resolution) {
+    const std::string shot = exe_dir() + "shot-level-res.bmp";
+    for (const char* renderer : {"d3d9", "gdi"}) {
+        DeleteFileA(shot.c_str());
+        int foreground = 0;
+        const DWORD code =
+            run_game("-data \"" + game_dir + "\" -renderer " + renderer + " -res 1600x1200 -level m01_a " +
+                         "-camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"",
+                     foreground);
+        check(code == 0, std::string(renderer) + ": exit code " + std::to_string(code));
+        check(content(shot).size() == 54 + 1600 * 1200 * 4, std::string(renderer) + ": 1600x1200 picture");
+    }
 }
 
 // W moves the free camera forward, here along +y; Enter logs where it is.

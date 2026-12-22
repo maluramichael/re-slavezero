@@ -82,11 +82,6 @@ public:
 
     const char* name() const override { return "d3d9"; }
 
-    void fit(int width, int height) override {
-        fit_width_ = width;
-        fit_height_ = height;
-    }
-
     void gamma(float value) override {
         ramp_.reset();
         if (value == 1.0f) return;
@@ -110,8 +105,9 @@ public:
         if (client.right <= 0 || client.bottom <= 0) return false;
         const HRESULT state = device_->TestCooperativeLevel();
         if (state == D3DERR_DEVICELOST) return false;
-        // A fitted frame keeps its size however large the window is; Present stretches it (COPY allows a target).
-        const UINT width = fit_width_ ? fit_width_ : client.right, height = fit_height_ ? fit_height_ : client.bottom;
+        // A fitted frame has its own size however large the window is; Present stretches it (COPY allows a target).
+        size_frame(client.right, client.bottom, lines_);
+        const UINT width = width_, height = height_;
         const D3DSWAPEFFECT effect = fit_width_ ? D3DSWAPEFFECT_COPY : D3DSWAPEFFECT_DISCARD;
         if (state == D3DERR_DEVICENOTRESET || width != parameters_.BackBufferWidth ||
             height != parameters_.BackBufferHeight || effect != parameters_.SwapEffect) {
@@ -210,16 +206,23 @@ public:
         }
         if (!overlay_) return;
         fill(overlay_.get(), 0, image.width, image.height, image.pixels.data(), image.width);
-        const float w = static_cast<float>(image.width), h = static_cast<float>(image.height);
-        const float u = w / static_cast<float>(width), v = h / static_cast<float>(height);
+        const bool stretched = scale_x() != 1.0f || scale_y() != 1.0f;
+        if (stretched) pad(overlay_.get(), image.width, image.height);
+        const float w = static_cast<float>(image.width) * scale_x(), h = static_cast<float>(image.height) * scale_y();
+        const float u = static_cast<float>(image.width) / static_cast<float>(width);
+        const float v = static_cast<float>(image.height) / static_cast<float>(height);
         const Point points[4] = {{-0.5f, -0.5f, 0, 1, 0xFFFFFFFF, 0, 0, 0, 0},
                                  {w - 0.5f, -0.5f, 0, 1, 0xFFFFFFFF, u, 0, 0, 0},
                                  {w - 0.5f, h - 0.5f, 0, 1, 0xFFFFFFFF, u, v, 0, 0},
                                  {-0.5f, h - 0.5f, 0, 1, 0xFFFFFFFF, 0, v, 0, 0}};
-        state(overlay_.get(), nullptr, Blend::Alpha, Depth::Off, D3DTEXF_POINT);
+        state(overlay_.get(), nullptr, Blend::Alpha, Depth::Off, stretched ? D3DTEXF_LINEAR : D3DTEXF_POINT);
         device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
         device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
         device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+        device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
     }
 
     void end_frame(Image* capture) override {
@@ -262,6 +265,22 @@ private:
             std::memcpy(static_cast<uint8_t*>(locked.pBits) + row * locked.Pitch,
                         pixels + static_cast<size_t>(row) * (stride ? stride : width), static_cast<size_t>(width) * 4);
         to->UnlockRect(level);
+    }
+
+    // The texels right of and below a picture in a larger texture repeat its edge: bilinear filtering reaches them.
+    static void pad(IDirect3DTexture9* to, int width, int height) {
+        D3DSURFACE_DESC desc = {};
+        D3DLOCKED_RECT locked = {};
+        if (FAILED(to->GetLevelDesc(0, &desc)) || FAILED(to->LockRect(0, &locked, nullptr, 0))) return;
+        const auto row = [&](int y) {
+            return reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(locked.pBits) + y * locked.Pitch);
+        };
+        const bool wider = static_cast<UINT>(width) < desc.Width;
+        if (wider)
+            for (int y = 0; y < height; ++y) row(y)[width] = row(y)[width - 1];
+        if (static_cast<UINT>(height) < desc.Height)
+            std::memcpy(row(height), row(height - 1), static_cast<size_t>(width + wider) * 4);
+        to->UnlockRect(0);
     }
 
     void state(IDirect3DTexture9* first, IDirect3DTexture9* light, Blend blend, Depth depth,
@@ -368,7 +387,6 @@ private:
     Com<IDirect3DTexture9> ramp_, copy_;  // gamma(): the table, and the frame on its way through it
     Com<IDirect3DPixelShader9> gamma_shader_;
     int overlay_width_ = 0, overlay_height_ = 0;
-    int fit_width_ = 0, fit_height_ = 0;
 };
 
 }  // namespace

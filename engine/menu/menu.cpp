@@ -16,6 +16,8 @@ namespace {
 
 // The camera looks along +x at 90 degrees: 32 pixels per unit at the distance of the entries.
 constexpr float kPixelsPerUnit = 32.0f;
+// The heights the video page offers, 4:3 each; 0: as large as the picture is shown.
+constexpr int kLines[] = {0, 480, 600, 768, 960, 1200, 1440};
 constexpr float kMiddleX = Menu::kWidth / 2.0f, kMiddleY = Menu::kHeight / 2.0f;
 // Screen pixels per texel of an entry.
 constexpr float kEntryX = 0.625f, kEntryY = 0.625f * 4 / 3;
@@ -144,6 +146,7 @@ Menu::Menu(const std::string& game) {
                   {"SFX Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true}});
     page(video_,
          {{"Fullscreen", "fullscreen", "show the game over the whole screen, without a frame", kSwitch, 0, 1, 1, true},
+          {"Resolution", nullptr, nullptr, kSwitch, 0, 1, 1, true},
           {"Skip Movies", "skip movies", "a new game starts in the first mission, without the intro", kSwitch, 0, 1, 1,
            true}});
     page(controls_, {{"Mouse Speed", nullptr, nullptr, kSlide, 0.25f, 3, 0.25f, false},
@@ -474,7 +477,19 @@ const bool* Menu::flag_at(const Entry& entry) const {
 // A switch turns over; a number goes one step, past its end it starts again (`wrap`, a key press) or stops.
 void Menu::change(int by, bool wrap) {
     const Entry& entry = entries()[selected_];
-    if (bool* flag = flag_of(entry)) {
+    if (entry.label == "Resolution") {
+        // The next height above or below the one in force, which may be none of the list's (-res).
+        const int now = settings_.resolution;
+        int next = now;
+        if (by > 0) {
+            const int* above = std::upper_bound(std::begin(kLines), std::end(kLines), now);
+            next = above != std::end(kLines) ? *above : wrap ? kLines[0] : now;
+        } else {
+            const int* below = std::lower_bound(std::begin(kLines), std::end(kLines), now);
+            if (below != std::begin(kLines)) next = below[-1];
+        }
+        settings_.resolution = next;
+    } else if (bool* flag = flag_of(entry)) {
         *flag = !*flag;
     } else if (float* number = number_of(entry)) {
         float next = std::round((*number + static_cast<float>(by) * entry.step) / entry.step) * entry.step;
@@ -495,6 +510,10 @@ bool Menu::take_changed() {
 std::string Menu::value_text(const Entry& entry) const {
     if (const bool* flag = flag_at(entry)) return *flag ? "on" : "off";
     char out[16] = {};
+    if (entry.label == "Resolution") {
+        if (settings_.resolution == 0) return "auto";
+        std::snprintf(out, sizeof out, "%dx%d", settings_.resolution * kWidth / kHeight, settings_.resolution);
+    }
     if (const float* number = number_at(entry)) {
         if (entry.percent)
             std::snprintf(out, sizeof out, "%d%%", static_cast<int>(std::lround(*number * 100)));

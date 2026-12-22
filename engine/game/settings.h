@@ -15,6 +15,8 @@ struct Settings {
     bool invert_mouse = false, first_person = false, modern = true;
     // [Video], the engine's own: a borderless window over the whole screen.
     bool fullscreen = false;
+    // [Video] "Resolution", the engine's own: the lines of the 4:3 frame the game draws, 0: as large as it is shown.
+    int resolution = 0;
     // [Video] "Gamma", the original's: see Renderer::gamma(). The options menu has no slider for it yet.
     float gamma = 1.866667f;
     bool skip_movies = true;
