@@ -1,12 +1,12 @@
 #include "game/savegame.h"
 
-#include <windows.h>
-
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
+
+#include "platform/system.h"
 
 namespace sz {
 namespace {
@@ -20,10 +20,6 @@ std::string slot_path(const std::string& folder, int number) {
     char name[32];
     std::snprintf(name, sizeof(name), "savegame%02d.sav", number);
     return folder + name;
-}
-
-bool exists(const std::string& path) {
-    return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
 // The order is the file's: only ever add at the end.
@@ -73,7 +69,7 @@ bool Save::write(const std::string& path) const {
         out.flush();
         if (!out) return false;
     }
-    return MoveFileExA(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    return replace_file(fresh, path);
 }
 
 bool Save::read(const std::string& path) {
@@ -104,30 +100,27 @@ bool Save::read(const std::string& path) {
 std::vector<std::string> saved_slots(const std::string& folder) {
     std::vector<std::string> out;
     for (int i = 1; i <= kMostSlots; ++i)
-        if (exists(slot_path(folder, i))) out.push_back(slot_path(folder, i));
+        if (file_exists(slot_path(folder, i))) out.push_back(slot_path(folder, i));
     return out;
 }
 
 std::string free_slot(const std::string& folder) {
     for (int i = 1; i <= kMostSlots; ++i)
-        if (!exists(slot_path(folder, i))) return slot_path(folder, i);
+        if (!file_exists(slot_path(folder, i))) return slot_path(folder, i);
     return {};
 }
 
 std::string save_title(const std::string& path, const std::map<std::string, std::string>& levels) {
     // ponytail: reads the whole game for its first line, fine for a handful of files.
     Save save;
-    WIN32_FILE_ATTRIBUTE_DATA file = {};
-    SYSTEMTIME utc = {}, at = {};
-    if (!save.read(path) || !GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &file) ||
-        !FileTimeToSystemTime(&file.ftLastWriteTime, &utc) || !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &at))
-        return {};
+    std::tm at = {};
+    if (!save.read(path) || !modified_at(path, at)) return {};
     std::string name = save.level();
     for (const auto& level : levels)
-        if (_stricmp(level.first.c_str(), name.c_str()) == 0) name = level.second;
+        if (lower(level.first) == lower(name)) name = level.second;
     char when[32];
-    std::snprintf(when, sizeof(when), " %d/%d/%d %d:%02d.%02d%s", at.wMonth, at.wDay, at.wYear % 100,
-                  (at.wHour + 11) % 12 + 1, at.wMinute, at.wSecond, at.wHour < 12 ? "AM" : "PM");
+    std::snprintf(when, sizeof(when), " %d/%d/%d %d:%02d.%02d%s", at.tm_mon + 1, at.tm_mday,
+                  at.tm_year % 100, (at.tm_hour + 11) % 12 + 1, at.tm_min, at.tm_sec, at.tm_hour < 12 ? "AM" : "PM");
     return name + when;
 }
 

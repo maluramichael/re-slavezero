@@ -1,5 +1,5 @@
 // One drawing interface, two implementations that produce the same pixels: Direct3D 9 and a software rasterizer
-// shown with GDI.
+// shown with GDI (on macOS with SDL2, the only one there).
 #pragma once
 #include <array>
 #include <cmath>

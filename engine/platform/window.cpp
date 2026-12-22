@@ -3,10 +3,10 @@
 #include <windows.h>
 #include <windowsx.h>
 
-#include <cmath>
 #include <stdexcept>
 
 #include "gfx/renderer.h"
+#include "platform/bmp.h"
 #include "re/background.h"
 
 namespace sz {
@@ -71,8 +71,31 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 
 }  // namespace
 
-bool background_mode() {
-    return re::background_mode("SLAVEZERO_BACKGROUND");
+void client_size(HWND__* window, int& width, int& height) {
+    RECT client = {};
+    GetClientRect(window, &client);
+    width = client.right;
+    height = client.bottom;
+}
+
+void show_pixels(HWND__* window, const Image& frame, const Rect& to) {
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = frame.width;
+    info.bmiHeader.biHeight = -frame.height;  // top-down
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    HDC dc = GetDC(window);
+    if (to.width != frame.width || to.height != frame.height) {
+        SetStretchBltMode(dc, HALFTONE);
+        StretchDIBits(dc, to.x, to.y, to.width, to.height, 0, 0, frame.width, frame.height, frame.pixels.data(), &info,
+                      DIB_RGB_COLORS, SRCCOPY);
+    } else {
+        SetDIBitsToDevice(dc, to.x, to.y, frame.width, frame.height, 0, 0, 0, frame.height, frame.pixels.data(), &info,
+                          DIB_RGB_COLORS);
+    }
+    ReleaseDC(window, dc);
 }
 
 Window::Window(const wchar_t* title, int width, int height) {
@@ -174,26 +197,8 @@ bool Window::pump() {
     return !GetPropW(handle_, kClosed);
 }
 
-std::vector<Input> Window::take_input() {
-    std::vector<Input> out;
-    out.swap(input_);
-    if (fit_width_) {
-        // Pointer positions are in the fitted frame, not in the window.
-        RECT area = {};
-        GetClientRect(handle_, &area);
-        const Rect to = fit_rect(area.right, area.bottom, fit_width_, fit_height_);
-        // The centre of the window pixel says which frame pixel is shown there; in the bars it is outside the frame.
-        const auto in_frame = [](int at, int size, int shown) {
-            return static_cast<int>(std::floor((at + 0.5) * size / shown));
-        };
-        if (to.width > 0 && to.height > 0)
-            for (Input& input : out)
-                if (input.kind == Input::Kind::Move || input.kind == Input::Kind::Click) {
-                    input.x = in_frame(input.x - to.x, fit_width_, to.width);
-                    input.y = in_frame(input.y - to.y, fit_height_, to.height);
-                }
-    }
-    return out;
+bool Window::fullscreen() const {
+    return fullscreen_;
 }
 
 void Window::hide_cursor() {
@@ -217,6 +222,36 @@ void Window::mouse_delta(int& dx, int& dy) {
         dy = now.y - middle.y;
     }
     centred_ = SetCursorPos(middle.x, middle.y) != 0;
+}
+
+bool window_picture(HWND__* window, const std::wstring& path) {
+    RECT area = {};
+    GetWindowRect(window, &area);
+    const int width = area.right - area.left, height = area.bottom - area.top;
+    const HDC screen = GetDC(nullptr);
+    const HDC context = CreateCompatibleDC(screen);
+    BITMAPINFO info = {};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    void* bits = nullptr;
+    const HBITMAP bitmap = CreateDIBSection(context, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    bool written = false;
+    if (bitmap) {
+        const HGDIOBJ old = SelectObject(context, bitmap);
+        // 2: PW_RENDERFULLCONTENT, for the themed controls of Windows 8.1 and later; older ones ignore it.
+        if (PrintWindow(window, context, 2) || PrintWindow(window, context, 0)) {
+            GdiFlush();
+            written = write_bmp(path, width, height, static_cast<const uint32_t*>(bits));
+        }
+        SelectObject(context, old);
+        DeleteObject(bitmap);
+    }
+    DeleteDC(context);
+    ReleaseDC(nullptr, screen);
+    return written;
 }
 
 }  // namespace sz

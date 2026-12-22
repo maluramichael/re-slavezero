@@ -1,6 +1,4 @@
 // The files of the main menu, the way through its screens and its pictures against the original.
-#include <windows.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -14,6 +12,7 @@
 #include "assets/menu_data.h"
 #include "game/controls.h"
 #include "menu/menu.h"
+#include "platform/keys.h"
 #include "re/test.h"
 
 using re::test::check;

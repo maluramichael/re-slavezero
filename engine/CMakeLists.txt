@@ -28,14 +28,22 @@ add_library(slavezero_engine STATIC
   game/ztitan.cpp
   game/ztrigger.cpp
   gfx/canvas.cpp
-  gfx/d3d9_renderer.cpp
   gfx/renderer.cpp
   gfx/soft_renderer.cpp
   menu/menu.cpp
   platform/bmp.cpp
-  platform/speaker.cpp
-  platform/window.cpp
+  platform/input.cpp
   scene/scene.cpp)
 target_include_directories(slavezero_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_options(slavezero_engine PRIVATE /W4 /WX)
-target_link_libraries(slavezero_engine PUBLIC anvil::core PRIVATE zinflate user32 gdi32 winmm)
+target_compile_options(slavezero_engine PRIVATE ${SLAVEZERO_WARNINGS})
+target_link_libraries(slavezero_engine PUBLIC anvil::core PRIVATE zinflate)
+# One implementation of window, sound and system for each platform.
+if(APPLE)
+  target_sources(slavezero_engine PRIVATE gfx/d3d9_none.cpp platform/speaker_sdl.cpp platform/system_posix.cpp
+    platform/window_sdl.cpp)
+  target_link_libraries(slavezero_engine PUBLIC anvil::sdl)
+else()
+  target_sources(slavezero_engine PRIVATE gfx/d3d9_renderer.cpp platform/speaker.cpp platform/system.cpp
+    platform/window.cpp)
+  target_link_libraries(slavezero_engine PRIVATE user32 gdi32 winmm)
+endif()

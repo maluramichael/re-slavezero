@@ -1,5 +1,3 @@
-#include <windows.h>
-
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -8,7 +6,9 @@
 #include <vector>
 
 #include "assets/chunks.h"
+#include "assets/level.h"
 #include "assets/zip.h"
+#include "platform.h"
 #include "re/test.h"
 
 using re::test::check;
@@ -37,9 +37,7 @@ const uint8_t kZip[] = {
 };
 
 std::string temp_file(const std::vector<uint8_t>& content) {
-    char dir[MAX_PATH] = {};
-    GetTempPathA(MAX_PATH, dir);  // the test frame points it next to the exe
-    const std::string path = std::string(dir) + "slavezero_test.zip";
+    const std::string path = temp_dir() + "slavezero_test.zip";
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(content.data()), static_cast<std::streamsize>(content.size()));
     return path;
@@ -62,22 +60,15 @@ void read_all(const std::vector<uint8_t>& zip) {
 
 std::vector<std::string> find_zips(const std::string& folder) {
     std::vector<std::string> out;
-    WIN32_FIND_DATAA found;
-    const HANDLE search = FindFirstFileA((folder + "/*.zip").c_str(), &found);
-    if (search == INVALID_HANDLE_VALUE) return out;
-    do {
-        out.push_back(folder + "/" + found.cFileName);
-    } while (FindNextFileA(search, &found));
-    FindClose(search);
-    std::sort(out.begin(), out.end());
+    for (const std::string& name : zips_in(folder)) out.push_back(folder + "/" + name);
     return out;
 }
 
 bool chunked(const std::string& name) {
     const size_t dot = name.find_last_of('.');
     if (dot == std::string::npos) return false;
-    const char* suffix = name.c_str() + dot;
-    return lstrcmpiA(suffix, ".con") == 0 || lstrcmpiA(suffix, ".reg") == 0 || lstrcmpiA(suffix, ".bp") == 0;
+    const std::string suffix = sz::lower(name.substr(dot));
+    return suffix == ".con" || suffix == ".reg" || suffix == ".bp";
 }
 
 }  // namespace

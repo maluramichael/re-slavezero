@@ -1,10 +1,14 @@
-// The game window. In background mode it sits off all screens and never takes the focus.
+// The game window: window.cpp (Win32), window_sdl.cpp (SDL2). In background mode nobody sees it and it never takes the
+// focus.
 #pragma once
 #include <vector>
 
-struct HWND__;  // NOLINT(bugprone-reserved-identifier): the type behind HWND
+struct HWND__;  // NOLINT(bugprone-reserved-identifier): the type behind HWND; window_sdl.cpp has its own
 
 namespace sz {
+
+struct Image;
+struct Rect;
 
 // SLAVEZERO_BACKGROUND is set (any value but empty and "0"): tests and screenshots while somebody uses the machine.
 bool background_mode();
@@ -44,7 +48,7 @@ public:
     void resize(int width, int height);
     // A borderless window over the whole screen it is on, or back to what it was. Does nothing in background mode.
     void set_fullscreen(bool on);
-    bool fullscreen() const { return fullscreen_; }
+    bool fullscreen() const;
     // The game draws its own pointer.
     void hide_cursor();
     // How far the mouse moved since the last call, in counts; it is put back to the middle each time, so it never
@@ -59,5 +63,9 @@ private:
     long placement_[4] = {};  // the window's rectangle before fullscreen
     bool centred_ = false;    // the pointer was put to the middle by mouse_delta
 };
+
+// For renderers that draw in memory. The client area in pixels, and a frame shown over the part `to` of it.
+void client_size(HWND__* window, int& width, int& height);
+void show_pixels(HWND__* window, const Image& frame, const Rect& to);
 
 }  // namespace sz

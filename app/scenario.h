@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <string>
 
+#include "platform/system.h"
+
 namespace sz {
 
 struct Scenario {
@@ -24,7 +26,7 @@ struct Scenario {
     int mouse_x = 320, mouse_y = 240;
 
     explicit Scenario(const std::wstring& path) {
-        std::ifstream file(path);
+        std::ifstream file(stream_name(path));
         for (std::string line; std::getline(file, line);) {
             std::istringstream words(line);
             std::string first;

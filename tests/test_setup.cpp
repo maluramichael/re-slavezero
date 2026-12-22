@@ -1,5 +1,7 @@
 // The setup: what it accepts as a game folder, and a whole run of install, start through the launcher and uninstall.
 // Everything goes below setup-test next to the build (/testroot): the user's Start menu and Apps stay as they are.
+#include "platform.h"
+#ifdef _WIN32
 #include <windows.h>
 
 #include <algorithm>
@@ -147,3 +149,7 @@ RE_TEST_DATA(setup_installs_starts_and_uninstalls) {
           "programs, log, shortcut and Apps entry are gone");
     check(exists(program + "slavezero.sav") && exists(program + "slavezero.ini"), "save and settings stay");
 }
+#else
+RE_TEST_WINDOWS(setup_accepts_only_a_game_folder) {}
+RE_TEST_WINDOWS(setup_installs_starts_and_uninstalls) {}
+#endif

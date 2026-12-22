@@ -1,12 +1,11 @@
 #include "game/controls.h"
 
-#include <windows.h>
-
 #include <cctype>
 #include <cstdlib>
 #include <map>
 
 #include "game/settings.h"
+#include "platform/keys.h"
 
 namespace sz {
 namespace {
