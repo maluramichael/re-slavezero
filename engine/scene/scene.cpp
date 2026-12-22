@@ -392,13 +392,14 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
 
 Scene::~Scene() = default;
 
-int Scene::spawn(const std::string& name) {
+int Scene::spawn(const std::string& name, bool stretches) {
     const Model* model = loader_->find(lower(name));
     if (!model) throw std::runtime_error("no model: " + name);
     Actor actor{model, faces_.size(), 0};
     int shadow = -1;
     loader_->add(*model, Matrix{}, Region{}, shadow, false, kActorLight);
     actor.count = faces_.size() - actor.first;
+    actor.stretches = stretches;
     actors_.push_back(actor);
     const int id = static_cast<int>(actors_.size()) - 1;
     hide(id);
@@ -464,8 +465,10 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                                          child.name.find("muzzle") != std::string::npos);
             const auto shot = child.tracks.find(animation);
             if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length) dark = false;
-            // What is held grows and shrinks by the scale keys: the flash of a shot, the flames of the jets.
-            if (!dark && self.carried && shot != child.tracks.end() && !shot->second.scales.empty()) {
+            // What is held grows and shrinks by the scale keys: the flash of a shot, the flames of the jets; so does a
+            // shot in flight: its tracer draws out.
+            if (!dark && (self.carried || self.stretches) && shot != child.tracks.end() &&
+                !shot->second.scales.empty()) {
                 float ticks = time;
                 if (loop && shot->second.length > 0) ticks = std::fmod(ticks, shot->second.length);
                 const Vec3 size = track_scale(shot->second, ticks);

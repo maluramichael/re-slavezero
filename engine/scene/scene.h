@@ -56,7 +56,8 @@ public:
     ~Scene();
 
     // A thing of this template that the game moves, hidden until the first pose(). Before upload(). The id for pose().
-    int spawn(const std::string& model);
+    // `stretches`: its parts grow and shrink by the scale keys of the animation, as what is held does: a shot.
+    int spawn(const std::string& model, bool stretches = false);
     // Puts it into the world, `time` ticks (1/120 s) into one of its animations.
     void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
               const Fade& from = {}, const Overlay& over = {});
@@ -157,6 +158,7 @@ private:
         size_t first, count;                    // in faces_
         std::map<std::string, Held> held = {};  // by the part that carries it
         bool carried = false;                   // is held: no muzzle flashes
+        bool stretches = false;                 // takes the scale keys without being held
         std::vector<std::string> hidden = {};   // parts that are not drawn, with all below them
     };
 

@@ -293,7 +293,7 @@ struct Stage {
             props.push_back(instance.script == "zdestructible" ? scene.spawn(instance.name) : -1);
         }
         for (const std::string& model : sz::Battle::shot_models())
-            for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model));
+            for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
         std::set<std::string> blasts;
         for (const std::string& blast : sz::Battle::effect_models()) blasts.insert(blast);
         for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);
@@ -349,12 +349,14 @@ struct Stage {
         std::map<std::string, size_t> used;
         for (const sz::Shot& shot : battle.shots()) {
             const size_t i = used[shot.model]++;
-            if (i < shots[shot.model].size())
-                scene.pose(
-                    shots[shot.model][i],
-                    sz::standing(shot.position, std::atan2(shot.velocity.y, shot.velocity.x) * 57.29578f,
-                                 std::atan2(shot.velocity.z, std::hypot(shot.velocity.x, shot.velocity.y)) * 57.29578f),
-                    "", 0, true);
+            if (i >= shots[shot.model].size()) continue;
+            // As every object of the original it plays its model's first animation from the start, 4 ticks a step.
+            const sz::Model* model = scene.model(shot.model);
+            scene.pose(
+                shots[shot.model][i],
+                sz::standing(shot.position, std::atan2(shot.velocity.y, shot.velocity.x) * 57.29578f,
+                             std::atan2(shot.velocity.z, std::hypot(shot.velocity.x, shot.velocity.y)) * 57.29578f),
+                model ? model->first_animation : std::string(), static_cast<float>(shot.age * 4), true);
         }
         for (const auto& pool : shots)
             for (size_t i = used[pool.first]; i < pool.second.size(); ++i) scene.hide(pool.second[i]);

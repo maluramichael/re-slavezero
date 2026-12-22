@@ -624,3 +624,31 @@ RE_TEST_CASE_(level_menu_tank_like_original, true, SLAVEZERO_ORACLE) {
     std::printf("  menu tank: %.1f %% like the original\n", share);
     check(share >= 95, "tank: " + std::to_string(share));
 }
+
+// A shot plays its model's first animation, as every object of the original does: "tolength" draws the tracer of the
+// piranha's shot out to three times its length, its head stays. The flat tracer seen from above, far over the level.
+RE_TEST_DATA(level_a_tracer_stretches_to_three_times_its_length) {
+    sz::Scene scene(game_dir, "m01_a");
+    const sz::Model* model = scene.model("w_ironroar_bullet");
+    if (!model) return check(false, "no w_ironroar_bullet");
+    const int shot = scene.spawn("w_ironroar_bullet", true);
+    Recorder empty;
+    scene.upload(empty);
+    sz::Matrix place;
+    place.m[0] = place.m[5] = place.m[10] = place.m[15] = 1;
+    place.m[14] = 100000;
+    const auto width = [&](float ticks) {
+        scene.pose(shot, place, model->first_animation, ticks, true);
+        Recorder recorder = empty;
+        scene.draw(recorder, sz::camera_at({-60, 0, 100300}, 90, -90), 640, 480);
+        float low = 1e9f, high = -1e9f;
+        for (const sz::Vertex& corner : recorder.corners) {
+            low = std::min(low, corner.x);
+            high = std::max(high, corner.x);
+        }
+        return high - low;
+    };
+    const float at_start = width(0), stretched = width(12);
+    check(at_start > 0 && stretched > at_start * 2.3f && stretched < at_start * 3,
+          "width " + std::to_string(at_start) + " then " + std::to_string(stretched));
+}
