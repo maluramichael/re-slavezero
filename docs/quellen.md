@@ -1,6 +1,6 @@
 # Slave Zero: vorhandene Arbeit, die uns beschleunigt
 
-Stand der Recherche: 18.12.2026. Formatangaben fremder Quellen sind nur so weit geprüft, wie `exploration.md` es sagt. Lizenzen per GitHub-API bzw. Repo geprüft, sonst steht "nicht geprüft". Nichts davon heruntergeladen oder ausgeführt außer Textseiten.
+Stand der Recherche: 18.12.2026, Lösungen und Videos 22.12.2026. Formatangaben fremder Quellen sind nur so weit geprüft, wie `exploration.md` es sagt. Lizenzen per GitHub-API bzw. Repo geprüft, sonst steht "nicht geprüft". Nichts davon heruntergeladen oder ausgeführt außer Textseiten.
 
 Nutzungsregel: MIT/BSD/Apache mit Namensnennung nutzbar. GPL/AGPL nur als Wissensquelle. Ohne Lizenz nur lesen.
 
@@ -111,8 +111,27 @@ Quelle: https://www.pcgamingwiki.com/wiki/Slave_Zero (gelesen über die öffentl
 - Ruckeln: `Maximum Texture Usage Per Level` in `szOptions.ini` von etwa 12 MB auf 128 MB (eine Quelle, unbestätigt): https://raodaozao.net/2024/11/25/blog-950/
 - Sprachen: EN, FR, DE, IT, ES (Fan: CZ, PT-BR). Audio: A3D, EAX.
 
+## Lösungen, Tipps und Videos
+
+Ausgewertet in `spielwissen.md` (Missionen, Fehler des Originals, Tipps), dort mit Kürzel je Aussage. Eine zweite vollständige Textlösung gibt es offenbar nicht, auch nicht auf Deutsch.
+
+| Quelle | Umfang | Zustand |
+|---|---|---|
+| http://pscd.ru/codes/sdccodes/ssdccodes/2711-slave-zero-prohozhdenie.html | Dreamcast, russisch, alle Missionen Schritt für Schritt, dazu Tipps | gelesen |
+| https://www.video-games-museum.com/en/faqs/Dreamcast/8708-Slave-Zero.pdf | englisch, M01 bis Anfang M03, Mehrspieler | gelesen |
+| https://strategywiki.org/wiki/Slave_Zero | nur Übersicht und Waffen, keine Missionsseiten | gelesen (Wiki-API) |
+| https://gamefaqs.gamespot.com/dreamcast/198671-slave-zero/faqs/8147 | englisch, laut Liste unvollständig, 9 KB | gesperrt, ungelesen |
+| https://www.mogelpower.de/manuals/Slave_Zero_Manual_Englisch.pdf | PC-Handbuch in fünf Sprachen, mit Hinweisen zur ersten Mission | gelesen (englischer Teil) |
+| https://www.youtube.com/watch?v=knR6zvpDl_0 | PC, ganze Kampagne, 1:44 h, Kapitel je Mission, Einblendungen gut lesbar | in Stichproben gesichtet |
+| https://www.youtube.com/watch?v=XQX61lqeso4 | PC mit Direct3D, schwer, M01 bis M08 | Einblendungen gesichtet |
+| https://www.youtube.com/watch?v=W7PndCbJfks | Dreamcast, italienisch, ganze Kampagne, Zeiten in der Beschreibung | Einblendungen gesichtet |
+| https://www.youtube.com/playlist?list=PLkZ_T5ZOnTkKvreVle7iw-b7WSD2Vew7w | PC, ein Video je Mission | nur Titel |
+| https://www.youtube.com/watch?v=k-YJQzAY300 | Endkampf auf schwer | nur Titel |
+| https://www.youtube.com/watch?v=1-6ZAVmGphQ | Dreamcast, 7 h in 4K, für Bildvergleiche | nur Titel |
+| https://www.youtube.com/watch?v=yhCJYdWYbo4 | PC, 3 h, 720p ohne Kommentar | nur Titel |
+
 ## Speedrun
-- Speedrun-Splits mit Missionsabschnitten: https://splits.io/4dr2
+- Speedrun-Splits mit Missionsabschnitten: https://splits.io/4dr2 (die Schnittstelle der Seite meldete am 22.12.2026 "nicht gefunden")
 
 ## Cheats und Debug (nützlich beim Testen gegen das Original)
 Quellen: https://www.cheathappens.com/2849-PC-Slave_Zero_cheats , https://www.cheatbook.de/files/slavezero.htm
