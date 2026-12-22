@@ -94,6 +94,16 @@ size_t Mixer::voices() const {
     return voices_.size();
 }
 
+size_t Mixer::mixed() const {
+    const std::lock_guard<std::mutex> held(lock_);
+    return mixed_;
+}
+
+size_t Mixer::heard() const {
+    const std::lock_guard<std::mutex> held(lock_);
+    return heard_;
+}
+
 void Mixer::mix(int16_t* out, size_t frames) {
     const std::lock_guard<std::mutex> held(lock_);
     if (paused_) {
@@ -132,6 +142,8 @@ void Mixer::mix(int16_t* out, size_t frames) {
                   voices_.end());
     for (size_t i = 0; i < frames * 2; ++i)
         out[i] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, sum_[i])));
+    mixed_ += frames;
+    for (size_t i = 0; i < frames; ++i) heard_ += out[i * 2] != 0 || out[i * 2 + 1] != 0;
 }
 
 }  // namespace sz

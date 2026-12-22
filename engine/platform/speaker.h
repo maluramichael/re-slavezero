@@ -8,13 +8,14 @@ namespace sz {
 
 class Speaker {
 public:
-    // In background mode, or without a sound card, it stays silent. `mixer` has to outlive it.
+    // In background mode, or without a sound card, nothing is heard, but the mixer is emptied at the card's speed all
+    // the same: sounds end and the log can tell what would have been heard. `mixer` has to outlive it.
     explicit Speaker(Mixer& mixer);
     ~Speaker();
     Speaker(const Speaker&) = delete;
     Speaker& operator=(const Speaker&) = delete;
 
-    bool sounds() const { return device_ != nullptr; }
+    bool sounds() const;
 
 private:
     struct Device;

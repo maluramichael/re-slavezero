@@ -2,6 +2,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -362,8 +363,17 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
     finish(process);
 }
 
+// The seconds with something to hear in the `nth` camera scene the log has reported.
+double scene_sound(int nth) {
+    const std::string log = content(exe_dir() + "slavezero.log"), line = "scene sound: ";
+    size_t at = log.find(line);
+    while (nth-- > 0 && at != std::string::npos) at = log.find(line, at + 1);
+    return at == std::string::npos ? -1 : std::atof(log.c_str() + at + line.size());
+}
+
 // With "Skip movies" off, New Game plays m00_intro first: to its end (the autopilot's unseen seconds pass it at once),
-// or until Esc.
+// or until Esc. Without the autopilot the intro and then the first mission's opening are watched for a few seconds, and
+// the sound of both has to reach the mixer: the path the player takes, not a viewer of its own.
 RE_TEST_DATA(app_new_game_plays_the_intro) {
     const std::string settings = exe_dir() + "slavezero.ini";
     std::ofstream(settings, std::ios::binary) << "Skip Movies=0\r\n";
@@ -379,9 +389,17 @@ RE_TEST_DATA(app_new_game_plays_the_intro) {
         check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
         key(VK_RETURN);
         check(logged("level m00_intro: "), "the intro comes first");
-        if (skipped) key(VK_ESCAPE);
+        if (skipped) {
+            Sleep(4000);
+            key(VK_ESCAPE);
+        }
         check(logged(skipped ? "intro skipped" : "intro over"), "the intro ends");
         check(logged("level m01_a: "), "then the mission");
+        if (skipped) {
+            check(logged("scene sound: ") && scene_sound(0) > 1,
+                  "the intro is heard: " + std::to_string(scene_sound(0)));
+            Sleep(4000);
+        }
         key(VK_ESCAPE);
         check(logged("screen: pause Resume Game"), "Esc opens the menu of the mission");
         key(VK_UP);
@@ -392,6 +410,7 @@ RE_TEST_DATA(app_new_game_plays_the_intro) {
         const DWORD code = finish_game(process, foreground);
         check(code == 0, "exit code " + std::to_string(code));
         check(foreground == 0, "never in the foreground");
+        if (skipped) check(scene_sound(1) > 1, "so is the mission's opening: " + std::to_string(scene_sound(1)));
     }
     DeleteFileA(settings.c_str());
 }

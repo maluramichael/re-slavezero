@@ -183,6 +183,8 @@ Die Archive unter `Data/`: `audio.zip` (Geräusche, `.wav` mit PCM), `ambient.zi
 
 Die Daten stehen in Blöcken zu 500 Byte, bei Stereo ist die erste Hälfte jedes Blocks links, die zweite rechts. Vorhersage und Index beginnen bei 0 und laufen über die Blöcke weiter. Der Decoder der Engine (`engine/assets/sound.cpp`) wurde auf allen 652 `.wv2` mit dem Decoder des Originals (Funktion bei `0x10001580`) verglichen: Wert für Wert gleich. Fünf Musikstücke tragen 47 Byte mehr Daten, als der Kopf angibt; die Engine hört bei der angegebenen Länge auf. Was das laufende Original wann wie laut spielt, schreibt das Orakel mit (`docs/oracle.md`, "Tonprotokoll").
 
+**Prüfen ohne Ton** (belegt, Lauf der Exe): Im Hintergrundmodus und ohne Soundkarte wird im Takt der Karte gemischt und das Ergebnis verworfen. Nach jeder Kameraszene steht `scene sound: x of y s` im Log, `x` sind die Sekunden, in denen der Mischer nicht nur Stille geliefert hat. Ein Lauf durch Vorspann und Eröffnung von `m01_a` ergibt 69,8 von 69,8, 61,5 von 61,5 und 20,7 von 20,7 s. Der Test `app_new_game_plays_the_intro` hält das auf dem Weg des Spielers fest (Hauptmenü, neues Spiel). Ungeprüft bleibt nur die Ausgabe über die Soundkarte selbst.
+
 **Welcher Ton wann** (belegt: die Namen und Werte; vermutet: die Deutung der Zahlen, wo nichts anderes steht):
 
 - `SlaveZero.dat` nennt je Abschnitt die Geräusche (`FireSound`, `Death Sound`, `Step Sound`, `Ouch Sound 1` bis `4` ...). Die Modelle tragen Animationsereignisse (`left_step`, `right_step`, `step` ...), daran hängen die Schritte.

@@ -5,6 +5,7 @@
 #include <mmsystem.h>
 
 #include <atomic>
+#include <chrono>
 #include <thread>
 
 #include "platform/window.h"
@@ -26,7 +27,19 @@ struct Speaker::Device {
         mixer.mix(samples[i], kFrames);
         waveOutWrite(out, &headers[i], sizeof(WAVEHDR));
     }
+    // No card: at its speed by the clock, and nowhere with it.
+    void drain() {
+        const auto begin = std::chrono::steady_clock::now();
+        size_t taken = 0;
+        while (!stop) {
+            WaitForSingleObject(done, 20);
+            const double due = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+            for (; static_cast<double>(taken) < due * Mixer::kRate && !stop; taken += kFrames)
+                mixer.mix(samples[0], kFrames);
+        }
+    }
     void run() {
+        if (!out) return drain();
         while (!stop) {
             WaitForSingleObject(done, 100);
             for (int i = 0; i < kBuffers && !stop; ++i)
@@ -43,9 +56,10 @@ struct Speaker::Device {
     std::thread thread;
 };
 
-Speaker::Speaker(Mixer& mixer) {
-    if (background_mode()) return;
-    auto device = std::make_unique<Device>(mixer);
+Speaker::Speaker(Mixer& mixer) : device_(std::make_unique<Device>(mixer)) {
+    Device& device = *device_;
+    device.done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!device.done) return;
     WAVEFORMATEX format = {};
     format.wFormatTag = WAVE_FORMAT_PCM;
     format.nChannels = 2;
@@ -53,32 +67,36 @@ Speaker::Speaker(Mixer& mixer) {
     format.wBitsPerSample = 16;
     format.nBlockAlign = 4;
     format.nAvgBytesPerSec = Mixer::kRate * 4;
-    device->done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!device->done || waveOutOpen(&device->out, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(device->done), 0,
-                                     CALLBACK_EVENT) != MMSYSERR_NOERROR) {
+    if (!background_mode() && waveOutOpen(&device.out, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(device.done),
+                                          0, CALLBACK_EVENT) != MMSYSERR_NOERROR) {
         re::log_line("no sound card: silent");
-        if (device->done) CloseHandle(device->done);
-        return;
+        device.out = nullptr;
     }
-    for (int i = 0; i < kBuffers; ++i) {
-        device->headers[i].lpData = reinterpret_cast<LPSTR>(device->samples[i]);
-        device->headers[i].dwBufferLength = sizeof(device->samples[i]);
-        waveOutPrepareHeader(device->out, &device->headers[i], sizeof(WAVEHDR));
-        device->fill(i);
+    for (int i = 0; i < kBuffers && device.out; ++i) {
+        device.headers[i].lpData = reinterpret_cast<LPSTR>(device.samples[i]);
+        device.headers[i].dwBufferLength = sizeof(device.samples[i]);
+        waveOutPrepareHeader(device.out, &device.headers[i], sizeof(WAVEHDR));
+        device.fill(i);
     }
-    device->thread = std::thread(&Device::run, device.get());
-    device_ = std::move(device);
+    device.thread = std::thread(&Device::run, &device);
 }
 
 Speaker::~Speaker() {
-    if (!device_) return;
     device_->stop = true;
-    SetEvent(device_->done);
-    device_->thread.join();
-    waveOutReset(device_->out);
-    for (WAVEHDR& header : device_->headers) waveOutUnprepareHeader(device_->out, &header, sizeof(WAVEHDR));
-    waveOutClose(device_->out);
-    CloseHandle(device_->done);
+    if (device_->thread.joinable()) {
+        SetEvent(device_->done);
+        device_->thread.join();
+    }
+    if (device_->out) {
+        waveOutReset(device_->out);
+        for (WAVEHDR& header : device_->headers) waveOutUnprepareHeader(device_->out, &header, sizeof(WAVEHDR));
+        waveOutClose(device_->out);
+    }
+    if (device_->done) CloseHandle(device_->done);
+}
+
+bool Speaker::sounds() const {
+    return device_->out != nullptr;
 }
 
 }  // namespace sz

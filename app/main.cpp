@@ -512,6 +512,30 @@ struct Session {
     bool fresh = false;                            // the menu asked for a new game: nothing is carried into it
 };
 
+// Says in the log what each camera scene let hear: the seconds of it in which the mixer made more than silence.
+struct SceneSound {
+    explicit SceneSound(const sz::Mixer& from) : mixer(from) {}
+    SceneSound(const SceneSound&) = delete;
+    SceneSound& operator=(const SceneSound&) = delete;
+    ~SceneSound() { watch(false); }  // left in the middle of one
+
+    void watch(bool running) {
+        if (running == watching) return;
+        watching = running;
+        if (running) {
+            mixed = mixer.mixed();
+            heard = mixer.heard();
+        } else {
+            const auto seconds = [](size_t frames) { return static_cast<double>(frames) / sz::Mixer::kRate; };
+            re::log_line("scene sound: %.1f of %.1f s", seconds(mixer.heard() - heard), seconds(mixer.mixed() - mixed));
+        }
+    }
+
+    const sz::Mixer& mixer;
+    bool watching = false;
+    size_t mixed = 0, heard = 0;
+};
+
 // The player in a mission, until it is over, left through the menu or until the window closes. The game runs in steps
 // of a thirtieth of a second; between two of them the mech and the camera are drawn on the way. `level` is the name of
 // the mission, `autopilot` the seconds the autopilot still plays unseen. A saved game in `session` is played again
@@ -669,6 +693,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         return {};
     }
     window.hide_cursor();
+    SceneSound scene_sound(audio.mixer());
     std::set<int> held;
     float owed = 0;  // seconds not yet stepped
     auto last = std::chrono::steady_clock::now();
@@ -785,6 +810,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             else
                 advance(controls.keys(held));
             if (!over()) sound(stage.battle.noises());
+            scene_sound.watch(stage.battle.fma().running());
             if (!stage.battle.next_level().empty()) return onward("over");
             if (left() || ended >= 1 << 20) return {};
         }
