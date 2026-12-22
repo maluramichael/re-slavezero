@@ -154,6 +154,8 @@ Aus dem Programm gelesen (`0x4233c0`, `0x423370`, `0x423400`), umgesetzt in `eng
 
 In `m01_b` ergibt das die durchscheinende Blase um den Titan beim Auftritt und das gelbe Leuchten seiner Schultern nach der Landung (zwei Strahler am Rumpf, `a_titan_light_glow02` und `_03`), ebenso die sechs gelben Lichter über der Straße hinter dem Tor (`l_glarelight_m8in06`). Verglichen mit einer PC-Aufnahme: gleiche Stellen, gleiche Zeitpunkte, Farbe der Scheibe auf dunklem Grund bis auf zwei Stufen gleich. Auch Geschosse (`w_shrieker_bullet`, `w_stonedog_bullet`, `w_plasma200_bullet` ...) tragen solche Lampen, nur mit Flag `0x80`.
 
+Einige platzierte Lampen tragen das Skript `zdestructible` (`l_generator_02_flash` in `m01_b`, `l_slopemed07` in `m01_a`). Sie haben keine Flächen und keine Kugeln, die Engine behandelt sie deshalb nicht als Ziel.
+
 Vereinfacht: Verdeckt wird nur durch Wände, nicht durch Figuren (welche Objekte der Strahl des Originals trifft, Flags `0x1103`, ist nicht untersucht; an der Aufnahme verdecken Titan und Manta die Lampen nicht). Animierte Lampen (Satz 109) und solche an Teilen, deren Bewegung die Engine nicht zeigt (Alarmleuchten), stehen still. Im Hauptmenü zeichnet das Original die Reflexe auch (Antenne, vorbeifahrende Autos), die Engine noch nicht.
 
 ### Gewitter
