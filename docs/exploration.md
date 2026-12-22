@@ -294,7 +294,25 @@ Verfolgerkamera: Drehpunkt 60 über den Füßen, 80 dahinter. Beim Blick nach un
 
 Ich-Ansicht: Das Original wählt sie mit `Fly Mode=3` in `szOptions.ini` (Optionsmenü, keine Taste). Das Auge sitzt bei geradem Blick 2,4 vor und 63,4 über den Füßen und wandert mit dem Blickwinkel mit dem Kopf (am Original gemessen, Szenario `first_person`), das Bild neigt sich um das 1,4-fache des Zielwinkels. Die Engine liest dieselbe Einstellung und schaltet mit modernen Tasten zusätzlich mit V um, weil die Optionsseite fehlt. Das Mitwippen des Kopfes in anderen Animationen fehlt.
 
+Bildwinkel (Stand 22.12.2026, Protokoll des Orakels): Das Original zeichnet 640x480 mit halbem Öffnungswinkel 45 Grad in der Breite, also Brennweite 320 Pixel und rund 74 Grad in der Höhe. Die Engine rechnet genauso und zeigt das 4:3-Bild in jedem Fenster mit Rändern. Die Lage der Verfolgerkamera stimmt bei Blickwinkeln von -70 bis 51 Grad mit dem Protokoll überein.
+
 Wackeln beim Aufsetzen (`zPlayer.dll`, `wCamera.dll`): Fällt die Figur schneller als 3 je Takt auf, wackelt die Kamera 80 Takte lang, alle 6 Takte ein neuer zufälliger Versatz, anfangs höchstens 6 Einheiten, abklingend. Beginn und Ende stimmen bildgenau, die Zufallswerte sind eigene.
+
+### Blick, Oberkörper und Mündungen
+
+Stand 22.12.2026.
+
+Belegt:
+
+- Die Geh-Animation beim Drehen (`slave0_walk`) starten nur die Drehtasten (`zPlayer.dll` bei `0x10006f90`). Unter der Maus dreht sich die Figur, ohne die Beine zu bewegen.
+- Rumpf (`a_slave0_live_body_torso`) und Kopf (`a_slave0_live_head_skull`) neigen sich mit dem Blick: `zPlayer.dll` (`0x100098f0`) setzt ihre Matrix je Bild auf Drehung um den Blickwinkel mal Ausgangsmatrix. Am Original mit dem Orakel gesehen (Szenario `pitch`): Oberkörper und Waffe folgen dem Blick. Die Animation des Teils läuft weiter, die Neigung kommt darunter.
+- Das Waffenskript antwortet dem Spielerskript mit der Weltmatrix des Teils `..._emitter` der Waffe (`zAvenger.dll`).
+- Auf der linken Schulter sitzt sichtbar der Raketenwerfer (`w_shrieker_gun` bzw. `w_stonedog_gun` am Teil `a_slave0_live_point_rocket`).
+
+Vereinfacht oder vermutet:
+
+- Ein Schuss der Handwaffe beginnt in der Engine am Ende des Laufs (Höhe des Emitters, so weit entlang der Waffe, wie ihr Netz reicht), eine Rakete am Emitter des Werfers. Steht eine Wand dazwischen, beginnt er diesseits.
+- Nicht nachgebaut: Das Original dreht den Kopf bis 45 Grad der Mausbewegung nach (`0x100096d0`) und neigt Figur und Bild beim Drehen im Lauf um bis zu 5 Grad.
 
 ### Licht der Figur
 
