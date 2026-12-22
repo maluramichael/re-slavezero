@@ -98,6 +98,8 @@
   "player_moves_on_a_course",
   "player_walks_m01_a",
   "settings_files",
+  "setup_accepts_only_a_game_folder",
+  "setup_installs_starts_and_uninstalls",
   "zexplosion_every_effect_draws",
   "zexplosion_shows_and_ends"
  ],
