@@ -67,9 +67,10 @@ public:
     // How many faces of the actor the next draw() looks at.
     size_t shown(int actor) const;
     // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
-    // in the hand. What was held there before is hidden. Its muzzle flashes show `fired` ticks into its animation
-    // "fire", -1: they do not.
-    void hold(int actor, const std::string& part, int thing, float fired = -1);
+    // in the hand, the jets on the back. What was held at that part before is hidden. It shows `time` ticks into its
+    // `animation`; the muzzle flashes of a weapon only in "fire".
+    void hold(int actor, const std::string& part, int thing, const std::string& animation = "", float time = 0,
+              bool loop = false);
     // Size of a template; empty box: no such template.
     Box box(const std::string& model);
     // Its balls that stop the player, in its own coordinates.
@@ -145,14 +146,18 @@ private:
         int lx, ly, width, height;       // of the light map in its page
     };
     struct Loader;
+    struct Held {
+        int thing;              // actor
+        std::string animation;  // of it
+        float time;
+        bool loop;
+    };
     struct Actor {
         const Model* model;
-        size_t first, count;                   // in faces_
-        std::string grip = {};                 // the part that carries `held`
-        int held = -1;                         // actor, -1: nothing
-        float fired = -1;                      // of `held`: ticks into its shot
-        bool carried = false;                  // is held: no muzzle flashes
-        std::vector<std::string> hidden = {};  // parts that are not drawn, with all below them
+        size_t first, count;                    // in faces_
+        std::map<std::string, Held> held = {};  // by the part that carries it
+        bool carried = false;                   // is held: no muzzle flashes
+        std::vector<std::string> hidden = {};   // parts that are not drawn, with all below them
     };
 
     std::vector<Instance> instances_, moving_;

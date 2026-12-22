@@ -14,6 +14,7 @@ Graphics | Screenshot from the command line | app_shot_same_picture_from_both_re
 Graphics | Textured level geometry | gfx_textured_d3d9_matches_soft,level_m01_a_like_original
 Graphics | Animated models | player_animation_between_keys,app_player_walks
 Graphics | Arm recoil of the gun in hand while walking | player_shot_lays_an_animation_over_the_upper_body,level_mech_arm_recoils_over_the_walk
+Graphics | Jet flames on the mech's back when it strafes | player_jets_fire_when_it_strafes_not_when_it_jumps,level_mech_jets_burn
 Graphics | Animated textures | menu_readers,level_menu_tank_like_original
 Graphics | Neon flicker, moving textures, lightning | level_m01_a_signs_flicker,level_menu_water_wanders,level_m14_a_lightning_lights_the_walls,level_triggers_switch_the_lightning_on
 Graphics | Mipmaps for distant textures | gfx_mipmaps_d3d9_matches_soft,level_textures_have_smaller_levels

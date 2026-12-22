@@ -67,8 +67,15 @@ public:
     bool animation_loops() const { return loops_; }
     const Fade& fade() const { return fade_; }  // out of the animation before
     const Overlay& overlay() const { return overlay_; }
+    // The animation of the jets on its back (a_slave0_jets), named as the mech's one; "slave0_hide": they are off.
+    const std::string& jets() const { return jets_; }
+    float jets_time() const { return jets_time_; }
+    bool jets_loop() const { return jets_.find("apex") != std::string::npos; }
 
 private:
+    void move(const World& world, const Keys& keys);
+    void thrust(State was);
+    void burn(const std::string& animation);
     void play(const char* animation, float speed, bool loops);
     void change(const char* animation);
 
@@ -86,6 +93,8 @@ private:
     std::string animation_;
     float time_ = 0, speed_ = 1, acting_ = 0;  // acting_: ticks left of what act() shows
     bool loops_ = true;
+    std::string jets_ = "slave0_hide";
+    float jets_time_ = 1;  // key 0 of the animations is the model at rest
     Fade fade_;
     Overlay overlay_;
     float keep_up_ = 0, raised_ = 0;  // ticks left with the arm up, ticks since it started up

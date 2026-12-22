@@ -128,6 +128,42 @@ RE_TEST(player_moves_on_a_course) {
           "off the edge it falls: " + at(faller));
 }
 
+// The jets play the mech's strafe and die down after it; a jump does not fire them.
+RE_TEST(player_jets_fire_when_it_strafes_not_when_it_jumps) {
+    const sz::World world(course());
+    sz::Keys right, forward, leap;
+    right.right = true;
+    forward.forward = true;
+    leap.jump = true;
+    const auto check_jets = [](const sz::Player& player, const char* wanted, const char* when) {
+        check(player.jets() == wanted, std::string(when) + ": " + player.jets());
+    };
+
+    sz::Player player({0, 0, 0}, 90);
+    player.step(world, {});
+    check_jets(player, "slave0_hide", "standing");
+    player.step(world, right);
+    check_jets(player, "slave0_strafe_right_launch", "starting to strafe");
+    check(player.jets_time() == 1 && !player.jets_loop(), "from its first key, once");
+    steps(player, world, right, 25);
+    check_jets(player, "slave0_strafe_right_apex", "strafing on");
+    check(player.jets_loop(), "the flames pulse as long as it strafes");
+    steps(player, world, {}, 40);
+    check_jets(player, "slave0_flaredown", "the key let go");
+    player.step(world, forward);
+    check_jets(player, "slave0_hide", "walking");
+    player.step(world, leap);
+    check_jets(player, "slave0_hide", "jumping");
+    player.step(world, right);
+    check_jets(player, "slave0_hide", "strafing in a jump");
+
+    sz::Player faller({0, 450, 0}, 180);  // +y is on its right
+    faller.step(world, {});
+    steps(faller, world, right, 30);
+    check(faller.state() == sz::Player::State::Air, "strafed off the edge: " + at(faller));
+    check_jets(faller, "slave0_strafe_right_apex", "falling out of a strafe");
+}
+
 // The timing measured on the original (docs/exploration.md): 40 ticks from the pull to the first shot, the arm up
 // until 500 ticks after it, then down over 20.
 RE_TEST(player_gun_arm_comes_up_stays_up_and_goes_down) {

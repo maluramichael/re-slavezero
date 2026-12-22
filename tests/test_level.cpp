@@ -446,13 +446,15 @@ RE_TEST_DATA(level_every_mission_builds) {
 
 // The player's mech alone, far below the level and on a floor without light: how many of its pixels are brighter
 // than `bright`, with or without a weapon in the hand. `picture` gets the frame.
-size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Image& picture, float recoil = 0) {
+size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Image& picture, float recoil = 0,
+                   const char* jets = nullptr) {
     sz::Window window(L"test", 640, 480);
     window.pump();
     const auto renderer = sz::make_soft_renderer(window.handle());
     sz::Scene scene(game, "m01_a");
     const int mech = scene.spawn("a_slave0_live");
     const int weapon = scene.spawn("w_avenger_gun");
+    const int flames = scene.spawn("a_slave0_jets");
     scene.upload(*renderer);
     const sz::Vec3 feet = {1247, -2896, -100000};
     const sz::Camera camera = sz::camera_at({feet.x - 90, feet.y, feet.z + 45}, 0, 0);
@@ -470,6 +472,7 @@ size_t mech_pixels(const std::string& game, const char* gun, int bright, sz::Ima
     place.m[13] = feet.y;
     place.m[14] = feet.z;
     if (gun) scene.hold(mech, "a_slave0_live_point_weap_master", weapon);
+    if (jets) scene.hold(mech, "a_slave0_live_point_jets_master", flames, jets, 17);
     const sz::Overlay over{"slave0_fireweap_type1_fire1", "a_slave0_live_body_torso", 18, recoil};
     scene.pose(mech, place, "", 0, true, {}, over);
     scene.light(mech, 0);
@@ -505,6 +508,16 @@ RE_TEST_DATA(level_mech_arm_recoils_over_the_walk) {
     for (size_t i = 0; i < fired.pixels.size() && i < still.pixels.size(); ++i)
         changed += fired.pixels[i] != still.pixels[i];
     check(changed > 100, "the firing animation moves the arm, pixels " + std::to_string(changed));
+}
+
+// The flames on its back, in the middle of a strafe: bright pixels below the jets.
+RE_TEST_DATA(level_mech_jets_burn) {
+    sz::Image off, on;
+    mech_pixels(game_dir, nullptr, 150, off, 0, "slave0_hide");
+    const size_t lit = mech_pixels(game_dir, nullptr, 150, on, 0, "slave0_strafe_right_apex");
+    size_t changed = 0;
+    for (size_t i = 0; i < on.pixels.size() && i < off.pixels.size(); ++i) changed += on.pixels[i] != off.pixels[i];
+    check(lit > 0 && changed > 500, "the flames are on the picture, pixels " + std::to_string(changed));
 }
 
 // What the engine spends on a frame of a large level, looking around from the player's start. Only prints: the
