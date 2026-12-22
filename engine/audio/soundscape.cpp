@@ -104,16 +104,16 @@ void Soundscape::jukebox(uint32_t number) {
         audio_.mixer().stop(music_voice_);
         music_name_ = track.name;
         music_stops_ = track.stops;
-        music_voice_ = audio_.music() > 0
+        music_voice_ = music_volume() > 0
                            ? audio_.mixer().play(audio_.sound(track.name),
-                                                 audio_.setting(track.name, true).gain * audio_.music(), 0, true)
+                                                 audio_.setting(track.name, true).gain * music_volume(), 0, true)
                            : 0;
     }
 }
 
 void Soundscape::levels() {
     if (music_name_.empty()) return;
-    const float gain = audio_.setting(music_name_, true).gain * audio_.music();
+    const float gain = audio_.setting(music_name_, true).gain * music_volume();
     if (music_voice_)
         audio_.mixer().set(music_voice_, gain, 0);
     else if (gain > 0)

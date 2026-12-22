@@ -145,6 +145,12 @@ RE_TEST_DATA(audio_level) {
     };
     run(5900, 1);
     check(level.music() == "trainstoppingpt1mix", "first music: " + level.music());
+    // A camera scene turns the music down.
+    const float loud = level.music_volume();
+    level.duck(true);
+    check(loud > 0.5f && level.music_volume() == 0.5f, "quieter in a scene: " + std::to_string(level.music_volume()));
+    level.duck(false);
+    check(level.music_volume() == loud, "and as before after it");
     run(5901, 1);
     check(level.music() == "aircitymix", "the mission's music: " + level.music());
     run(2500, 1);

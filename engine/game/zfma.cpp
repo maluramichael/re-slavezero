@@ -152,7 +152,17 @@ std::vector<FmaPose> ZFma::actors() const {
         // "@name" loops and "!name" plays once, from the time of the event on.
         float since = 0, blend = 0;
         for (const Event& event : actor.model->tracks.at(actor.model->first_animation).events) {
-            if (event.time > time_ || event.name.empty() || (event.name[0] != '@' && event.name[0] != '!')) continue;
+            if (event.time > time_ || event.name.empty()) continue;
+            // "ambient_" and "#hold" zFMA hands on to the object, where zGeneric acts on them; the parts it hides
+            // itself.
+            if (starts_with(event.name, "hide_")) pose.hidden.push_back(event.name.substr(5));
+            if (starts_with(event.name, "unhide_"))
+                pose.hidden.erase(std::remove(pose.hidden.begin(), pose.hidden.end(), event.name.substr(7)),
+                                  pose.hidden.end());
+            if (starts_with(event.name, "ambient_"))
+                pose.ambient = static_cast<float>(std::atof(event.name.c_str() + 8));
+            if (starts_with(event.name, "#hold ")) pose.frame = std::atoi(event.name.c_str() + 6);
+            if (event.name[0] != '@' && event.name[0] != '!') continue;
             if (!pose.animation.empty()) pose.from = {pose.animation, time_ - since, pose.loop, 1};
             const size_t end = event.name.find(' ');
             pose.animation = lower(event.name.substr(1, end == std::string::npos ? end : end - 1));

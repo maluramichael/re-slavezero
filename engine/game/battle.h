@@ -273,6 +273,7 @@ private:
     // The name of a sound in the tables, empty: none.
     std::string named(const char* section, const std::string& key) const;
     void noise(std::string name, const Vec3& at, bool own = false, int loop = 0);
+    void step_noises(const Vec3& feet, const std::string& animation, float time, bool loops);
     void move_noises(const Player& player);
     void enemy_noises();
     void place_balls(World& world) const;

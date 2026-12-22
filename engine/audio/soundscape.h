@@ -1,6 +1,7 @@
 // What one level sounds like: its music (zjukebox), speech (zvoiceover), ambience (zambientaudio), placed sounds
 // (z3daudio) and the noises of the fight. Fed once a step; stands for those scripts.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -24,6 +25,14 @@ public:
 
     // The music at the volume the options have now.
     void levels();
+    // While a camera scene runs the music is turned down to half, as zFMA does.
+    void duck(bool scene) {
+        if (scene == ducked_) return;
+        ducked_ = scene;
+        levels();
+    }
+    // Of the music: the option's, turned down during a scene.
+    float music_volume() const { return ducked_ ? std::min(audio_.music(), 0.5f) : audio_.music(); }
     // The level's first music without waiting for its number: behind the menu.
     void play_first();
     // Numbers that came while nothing was heard (a loaded game): only the music follows them.
@@ -70,6 +79,7 @@ private:
     int music_voice_ = 0, speech_voice_ = 0;
     uint32_t music_stops_ = 0, priority_ = 0, next_ = 0;
     int speaking_ = 0, waiting_ = 0;  // steps
+    bool ducked_ = false;
     Vec3 ear_, right_;
 };
 

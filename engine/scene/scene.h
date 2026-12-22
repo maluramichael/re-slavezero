@@ -11,6 +11,8 @@
 
 namespace sz {
 
+struct FmaPose;  // game/zfma.h
+
 // Unit vectors in the world (z up). The original opens the view 90 degrees wide: the focal length is half the wider
 // side of the picture.
 struct Camera {
@@ -59,6 +61,11 @@ public:
     void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
               const Fade& from = {}, const Overlay& over = {});
     void hide(int actor);
+    // pose() as an actor of a camera scene says, `own` for one that names no animation: without the parts it hides,
+    // with its textures and its light.
+    void act(int actor, const FmaPose& played, const std::string& own);
+    // How many faces of the actor the next draw() looks at.
+    size_t shown(int actor) const;
     // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
     // in the hand. What was held there before is hidden. Its muzzle flashes show `fired` ticks into its animation
     // "fire", -1: they do not.
@@ -140,11 +147,12 @@ private:
     struct Loader;
     struct Actor {
         const Model* model;
-        size_t first, count;    // in faces_
-        std::string grip = {};  // the part that carries `held`
-        int held = -1;          // actor, -1: nothing
-        float fired = -1;       // of `held`: ticks into its shot
-        bool carried = false;   // is held: no muzzle flashes
+        size_t first, count;                   // in faces_
+        std::string grip = {};                 // the part that carries `held`
+        int held = -1;                         // actor, -1: nothing
+        float fired = -1;                      // of `held`: ticks into its shot
+        bool carried = false;                  // is held: no muzzle flashes
+        std::vector<std::string> hidden = {};  // parts that are not drawn, with all below them
     };
 
     std::vector<Instance> instances_, moving_;

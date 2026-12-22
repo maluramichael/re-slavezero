@@ -35,6 +35,11 @@ struct FmaPose {
     float time = 0;         // ticks into it
     bool loop = true;
     Fade from;  // the animation before, while it blends over
+    // What else the events did to the object by now: parts "hide_<part>" took away, "#hold <n>" the frame its
+    // textures stay at and "ambient_<level>" its own base light, 0 to 1; -1: none.
+    std::vector<std::string> hidden;
+    int frame = -1;
+    float ambient = -1;
 };
 
 class ZFma {

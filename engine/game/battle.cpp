@@ -1452,15 +1452,19 @@ void Battle::noise(std::string name, const Vec3& at, bool own, int loop) {
     if (!name.empty()) noises_.push_back({std::move(name), at, own, loop});
 }
 
+// The steps of the mech, where the events of its animation say so.
+void Battle::step_noises(const Vec3& feet, const std::string& animation, float time, bool loops) {
+    for (const std::string& event : passed(mech_, animation, time, loops, heard_, heard_at_)) {
+        if (event == "left_step") noise(named("zPlayer", "StepSoundLeft"), feet, true);
+        if (event == "right_step") noise(named("zPlayer", "StepSoundRight"), feet, true);
+    }
+}
+
 // The player's steps, jumps and strafing, as zPlayer sounds them.
 void Battle::move_noises(const Player& player) {
     const Vec3& feet = player.position();
     const auto own = [&](const char* key, int loop = 0) { noise(named("zPlayer", key), feet, true, loop); };
-    for (const std::string& event :
-         passed(mech_, player.animation(), player.animation_time(), player.animation_loops(), heard_, heard_at_)) {
-        if (event == "left_step") own("StepSoundLeft");
-        if (event == "right_step") own("StepSoundRight");
-    }
+    step_noises(feet, player.animation(), player.animation_time(), player.animation_loops());
     const auto strafes = [](Player::State s) {
         return s == Player::State::StrafeLeft || s == Player::State::StrafeRight;
     };
@@ -1514,6 +1518,10 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
     if (!dead() && !watching) move_noises(player);
+    // In a scene an actor moves the mech, and zPlayer hears its animations as ever.
+    if (watching)
+        for (const FmaPose& pose : fma().actors())
+            if (pose.target == kFmaPlayer) step_noises(player.position(), pose.animation, pose.time, pose.loop);
     if (!watching) enemy_noises();
     place_balls(world);
     if (!watching) fly_shots(world, player);
