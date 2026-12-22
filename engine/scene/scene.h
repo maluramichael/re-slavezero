@@ -67,6 +67,10 @@ public:
     void pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop,
               const Fade& from = {}, const Overlay& over = {});
     void hide(int actor);
+    // From the next pose() of the actor on, these parts and all below them are not drawn, in place of those before.
+    void without(int actor, std::vector<std::string> parts) {
+        actors_.at(static_cast<size_t>(actor)).hidden = std::move(parts);
+    }
     // pose() as an actor of a camera scene says, `own` for one that names no animation: without the parts it hides,
     // with its textures and its light.
     void act(int actor, const FmaPose& played, const std::string& own, const Overlay& over = {});

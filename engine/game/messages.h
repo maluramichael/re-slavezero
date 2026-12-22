@@ -46,6 +46,7 @@ public:
     ZVoiceOvers& voices() { return voices_; }
     // Every number one of these may send.
     void can_send(std::set<uint32_t>& out) const;
+    bool take_left(Matrix& out) { return fma_.take_left(out); }
     // A step of a thirtieth of a second; `feet` are the player's, nullptr: nobody touches a trigger. Returns every
     // number sent since the last call.
     std::vector<uint32_t> step(const Vec3* feet);

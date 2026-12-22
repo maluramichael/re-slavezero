@@ -75,7 +75,18 @@ int World::add(const std::vector<Vec3>& corners) {
             for (int y = cell(std::min({a.y, b.y, c.y})); y <= cell(std::max({a.y, b.y, c.y})); ++y)
                 cells_[key(x, y)].push_back(at);
     }
+    ends_.push_back(triangles_.size());
     return part;
+}
+
+// Straight up and down the cells stay what they were.
+void World::raise(int part, float dz) {
+    const size_t p = static_cast<size_t>(part);
+    for (size_t i = p == 0 ? 0 : ends_[p - 1]; i < ends_[p]; ++i) {
+        triangles_[i].a.z += dz;
+        triangles_[i].b.z += dz;
+        triangles_[i].c.z += dz;
+    }
 }
 
 // The triangles of all cells the box touches; one that lies in several comes more than once.
@@ -153,10 +164,10 @@ Vec3 World::slide(const Vec3& from, const Vec3& move, const std::vector<float>& 
 
 // The level face under (`below`) or over a disc: a face counts as soon as the disc reaches it from the side, at its
 // full height. The original does the same, it tests a sphere against each polygon grown by the radius.
-bool World::level_face(float x, float y, float limit, float radius, bool below, float& height) const {
+bool World::level_face(float x, float y, float limit, float radius, bool below, float& height, int only) const {
     bool found = false;
     visit(x - radius, y - radius, x + radius, y + radius, [&](const Triangle& t) {
-        if (std::fabs(t.normal.z) <= kLevel) return;
+        if (std::fabs(t.normal.z) <= kLevel || (only >= 0 && t.part != only)) return;
         // The nearest point as seen from above, then the height of the face there.
         const Vec3 point = nearest({x, y, 0}, {t.a.x, t.a.y, 0}, {t.b.x, t.b.y, 0}, {t.c.x, t.c.y, 0});
         const float dx = point.x - x, dy = point.y - y, away = dx * dx + dy * dy;
@@ -171,6 +182,10 @@ bool World::level_face(float x, float y, float limit, float radius, bool below, 
 
 bool World::floor(float x, float y, float top, float radius, float& height) const {
     return level_face(x, y, top, radius, true, height);
+}
+
+bool World::floor_of(int part, float x, float y, float top, float radius, float& height) const {
+    return level_face(x, y, top, radius, true, height, part);
 }
 
 bool World::ceiling(float x, float y, float bottom, float radius, float& height) const {

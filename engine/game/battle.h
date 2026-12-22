@@ -1,7 +1,7 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
 // zapc, zcommando, zfirefly, zhyena, ztitan, zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer,
-// zlevel, wgamescript, zwalker, ztraffic and zhover; values from SlaveZero.dat and the level, behaviour simplified
+// zlevel, wgamescript, zwalker, ztraffic, zhover and zsds; values from SlaveZero.dat and the level, behaviour simplified
 // (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
@@ -18,6 +18,7 @@
 #include "game/collision.h"
 #include "game/messages.h"
 #include "game/wgamescript.h"
+#include "game/zanimplayer.h"
 #include "game/zdestructible.h"
 #include "game/zdoor.h"
 #include "game/zexplosion.h"
@@ -25,6 +26,7 @@
 #include "game/zlevel.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
+#include "game/zsds.h"
 #include "game/ztank.h"
 #include "game/ztitan.h"
 #include "scene/scene.h"
@@ -91,7 +93,7 @@ struct Pickup {
 };
 
 // Something to draw: one for each enemy, then one for each pickup, then one for each mover, then one wreck for each car
-// among the movers, in their order.
+// among the movers, then one turret for each zblackwidow enemy, in their order.
 struct Visual {
     Vec3 position;
     float yaw = 0;
@@ -204,6 +206,27 @@ struct Shot {
     Arc arc = {};
 };
 
+// A zAnimPlayer that is seen: a lift, or an effect. Scene::actor_of(moving) draws it.
+struct Lift {
+    size_t moving = 0;  // index in Scene::moving()
+    ZAnimPlayer play;
+    std::vector<Vec3> walls;
+    int part = -1;            // in the World, -1: not in the way
+    std::string loop, outro;  // its sounds while it moves and as it stops
+    bool under_way = false;   // it has moved the player or itself since it started
+};
+
+// A hatch of zSDS. Its health and end are those of the Prop.
+struct Hatch {
+    size_t prop = 0, moving = 0;  // index in Battle::props() and Scene::moving()
+    ZSds script;
+    const Model* model = nullptr;
+    Matrix place;
+    float time = -1;  // ticks into "sds_open", -1: shut
+    bool stopped = false;
+    int out = -1;  // the enemy on its way out, index in Battle::enemies()
+};
+
 // Where the middle of the picture points: at an enemy (its index) or at the level.
 struct Aim {
     Vec3 point;
@@ -249,6 +272,12 @@ public:
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
     const std::vector<Door>& doors() const { return doors_; }
+    const std::vector<Lift>& lifts() const { return lifts_; }
+    // Whether the player stands on a lift that is about to move them or does: stay on.
+    bool carried() const { return carried_; }
+    const std::vector<Hatch>& hatches() const { return hatches_; }
+    // The number of the mission that follows as zLevel names it, loaded or not; empty: none.
+    const std::string& level_after() const { return level_.next; }
     // Counts up whenever walls of the level go or come.
     size_t changes() const { return changes_; }
     std::vector<Visual> visuals() const;
@@ -308,6 +337,7 @@ private:
         int burst_min = 1, burst_max = 1;
         float death_radius = 0, death_damage = 0, punch_damage = 0, punch_range = 0;
         float sight = 400, keep_far = 300, keep_near = 80, speed = 2;  // distances it keeps
+        float range = 0, spread = 0, rise = 0;  // of its fire: how far (0: as it sees) and how wide
         bool flies = false, corpse = false;
         const char *idle = "", *forward = "", *backward = "", *fire = "", *death = "";
         int wait = 0, burst = 0, punch_wait = 0;
@@ -316,8 +346,9 @@ private:
         bool loop = true;
         std::vector<Ball> balls;  // of a vehicle, in its own coordinates
         ZPath path;
-        float walked = 0;  // ticks on the path
-        std::string next;  // the path that follows this one, empty: none
+        float walked = 0;   // ticks on the path
+        bool held = false;  // by the hatch it comes out of
+        std::string next;   // the path that follows this one, empty: none
         // An APC: ticks since it was told to deploy (below 0: it is not), how long its doors take, who is still inside.
         float unloading = -1, opens = 0, closes = 0;
         std::vector<size_t> inside;
@@ -404,6 +435,8 @@ private:
     void rail(const World& world, const Player& player, const Vec3& from, const Vec3& way, float damage,
               const char* model);
     void collect(const Player& player);
+    void open_hatches();
+    void ride(World& world, Player& player);
     void damage(size_t enemy, float amount, const Player& player);
     void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);
     float between(float low, float high);
@@ -416,6 +449,16 @@ private:
     std::vector<ZPath> routes_;  // of movers_
     std::vector<Prop> props_;
     std::vector<Door> doors_;
+    std::vector<Lift> lifts_;
+    bool carried_ = false;
+    std::vector<Hatch> hatches_;
+    // What a hatch copies, and the places in enemies_ for its copies.
+    struct Brood {
+        Enemy enemy;
+        Mind mind;
+        std::vector<size_t> slots;
+    };
+    std::vector<Brood> broods_;  // by hatches_
     size_t changes_ = 0;
     std::vector<Shot> shots_;
     std::vector<Blast> blasts_, marks_;

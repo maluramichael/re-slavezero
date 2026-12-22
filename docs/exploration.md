@@ -750,7 +750,7 @@ Ablauf der ersten Mission: In `m01_a` schickt ein Auslöser die 13, der Regisseu
 ### Vermutet oder vereinfacht
 
 - Lage und Maße von Balken, Endtext und Todeszeilen sind nach Augenmaß gesetzt, nicht am Original gemessen.
-- Sieg: Der Endtext liegt über dem stehenden Bild, nach Feuer oder zehn Sekunden geht es ins Hauptmenü, `m02_a` wird nicht geladen.
+- Sieg: Der Endtext liegt über dem stehenden Bild, nach Feuer oder zehn Sekunden lädt das Level, das `zLevel` nennt, mit Gesundheit, Munition und Waffen (ob das Original sie auffüllt, ist nicht gemessen). Die Engine geht bis Mission 2, danach ins Hauptmenü.
 - Niederlage: Drei Sekunden nach dem Tod führt Feuer ins Hauptmenü.
 - Von den HUD-Meldungen des Originals zeigt die Engine die beim Aufnehmen von Beute, beim Speichern und beim Laden.
 
@@ -763,7 +763,7 @@ Stand 22.12.2026, umgesetzt in `engine/game/zfma`.
 - Jedes Objekt des Skripts gehört zu einer Szene (Wort 0) und hat eine Sorte (Wort 1): 0 Darsteller, 1 Kamera, 2 Regisseur. Wort 2 ist die Nummer einer Kamera, ab Byte 12 steht beim Darsteller der Name des Objekts, das er bewegt (`PlayerCtrl1` ist die Spielfigur).
 - Ein Regisseur startet, wenn seine Zahl (Wort 11) kommt und keine Szene läuft. Steht Wort 12 auf 1, startet er von selbst mit dem Level und hört auf keine Zahl. In `m01_a` ist das der Vorspann des Abschnitts (`fmadirector`, 2477 Ticks).
 - Ereignisse des Regisseurs: `camera <n>` schaltet auf die Kamera n der Szene, `trigger_<Zahl>` schickt eine Zahl, `screenshake_<Stärke>_<Sekunden>_<Art>` schüttelt das Bild, `fma_end` beendet die Szene.
-- Kameras fahren nach der Animation ihres Modells. Ein Darsteller setzt sein Objekt an seine eigene Stelle, bewegt nach der eigenen Animation; die Ereignisse `@<Name>` und `!<Name>` nennen die Animation, die das Objekt dabei spielt. Danach steht das Objekt wieder an seinem Platz.
+- Kameras fahren nach der Animation ihres Modells. Ein Darsteller setzt sein Objekt an seine eigene Stelle, bewegt nach der eigenen Animation; die Ereignisse `@<Name>` und `!<Name>` nennen die Animation, die das Objekt dabei spielt. Danach steht das Objekt wieder an seinem Platz, außer beim Darsteller steht in Wort 13 nicht 0: dann bleibt es, wo die Animation endet (`zFMA::Setup` legt das Wort in das Feld, das am Szenenende zwischen beidem wählt). So fährt der Mech am Anfang von `m02_b` mit dem Lift 1726 Einheiten nach oben.
 - Abbrechen lässt den Regisseur seine kurze Animation `skip_fma_anim` spielen und ans Ende springen: nur deren Zahlen kommen, dann endet die Szene.
 - Zeile 0 der Kameramatrix ist die Blickrichtung, Zeile 2 oben (an den Daten geprüft: die Kameras zeigen mit Zeile 0 auf ihre Darsteller).
 - Auch die Animation eines Darstellers trägt Ereignisse. `hide_<Teil>` und `unhide_<Teil>` blenden dieses Teil seines Objekts samt allem darunter aus und wieder ein. Was `zFMA.dll` nicht kennt, reicht sie als Name an das Objekt weiter. `zGeneric.dll` versteht dort `#hold <n>` (die animierten Texturen bleiben auf Bild n, auch `#hold_<n>` geschrieben, `#play` lässt sie wieder laufen) und `ambient_<x>` (eigenes Grundlicht x). In der ersten Mission kommt das beim Auftritt des Titan vor: `#hold 00`, `hide_a_titan_cluster_fire`, `ambient_0.7`, beim Manta `#hold 01`. Ohne `ambient_0.7` war der Titan in der Engine fast schwarz, an einem Video des Originals ist er beleuchtet.
@@ -896,6 +896,24 @@ Vereinfacht oder angenommen:
 - Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus. Jeder Treffer des Spielers (Schuss oder Splitter) lässt ein Auto in `e_explosion_car` aufgehen (Ton `v_car_crash`); an seine Stelle tritt das Wrack `v_car_*_dead`, das eine seiner drei Animationen (`endover`, `nosestub`, `roll`) einmal abspielt und liegen bleibt (die Namen stehen im Modell und in `zTraffic.dll`, belegt; dass jeder Treffer genügt und die Wahl der Animation nach der Nummer des Autos, ist angenommen: `zTraffic` liest kein `Health` aus `SlaveZero.dat`, und was bei Faust, Wurf oder Tritt geschieht, ist nicht nachgebaut). Der Lader geht seinen Weg hin und zurück.
 
 Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_plays_the_first_mission` spielt die ganze Mission am Stück und verlangt, dass er alle erreichbaren Gegner besiegt (jeden abgesetzten Commando eingeschlossen; Hyenas, die am Ende ihres Wegs davongeflogen sind, zählen nicht, aber mindestens eine muss abgeschossen und explodiert sein) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg, mit den Waffen, die er aus `m01_a` mitbringt. Danach lädt er beide Abschnitte aus einem Spielstand und vergleicht Figur, Vorrat und jeden Gegner. In den Prüf-Builds (AddressSanitizer, Debug-Heap der Leckprüfung) spielt derselbe Test nur die ersten zehn Sekunden jedes Abschnitts, speichert und lädt sie: dort braucht ein Schritt ein Vielfaches, und die ganze Mission läuft in die Zeitgrenze von 30 Minuten je Testfall. In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht. Solche Gebäude öffnet er schon unter 60 Schuss, und die letzten Schüsse hebt er dafür auf. Piranha und Sentinel schlägt er unter 80 Schuss mit der Faust, solange noch ein Generator steht und kein Titan lebt. Trifft er ein Ziel anderthalb Sekunden lang nicht, geht er näher heran. Den Arm hebt er, sobald er ein Ziel hat, noch während er zielt. Führt von einer Stelle kein Weg weiter, springt er in eine neue Richtung und sucht von dort, erst nach 16 Sprüngen gibt er auf.
+
+## Zweite Mission
+
+Stand 22.12.2026. `m02_a` und `m02_b` mit dem, was die erste Mission nicht braucht.
+
+### Belegt (aus den Skript-DLLs, den Leveldateien und den Spieldaten gelesen)
+
+- `zSDS`: eine Luke im Boden. Wort 0 die Zahl, die sie öffnet, Wort 1 ihre Gesundheit, Wort 2 die Zahl, die sie stilllegt, Wort 3 die Gegnerart, ab Byte 16 der Name eines Gegners im Level, der die Vorlage ist: er steht versteckt da und zählt nicht. Wort 12 schickt sie, wenn sie zerstört wird. Beim Öffnen läuft `sds_open` (120 Ticks), beim Ereignis `sds_enemyspawn` (Tick 61) entsteht die Kopie am Teil `p_sds_enemyspawnNN`, am Ende wird sie losgelassen und bekommt ihre Weckzahl. Zerstört bleibt nur `p_sds_basedoor_deadNN`, dazu `e_explosion_sds` und der Rauch `e_sds_fire`. Namen und Ton stehen in `[zSDS]` der `SlaveZero.dat`.
+- `zAnimPlayer`: Wort 0 die Zahl, Wort 1 die Art (0 einmal, dann Ruhe, 1 einmal, 2 immer wieder), ab Byte 12 der Name der Animation, Wort 11 ob es im Weg steht, ab Byte 48 der Ton der Fahrt, ab Byte 80 der Ton beim Halt. Eine Zahl startet die Animation, das Ereignis `anim_halt` hält sie bis zur nächsten an, `trigger_<Zahl>` schickt eine Zahl. Die Aufzüge sind solche Objekte: `h_finallift_02` fährt 160 hoch, wartet und kommt zurück.
+- `zJammer`: Wort 6 weckt ihn, Wort 7 schickt er beim Tod, der Pfad ab Byte 32, Wort 17 die Schussweite, Wort 18 und 19 die Streuung. `path_flying` im Pfad lässt ihn abheben. Er schießt Plasma.
+- `zBlackWidow`: Wort 8 weckt sie, Wort 9 schickt sie beim Tod, der Pfad ab Byte 40, Wort 6 und 7 die Abstände, Wort 30 die Schussweite, Wort 31 und 32 die Streuung. Der Turm `a_blackwidow_turret` ist ein eigenes Modell am Teil `a_blackwidow_turret_emitter`. Die Skripte fragen nach `BW Shot Delay ...`, die Datei hat diese Schlüssel nicht, also gelten die Werte aus der DLL: 2 bis 6 s zwischen den Salven, 0,25 bis 0,5 s zwischen den Schüssen.
+- `zAvenger` als Fund (`h_pickup_08`): die Waffe, die der Mech schon trägt.
+
+### Vermutet oder vereinfacht
+
+- Eine Luke hat höchstens zwei ihrer Gegner gleichzeitig draußen.
+- Jammer und Black Widow folgen ihrem Pfad, dann stehen oder verfolgen sie wie die anderen Gegner. Ausweichen, Wände hochlaufen und die abgeworfenen Gegenstände fehlen.
+- Der Avenger bleibt liegen: der Mech hat nie weniger.
 
 ## Offen
 

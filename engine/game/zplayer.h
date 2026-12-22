@@ -37,6 +37,14 @@ public:
     // As look(), but to these angles to the bit: a saved game plays the same.
     void face(float yaw, float pitch);
     void step(const World& world, const Keys& keys);
+    // Carried up or down by what it stands on: a lift.
+    void ride(float dz) { position_.z += dz; }
+    // Set down by a scene: from here on this is also where a fall out of the level leads back to.
+    void put(const Vec3& feet, float yaw) {
+        position_ = start_ = feet;
+        yaw_ = yaw;
+        fall_ = 0;
+    }
     // Shows this animation for `ticks` in place of the one of its movement: a punch, a stomp, dying.
     void act(const char* animation, float ticks);
     // The gun arm, laid over the upper body while the legs go on. The trigger brings it up into `pose`, the aim of

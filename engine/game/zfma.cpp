@@ -58,7 +58,8 @@ ZFma::ZFma(const std::vector<Instance>& placed, const std::function<const Model*
                            lower(instance.object),
                            part,
                            instance.matrix,
-                           cut == part->tracks.end() ? nullptr : &cut->second};
+                           cut == part->tracks.end() ? nullptr : &cut->second,
+                           word(instance, 13) != 0};
         if (sort == kFmaLens)
             cameras_.push_back(made);
         else if (!made.target.empty())
@@ -111,7 +112,19 @@ void ZFma::step(std::vector<uint32_t>& sent) {
         }
         over |= event == "fma_end";
     }
-    if (over) running_ = -1;
+    if (over) end();
+}
+
+// Most objects are back at their own place after a scene; an actor may leave the player where it brought them.
+void ZFma::end() {
+    const Director& director = directors_[static_cast<size_t>(running_)];
+    time_ = director.play->length;
+    for (const Part& actor : actors_) {
+        if (actor.scene != director.scene || !actor.stays || actor.target != kFmaPlayer) continue;
+        left_at_ = world(actor);
+        left_ = true;
+    }
+    running_ = -1;
 }
 
 void ZFma::skip(std::vector<uint32_t>& sent) {
@@ -125,7 +138,7 @@ void ZFma::skip(std::vector<uint32_t>& sent) {
     for (const Part& actor : actors_)
         if (actor.scene == director.scene && actor.target == kFmaPlayer && actor.cut)
             events_between(*actor.cut, 0, 1e9f, orders_);
-    running_ = -1;
+    end();
 }
 
 // As the original: the object takes the place of the zFMA object, moved as its animation says.

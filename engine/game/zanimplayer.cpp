@@ -1,6 +1,6 @@
 #include "game/zanimplayer.h"
 
-#include <string>
+#include <algorithm>
 
 #include "game/messages.h"
 #include "game/zbuilding.h"
@@ -15,10 +15,15 @@ constexpr uint32_t kLoops = 2;
 }  // namespace
 
 ZAnimPlayer::ZAnimPlayer(const Instance& instance, const Model& model)
-    : hears_(word(instance, kHears)), mode_(word(instance, kMode)), time_(kFirstTick) {
+    : model_(&model),
+      place_(instance.matrix),
+      animation_(ZBuilding::text(instance, kAnimation)),
+      hears_(word(instance, kHears)),
+      mode_(word(instance, kMode)),
+      time_(kFirstTick) {
     const Model* part = animated_part(model);
     if (!part) return;
-    const auto found = part->tracks.find(ZBuilding::text(instance, kAnimation));
+    const auto found = part->tracks.find(animation_);
     if (found != part->tracks.end()) track_ = &found->second;
 }
 
@@ -66,6 +71,20 @@ void ZAnimPlayer::can_send(std::set<uint32_t>& out) const {
     std::vector<uint32_t> sent;
     if (track_) send_between(*track_, kFirstTick, 1e9f, sent);
     out.insert(sent.begin(), sent.end());
+}
+
+float ZAnimPlayer::time() const {
+    return track_ ? std::min(time_, track_->length) : 0;
+}
+
+Matrix ZAnimPlayer::place() const {
+    Matrix out = place_;
+    if (!track_) return out;
+    const Vec3 offset = rotate(part_pose(*model_, animation_, time(), false).offset, place_);
+    out.m[12] += offset.x;
+    out.m[13] += offset.y;
+    out.m[14] += offset.z;
+    return out;
 }
 
 }  // namespace sz

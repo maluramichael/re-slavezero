@@ -17,8 +17,8 @@ struct ZBuilding {
           falls_to(word(instance, 2)),
           sound(text(instance, 3)),
           explosion(text(instance, 11)) {
-        const uint32_t far = word(instance, 19), hurts = word(instance, 20);  // floats
-        std::memcpy(&radius, &far, sizeof(radius));
+        const uint32_t reach = word(instance, 19), hurts = word(instance, 20);  // floats
+        std::memcpy(&radius, &reach, sizeof(radius));
         std::memcpy(&damage, &hurts, sizeof(damage));
     }
     float health;

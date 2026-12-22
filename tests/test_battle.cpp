@@ -812,9 +812,89 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     check(!next.enemy("h_miniboss_titan").meter.shown, "and is gone with it");
     check(!next.battle.doors().empty() && !next.battle.doors()[0].door.blocks(), "its death opened the door");
     check(next.battle.outcome() == sz::Outcome::Won, "the mission is won");
+    check(next.battle.level_after() == "m02_a", "and the second follows: " + next.battle.level_after());
     check_saved(game_dir, second, next, there);
 }
 #endif
+
+// The second mission with the keys and the mouse: each section from its start to the change of level.
+RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
+    sz::Arms carried;
+    std::string level = "m02_a";
+    for (const char* follows : {"m02_b", "m03_a"}) {
+        Mission mission(game_dir, level);
+        if (level == "m02_b") mission.battle.carry(carried);
+        sz::Player player = at_start(mission);
+        sz::Save save(level, mission.battle.arms(), false);
+        const auto done = [&] {
+            return !mission.battle.next_level().empty() || mission.battle.outcome() != sz::Outcome::Playing ||
+                   mission.battle.dead();
+        };
+#if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
+        pilot_through(mission, player, save, 30 * 10, 300, done, [] {});
+#else
+        pilot_through(mission, player, save, 30 * 60 * 20, 30 * 120, done, [] {});
+        const bool won = mission.battle.outcome() == sz::Outcome::Won;
+        check(mission.battle.next_level() == follows || (won && mission.battle.level_after() == follows),
+              level + " ends and " + follows + " follows");
+        if (!done()) return;
+#endif
+        check_saved(game_dir, save, mission, player);
+        carried = mission.battle.arms();
+        level = follows;
+    }
+}
+
+// The lifts of the second mission: a trigger on the platform sends it up, and it takes the player along.
+RE_TEST_DATA(battle_lift_carries_the_player) {
+    Mission mission(game_dir, "m02_a");
+    const sz::Instance* lift = mission.scene.find("h_trigger_99990a");
+    check(lift != nullptr, "the trigger on the lift");
+    if (!lift) return;
+    sz::Player player({lift->matrix.m[12], lift->matrix.m[13], lift->matrix.m[14]}, 0);
+    mission.skip_opening(player);
+    for (int i = 0; i < 10; ++i) player.step(mission.world, {});
+    const float low = player.position().z;
+    float high = low;
+    for (int i = 0; i < 420; ++i) {  // the ride takes 1560 ticks
+        player.step(mission.world, {});
+        mission.battle.step(mission.world, player, {});
+        high = std::max(high, player.position().z);
+    }
+    check(std::fabs(high - low - 160) < 5, "160 units up: " + std::to_string(high - low));
+    check(std::fabs(player.position().z - low) < 5, "and down again: " + std::to_string(player.position().z - low));
+}
+
+// A hatch of zSDS: the enemy it copies takes no part until its number opens the hatch, then rises out of it.
+RE_TEST_DATA(battle_hatch_lets_out_a_copy) {
+    Mission mission(game_dir, "m02_a");
+    sz::Battle& battle = mission.battle;
+    check(battle.hatches().size() == 3, "three hatches: " + std::to_string(battle.hatches().size()));
+    if (battle.hatches().empty()) return;
+    const auto out = [&] {
+        size_t count = 0;
+        for (const sz::Enemy& enemy : battle.enemies()) count += enemy.there() && enemy.name == "h_piranha_01";
+        return count;
+    };
+    check(out() == 0, "the one it copies is not there");
+    sz::Player away({0, 0, 5000}, 0);
+    mission.skip_opening(away);
+    battle.send(4600);
+    for (int i = 0; i < 15; ++i) battle.step(mission.world, away, {});
+    check(out() == 0, "nothing before the doors are open");
+    battle.step(mission.world, away, {});
+    check(out() == 1, "then it rises");
+    float below = 0;
+    for (const sz::Enemy& enemy : battle.enemies())
+        if (enemy.there() && enemy.name == "h_piranha_01") below = enemy.position.z;
+    for (int i = 0; i < 90; ++i) battle.step(mission.world, away, {});
+    for (const sz::Enemy& enemy : battle.enemies())
+        if (enemy.there() && enemy.name == "h_piranha_01")
+            check(enemy.position.z > below + 30 && !enemy.waits, "up and on its way");
+    battle.send(4600);
+    for (int i = 0; i < 40; ++i) battle.step(mission.world, away, {});
+    check(out() == 2, "and a second one while the first lives");
+}
 
 // Without game data: a saved game comes back as written, and a file that is none is refused.
 RE_TEST(battle_save_file) {

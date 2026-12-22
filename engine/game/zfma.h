@@ -58,6 +58,13 @@ public:
     void step(std::vector<uint32_t>& sent);
     // Ends the scene at once, with the numbers its short version sends.
     void skip(std::vector<uint32_t>& sent);
+    // Once after a scene whose actor leaves the player where it took them (word 13): where that is.
+    bool take_left(Matrix& out) {
+        if (!left_) return false;
+        out = left_at_;
+        left_ = false;
+        return true;
+    }
     bool running() const { return running_ >= 0; }
     // World matrix of the camera that is switched to, row 0 ahead and row 2 up; false: none.
     bool camera(Matrix& out) const;
@@ -82,6 +89,7 @@ private:
         const Model* model = nullptr;
         Matrix place;
         const Track* cut = nullptr;  // as of a director
+        bool stays = false;  // its object keeps the place the scene ends it at
     };
     struct Director {
         uint32_t scene = 0, starts = 0;
@@ -90,6 +98,7 @@ private:
     };
 
     void start(size_t director);
+    void end();
     Matrix world(const Part& part) const;
 
     std::vector<Director> directors_;
@@ -97,6 +106,8 @@ private:
     std::vector<std::pair<std::string, Vec3>> blasts_;
     std::vector<std::string> orders_;
     int running_ = -1;  // in directors_
+    Matrix left_at_;
+    bool left_ = false;
     uint32_t camera_ = 0;
     float time_ = 0, shake_ = 0, shake_ticks_ = 0;
 };

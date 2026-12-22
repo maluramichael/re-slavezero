@@ -208,8 +208,8 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     };
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
     // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
-    // trigger that may bring more enemies, and last an enemy even down a pit.
-    for (const int wish : {0, 6, 1, 2, 4, 3}) {
+    // trigger that may bring more enemies, then a lift to another floor (8), and last an enemy even down a pit.
+    for (const int wish : {0, 6, 1, 2, 4, 8, 3}) {
         if (wish == 0 && !hurt && !dry) continue;
         if (wish == 6 && !hurt && !is_low(arms)) continue;
         if ((wish == 2 || wish == 6) && !armed(arms)) continue;  // nothing to break it with
@@ -238,6 +238,12 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     found = at;
             for (const ZTrigger& trigger : battle.triggers())
                 if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
+            // Onto the trigger that sets a lift going.
+            for (const ZTrigger& trigger : battle.triggers())
+                for (const Lift& lift : battle.lifts())
+                    if (found < 0 && wish == 8 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 3 &&
+                        !lift.play.moving() && trigger.sends() == lift.play.hears() && trigger.holds(feet))
+                        found = at;
             expand(world, at);
             for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
                 if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
@@ -245,7 +251,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     open.push_back(edge.to);
         }
         if (found < 0) continue;
-        if (wish % 2) ++nodes_[static_cast<size_t>(found)].sought;
+        if (wish % 2 || wish == 8) ++nodes_[static_cast<size_t>(found)].sought;
         for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
         std::reverse(path_.begin(), path_.end());
         breaking_ = wish == 2 || wish == 6;
@@ -330,7 +336,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         }
         // The arm takes its time: it comes up while the crosshair is still on the way.
         if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);
-        // Side to side, as long as there is ground.
+        // Side to side, as long as there is ground; on a lift it stands still.
+        if (battle.carried()) return pad;
         const float radians = player.yaw() / kDegrees;
         const float side = (steps_ / 24) % 2 ? 1.0f : -1.0f;  // 1: right
         float floor = 0;
@@ -339,13 +346,21 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         return pad;
     }
 
-    // Nothing to shoot: what stands in the way, if it is at hand.
+    // Nothing to shoot: on a lift it waits for the ride to end.
+    if (battle.carried()) {
+        path_.clear();
+        jumping_ = false;
+        rode_ = true;
+        return pad;
+    }
+    // What stands in the way, if it is at hand.
     // The way net is of no use any more once something that stood in the way is gone.
     size_t gone = battle.changes();
     for (const Enemy& enemy : battle.enemies())
         gone += enemy.dead >= 0 && (enemy.script == "ztank" || enemy.script == "zapc" || enemy.script == "zfirefly");
-    if (gone != broken_) {
+    if (gone != broken_ || rode_) {
         broken_ = gone;
+        rode_ = false;
         nodes_.clear();
         cells_.clear();
         path_.clear();

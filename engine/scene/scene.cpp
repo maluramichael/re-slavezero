@@ -383,8 +383,10 @@ struct Scene::Loader {
             const bool hidden = (instance.flags & kInstanceHidden) != 0;
             // What a script moves it also collides for, so flags that keep it out of the level's walls (0x4) do not
             // count: what a door or a blocker keeps shut, and what is there to be shot to pieces.
-            const bool gate = moves_it && (instance.script == "zdoor" || instance.script == "zanimplayer" ||
-                                           (instance.script == "zdestructible" && !hidden));
+            // A lift is in the way or not as its values say; a hatch of zSDS has to be hit.
+            const bool wall = instance.script == "zanimplayer" && (hidden || word(instance, 11) != 0);
+            const bool shot_at = (instance.script == "zdestructible" || instance.script == "zsds") && !hidden;
+            const bool gate = moves_it && (instance.script == "zdoor" || wall || shot_at);
             const bool through = !gate && passable(instance, sky);
             if (instance.name.empty() || (hidden && through)) continue;
             const Model* model = find(instance.name);
@@ -406,7 +408,8 @@ struct Scene::Loader {
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
             if (moving) {
-                if (instance.script == "zdoor" || played) thing.actor = place(*model, instance, region, sky);
+                if (instance.script == "zdoor" || (instance.script == "zanimplayer" && !hidden) || played)
+                    thing.actor = place(*model, instance, region, sky);
                 scene.moving_.push_back(instance);
                 scene.moving_things_.push_back(std::move(thing));
                 continue;

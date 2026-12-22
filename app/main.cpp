@@ -69,6 +69,8 @@ constexpr char kActor[] = "a_slave0_live";  // the player mech
 constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
+// ponytail: the last mission that plays through; each mission card raises it.
+constexpr char kLastMission[] = "m02";
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;
@@ -316,10 +318,13 @@ struct Stage {
         for (const sz::Mover& mover : battle.movers()) things.push_back(scene.spawn(mover.model));
         for (const sz::Mover& mover : battle.movers())
             if (!mover.wreck().empty()) things.push_back(scene.spawn(mover.wreck()));
+        for (const sz::Enemy& enemy : battle.enemies())
+            if (enemy.script == "zblackwidow") things.push_back(scene.spawn("a_blackwidow_turret"));
         // Buildings stand in the scene already, blockers are not seen.
         for (const sz::Prop& prop : battle.props()) {
             const sz::Instance& instance = scene.moving()[prop.moving];
-            props.push_back(instance.script == "zdestructible" ? scene.spawn(instance.name) : -1);
+            const bool drawn = instance.script == "zdestructible" || instance.script == "zsds";
+            props.push_back(drawn ? scene.spawn(instance.name) : -1);
         }
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
@@ -372,7 +377,7 @@ struct Stage {
         for (size_t i = 0; i < props.size(); ++i) {
             const sz::Prop& prop = battle.props()[i];
             if (prop.gone) scene.fell(prop.moving, static_cast<float>(prop.fallen * 4));
-            if (props[i] < 0) continue;
+            if (props[i] < 0 || scene.moving()[prop.moving].script == "zsds") continue;
             if (prop.gone)
                 scene.hide(props[i]);
             else
@@ -380,6 +385,17 @@ struct Stage {
         }
         for (const sz::Door& door : battle.doors())
             scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);
+        for (const sz::Lift& lift : battle.lifts())
+            scene.pose(scene.actor_of(lift.moving), lift.play.place(), lift.play.animation(), lift.play.time(), false);
+        for (const sz::Hatch& hatch : battle.hatches()) {
+            // Shot shut, only the wrecked plate is left of it.
+            const std::string& s = hatch.script.suffix;
+            const bool gone = battle.props()[hatch.prop].gone;
+            scene.without(props[hatch.prop],
+                          gone ? std::vector<std::string>{"p_sds_basedoora" + s, "p_sds_basedoorb" + s}
+                               : std::vector<std::string>{"p_sds_basedoor_dead" + s});
+            scene.pose(props[hatch.prop], hatch.place, "sds_open", std::max(hatch.time, 0.0f), false);
+        }
         std::map<std::string, size_t> used;
         for (const sz::Shot& shot : battle.shots()) {
             const size_t i = used[shot.model]++;
@@ -832,7 +848,13 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             if (!over()) sound(stage.battle.noises());
             scene_sound.watch(stage.battle.fma().running());
             if (!stage.battle.next_level().empty()) return onward("over");
-            if (left() || ended >= 1 << 20) return {};
+            if (left()) return {};
+            if (ended >= 1 << 20) {
+                // Here zEndText sends 99999, on which zLevel loads the mission that follows.
+                const std::string& next = stage.battle.level_after();
+                const bool more = stage.battle.outcome() == sz::Outcome::Won && next.compare(0, 3, kLastMission) <= 0;
+                return more ? next : std::string();
+            }
         }
         if (!draw(owed / sz::Player::kStepSeconds, nullptr)) sz::sleep_ms(5);  // as in fly()
     }

@@ -16,6 +16,10 @@ public:
     // Walls that can go again; remove() takes the number add() gave.
     int add(const std::vector<Vec3>& corners);
     void remove(int part);
+    // Lifts a part by `dz`: a platform that goes up or down.
+    void raise(int part, float dz);
+    // As floor(), over the faces of this part alone.
+    bool floor_of(int part, float x, float y, float top, float radius, float& height) const;
     // What stops slide() besides the walls, until the next call: the vehicles where they are now.
     void set_balls(std::vector<Ball> balls) { balls_ = std::move(balls); }
 
@@ -38,12 +42,13 @@ private:
     bool in_wall(const Vec3& middle, const Vec3& move, float radius, const Triangle& t) const;
     template <class F>
     void visit(float min_x, float min_y, float max_x, float max_y, F&& f) const;
-    bool level_face(float x, float y, float limit, float radius, bool below, float& height) const;
+    bool level_face(float x, float y, float limit, float radius, bool below, float& height, int only = -1) const;
 
     std::vector<Triangle> triangles_;
     std::vector<Ball> balls_;
     std::unordered_map<uint64_t, std::vector<uint32_t>> cells_;
     std::vector<bool> removed_;  // by part; part 0 is the level
+    std::vector<size_t> ends_;   // by part: one past its last triangle
 };
 
 }  // namespace sz
