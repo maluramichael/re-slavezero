@@ -61,6 +61,8 @@ private:
     int age_ = 0;    // of the path, in steps
     int steps_ = 0;
     bool jumping_ = false, given_up_ = false, breaking_ = false, fresh_ = false;
+    static constexpr int kHops = 16;
+    int stuck_ = 0, hop_ = 0;
     Vec3 goal_said_;
     Vec3 start_;  // where the level began
     size_t target_ = 0;

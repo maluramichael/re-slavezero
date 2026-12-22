@@ -155,6 +155,15 @@ bool noisy(const sz::Battle& battle, const char* name, int loop) {
     return false;
 }
 
+// A player whose gun arm has been up for a while: it takes 40 ticks to come up before the first shot.
+sz::Player armed(const sz::Vec3& feet, float yaw) {
+    const auto at = [&](float x, float y) { return sz::Vec3{feet.x + x, feet.y + y, feet.z}; };
+    const sz::World floor({at(-99, -99), at(99, -99), at(99, 99), at(-99, -99), at(99, 99), at(-99, 99)});
+    sz::Player player(feet, yaw);
+    while (!player.hold_gun("slave0_fireweap_type1_idle", true)) player.step(floor, {});
+    return player;
+}
+
 }  // namespace
 
 // The scene m01_a starts with (director fmadirector): its cameras take the picture, the player takes no keys, and
@@ -229,7 +238,11 @@ RE_TEST_DATA(battle_noises) {
     mission.battle.step(mission.world, player, {});
     sz::Keys fire;
     fire.fire = true;
-    mission.battle.step(mission.world, player, fire);
+    // The arm comes up first, the gun sounds with its first shot.
+    for (int i = 0; i < 11; ++i) {
+        player.step(mission.world, fire);
+        mission.battle.step(mission.world, player, fire);
+    }
     check(noisy(mission.battle, "w_avenger_gun_fire", 1), "the gun sounds while it is held");
     mission.battle.step(mission.world, player, {});
     check(noisy(mission.battle, "w_avenger_gun_fire", 0), "and once more when it is let go");
@@ -400,7 +413,7 @@ RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {
     fire.fire = true;
     for (int i = 0; i < 90 && battle.movers()[walker].dead < 0; ++i) {
         const sz::Vec3 at = battle.movers()[walker].position;
-        sz::Player player({at.x - 50, at.y, at.z}, 0);
+        sz::Player player = armed({at.x - 50, at.y, at.z}, 0);
         player.look(0, -12);
         battle.step(mission.world, player, fire);
     }
@@ -422,7 +435,7 @@ RE_TEST_DATA(battle_a_shot_car_blows_up_and_falls_over) {
     fire.fire = true;
     for (int i = 0; i < 90 && battle.movers()[car].dead < 0; ++i) {
         const sz::Vec3 at = battle.movers()[car].position;
-        sz::Player player({at.x - 120, at.y, at.z}, 0);
+        sz::Player player = armed({at.x - 120, at.y, at.z}, 0);
         player.look(0, -22);
         battle.step(mission.world, player, fire);
     }

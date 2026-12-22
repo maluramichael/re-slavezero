@@ -238,7 +238,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     const bool energy = arms.plasma && arms.ammo[kEnergy] > 0;
-    if (energy && arms.energy_in_hand != (arms.ammo[kSlug] == 0) && steps_ % 2) pad.held.insert('C');
+    if (arms.plasma && arms.energy_in_hand != (energy && arms.ammo[kSlug] == 0) && steps_ % 2) pad.held.insert('C');
 
     // The nearest enemy it can hit from here.
     int target = -1;
@@ -270,6 +270,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             pad.held.insert(kKeyFire);
             if (distance > 90 || (arms.ammo[kSlug] == 0 && !energy)) pad.held.insert(kKeyRocket);
         }
+        // The arm takes its time: it comes up while the crosshair is still on the way.
+        if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);
         // Side to side, as long as there is ground.
         const float radians = player.yaw() / kDegrees;
         const float side = (steps_ / 24) % 2 ? 1.0f : -1.0f;  // 1: right
@@ -299,7 +301,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             look(pad, player, heading(camera.position, to),
                  std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
             if (prop.holds(battle.aim(world, player).point, 3)) {
-                pad.held.insert(arms.ammo[kSlug] > 0 ? kKeyFire : kKeyRocket);
+                pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] > 0 ? kKeyFire : kKeyRocket);
                 missed_ = 0;
             } else if (++missed_ > 90) {  // the crosshair never gets onto it: a small light high up
                 left_alone_.insert(&prop);
@@ -310,12 +312,23 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         breaking_ = false;
     }
 
+    // Stuck where no way leads anywhere: off in a new direction, and look again from there.
+    if (hop_ > 0) {
+        --hop_;
+        look(pad, player, 45.0f * static_cast<float>(stuck_), 0);
+        pad.held = {'W', 'E'};
+        return pad;
+    }
+
     // On the way.
     if (!jumping_ && (path_.empty() || age_ > 600)) {
         if (player.state() == Player::State::Air) return pad;
         if (!plan(world, player, battle)) {
             // Ways it dropped as not working may have worked after all: once more with a new net.
-            if (fresh_) given_up_ = battle.alive() > 0;
+            if (fresh_) {
+                hop_ = 30;
+                given_up_ = ++stuck_ > kHops && battle.alive() > 0;
+            }
             fresh_ = true;
             nodes_.clear();
             cells_.clear();
