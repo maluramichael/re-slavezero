@@ -134,6 +134,8 @@ public:
     const std::vector<std::string>& missing() const { return missing_; }
     // Walls and floors, three corners per triangle, hidden ones included, what moves left out.
     const std::vector<Vec3>& solid() const { return solid_; }
+    // The surfaces of the water in the same way: they stop shots and nobody else.
+    const std::vector<Vec3>& water() const { return water_; }
     // Middle of everything that does not move.
     Vec3 middle() const;
 
@@ -186,7 +188,7 @@ private:
     std::vector<Texture> images_;
     std::vector<int> handles_;  // of images_, in the renderer
     std::vector<std::string> missing_;
-    std::vector<Vec3> solid_;
+    std::vector<Vec3> solid_, water_;
     std::vector<Actor> actors_;
     std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
     size_t level_faces_ = 0, level_points_ = 0;  // without the puffs

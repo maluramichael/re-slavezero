@@ -184,10 +184,10 @@ public:
            const std::function<const Model*(const std::string&)>& model = {});
 
     // Puts the walls of props and doors into the world; before the first step(). `solid` is Scene::solid_of(), `balls`
-    // is Scene::balls(), without it no vehicle is in the way, `ruin` is Scene::ruin_of().
+    // is Scene::balls(), without it no vehicle is in the way, `ruin` is Scene::ruin_of(), `water` Scene::water().
     void enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid,
                const std::function<std::vector<Ball>(const std::string&)>& balls = {},
-               const std::function<std::vector<Vec3>(size_t)>& ruin = {});
+               const std::function<std::vector<Vec3>(size_t)>& ruin = {}, const std::vector<Vec3>& water = {});
 
     // One step of a thirtieth of a second, after the player's own. While dead() the player takes no keys; after three
     // seconds fire ends the mission as lost.
@@ -327,6 +327,7 @@ private:
     size_t changes_ = 0;
     std::vector<Shot> shots_;
     std::vector<Blast> blasts_, marks_;
+    World water_{{}};  // only shots meet it
     std::vector<Streak> streaks_;
     int fired_ = -100;  // step of the last shot of the gun in hand
     Messages messages_;

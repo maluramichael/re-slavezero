@@ -168,26 +168,35 @@ namespace {
 // What a shot leaves where it ends: a hit effect or explosion and, on a wall, a scorch mark ("": none). As the scripts
 // zBullet, zPlasmaBullet, zRocket, zTitanCluster and the guns that set them up name them; which streak of an enemy
 // bursts into e_explosion_firestreak is assumed from zFirestreak.
+// On water it ends in an effect of its own, without a mark, and hurts nobody around ("": it just goes under). A script
+// that does not know water (zFirestreak) bursts there as on a wall; nullptr: a beam, which goes through (assumed).
 struct Impact {
     const char* shot;
     bool mine;
-    const char *burst, *mark;
+    const char *burst, *mark, *water;
 };
+constexpr const char *kAsOnWalls = "wall", *kWaterBlast = "e_explosion_water";
 constexpr Impact kImpacts[] = {
-    {"w_avenger_bullet01", true, "w_avenger_hitfx", "w_avenger_patch"},
-    {"w_ironroar_bullet", true, "w_ironroar_hitfx", "w_ironroar_patch"},
-    {"w_ironroar_bullet", false, "e_spark_center", "w_ironroar_patch"},
-    {"w_plasma200_bullet", true, "w_plasma200_hit", "w_plasma200_patch"},
-    {"w_shrieker_bullet", true, kRocketBlast, "w_shrieker_patch"},
-    {"w_shrieker_bullet", false, kRocketBlast, "w_shrieker_patch"},
-    {"w_stonedog_bullet", true, kRocketBlast, "w_shrieker_patch"},
-    {"w_m99_rail", false, "w_m99_hitfx", ""},
-    {"w_firestreak_bullet", false, "e_explosion_firestreak", ""},
-    {"w_titan_firestreak", false, "e_explosion_firestreak", ""},
-    {"e_spark_streak_a", false, "e_spark_commando", "w_ironroar_patch"},
-    {"titan rail", false, "w_titanrail_hitfx", ""},
-    {"titan streak", false, "e_explosion_core", "w_shrieker_patch"},
+    {"w_avenger_bullet01", true, "w_avenger_hitfx", "w_avenger_patch", "w_avenger_water_hitfx"},
+    {"w_ironroar_bullet", true, "w_ironroar_hitfx", "w_ironroar_patch", "w_ironroar_water_hitfx"},
+    {"w_ironroar_bullet", false, "e_spark_center", "w_ironroar_patch", ""},
+    {"w_plasma200_bullet", true, "w_plasma200_hit", "w_plasma200_patch", "w_plasma200_water_hitfx"},
+    {"w_shrieker_bullet", true, kRocketBlast, "w_shrieker_patch", kWaterBlast},
+    {"w_shrieker_bullet", false, kRocketBlast, "w_shrieker_patch", kWaterBlast},
+    {"w_stonedog_bullet", true, kRocketBlast, "w_shrieker_patch", kWaterBlast},
+    {"w_m99_rail", false, "w_m99_hitfx", "", nullptr},
+    {"w_firestreak_bullet", false, "e_explosion_firestreak", "", kAsOnWalls},
+    {"w_titan_firestreak", false, "e_explosion_firestreak", "", kAsOnWalls},
+    {"e_spark_streak_a", false, "e_spark_commando", "w_ironroar_patch", ""},
+    {"titan rail", false, "w_titanrail_hitfx", "", nullptr},
+    {"titan streak", false, "e_explosion_core", "w_shrieker_patch", kWaterBlast},
 };
+const Impact* impact_of(const Shot& shot) {
+    const std::string key = shot.as ? shot.as : shot.model;
+    for (const Impact& impact : kImpacts)
+        if (key == impact.shot && shot.mine == impact.mine) return &impact;
+    return nullptr;
+}
 // What the scripts zRocket, zGuidedRocket and zTitanCluster leave behind their rockets: a piece every other step, full
 // for 36 ticks, then fading.
 struct Trail {
@@ -228,6 +237,7 @@ std::vector<std::string> Battle::effect_models() {
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
         if (*impact.mark) out.push_back(impact.mark);
+        if (impact.water && *impact.water && impact.water != kAsOnWalls) out.push_back(impact.water);
     }
     return out;
 }
@@ -1301,7 +1311,13 @@ void Battle::fly_shots(const World& world, const Player& player) {
         const Vec3 next = plus(shot.position, shot.velocity);
         Vec3 face;           // normal of the wall in the way
         bool fixed = false;  // and whether it is there to stay
-        const float wall = world.ray(shot.position, next, &face, &fixed);
+        float wall = world.ray(shot.position, next, &face, &fixed);
+        // Water counts from above only, and only if it comes before the wall.
+        const Impact* impact = impact_of(shot);
+        Vec3 surface;
+        const float water = impact && impact->water ? water_.ray(shot.position, next, &surface) : 1;
+        const bool wet = water < wall && dot(surface, shot.velocity) < 0;
+        if (wet) wall = water, face = surface, fixed = false;
         float first = wall;
         int hit = -1;  // the enemy, or any value from 0 for the player
         if (shot.mine) {
@@ -1343,6 +1359,11 @@ void Battle::fly_shots(const World& world, const Player& player) {
             continue;
         }
         const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
+        const bool sinks = wet && hit < 0 && impact->water != kAsOnWalls;
+        if (sinks && !*impact->water) {
+            shot.gone = true;
+            continue;
+        }
         if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet") {
             noise(named("zRocket", "ExplosionSound"), end);
         } else if (shot.model == "w_plasma200_bullet")
@@ -1351,6 +1372,11 @@ void Battle::fly_shots(const World& world, const Player& player) {
             noise(named("zTitanCluster", "ExplosionSound"), end);
         else if (hit < 0)
             noise(named("zBullet", "Riccochet" + std::to_string(shot.age % 3 + 1) + "Sound"), end);
+        if (sinks) {
+            explode(impact->water, plus(end, face, 1), end.z - 1, face);
+            shot.gone = true;
+            continue;
+        }
         strike(shot, end, face, hit < 0, fixed);
         if (hit >= 0) {
             if (shot.mine)
@@ -1405,22 +1431,20 @@ void Battle::explode(const std::string& model, const Vec3& at, float floor, cons
 }
 
 void Battle::strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed) {
-    const std::string key = shot.as ? shot.as : shot.model;
+    const Impact* impact = impact_of(shot);
+    if (!impact) return;
     if (!wall) normal = {-shot.velocity.x, -shot.velocity.y, -shot.velocity.z};  // back where it came from
     const float length_of_it = std::max(length(normal), 1e-3f);
     const float side = dot(normal, shot.velocity) > 0 ? -length_of_it : length_of_it;
     normal = {normal.x / side, normal.y / side, normal.z / side};
-    for (const Impact& impact : kImpacts) {
-        if (key != impact.shot || shot.mine != impact.mine) continue;
-        // An explosion (zexplosion) lies as its template does, a hit effect (zeffect) on the surface.
-        const bool explosion = std::strncmp(impact.burst, "e_explosion", 11) == 0;
-        const bool ground = wall && (explosion || normal.z > 0.5f);  // debris stays above what was hit
-        explode(impact.burst, explosion ? end : plus(end, normal, 1), ground ? end.z - 1 : -1e9f,
-                explosion ? Vec3{} : normal);
-        if (!wall || !fixed || !*impact.mark) continue;
-        if (marks_.size() >= kMostMarks) marks_.erase(marks_.begin());
-        marks_.push_back({impact.mark, plus(end, normal, 0.3f), -1e9f, 0, 0, normal});
-    }
+    // An explosion (zexplosion) lies as its template does, a hit effect (zeffect) on the surface.
+    const bool explosion = std::strncmp(impact->burst, "e_explosion", 11) == 0;
+    const bool ground = wall && (explosion || normal.z > 0.5f);  // debris stays above what was hit
+    explode(impact->burst, explosion ? end : plus(end, normal, 1), ground ? end.z - 1 : -1e9f,
+            explosion ? Vec3{} : normal);
+    if (!wall || !fixed || !*impact->mark) return;
+    if (marks_.size() >= kMostMarks) marks_.erase(marks_.begin());
+    marks_.push_back({impact->mark, plus(end, normal, 0.3f), -1e9f, 0, 0, normal});
 }
 
 float Battle::muzzle() const {
@@ -1512,7 +1536,8 @@ void Battle::shift(World& world, Player& player) {
 
 void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>& solid,
                    const std::function<std::vector<Ball>(const std::string&)>& balls,
-                   const std::function<std::vector<Vec3>(size_t)>& ruin) {
+                   const std::function<std::vector<Vec3>(size_t)>& ruin, const std::vector<Vec3>& water) {
+    water_ = World(water);
     for (size_t i = 0; balls && i < enemies_.size(); ++i) {
         const std::string& script = enemies_[i].script;
         if (script == "ztank" || script == "zapc" || script == "zfirefly") minds_[i].balls = balls(enemies_[i].model);

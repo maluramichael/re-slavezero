@@ -521,7 +521,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     stage.battle.enter(
         world, [&](size_t object) { return stage.scene.solid_of(object); },
         [&](const std::string& model) { return stage.scene.balls(model); },
-        [&](size_t object) { return stage.scene.ruin_of(object); });
+        [&](size_t object) { return stage.scene.ruin_of(object); }, stage.scene.water());
     sz::Controls controls = read_controls(game, options);
     sz::Player player(start->matrix);
     const bool intro = level == kIntro;  // nobody plays it: it is watched or skipped

@@ -43,7 +43,7 @@ struct Mission {
         battle.enter(
             world, [this](size_t object) { return scene.solid_of(object); },
             [this](const std::string& model) { return scene.balls(model); },
-            [this](size_t object) { return scene.ruin_of(object); });
+            [this](size_t object) { return scene.ruin_of(object); }, scene.water());
     }
     const sz::Enemy& enemy(const std::string& name) const {
         for (const sz::Enemy& e : battle.enemies())
@@ -877,6 +877,78 @@ RE_TEST_DATA(battle_hits_show_their_effects) {
     }
 }
 
+// Behind a rocket of either launcher lies smoke, piece by piece from where it started.
+RE_TEST_DATA(battle_rockets_leave_their_trail) {
+    for (const bool stone_dog : {false, true}) {
+        Mission mission(game_dir, stone_dog ? "m01_b" : "m01_a");  // the values of a gun come with its level
+        sz::Battle& battle = mission.battle;
+        sz::Player player = at_start(mission);
+        mission.skip_opening(player);
+        sz::Arms arms = battle.arms();
+        arms.stone_dog = stone_dog;
+        battle.carry(arms);
+        sz::Keys keys;
+        keys.rockets = true;
+        size_t most = 0;
+        const std::string smoke = stone_dog ? "w_rockettrail_large" : "w_rockettrail_medium";
+        for (int i = 0; i < 40; ++i) {
+            player.step(mission.world, {});
+            battle.step(mission.world, player, i == 0 ? keys : sz::Keys{});
+            const auto& streaks = battle.streaks();
+            most = std::max<size_t>(most, std::count_if(streaks.begin(), streaks.end(),
+                                                        [&](const sz::Streak& s) { return s.model == smoke; }));
+        }
+        check(most >= 2, smoke + ": " + std::to_string(most) + " pieces");
+    }
+}
+
+// A shot into the water of the first mission sets off the splash its gun names, a rocket the explosion of its script,
+// and leaves no mark.
+RE_TEST_DATA(battle_water_splashes) {
+    const struct {
+        const char* gun;
+        bool rocket;
+        const char *splash, *wall;
+    } kGuns[] = {{"w_avenger_gun", false, "w_avenger_water_hitfx", "w_avenger_hitfx"},
+                 {"w_ironroar_gun", false, "w_ironroar_water_hitfx", "w_ironroar_hitfx"},
+                 {"w_plasma200_gun", false, "w_plasma200_water_hitfx", "w_plasma200_hit"},
+                 {"w_shrieker_gun", true, "e_explosion_water", sz::kRocketBlast},
+                 {"w_stonedog_gun", true, "e_explosion_water", sz::kRocketBlast}};
+    for (const auto& gun : kGuns) {
+        const bool second = gun.gun == std::string("w_stonedog_gun");  // its values come with its level
+        Mission mission(game_dir, second ? "m01_b" : "m01_a");
+        const float level = second ? 402.0f : 240.0f;  // of the shallow water it stands in
+        sz::Battle& battle = mission.battle;
+        sz::Player player(second ? sz::Vec3{645, 2200, 397} : sz::Vec3{633, -3, 236}, second ? 90.0f : 0.0f);
+        mission.skip_opening(player);
+        player.look(0, -40 - player.pitch());
+        sz::Arms arms = battle.arms();
+        arms.iron_roar = gun.gun == std::string("w_ironroar_gun");
+        arms.plasma = arms.energy_in_hand = gun.gun == std::string("w_plasma200_gun");
+        arms.stone_dog = second;
+        for (int& ammo : arms.ammo) ammo = 100;
+        battle.carry(arms);
+        const std::string held = gun.rocket ? battle.arms().launcher() : battle.arms().gun();
+        check(held == gun.gun, "in use: " + held);
+        sz::Keys keys;
+        keys.fire = !gun.rocket;
+        keys.rockets = gun.rocket;
+        bool splashed = false, burst = false, flat = true;
+        for (int i = 0; i < 40; ++i) {
+            player.step(mission.world, {});
+            battle.step(mission.world, player, keys);
+            burst |= shows(battle.blasts(), gun.wall);
+            for (const sz::Blast& blast : battle.blasts()) {
+                if (blast.model != gun.splash) continue;
+                splashed = true;
+                flat = flat && std::fabs(blast.at.z - level - 1) < 0.5f && blast.normal.z > 0.99f;
+            }
+        }
+        check(splashed && flat, std::string(gun.gun) + " sets off " + gun.splash + " on the water");
+        check(!burst && battle.marks().empty(), std::string(gun.gun) + " does not reach the ground");
+    }
+}
+
 // A destroyed tank and a destroyed generator go up in the explosions their scripts name.
 RE_TEST_DATA(battle_destroyed_things_explode) {
     Mission mission(game_dir);
@@ -964,6 +1036,37 @@ RE_TEST_DATA(zexplosion_every_effect_draws) {
         for (const sz::Puff& puff : puffs)
             check(std::find(parts.begin(), parts.end(), puff.model) != parts.end(), name + " loads what it shows");
     }
+}
+
+// The ring of a splash lies on the water whatever the camera sees, and grows from small: its first picture is not the
+// part at rest, which is full size.
+RE_TEST_DATA(zexplosion_water_ring_lies_and_grows) {
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const sz::ZExplosion explosions(game_dir);
+    const sz::ZExplosion::Find find = [&](const std::string& name) { return scene.model(name); };
+    sz::Camera camera;
+    camera.forward = {1, 0, 0};
+    camera.right = {0, -1, 0};
+    camera.up = {0, 0, 1};
+    const auto wide = [&](int steps) {
+        std::vector<sz::Puff> puffs;
+        explosions.puffs({"w_avenger_water_hitfx", {}, -1, 1, steps, {0, 0, 1}}, camera, find, puffs);
+        for (const sz::Puff& puff : puffs) {
+            if (puff.model->name != "av_spread") continue;
+            float low = 1e9f, high = -1e9f, thick = 0;
+            for (const sz::Vec3& vertex : puff.model->vertices) {
+                const sz::Vec3 at = sz::transform(vertex, puff.place);
+                low = std::min(low, at.x);
+                high = std::max(high, at.x);
+                thick = std::max(thick, std::fabs(at.z));
+            }
+            check(thick < 2, "flat on the water at step " + std::to_string(steps));
+            return high - low;
+        }
+        return -1.0f;
+    };
+    const float first = wide(0), later = wide(15);
+    check(first > 0 && first < 3 && later > 15, std::to_string(first) + " wide, then " + std::to_string(later));
 }
 
 // An explosion has something to show from its start, and nothing is left when the battle forgets it.
@@ -1129,7 +1232,7 @@ struct Duel {
     sz::Player player{{0, 0, 0}, 0};
     std::unique_ptr<sz::Battle> battle;
 
-    Duel(const char* script, const char* section) {
+    Duel(const char* script, const char* section, const std::vector<sz::Vec3>& water = {}) {
         sz::Instance placed;
         placed.name = script;
         placed.script = script;
@@ -1171,7 +1274,7 @@ struct Duel {
             dat, std::vector<sz::Instance>{placed},
             [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
             [](const std::string&) -> const sz::Instance* { return nullptr; });
-        battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); });
+        battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); }, {}, {}, water);
     }
 
     void step() {
@@ -1213,6 +1316,32 @@ RE_TEST(battle_enemy_shot_models) {
         check(first.model == std::string("w_rockettrail_medium") && first.turns, "the rocket's smoke");
         check(std::fabs(second.from.x - first.to.x - 3) < 1 && second.to.x < second.from.x,
               "the next piece goes on, 3 over");
+    }
+}
+
+// Water in the way: a piranha's bullets go under without a trace, a sentinel's rocket bursts in the explosion for water
+// and its splash hurts nobody. Out of the water, from behind its surface, both pass.
+RE_TEST(battle_water_stops_shots_from_outside) {
+    const sz::Vec3 a{40, -400, -10}, b{40, 400, -10}, c{40, 400, 400}, d{40, -400, 400};
+    const std::vector<sz::Vec3> one_way = {a, b, c, a, c, d}, other_way = {a, c, b, a, d, c};
+    for (const char* script : {"zpiranha", "zsentinel1"}) {
+        const bool rocket = script == std::string("zsentinel1");
+        int hurt = 0;
+        for (const auto& water : {one_way, other_way}) {
+            Duel duel(script, rocket ? "zSentinel1 (Industrial)" : "zPiranha (Industrial)", water);
+            const float health = duel.battle->arms().health;
+            bool splashed = false, burst = false;
+            for (int step = 0; step < 300; ++step) {
+                duel.step();
+                splashed |= shows(duel.battle->blasts(), "e_explosion_water");
+                burst |= shows(duel.battle->blasts(), rocket ? sz::kRocketBlast : "e_spark_center");
+            }
+            const bool through = duel.battle->arms().health < health;
+            hurt += through;
+            check(burst == through, std::string(script) + " bursts only where it gets through");
+            check(splashed == (rocket && !through), std::string(script) + " on the water");
+        }
+        check(hurt == 1, std::string(script) + " gets through from one side only");
     }
 }
 

@@ -361,6 +361,7 @@ struct Scene::Loader {
             const bool moving = moves_it && (!hidden || gate);
             Moving thing;
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
+            if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
             if (moving) {
                 if (instance.script == "zdoor" || played) thing.actor = place(*model, instance, region, sky);
                 scene.moving_.push_back(instance);

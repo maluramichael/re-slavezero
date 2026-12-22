@@ -90,8 +90,9 @@ constexpr uint32_t kInstanceHidden = 0x40;
 constexpr uint32_t kInstanceDecoration = 0x80;  // nothing bumps into it
 // The textures of the object wander, each at its own speed (scroll_offset).
 constexpr uint32_t kInstanceScrollSlow = 0x8, kInstanceScroll = 0x10, kInstanceScrollFast = 0x20;
-// No walls and floors for the player: what moves (0x4), decoration (0x80) and water (0x400).
-constexpr uint32_t kInstancePassable = 0x4 | 0x80 | 0x400;
+constexpr uint32_t kInstanceWater = 0x400;
+// No walls and floors for the player: what moves (0x4), decoration and water.
+constexpr uint32_t kInstancePassable = 0x4 | kInstanceDecoration | kInstanceWater;
 // Hidden with this: stops only enemies, as their block boxes and ramps.
 constexpr uint32_t kInstanceEnemiesOnly = 0x10000;
 

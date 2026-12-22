@@ -53,9 +53,10 @@ Matrix surface(const Vec3& normal) {
     return laid(x, y, {x.y * y.z - x.z * y.y, x.z * y.x - x.x * y.z, x.x * y.y - x.y * y.x}, {1, 1, 1}, {});
 }
 
-// Scorch marks, floor flashes and shock rings stay flat where they lie; the rest turns to the viewer.
+// Scorch marks, floor flashes, shock rings and what water throws up (rings and crowns, modelled with x out of it) stay
+// as they lie; the rest turns to the viewer.
 bool lies(const Model& part) {
-    for (const char* word : {"patch", "floor", "ground", "ring_plane"})
+    for (const char* word : {"patch", "floor", "ground", "ring_plane", "splash", "spray", "spread"})
         if (part.name.find(word) != std::string::npos) return true;
     return false;
 }
@@ -150,7 +151,8 @@ void ZExplosion::walk(const Scope& scope, const Model& part, std::vector<const M
     // scorch mark, the sparks of the tank's rail) is just there.
     if (!part.polygons.empty() && (track ? ticks < track->length : chain.size() == 1 && ticks < kStill)) {
         const float opacity = track ? track_opacity(*track, ticks) : 1;
-        const Vec3 size = track ? track_scale(*track, ticks) : Vec3{1, 1, 1};
+        // The key at tick 0 is the part at rest, full size; it starts to grow at tick 1.
+        const Vec3 size = track ? track_scale(*track, std::max(ticks, 1.0f)) : Vec3{1, 1, 1};
         const Matrix world = scope.place(chain, ticks);
         Matrix place = facing(scope.camera, size, {world.m[12], world.m[13], world.m[14]});
         if (lies(part)) {
@@ -217,7 +219,7 @@ void ZExplosion::walk(const Scope& scope, const Model& part, std::vector<const M
             const Vec3 at = {from.x + way.x * speed * age, from.y + way.y * speed * age,
                              std::max(scope.blast.floor, from.z + way.z * speed * age - 0.03f * e.gravity * age * age)};
 
-            // The key at tick 0 is the part at rest, full size; a smoke particle starts to grow at tick 1.
+            // From tick 1 on, as above.
             const Vec3 size = grows ? track_scale(*grows, std::max(std::min(age * e.anim_speed, grows->length), 1.0f))
                                     : Vec3{1, 1, 1};
             Puff puff;

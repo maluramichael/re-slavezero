@@ -473,7 +473,29 @@ Stand 22.12.2026, umgesetzt in `engine/game/battle`, `engine/game/zexplosion` un
 - Höchstens 64 Brandflecken, der älteste weicht, keiner verblasst. Sie liegen 0,3 über der Fläche, auf Beweglichem entsteht keiner.
 - Wo Blut (`a_commando_blood`) und Funken des Faustschlags sitzen, ist gesetzt.
 - Der Skalierungsschlüssel bei Tick 0 ist die Ruhelage in voller Größe. Partikel wachsen deshalb ab Tick 1, sonst zeigt Rauch für einen Schritt eine 120 Einheiten breite Fläche.
-- Es fehlen: die eigenen Effekte für Treffer auf Wasser, der Schaden im Umkreis eines zerstörten Generators (Radius 250, Schaden 50 in seinen Werten), der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
+- Es fehlen: der Schaden im Umkreis eines zerstörten Generators (Radius 250, Schaden 50 in seinen Werten), der zweite Zweig des Panzers mit `e_slavestomp_wave` und `ParticleVelScale`.
+
+### Treffer auf Wasser
+
+Stand 22.12.2026, umgesetzt in `engine/game/battle`, `engine/game/zexplosion` und `Scene::water()`.
+
+Belegt (aus `slavezero.exe`, den Skript-DLLs, `Gallery.zip` und den Leveldateien gelesen):
+
+- Wasser ist ein Objekt der Region mit dem Flag `0x400`. Die Kollision meldet es dem Skript als Trefferart `0x200` (`0x42e45a`, `0x42afbe`), die feste Welt als `0`. Sie sucht erst das nächste Wasser, dann die nächste Wand (`0x42dde0`), das Skript behält den näheren Treffer. Flächen zählen nur von vorn: aus dem Wasser heraus geht ein Schuss hindurch.
+- Auf Wasser setzt das Geschoss nur seinen Wassereffekt, ausgerichtet an der Fläche, mit dem Ton des Wandtreffers. Es gibt keinen Fleck und keinen Schaden im Umkreis.
+
+| Geschoss | Effekt auf Wasser |
+|---|---|
+| Avenger | `w_avenger_water_hitfx` |
+| IronRoar | `w_ironroar_water_hitfx` |
+| Plasma | `w_plasma200_water_hitfx` |
+| Raketen (Shrieker, StoneDog, Sentinel), Titansalve | `e_explosion_water` |
+| Piranha, Commando | keiner, das Geschoss verschwindet |
+
+- Bei den Raketen ist `e_explosion_water` die Vorgabe von `zRocket` und `zGuidedRocket`, die Waffen nennen nichts eigenes.
+- Die Vorlagen sind mit x aus der Fläche heraus modelliert: Ringe (`..._spread`) liegen flach, Säulen und Kronen (`..._splash`, `..._spray`) sind Körper und drehen sich nicht zum Betrachter.
+
+Vermutet: `zFirestreak` kennt die Trefferart `0x200` nicht, seine Geschosse (Hyena, APC) explodieren auf Wasser wie an einer Wand. Die Strahlen von Panzer und Titan gehen durch Wasser hindurch. Ein Vergleich mit Bildern des Originals steht aus.
 
 ### Strahl und Rauchspur
 
