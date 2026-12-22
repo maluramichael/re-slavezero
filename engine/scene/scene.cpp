@@ -866,7 +866,8 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     // ponytail: every animated texture runs at the original's starting speed; its scripts can change that.
     const auto tick = static_cast<uint64_t>(seconds * 15);
     const auto ticks = static_cast<uint64_t>(seconds * 120);  // of the game's clock
-    const float focal = static_cast<float>(std::max(width, height)) / 2;
+    // Half the width of the picture's 4:3 part: a wider one shows more to the sides.
+    const auto focal = static_cast<float>(std::min(width, height * 4 / 3)) / 2;
     const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
     // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
     struct Corner {
@@ -1008,16 +1009,18 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                      [](const auto& a, const auto& b) { return a.first > b.first; });
     for (const auto& entry : seen_through) paint(*entry.second);
 
-    // The flares lie in the lens, over everything.
-    const auto wide = static_cast<float>(width), high = static_cast<float>(height);
+    // The flares lie in the lens, over everything. Their places and sizes are shares of the 4:3 picture, so that they
+    // stay round in a wider one.
+    const float wide = focal * 2, high = static_cast<float>(height), edge = middle_x - focal;
     for (const Shining& it : shining_) {
         const Placed& lamp = lamps_[it.lamp];
         const Vec3 to = minus({lamp.place.m[12], lamp.place.m[13], lamp.place.m[14]}, camera.position);
         const float ahead = std::max(dot(to, camera.forward), kNear);
-        const float x = (middle_x + dot(to, camera.right) / ahead * focal) / wide,
+        const float x = (middle_x + dot(to, camera.right) / ahead * focal - edge) / wide,
                     y = (middle_y - dot(to, camera.up) / ahead * focal) / high;
         for (const Ghost& ghost : flare_ghosts(lamp.lamp, it.strength, x, y)) {
-            const float left = (ghost.x - ghost.size / 2) * wide + 0.5f, top = (ghost.y - ghost.size / 2) * high + 0.5f;
+            const float left = edge + (ghost.x - ghost.size / 2) * wide + 0.5f,
+                        top = (ghost.y - ghost.size / 2) * high + 0.5f;
             const float right = left + ghost.size * wide, bottom = top + ghost.size * high;
             const Vertex corners[] = {{left, top, 1, 0, 0, 0, 0},
                                       {right, top, 1, 1, 0, 0, 0},

@@ -147,6 +147,8 @@ Menu::Menu(const std::string& game) {
     page(video_,
          {{"Fullscreen", "fullscreen", "show the game over the whole screen, without a frame", kSwitch, 0, 1, 1, true},
           {"Resolution", nullptr, nullptr, kSwitch, 0, 1, 1, true},
+          {"Widescreen", "widescreen", "a wider screen shows more to the sides instead of black bars", kSwitch, 0, 1, 1,
+           true},
           {"Skip Movies", "skip movies", "a new game starts in the first mission, without the intro", kSwitch, 0, 1, 1,
            true}});
     page(controls_, {{"Mouse Speed", nullptr, nullptr, kSlide, 0.25f, 3, 0.25f, false},
@@ -467,6 +469,7 @@ const bool* Menu::flag_at(const Entry& entry) const {
     if (entry.label == "Music") return &settings_.music;
     if (entry.label == "Ambient") return &settings_.ambient;
     if (entry.label == "Fullscreen") return &settings_.fullscreen;
+    if (entry.label == "Widescreen") return &settings_.widescreen;
     if (entry.label == "Skip Movies") return &settings_.skip_movies;
     if (entry.label == "Invert Mouse") return &settings_.invert_mouse;
     if (entry.label == "First Person View") return &settings_.first_person;
@@ -512,7 +515,11 @@ std::string Menu::value_text(const Entry& entry) const {
     char out[16] = {};
     if (entry.label == "Resolution") {
         if (settings_.resolution == 0) return "auto";
-        std::snprintf(out, sizeof out, "%dx%d", settings_.resolution * kWidth / kHeight, settings_.resolution);
+        // In widescreen the window says how wide the picture is.
+        if (settings_.widescreen)
+            std::snprintf(out, sizeof out, "%d lines", settings_.resolution);
+        else
+            std::snprintf(out, sizeof out, "%dx%d", settings_.resolution * kWidth / kHeight, settings_.resolution);
     }
     if (const float* number = number_at(entry)) {
         if (entry.percent)
@@ -580,7 +587,7 @@ void Menu::list(Image& out, Screen screen) const {
     }
 }
 
-void Menu::render(Image& out, bool cursor, uint32_t background) const {
+void Menu::render(Image& out, bool cursor, uint32_t background, int wide) const {
     out.width = kWidth;
     out.height = kHeight;
     out.pixels.assign(static_cast<size_t>(kWidth) * kHeight, screen_ == Screen::Mission ? 0 : background);
@@ -634,10 +641,13 @@ void Menu::render(Image& out, bool cursor, uint32_t background) const {
     } else if (!(saves && on_rows_)) {
         write(out, entries()[selected_].help, kHelpLeft, kHelpMiddle, kHelpX, kHelpY, kHelpColor);
     }
+    // The set behind the start screen is built for 4:3, beside it there is nothing: black bars there.
+    widen(out, wide, paused_ ? background : 0);
     if (!cursor) return;
+    const int beside = (out.width - kWidth) / 2;
     const Glyph& hand = font_.glyphs[static_cast<uint8_t>('^')];
     draw_texture(out, glyphs_, static_cast<float>(hand.x), static_cast<float>(hand.y), static_cast<float>(hand.width),
-                 static_cast<float>(font_.height), static_cast<float>(mouse_x_), static_cast<float>(mouse_y_),
+                 static_cast<float>(font_.height), static_cast<float>(mouse_x_ + beside), static_cast<float>(mouse_y_),
                  static_cast<float>(hand.width) * kCursorX, static_cast<float>(font_.height) * kCursorY, 0x33FF00);
 }
 

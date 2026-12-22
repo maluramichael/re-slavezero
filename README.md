@@ -14,7 +14,7 @@ What it does today, best first:
 - **The first mission from start to end**: the intro, both sections of Comm Tower with their camera scenes, triggers, doors, collapsing buildings, generators and the mini boss, up to the screen for victory or death.
 - **Fighting**: machine gun, energy weapon, shoulder rockets, fist and stomp, enemies that shoot back, pickups, buildings and cars that blow up, and the HUD, with the values from your copy of the game.
 - **The mech moves like the original's**: walking, strafing, jumping and the follow camera, with speed and jump height measured against the original.
-- **Modern screens and controls**: higher resolutions than the original (up to 1920x1440 in the menu, any size on the command line; the picture stays 4:3), windowed or fullscreen, mouse and keyboard controls, or the original bindings from your `szOptions.ini`.
+- **Modern screens and controls**: higher resolutions than the original (up to 1920x1440 in the menu, any size on the command line), an optional widescreen view that shows more to the sides, windowed or fullscreen, mouse and keyboard controls, or the original bindings from your `szOptions.ini`.
 - **Saving**: named slots in the mission menu, quick save and quick load, and a save of its own at each new section.
 - **Sound**: effects, ambience, music and speech from your copy of the game.
 - **Setup and launcher**: installs per user without admin rights, or unpack the portable zip. The launcher has a control for every setting, key and command line switch.
@@ -22,7 +22,7 @@ What it does today, best first:
 ## Status
 
 <!-- status:start -->
-**Features: 49 of 77 (64 %).** Data 4/4, Graphics 12/16, Interface 7/8, Player 4/6, Combat 10/15, Missions 7/22, Sound 3/3, Multiplayer 0/1, Extras 2/2. As of 2026-12-22 20:21, details in [docs/progress.md](docs/progress.md).
+**Features: 57 of 78 (73 %).** Data 4/4, Graphics 16/17, Interface 7/8, Player 5/6, Combat 11/15, Missions 9/22, Sound 3/3, Multiplayer 0/1, Extras 2/2. As of 2026-12-23 00:12, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
@@ -94,7 +94,7 @@ In the menu the mouse or the arrow keys select (left and right change a value on
 
 In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc opens the menu of the mission, where the game can be saved into named slots and loaded again. Ctrl+6 quick saves and Ctrl+7 loads that, with modern controls also F5 and F9. The quick save is also written when a new section starts, and the load list shows it first. Saves lie next to the program: `slavezero.sav` and `savegame01.sav` to `savegame99.sav`.
 
-The options menu sets the resolution under Video: "auto" draws the picture as large as it is shown and starts in a window of the largest whole multiple of 640x480 that fits the screen; a fixed size (640x480, the original's default, up to 1920x1440) gives the window that size. `-res` does the same for one start and takes any size, also off screen for `-shot`.
+The options menu sets the resolution under Video: "auto" draws the picture as large as it is shown and starts in a window of the largest whole multiple of 640x480 that fits the screen; a fixed size (640x480, the original's default, up to 1920x1440) gives the window that size. `-res` does the same for one start and takes any size, also off screen for `-shot`. "Widescreen" (off unless turned on) fills a wider window with more of the mission to the left and right, with the HUD at the edges; menus stay in the middle and the start screen keeps its black bars. A `-res` wider than 4:3 turns it on for that start.
 
 `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
 

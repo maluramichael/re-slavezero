@@ -26,6 +26,8 @@ public:
     bool on() const { return on_; }
     // A thirtieth of a second.
     void step(const Camera& camera);
+    // The view is that many times as wide as the original's: more drops, as dense as before. 1 at the start.
+    void widen(float times) { wide_ = times; }
     // The drops, `share` of the way from the last step to this one. `model` is the drop.
     void puffs(const Model& model, float share, std::vector<Puff>& out) const;
     size_t drops() const { return drops_.size(); }
@@ -45,6 +47,7 @@ private:
     bool keep(Drop& drop, const Camera& camera);
 
     bool on_ = false;
+    float wide_ = 1;
     RainSetting setting_;
     std::vector<Drop> drops_;
     Vec3 low_, high_;   // around what the camera sees between `from` and `to`, moved on by a step of the camera

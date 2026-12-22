@@ -86,8 +86,8 @@ Hud::Hud(const std::string& game) : game_(game) {
     for (Line& each : prologue_) each.top = 0.75f + height * (1 + 1.4f * each.top);
 }
 
-void Hud::draw(Image& out, const Arms& arms, bool target) const {
-    out.width = 640;
+void Hud::draw(Image& out, const Arms& arms, bool target, int width) const {
+    out.width = width;
     out.height = 480;
     out.pixels.assign(static_cast<size_t>(out.width) * out.height, kClear);
     // Places relative to the icon: the number right of it, the maximum behind that and a little lower.
@@ -96,8 +96,9 @@ void Hud::draw(Image& out, const Arms& arms, bool target) const {
         draw_text(out, glyphs_, font_, text, static_cast<float>(x), static_cast<float>(y) + height / 2, scale,
                   scale * 4 / 3, low ? kLow : kColor, kOpacity);
     };
+    const auto anchored = [&](int x) { return x < 320 ? x : x + width - 640; };
     for (int i = 0; i < kAmmoKinds; ++i) {
-        const int x = ammo_x_[i], y = ammo_y_[i];
+        const int x = anchored(ammo_x_[i]), y = ammo_y_[i];
         char value[16];
         std::snprintf(value, sizeof(value), "%3d", arms.ammo[i]);
         icon(out, ammo_[i], static_cast<float>(x), static_cast<float>(y), kWhite);
@@ -105,8 +106,9 @@ void Hud::draw(Image& out, const Arms& arms, bool target) const {
         number("/" + std::to_string(arms.ammo_max[i]), x + 75, y + 10, kAmmoScale, false);
     }
     const int health = static_cast<int>(std::ceil(arms.health));
-    icon(out, health_, static_cast<float>(health_x_), static_cast<float>(health_y_), kWhite);
-    number(std::to_string(health), health_x_ + 36, health_y_, kHealthScale, health < health_low_);
+    const int left = anchored(health_x_);
+    icon(out, health_, static_cast<float>(left), static_cast<float>(health_y_), kWhite);
+    number(std::to_string(health), left + 36, health_y_, kHealthScale, health < health_low_);
     icon(out, sight_, static_cast<float>(out.width - sight_.width) / 2,
          static_cast<float>(out.height - sight_.height) / 2, target ? kLow : kWhite);
 }
@@ -147,8 +149,8 @@ void Hud::draw_events(Image& out, const Battle& battle) {
         line(out, texts_[kLines[i]], 190.0f + static_cast<float>(i) * 40, i ? 0.6f : 1.2f, i ? kWhite : kLow);
 }
 
-void Hud::draw_scene(Image& out, float prologue) const {
-    out.width = 640;
+void Hud::draw_scene(Image& out, float prologue, int width) const {
+    out.width = width;
     out.height = 480;
     out.pixels.assign(static_cast<size_t>(out.width) * out.height, kClear);
     fill_rect(out, 0, 0, out.width, kBarTop, 0);
@@ -161,18 +163,18 @@ void Hud::draw_scene(Image& out, float prologue) const {
         // Comes up out of the dark below and goes back into it above.
         const float near = top < 0.53f ? (top - 0.05f) * 2.0833f : 1 - (top - 0.53f) * 2.2727f;
         const float opacity = std::pow(std::clamp(near, 0.0f, 1.0f), 4.0f);
-        float width = 0;
+        float length = 0;
         for (const char c : each.text)
-            width += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width) *
-                     prologue_scale_;
-        draw_text(out, glyphs_, font_, each.text, (static_cast<float>(out.width) - width) / 2,
+            length += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width) *
+                      prologue_scale_;
+        draw_text(out, glyphs_, font_, each.text, (static_cast<float>(out.width) - length) / 2,
                   (top + height * 2 / 3) * static_cast<float>(out.height), prologue_scale_, prologue_scale_ * 4 / 3,
                   kPrologueColor, opacity);
     }
 }
 
-void Hud::draw_end(Image& out, const std::string& level, bool won) const {
-    out.width = 640;
+void Hud::draw_end(Image& out, const std::string& level, bool won, int width) const {
+    out.width = width;
     out.height = 480;
     out.pixels.assign(static_cast<size_t>(out.width) * out.height, 0x60000000);
     float y = 120;

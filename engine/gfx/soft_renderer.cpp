@@ -84,15 +84,16 @@ void raster(const float (&px)[3], const float (&py)[3], int width, int height, c
 }
 
 // The picture sx by sy times as large, as Direct3D 9 stretches a texture: bilinear, edges clamped, every channel on
-// its own.
-Image stretched(const Image& from, float sx, float sy) {
+// its own. `x0` is where its left edge lies; the result starts at column `first` of the frame.
+Image stretched(const Image& from, float sx, float sy, float x0, int& first_column) {
     Image out;
-    out.width = static_cast<int>(std::ceil(static_cast<float>(from.width) * sx - 0.5f));
+    first_column = std::max(0, static_cast<int>(std::ceil(x0 - 0.5f)));
+    out.width = static_cast<int>(std::ceil(static_cast<float>(from.width) * sx + x0 - 0.5f)) - first_column;
     out.height = static_cast<int>(std::ceil(static_cast<float>(from.height) * sy - 0.5f));
     out.pixels.resize(static_cast<size_t>(out.width) * out.height);
     // The two texels around the centre of pixel `at`, and the weight of the second in 256ths.
-    const auto around = [](int at, float scale, int size, int& first, int& second) {
-        const float texel = (static_cast<float>(at) + 0.5f) / scale - 0.5f;
+    const auto around = [](float at, float scale, int size, int& first, int& second) {
+        const float texel = (at + 0.5f) / scale - 0.5f;
         const float inside = std::max(0.0f, std::min(static_cast<float>(size - 1), texel));
         first = static_cast<int>(inside);
         second = std::min(first + 1, size - 1);
@@ -106,12 +107,12 @@ Image stretched(const Image& from, float sx, float sy) {
     };
     for (int row = 0; row < out.height; ++row) {
         int top, bottom;
-        const uint32_t down = around(row, sy, from.height, top, bottom);
+        const uint32_t down = around(static_cast<float>(row), sy, from.height, top, bottom);
         const uint32_t* upper = &from.pixels[static_cast<size_t>(top) * from.width];
         const uint32_t* lower = &from.pixels[static_cast<size_t>(bottom) * from.width];
         for (int col = 0; col < out.width; ++col) {
             int left, right;
-            const uint32_t along = around(col, sx, from.width, left, right);
+            const uint32_t along = around(static_cast<float>(first_column + col) - x0, sx, from.width, left, right);
             out.pixels[static_cast<size_t>(row) * out.width + col] =
                 mix(mix(upper[left], upper[right], along), mix(lower[left], lower[right], along), down);
         }
@@ -162,8 +163,11 @@ public:
     }
 
     void picture(const Image& image) override {
-        if (scale_x() == 1.0f && scale_y() == 1.0f) return compose(image);
-        compose(stretched(image, scale_x(), scale_y()));
+        const float x0 = picture_left(image.width);
+        if (scale_x() == 1.0f && scale_y() == 1.0f) return compose(image, static_cast<int>(x0));
+        int first = 0;
+        const Image larger = stretched(image, scale_x(), scale_y(), x0, first);
+        compose(larger, first);
     }
 
     void gamma(float value) override {
@@ -171,22 +175,23 @@ public:
         ramp_ = gamma_ramp(value);
     }
 
-    void compose(const Image& image) {
-        const int columns = std::min(image.width, frame_.width), rows = std::min(image.height, frame_.height);
+    // `left`: the column of the frame that the picture's first one goes to.
+    void compose(const Image& image, int left) {
+        const int columns = std::min(image.width, frame_.width - left), rows = std::min(image.height, frame_.height);
         for (int row = 0; row < rows; ++row) {
             const uint32_t* from = &image.pixels[static_cast<size_t>(row) * image.width];
             uint32_t* to = &frame_.pixels[static_cast<size_t>(row) * frame_.width];
-            for (int col = 0; col < columns; ++col) {
+            for (int col = std::max(0, -left); col < columns; ++col) {
                 const uint32_t below = from[col] >> 24;
                 uint32_t color = from[col] & 0xFFFFFF;
                 if (below) {
                     color = 0;
                     for (int shift = 0; shift < 24; shift += 8)
-                        color |=
-                            std::min(255u, (from[col] >> shift & 255) + ((to[col] >> shift & 255) * below + 127) / 255)
-                            << shift;
+                        color |= std::min(255u, (from[col] >> shift & 255) +
+                                                    ((to[left + col] >> shift & 255) * below + 127) / 255)
+                                 << shift;
                 }
-                to[col] = color;
+                to[left + col] = color;
             }
         }
     }
@@ -198,7 +203,7 @@ public:
                         static_cast<uint32_t>(ramp_[pixel >> 8 & 255]) << 8 | ramp_[pixel & 255];
         int width = 0, height = 0;
         client_size(window_, width, height);
-        const Rect to = fit_rect(width, height, fit_width_, fit_height_);
+        const Rect to = shown_rect(width, height);
         show_pixels(window_, frame_, fit_width_ ? to : Rect{to.x, to.y, frame_.width, frame_.height});
         if (capture) *capture = frame_;
     }

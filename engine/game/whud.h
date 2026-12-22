@@ -15,15 +15,16 @@ public:
     // `game` is the folder holding Data. Throws std::runtime_error.
     explicit Hud(const std::string& game);
 
-    // A 640x480 picture for Renderer::picture(). `target`: the sight rests on an enemy.
-    void draw(Image& out, const Arms& arms, bool target) const;
+    // A picture 480 high for Renderer::picture(), `width` wide: 640, or more in widescreen (wide_width()). What the
+    // original puts left or right stays at that edge. `target`: the sight rests on an enemy.
+    void draw(Image& out, const Arms& arms, bool target, int width = 640) const;
     // On top of it: the message of a pickup, the health bar of a generator, the words to the player's death.
     void draw_events(Image& out, const Battle& battle);
     // The picture over a camera scene: black bars above and below, and the text of prologue.txt `prologue` seconds into
     // its scroll (below 0: none).
-    void draw_scene(Image& out, float prologue) const;
+    void draw_scene(Image& out, float prologue, int width = 640) const;
     // The screen after the mission `level`, over the picture: darkened, with the words of zendtext.h.
-    void draw_end(Image& out, const std::string& level, bool won) const;
+    void draw_end(Image& out, const std::string& level, bool won, int width = 640) const;
 
 private:
     // A line in the middle of the screen, `y` its middle.

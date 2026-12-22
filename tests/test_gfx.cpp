@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "gfx/canvas.h"
 #include "gfx/renderer.h"
 #include "gfx/test_picture.h"
 #include "platform.h"
@@ -317,6 +318,13 @@ RE_TEST(gfx_frame_and_window_sizes) {
     check(is(sz::window_size(500, 400, 640, 480, 0), 500, 375), "a small screen");
     check(is(sz::window_size(1900, 1009, 640, 480, 768), 1024, 768), "the chosen size");
     check(is(sz::window_size(1900, 1009, 640, 480, 1440), 1345, 1009), "no more than the screen has room for");
+    check(is(sz::frame_size(1920, 1080, 640, 480, 0, true), 1920, 1080), "widescreen: the window's shape");
+    check(is(sz::frame_size(1920, 1080, 640, 480, 600, true), 1066, 600), "widescreen: the same on both sides");
+    check(is(sz::frame_size(1600, 1200, 640, 480, 0, true), 1600, 1200), "widescreen: 4:3 stays");
+    check(is(sz::frame_size(1000, 1200, 640, 480, 0, true), 1000, 750), "widescreen: a narrow window keeps bars");
+    check(sz::wide_width(1920, 1080, 640, 480) == 854 && sz::wide_width(1600, 1200, 640, 480) == 640 &&
+              sz::wide_width(1000, 1200, 640, 480) == 640,
+          "the width of the pictures");
 }
 
 // A fitted frame drawn larger: both renderers stretch the picture over it, its see-through parts too.
@@ -366,5 +374,65 @@ RE_TEST_WINDOWS(gfx_resolution_stretches_the_picture_in_both_renderers) {
         const uint32_t last = image.pixels.back(), end = source.pixels.back();
         check((last & 0xFF) >= (end & 0xFF) + 0x1F && (last & 0xFF) <= (end & 0xFF) + 0x21,
               label + "covered to the edge: " + std::to_string(last));
+    }
+}
+
+// A widescreen frame: a picture stands with its middle over the middle, at the same size as without.
+RE_TEST_WINDOWS(gfx_widescreen_centres_the_picture_in_both_renderers) {
+    sz::Window window(L"test", 480, 240);
+    window.pump();
+    sz::Image source;
+    source.width = 160;
+    source.height = 120;
+    for (int y = 0; y < source.height; ++y)
+        for (int x = 0; x < source.width; ++x)
+            source.pixels.push_back(static_cast<uint32_t>((x / 8 + y / 8) % 2 ? 0x604020 : 0x102030 + x % 16));
+    sz::Image whole = source;
+    sz::widen(whole, sz::wide_width(480, 240, 160, 120), 0x800000);
+    check(whole.width == 240 && whole.pixels[0] == 0x800000 && whole.pixels[40] == source.pixels[0], "widened");
+    for (const int lines : {120, 240}) {
+        const int side = lines / 3;  // of the frame, left and right of the 4:3 part
+        for (const sz::Image* picture : {&source, &whole}) {
+            const auto show = [&](sz::Renderer& renderer, bool wide) {
+                renderer.fit(160, 120);
+                renderer.resolution(lines);
+                renderer.widescreen(wide);
+                sz::Image image;
+                if (renderer.begin_frame(0x404040)) {
+                    renderer.picture(wide ? *picture : source);
+                    renderer.end_frame(&image);
+                }
+                return image;
+            };
+            const std::string label =
+                std::to_string(lines) + " lines, picture " + std::to_string(picture->width) + ": ";
+            sz::Image hard;
+            {
+                std::string error;
+                const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+                check(d3d9 != nullptr, "Direct3D 9 device " + error);
+                if (!d3d9) return;
+                hard = show(*d3d9, true);
+            }
+            const auto soft = sz::make_soft_renderer(window.handle());
+            const sz::Image narrow = show(*soft, false), wide = show(*soft, true);
+            check(wide.width == lines * 2 && wide.height == lines && hard.width == wide.width, label + "size");
+            if (hard.pixels.size() != wide.pixels.size() || narrow.width != lines * 4 / 3) return;
+            size_t off = 0, moved = 0;
+            for (size_t i = 0; i < wide.pixels.size(); ++i)
+                for (int shift = 0; shift <= 16; shift += 8)
+                    off += std::abs(static_cast<int>(wide.pixels[i] >> shift & 255) -
+                                    static_cast<int>(hard.pixels[i] >> shift & 255)) > 3;
+            check(off == 0, label + "same picture, channels off " + std::to_string(off));
+            // Without the outermost columns: stretched, the wider picture blends its neighbour into them.
+            for (int y = 0; y < lines; ++y)
+                for (int x = 2; x < narrow.width - 2; ++x)
+                    moved += narrow.pixels[static_cast<size_t>(y) * narrow.width + x] !=
+                             wide.pixels[static_cast<size_t>(y) * wide.width + side + x];
+            check(moved == 0, label + "the middle as in 4:3, pixels off " + std::to_string(moved));
+            const uint32_t corner = picture == &whole ? 0x800000u : 0x404040u;
+            check(wide.pixels[0] == corner && wide.pixels[static_cast<size_t>(wide.width) - 1] == corner,
+                  label + "the sides");
+        }
     }
 }

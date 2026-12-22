@@ -16,8 +16,8 @@ namespace sz {
 
 struct FmaPose;  // game/zfma.h
 
-// Unit vectors in the world (z up). The original opens the view 90 degrees wide: the focal length is half the wider
-// side of the picture.
+// Unit vectors in the world (z up). The original opens the view 90 degrees wide on its 4:3 picture: the focal length
+// is half the width of that; a wider picture shows more to the sides.
 struct Camera {
     Vec3 position, right, up, forward;
 };
@@ -134,6 +134,8 @@ public:
     // Adds what the weather sounds like in this step: thunder() and, while it rains, the rain.
     void weather_noises(double seconds, std::vector<Noise>& out);
     const Rain& rain() const { return rain_; }
+    // The picture is that many times as wide as 4:3: the rain falls over all of it.
+    void widen(float times) { rain_.widen(times); }
     // The drops fall for a step (1/30 s) through what the camera sees.
     void rainfall(const Camera& camera) { rain_.step(camera); }
     // The drops for puffs(), `share` of the way through the step.

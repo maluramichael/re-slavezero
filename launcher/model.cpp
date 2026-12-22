@@ -46,6 +46,7 @@ const std::vector<Row>& rows() {
 
         {S, Tab::Video, C, "Fullscreen", "Fullscreen (borderless)", nullptr},
         {S, Tab::Video, L, "Resolution", "Resolution", nullptr},
+        {S, Tab::Video, C, "Widescreen", "Widescreen (more to the sides)", nullptr},
         {S, Tab::Video, T, "Gamma", "Gamma (1 off, original 1.866667)", nullptr},
         {W, Tab::Video, L, "-renderer", "Renderer", "=Automatic|d3d9=Direct3D 9|gdi=Software (GDI)"},
 

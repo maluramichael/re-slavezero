@@ -53,7 +53,7 @@ void Rain::surround(const Camera& camera) {
     low_ = {1e11f, 1e11f, 1e11f};
     high_ = {-1e11f, -1e11f, -1e11f};
     for (const float z : {setting_.from, setting_.to})
-        for (const float x : {-kHalfWidth, kHalfWidth})
+        for (const float x : {-kHalfWidth * wide_, kHalfWidth * wide_})
             for (const float y : {-kHalfHeight, kHalfHeight}) {
                 const Vec3 corner = seen(camera, x * z, y * z, z);
                 low_ = {std::min(low_.x, corner.x), std::min(low_.y, corner.y), std::min(low_.z, corner.z)};
@@ -85,10 +85,10 @@ bool Rain::keep(Drop& drop, const Camera& camera) {
     if (z <= setting_.from) {
         // Passed by the camera, or behind it: far away again, at the top of the picture.
         z = setting_.to - 0.5f;
-        x = dice(-kHalfWidth * setting_.to / 2, kHalfWidth * setting_.to / 2);
+        x = dice(-kHalfWidth * wide_ * setting_.to / 2, kHalfWidth * wide_ * setting_.to / 2);
         y = kHalfHeight * setting_.to;
-    } else if (std::abs(x) > z * kLeaves) {
-        x = (x < 0 ? z : -z) * dice(kReturns, kLeaves);
+    } else if (std::abs(x) > z * kLeaves * wide_) {
+        x = (x < 0 ? z : -z) * wide_ * dice(kReturns, kLeaves);
     } else {
         return true;
     }
@@ -97,8 +97,9 @@ bool Rain::keep(Drop& drop, const Camera& camera) {
 }
 
 void Rain::step(const Camera& camera) {
-    const int missing = on_ ? setting_.drops - static_cast<int>(drops_.size()) : 0;
-    const int fresh = std::min(missing, setting_.more);
+    const auto wider = [this](int drops) { return static_cast<int>(static_cast<float>(drops) * wide_); };
+    const int missing = on_ ? wider(setting_.drops) - static_cast<int>(drops_.size()) : 0;
+    const int fresh = std::min(missing, wider(setting_.more));
     if (fresh > 0) surround(camera);
     size_t kept = 0;
     for (Drop drop : drops_) {

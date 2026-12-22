@@ -17,12 +17,14 @@
 // the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
 // Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls) keeps its settings in
 // slavezero.ini next to the program, which is read after szOptions.ini.
-// The picture is 4:3, shown with black bars where the window is not. "Resolution" on the video page says how large it
-// is drawn: a fixed size, which the window then takes if the screen has room, or "auto" (default): as large as it is
-// shown, in a window of the largest whole multiple of 640x480 that fits. -res gives the window that size for one start
-// and the picture what fits into it (also off screen, for pictures with -shot).
-// A new game starts with the intro m00_intro when the option "Skip Movies" is off (it is on unless turned off;
-// -skipintro turns it on); fire or Esc skip the intro.
+// The picture is 4:3, shown with black bars where the window is not; with "Widescreen" on the video page (off unless
+// turned on) a wider window shows more of a mission to the sides instead: HUD at its edges, menus in the middle (the
+// start screen keeps its bars). "Resolution" on the
+// video page says how large it is drawn: a fixed size, which the window then takes if the screen has room, or "auto"
+// (default): as large as it is shown, in a window of the largest whole multiple of 640x480 that fits. -res gives the
+// window that size for one start and the picture what fits into it (also off screen, for pictures with -shot). A size
+// wider than 4:3 turns widescreen on for this start. A new game starts with the intro m00_intro when the option "Skip
+// Movies" is off (it is on unless turned off; -skipintro turns it on); fire or Esc skip the intro.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -171,6 +173,14 @@ void shoot(sz::Window& window, sz::Renderer& renderer, const sz::Scene* scene, c
     if (!write_image(path, image)) throw std::runtime_error("cannot write the picture");
 }
 
+// The width of the pictures over the frame (HUD, menu): 640, more in widescreen.
+int picture_width(const sz::Window& window, const sz::Renderer& renderer) {
+    if (!renderer.widescreen()) return sz::Menu::kWidth;
+    int width = 0, height = 0;
+    sz::client_size(window.handle(), width, height);
+    return sz::wide_width(width, height, sz::Menu::kWidth, sz::Menu::kHeight);
+}
+
 // Every change of screen or selection goes to the log: tests follow the program there.
 void report(const sz::Menu& menu, std::string& last) {
     std::string now = std::string("screen: ") + sz::screen_name(menu.screen()) + " " + menu.selected_label();
@@ -242,13 +252,20 @@ sz::Controls read_controls(const std::string& game, const Options& options) {
     return sz::Controls(text, options.modern_forced ? options.modern : sz::Settings::read(text).modern);
 }
 
-// The window for a chosen resolution, see window_size(). Off screen it keeps its size.
-void size_window(sz::Window& window, int lines) {
+// The window for a chosen resolution, see window_size(), in widescreen 16:9 if the screen has room. Off screen it keeps
+// its size.
+void size_window(sz::Window& window, int lines, bool wide) {
     if (sz::background_mode()) return;
     int width = 0, height = 0;
     window.room(width, height);
-    const sz::Rect size = sz::window_size(width, height, sz::Menu::kWidth, sz::Menu::kHeight, lines);
+    sz::Rect size = sz::window_size(width, height, sz::Menu::kWidth, sz::Menu::kHeight, lines);
+    if (wide) size.width = std::min(width, size.height * 16 / 9);
     window.resize(size.width, size.height);
+}
+
+// -res names a size wider than 4:3.
+bool res_wide(const Options& options) {
+    return options.width * sz::Menu::kHeight > options.height * sz::Menu::kWidth;
 }
 
 // The lines of the picture that fits into the window of -res.
@@ -267,9 +284,11 @@ bool settings_changed(sz::Menu& menu, sz::Window& window, sz::Renderer& renderer
     const bool left_fullscreen = window.fullscreen() && !now.fullscreen;
     window.set_fullscreen(now.fullscreen);
     // Only when it changed (or the window comes back from fullscreen): one the player has sized keeps its size.
-    if (now.resolution != renderer.lines() || (left_fullscreen && now.resolution)) {
+    if (now.resolution != renderer.lines() || now.widescreen != renderer.widescreen() ||
+        (left_fullscreen && now.resolution)) {
         renderer.resolution(now.resolution);
-        size_window(window, now.resolution);
+        renderer.widescreen(now.widescreen);
+        size_window(window, now.resolution, now.widescreen);
     }
     re::log_line("options changed");
     return true;
@@ -553,6 +572,10 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         if (session.says) stage.battle.say(session.says);
     }
     sz::Vec3 before = player.position();
+    const auto rainfall = [&](const sz::Camera& camera) {
+        stage.scene.widen(static_cast<float>(picture_width(window, renderer)) / sz::Menu::kWidth);
+        stage.scene.rainfall(camera);
+    };
     sz::Soundscape soundscape(audio, stage.scene.placed(),
                               [&](const std::string& name) { return stage.scene.find(name); });
     size_t heard = 0;  // numbers of the battle the soundscape has had
@@ -573,7 +596,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const sz::Camera ear = stage.battle.view(world, player, player.position());
         const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
         stage.scene.weather_noises(sz::ticks() * 0.001, noises);
-        if (!over()) stage.scene.rainfall(ear);
+        if (!over()) rainfall(ear);
         soundscape.duck(stage.battle.fma().running());
         soundscape.step(ear.position, ear.right, numbers, noises);
     };
@@ -649,7 +672,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     soundscape.catch_up(new_numbers());
     // Rain that began meanwhile has been falling for a while.
     for (int i = 0; i < 600 && stage.scene.rain().on(); ++i)
-        stage.scene.rainfall(stage.battle.view(world, player, player.position()));
+        rainfall(stage.battle.view(world, player, player.position()));
     sz::Image overlay;
     const auto draw = [&](float share, sz::Image* capture, const sz::Image* menu_over = nullptr) {
         const sz::Vec3 &now = player.position(),
@@ -657,13 +680,14 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at, share);
         const bool watching = stage.battle.fma().running();
+        const int width = picture_width(window, renderer);
         if (menu_over) {
         } else if (watching || intro) {
-            stage.hud.draw_scene(overlay, stage.battle.fma().prologue());
+            stage.hud.draw_scene(overlay, stage.battle.fma().prologue(), width);
         } else if (over()) {
-            stage.hud.draw_end(overlay, level, stage.battle.outcome() == sz::Outcome::Won);
+            stage.hud.draw_end(overlay, level, stage.battle.outcome() == sz::Outcome::Won, width);
         } else {
-            stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0);
+            stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0, width);
             stage.hud.draw_events(overlay, stage.battle);
         }
         const sz::Camera camera = stage.battle.view(world, player, at, share);
@@ -777,7 +801,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         if (paused) {
             // The mission stands behind its menu; no time passes for it.
             session.menu->step();
-            session.menu->render(menu_picture, true, session.menu->backdrop());
+            session.menu->render(menu_picture, true, session.menu->backdrop(), picture_width(window, renderer));
             draw(owed / sz::Player::kStepSeconds, nullptr, &menu_picture);
             last = std::chrono::steady_clock::now();
             sz::sleep_ms(15);
@@ -841,7 +865,7 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
     }
 }
 
-// The window's renderer: 4:3 pictures laid out in 640x480, at the chosen resolution and through the Gamma setting.
+// The window's renderer: pictures laid out in 640x480, at the chosen resolution and through the Gamma setting.
 std::unique_ptr<sz::Renderer> open_renderer(sz::Window& window, const Options& options, const std::string& game) {
     auto renderer = sz::make_renderer(window.handle(), options.renderer);
     re::log_line("renderer: %s", renderer->name());
@@ -852,9 +876,11 @@ std::unique_ptr<sz::Renderer> open_renderer(sz::Window& window, const Options& o
     if (options.height) {
         window.resize(options.width, options.height);
         renderer->resolution(res_lines(options));
+        renderer->widescreen(settings.widescreen || res_wide(options));
     } else {
         renderer->resolution(settings.resolution);
-        size_window(window, settings.resolution);
+        renderer->widescreen(settings.widescreen);
+        size_window(window, settings.resolution, settings.widescreen);
     }
     return renderer;
 }
@@ -895,6 +921,7 @@ int run(const Options& options) {
     if (options.modern_forced) settings.modern = options.modern;
     if (options.skip_intro) settings.skip_movies = true;
     if (options.height) settings.resolution = res_lines(options);
+    if (res_wide(options)) settings.widescreen = true;
     menu.set_settings(settings);
     // Behind the menu stands the start level, seen from the camera object the game puts there.
     sz::Scene scene(game, "m00_startup", "r_startup_menu");
@@ -906,7 +933,7 @@ int run(const Options& options) {
     scene.upload(*renderer);
     if (!options.shot.empty()) {
         sz::Image over;
-        menu.render(over, true, menu.backdrop());
+        menu.render(over, true, menu.backdrop(), picture_width(window, *renderer));
         shoot(window, *renderer, &scene, camera, &over, options.shot);
         return 0;
     }
@@ -954,7 +981,7 @@ int run(const Options& options) {
         }
         menu.step();
         sz::Image over;
-        menu.render(over, true, menu.backdrop());
+        menu.render(over, true, menu.backdrop(), picture_width(window, *renderer));
         draw_frame(*renderer, &scene, camera, &over, nullptr);
         sz::sleep_ms(15);
     }

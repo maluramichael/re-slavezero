@@ -28,6 +28,18 @@ void sample(const Texture& t, float x, float y, float out[4]) {
 
 }  // namespace
 
+void widen(Image& image, int width, uint32_t color) {
+    if (width <= image.width) return;
+    const auto row = static_cast<size_t>(image.width);
+    std::vector<uint32_t> out(static_cast<size_t>(width) * image.height, color);
+    for (int y = 0; y < image.height; ++y)
+        std::copy_n(
+            image.pixels.begin() + static_cast<std::ptrdiff_t>(row * y), row,
+            out.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(width) * y + (width - image.width) / 2));
+    image.pixels = std::move(out);
+    image.width = width;
+}
+
 void fill_rect(Image& target, int x, int y, int width, int height, uint32_t color) {
     for (int row = std::max(0, y); row < std::min(target.height, y + height); ++row)
         for (int col = std::max(0, x); col < std::min(target.width, x + width); ++col)

@@ -85,15 +85,33 @@ inline Rect fit_rect(int client_width, int client_height, int width, int height)
 }
 
 // The size of a frame fitted to width x height (Renderer::fit()) and drawn `lines` high: 0 as high as the window shows
-// it, but never below `height`; below 0 `height` itself. Without a fitted size it is the client area.
-inline Rect frame_size(int client_width, int client_height, int width, int height, int lines) {
+// it, but never below `height`; below 0 `height` itself. Without a fitted size it is the client area. `wide`: for a
+// window wider than that aspect the frame has the window's, grown by the same number of pixels left and right.
+inline Rect frame_size(int client_width, int client_height, int width, int height, int lines, bool wide = false) {
     if (width <= 0 || height <= 0) return {0, 0, client_width, client_height};
+    Rect size = {0, 0, 0, 0};
     if (lines == 0) {
         const Rect shown = fit_rect(client_width, client_height, width, height);
-        if (shown.height >= height) return {0, 0, shown.width, shown.height};
+        if (shown.height >= height) size = {0, 0, shown.width, shown.height};
     }
-    if (lines <= 0) lines = height;
-    return {0, 0, static_cast<int>(static_cast<int64_t>(lines) * width / height), lines};
+    if (!size.height) {
+        if (lines <= 0) lines = height;
+        size = {0, 0, static_cast<int>(static_cast<int64_t>(lines) * width / height), lines};
+    }
+    if (wide && client_height > 0) {
+        const auto full = static_cast<int>(static_cast<int64_t>(size.height) * client_width / client_height);
+        if (full > size.width) size.width += (full - size.width) / 2 * 2;
+    }
+    return size;
+}
+
+// The width of a picture `height` high that covers a window of that shape: `width`, and the same number of pixels left
+// and right of it as far as the window is wider.
+inline int wide_width(int client_width, int client_height, int width, int height) {
+    if (client_width <= 0 || client_height <= 0) return width;
+    const auto full =
+        static_cast<int>((static_cast<int64_t>(height) * client_width + client_height - 1) / client_height);
+    return full > width ? width + (full - width + 1) / 2 * 2 : width;
 }
 
 // The client area of a window for frames `lines` high in the aspect of width x height, 0: the largest whole multiple
@@ -124,6 +142,10 @@ public:
     // kAsFitted (the start) keeps the size of fit().
     void resolution(int lines) { lines_ = lines; }
     int lines() const { return lines_; }
+    // A fitted frame takes the shape of a window that is wider, see frame_size(); pictures keep their size and stand in
+    // the middle of it.
+    void widescreen(bool on) { wide_ = on; }
+    bool widescreen() const { return wide_; }
     // Of the frame, from begin_frame() on.
     int width() const { return width_; }
     int height() const { return height_; }
@@ -140,23 +162,41 @@ public:
     virtual void drop_textures() = 0;
     // Convex polygon, textures filtered bilinearly within a level.
     virtual void polygon(const Vertex* vertices, int count, const Surface& surface) = 0;
-    // Puts the picture over the top left of the frame, one pixel of it over one pixel of the size given to fit().
+    // Puts the picture over the top left of the frame, one pixel of it over one pixel of the size given to fit(). In a
+    // widescreen frame the middle of a picture lies over the middle of the frame, see wide_width().
     virtual void picture(const Image& image) = 0;
     // Shows the frame; with `capture` also copies it out.
     virtual void end_frame(Image* capture = nullptr) = 0;
 
 protected:
     void size_frame(int client_width, int client_height, int lines) {
-        const Rect size = frame_size(client_width, client_height, fit_width_, fit_height_, lines);
+        base_width_ = frame_size(client_width, client_height, fit_width_, fit_height_, lines).width;
+        const Rect size = frame_size(client_width, client_height, fit_width_, fit_height_, lines, wide_);
         width_ = size.width;
         height_ = size.height;
     }
     // Pictures are drawn that much larger.
-    float scale_x() const { return fit_width_ ? static_cast<float>(width_) / static_cast<float>(fit_width_) : 1.0f; }
+    float scale_x() const {
+        return fit_width_ ? static_cast<float>(base_width_) / static_cast<float>(fit_width_) : 1.0f;
+    }
     float scale_y() const { return fit_height_ ? static_cast<float>(height_) / static_cast<float>(fit_height_) : 1.0f; }
+    // Where the left edge of a picture goes: outside of the frame or inside it in widescreen, else 0.
+    float picture_left(int image_width) const {
+        if (!wide_ || !fit_width_) return 0;
+        return static_cast<float>(width_ - base_width_) / 2 -
+               static_cast<float>(image_width - fit_width_) / 2 * scale_x();
+    }
+    // The part of the client area that shows the frame.
+    // A widened frame has the shape of the window, but for a pixel: it takes all of it.
+    Rect shown_rect(int client_width, int client_height) const {
+        if (wide_ && width_ > base_width_) return {0, 0, client_width, client_height};
+        return fit_rect(client_width, client_height, fit_width_, fit_height_);
+    }
 
     int fit_width_ = 0, fit_height_ = 0;
     int lines_ = kAsFitted, width_ = 0, height_ = 0;
+    int base_width_ = 0;  // of the frame without widescreen
+    bool wide_ = false;
 };
 
 enum class RendererKind { Auto, D3d9, Gdi };

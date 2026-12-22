@@ -1575,6 +1575,21 @@ RE_TEST_DATA(battle_hud_shows_the_arms) {
     hud.draw(low, arms, false);
     check(full.width == 640 && full.height == 480 && full.pixels != low.pixels, "health is on the picture");
 
+    // In widescreen the ammunition stays left, the health goes to the right edge and the sight stays in the middle.
+    sz::Image wide;
+    arms.health = 10;
+    hud.draw(wide, arms, false, 854);
+    const auto same = [&](int from, int to, int shift, int top) {
+        for (int y = top; y < 480; ++y)
+            for (int x = from; x < to; ++x)
+                if (low.pixels[static_cast<size_t>(y) * 640 + x] !=
+                    wide.pixels[static_cast<size_t>(y) * 854 + x + shift])
+                    return false;
+        return true;
+    };
+    check(wide.width == 854 && same(0, 200, 0, 300) && same(500, 640, 214, 400) && same(300, 340, 107, 200),
+          "the HUD at the edges of the wider picture");
+
     // As in the original, all three rows stand there from the start, each with what fits in.
     sz::Image more;
     arms.health = 100;

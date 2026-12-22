@@ -41,8 +41,10 @@ public:
     void back();
     void step();    // one frame of the colour fade
     void settle();  // ends all fades
-    // `background` fills what the menu leaves free: black, or backdrop() to let a scene below show.
-    void render(Image& out, bool cursor, uint32_t background = 0) const;
+    // `background` fills what the menu leaves free: black, or backdrop() to let a scene below show. `wide` above
+    // kWidth (widescreen): the menu stands in the middle; beside it `background` in a mission, black on the start
+    // screen.
+    void render(Image& out, bool cursor, uint32_t background = 0, int wide = kWidth) const;
     // The scene shows through: all of it behind the main menu, darkened while a mission is paused.
     uint32_t backdrop() const;
 

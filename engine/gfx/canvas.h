@@ -6,6 +6,8 @@
 namespace sz {
 
 void fill_rect(Image& target, int x, int y, int width, int height, uint32_t color);
+// Makes the picture `width` wide, what it holds in the middle and `color` left and right of it.
+void widen(Image& image, int width, uint32_t color);
 // The texels [u, u+uw) x [v, v+vh) stretched over [x, x+w) x [y, y+h): filtered bilinearly, multiplied with `color`
 // and blended with the texel alpha times `opacity`. Pixels are sampled at whole coordinates, as the original (Direct3D
 // 6) does.

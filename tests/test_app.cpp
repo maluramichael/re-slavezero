@@ -121,6 +121,38 @@ RE_TEST_DATA(app_level_shot_higher_resolution) {
     }
 }
 
+// -res wider than 4:3 shows more to the sides: the middle is the 4:3 picture.
+RE_TEST_DATA(app_level_shot_widescreen) {
+    const std::string shot = sz::exe_folder() + "shot-level-wide.bmp";
+    for (const char* renderer : kRenderers) {
+        std::string pictures[2];
+        const char* sizes[2] = {"720x540", "960x540"};
+        for (int i = 0; i < 2; ++i) {
+            sz::delete_file(shot);
+            int foreground = 0;
+            const int code = run_game("-data \"" + game_dir + "\" -renderer " + renderer + " -res " + sizes[i] +
+                                          " -level m01_a -camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"",
+                                      foreground);
+            check(code == 0, std::string(renderer) + ": exit code " + std::to_string(code));
+            pictures[i] = content(shot);
+        }
+        check(pictures[0].size() == 54 + 720 * 540 * 4 && pictures[1].size() == 54 + 960 * 540 * 4,
+              std::string(renderer) + ": sizes");
+        if (pictures[1].size() != 54 + 960 * 540 * 4) return;
+        std::string middle = pictures[1].substr(0, 54);
+        for (int row = 0; row < 540; ++row) middle += pictures[1].substr(54 + (row * 960 + 120) * 4, 720 * 4);
+        const size_t off = differing(pictures[0], middle);
+        check(off * 200 <= 720 * 540,
+              std::string(renderer) + ": the middle but for single pixels: " + std::to_string(off));
+        // The sides are drawn: not all black.
+        size_t dark = 0;
+        for (int row = 0; row < 540; ++row)
+            for (int x = 0; x < 120; ++x)
+                dark += pictures[1].compare(54 + (row * 960 + x) * 4, 3, std::string(3, '\0')) == 0;
+        check(dark * 2 < 120 * 540, std::string(renderer) + ": world at the left: " + std::to_string(dark));
+    }
+}
+
 // A scenario of the oracle, played without drawing, leaves the sound log tools/sounds.py compares.
 RE_TEST_DATA(app_scenario_writes_sound_log) {
     const std::string scenario = sz::exe_folder() + "scenario.txt", log = sz::exe_folder() + "sounds.log";

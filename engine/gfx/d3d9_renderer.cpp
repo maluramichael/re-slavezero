@@ -211,10 +211,11 @@ public:
         const float w = static_cast<float>(image.width) * scale_x(), h = static_cast<float>(image.height) * scale_y();
         const float u = static_cast<float>(image.width) / static_cast<float>(width);
         const float v = static_cast<float>(image.height) / static_cast<float>(height);
-        const Point points[4] = {{-0.5f, -0.5f, 0, 1, 0xFFFFFFFF, 0, 0, 0, 0},
-                                 {w - 0.5f, -0.5f, 0, 1, 0xFFFFFFFF, u, 0, 0, 0},
-                                 {w - 0.5f, h - 0.5f, 0, 1, 0xFFFFFFFF, u, v, 0, 0},
-                                 {-0.5f, h - 0.5f, 0, 1, 0xFFFFFFFF, 0, v, 0, 0}};
+        const float x0 = picture_left(image.width) - 0.5f;
+        const Point points[4] = {{x0, -0.5f, 0, 1, 0xFFFFFFFF, 0, 0, 0, 0},
+                                 {x0 + w, -0.5f, 0, 1, 0xFFFFFFFF, u, 0, 0, 0},
+                                 {x0 + w, h - 0.5f, 0, 1, 0xFFFFFFFF, u, v, 0, 0},
+                                 {x0, h - 0.5f, 0, 1, 0xFFFFFFFF, 0, v, 0, 0}};
         state(overlay_.get(), nullptr, Blend::Alpha, Depth::Off, stretched ? D3DTEXF_LINEAR : D3DTEXF_POINT);
         device_->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
         device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
@@ -232,7 +233,7 @@ public:
         if (capture) read_back(*capture);  // before Present: afterwards the back buffer is undefined
         RECT client = {};
         GetClientRect(window_, &client);
-        const Rect to = fit_rect(client.right, client.bottom, fit_width_, fit_height_);
+        const Rect to = shown_rect(client.right, client.bottom);
         const RECT target = {to.x, to.y, to.x + to.width, to.y + to.height};
         device_->Present(nullptr, fit_width_ ? &target : nullptr, nullptr, nullptr);
     }

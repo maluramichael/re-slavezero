@@ -181,10 +181,11 @@ RE_TEST(settings_files) {
     changed.invert_mouse = changed.first_person = changed.fullscreen = true;
     changed.modern = changed.skip_movies = false;
     changed.resolution = 960;
+    changed.widescreen = true;
     const sz::Settings again = sz::Settings::read(changed.text());
     check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f &&
               again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies &&
-              again.resolution == 960,
+              again.resolution == 960 && again.widescreen,
           "what is written reads back");
     // The same text steers the keys: the sensitivity, the mouse direction and the view of the mech.
     const sz::Controls controls(original + changed.text(), changed.modern);
@@ -262,6 +263,21 @@ RE_TEST_DATA(menu_options_pages) {
     menu.set_settings(odd);
     menu.adjust(-1);
     check(menu.settings().resolution == 960, "from a height of its own to the next one");
+    menu.select(1);
+    at(sz::Screen::Video, "Widescreen");
+    check(!menu.settings().widescreen, "off unless turned on");
+    menu.adjust(1);
+    check(menu.settings().widescreen, "widescreen");
+    // The menu stands in the middle of a wider picture.
+    sz::Image narrow, wide;
+    menu.render(narrow, false, menu.backdrop());
+    menu.render(wide, false, menu.backdrop(), 854);
+    bool same = wide.width == 854 && wide.height == 480;
+    for (int y = 0; same && y < 480; ++y)
+        same = std::equal(narrow.pixels.begin() + y * 640, narrow.pixels.begin() + (y + 1) * 640,
+                          wide.pixels.begin() + y * 854 + 107) &&
+               wide.pixels[static_cast<size_t>(y) * 854] == 0;
+    check(same, "as in 4:3, black beside the start screen");
     menu.select(1);
     at(sz::Screen::Video, "Skip Movies");
     menu.adjust(1);
