@@ -109,13 +109,13 @@ Font read_font(const std::vector<uint8_t>& text) {
         std::string line(text.begin() + at, end);
         at = static_cast<size_t>(end - text.begin()) + 1;
         if (number == 0) {
-            sscanf_s(line.c_str(), "%d", &font.height);
+            std::sscanf(line.c_str(), "%d", &font.height);
         } else if (number == 1) {
-            sscanf_s(line.c_str(), "%d", &font.space);
+            std::sscanf(line.c_str(), "%d", &font.space);
         } else if (!line.empty()) {
             // "<character> <x> <y> <width>"; lines starting with '#' without three numbers are commands.
             Glyph glyph;
-            if (sscanf_s(line.c_str() + 1, "%d %d %d", &glyph.x, &glyph.y, &glyph.width) == 3)
+            if (std::sscanf(line.c_str() + 1, "%d %d %d", &glyph.x, &glyph.y, &glyph.width) == 3)
                 font.glyphs[static_cast<uint8_t>(line[0])] = glyph;
         }
         ++number;

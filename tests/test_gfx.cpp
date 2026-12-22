@@ -1,10 +1,9 @@
-#include <windows.h>
-
 #include <algorithm>
 #include <string>
 
 #include "gfx/renderer.h"
 #include "gfx/test_picture.h"
+#include "platform.h"
 #include "platform/window.h"
 #include "re/test.h"
 
@@ -51,7 +50,7 @@ RE_TEST(gfx_soft_top_left) {
     check(red + green == 16 * 16, "rectangle covered: " + std::to_string(red + green));
 }
 
-RE_TEST(gfx_d3d9_matches_soft) {
+RE_TEST_WINDOWS(gfx_d3d9_matches_soft) {
     for (const auto& size : {std::pair<int, int>{640, 480}, {317, 211}}) {
         const std::string label = std::to_string(size.first) + "x" + std::to_string(size.second);
         sz::Window window(L"test", size.first, size.second);
@@ -77,7 +76,7 @@ RE_TEST(gfx_d3d9_matches_soft) {
 // the floor show through. Exact equality is not to be had here: the chip interpolates and filters with its own
 // precision, so single pixels may differ by a little.
 // A floor that leads away, its texture with a colour for each level: the far part takes the smaller ones.
-RE_TEST(gfx_mipmaps_d3d9_matches_soft) {
+RE_TEST_WINDOWS(gfx_mipmaps_d3d9_matches_soft) {
     sz::Window window(L"test", 320, 240);
     window.pump();
     const uint32_t colours[] = {0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu, 0xFFFFFF00u,
@@ -120,7 +119,7 @@ RE_TEST(gfx_mipmaps_d3d9_matches_soft) {
     check(at(160, 45) != 0xFF0000 && at(160, 45) != 0x00FF00, "a small level far away: " + std::to_string(at(160, 45)));
 }
 
-RE_TEST(gfx_textured_d3d9_matches_soft) {
+RE_TEST_WINDOWS(gfx_textured_d3d9_matches_soft) {
     sz::Window window(L"test", 320, 240);
     window.pump();
     std::vector<uint32_t> checker, ramp;
@@ -195,7 +194,7 @@ RE_TEST(gfx_textured_d3d9_matches_soft) {
 }
 
 // The Gamma setting goes over the whole shown frame, also after the frame changed its size.
-RE_TEST(gfx_gamma_d3d9_matches_soft) {
+RE_TEST_WINDOWS(gfx_gamma_d3d9_matches_soft) {
     sz::Window window(L"test", 320, 240);
     window.pump();
     sz::Image source;
@@ -235,7 +234,7 @@ RE_TEST(gfx_gamma_d3d9_matches_soft) {
 }
 
 // The menu is composed in memory: both renderers have to show it pixel for pixel.
-RE_TEST(gfx_picture_same_in_both_renderers) {
+RE_TEST_WINDOWS(gfx_picture_same_in_both_renderers) {
     sz::Window window(L"test", 320, 240);
     window.pump();
     sz::Image source;
@@ -278,14 +277,16 @@ RE_TEST(gfx_fit_keeps_the_frame_size) {
     window.fit(100, 100);
     // Shown as 150x150 from x 75, factor 1.5: the centre of a window pixel says which frame pixel it shows.
     window.take_input();
-    for (const int x : {74, 75, 76, 79, 224}) SendMessageW(window.handle(), WM_LBUTTONDOWN, 0, MAKELPARAM(x, x - 75));
+    for (const int x : {74, 75, 76, 79, 224}) click(window, x, x - 75);
     std::vector<int> hit;
     for (const sz::Input& input : window.take_input())
         if (input.kind == sz::Input::Kind::Click) hit.insert(hit.end(), {input.x, input.y});
     check(hit == std::vector<int>{-1, -1, 0, 0, 1, 1, 3, 3, 99, 99}, "clicks at the edges of frame pixels");
     std::string error;
     const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+#ifdef _WIN32
     check(d3d9 != nullptr, "Direct3D 9 device " + error);
+#endif
     const auto soft = sz::make_soft_renderer(window.handle());
     for (sz::Renderer* renderer : {d3d9.get(), soft.get()}) {
         if (!renderer) continue;
@@ -311,7 +312,7 @@ RE_TEST(gfx_frame_and_window_sizes) {
 }
 
 // A fitted frame drawn larger: both renderers stretch the picture over it, its see-through parts too.
-RE_TEST(gfx_resolution_stretches_the_picture_in_both_renderers) {
+RE_TEST_WINDOWS(gfx_resolution_stretches_the_picture_in_both_renderers) {
     sz::Window window(L"test", 320, 240);
     window.pump();
     sz::Image source;

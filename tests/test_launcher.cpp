@@ -1,7 +1,9 @@
 // The launcher: a control for every setting and switch, and the game started with what was chosen.
+#ifdef _WIN32
 #include <windows.h>
 
 #include <shellapi.h>
+#endif
 
 #include <fstream>
 #include <iterator>
@@ -11,6 +13,8 @@
 
 #include "game/controls.h"
 #include "model.h"
+#include "platform/keys.h"
+#include "platform/system.h"
 #include "re/test.h"
 
 using re::test::check;
@@ -21,13 +25,6 @@ namespace {
 std::string content(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-std::string exe_dir() {
-    char path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    const std::string exe(path, length);
-    return exe.substr(0, exe.find_last_of('\\') + 1);
 }
 
 // What the first group of `pattern` matches in a source file.
@@ -52,6 +49,7 @@ std::string listed(const std::set<std::string>& names) {
     return out;
 }
 
+#ifdef _WIN32
 // Starts the launcher copied to `folder` and waits for it; its exit code.
 DWORD run_launcher(const std::string& folder, const std::string& arguments) {
     std::string command = "\"" + folder + "re-slavezero-launcher.exe\" " + arguments;
@@ -70,14 +68,15 @@ DWORD run_launcher(const std::string& folder, const std::string& arguments) {
 
 // Launcher and game in a folder of their own, without settings: the ones next to the build stay as they are.
 std::string fresh_install() {
-    const std::string folder = exe_dir() + "launcher-test\\";
+    const std::string folder = sz::exe_folder() + "launcher-test\\";
     CreateDirectoryA(folder.c_str(), nullptr);
     for (const char* name : {"slavezero.exe", "re-slavezero-launcher.exe"})
-        CopyFileA((exe_dir() + name).c_str(), (folder + name).c_str(), FALSE);
+        CopyFileA((sz::exe_folder() + name).c_str(), (folder + name).c_str(), FALSE);
     for (const char* name : {"slavezero.ini", "launcher.ini", "slavezero.log", "shot.bmp", "window.bmp", "sounds.log"})
         DeleteFileA((folder + name).c_str());
     return folder;
 }
+#endif
 
 }  // namespace
 
@@ -116,7 +115,7 @@ RE_TEST(launcher_writes_only_what_was_changed) {
           "the chosen keys, not the game folder's");
     check(sz::with_values("a=1\r\n;note\r\nb=2\r\n", {{"b", "3"}, {"c", "4"}}) == "a=1\r\n;note\r\nb=3\r\nc=4\r\n",
           "other lines stay");
-    check(problem(exe_dir() + "nowhere", now).find("Data\\dat.zip") != std::string::npos, "a folder without the game");
+    check(problem(sz::exe_folder() + "nowhere", now).find("Data\\dat.zip") != std::string::npos, "a folder without the game");
 }
 
 RE_TEST_DATA(launcher_refuses_what_the_game_would_misread) {
@@ -126,6 +125,8 @@ RE_TEST_DATA(launcher_refuses_what_the_game_would_misread) {
     check(!problem(game_dir, {{"FIRE1", "A B C D"}}).empty(), "four keys");
 }
 
+// The rest starts the launcher, or splits its command line as Windows does.
+#ifdef _WIN32
 RE_TEST(launcher_command_line_survives_windows) {
     const std::vector<std::string> hard = {"plain", "with space", "C:\\dir\\", "C:\\my dir\\", "say \"hi\"", "a\\\"b"};
     std::wstring line = L"x.exe";
@@ -184,3 +185,4 @@ RE_TEST(launcher_window_takes_its_picture) {
     check(code == 0, "exit code " + std::to_string(code));
     check(content(folder + "window.bmp").size() > 100000, "a picture of the window");
 }
+#endif

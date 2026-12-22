@@ -1,7 +1,5 @@
 // The fight and the flow of the first mission in the engine alone, no window: the rules one by one, the autopilot with
 // the keys and the mouse from the start of the mission to victory, and saved games.
-#include <windows.h>
-
 #include <algorithm>
 
 #include <cmath>
@@ -22,19 +20,14 @@
 #include "game/whud.h"
 #include "game/zendtext.h"
 #include "game/zexplosion.h"
+#include "platform.h"
+#include "platform/system.h"
 #include "re/test.h"
 #include "scene/scene.h"
 
 using re::test::check;
 
 namespace {
-
-std::string exe_dir() {
-    char path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    const std::string exe(path, length);
-    return exe.substr(0, exe.find_last_of('\\') + 1);
-}
 
 // A level of the first mission as the engine plays it, without a window.
 struct Mission {
@@ -113,7 +106,7 @@ sz::Player at_start(Mission& mission) {
 
 // Saved, read back and played again, a section is where it was, down to every enemy.
 void check_saved(const std::string& game_dir, const sz::Save& save, const Mission& mission, const sz::Player& player) {
-    const std::string path = exe_dir() + "battle.sav";
+    const std::string path = sz::exe_folder() + "battle.sav";
     sz::Save back;
     check(save.write(path) && back.read(path), "saved and read: " + save.level());
     if (back.level() != save.level()) return;
@@ -418,7 +411,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
 
 // Without game data: a saved game comes back as written, and a file that is none is refused.
 RE_TEST(battle_save_file) {
-    const std::string path = exe_dir() + "unit.sav";
+    const std::string path = sz::exe_folder() + "unit.sav";
     sz::Arms arms;
     arms.health = 37.5f;
     arms.ammo[sz::kMissile] = 3;
@@ -442,8 +435,8 @@ RE_TEST(battle_save_file) {
 }
 
 RE_TEST(battle_save_slots) {
-    const std::string folder = exe_dir() + "slot-test\\";
-    CreateDirectoryA(folder.c_str(), nullptr);
+    const std::string folder = sz::exe_folder() + "slot-test/";
+    make_folder(folder);
     for (const std::string& path : sz::saved_slots(folder)) std::remove(path.c_str());
     check(sz::free_slot(folder) == folder + "savegame01.sav", "the first name");
     check(sz::Save("m01_a", sz::Arms(), false).write(folder + "savegame02.sav"), "written");
@@ -458,7 +451,7 @@ RE_TEST(battle_save_slots) {
     check(sz::save_title(folder + "savegame01.sav", levels).rfind("m01_b ", 0) == 0, "without a name the file's");
     check(sz::save_title(folder + "none.sav", levels).empty(), "no saved game, no title");
     for (const std::string& path : slots) std::remove(path.c_str());
-    RemoveDirectoryA(folder.c_str());
+    remove_folder(folder);
 }
 
 RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {

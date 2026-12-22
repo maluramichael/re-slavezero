@@ -1,25 +1,20 @@
 // Window and program run invisibly: off all screens, never in the foreground.
-#include <windows.h>
-
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 
+#include "platform.h"
+#include "platform/keys.h"
+#include "platform/system.h"
 #include "platform/window.h"
 #include "re/test.h"
 
 using re::test::check;
 
 namespace {
-
-std::string exe_dir() {
-    char path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    const std::string exe(path, length);
-    return exe.substr(0, exe.find_last_of('\\') + 1);
-}
 
 std::string content(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -38,70 +33,24 @@ size_t differing(const std::string& a, const std::string& b) {
     return count;
 }
 
-bool in_foreground(DWORD process) {
-    DWORD owner = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &owner);
-    return owner == process;
-}
-
-PROCESS_INFORMATION start_game(const std::string& arguments) {
-    std::string command = "\"" + exe_dir() + "slavezero.exe\" " + arguments;
-    STARTUPINFOA start = {};
-    start.cb = sizeof(start);
-    PROCESS_INFORMATION process = {};
-    CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start, &process);
-    return process;
-}
-
-// Waits for the end, at most a minute, and samples whether the program ever held the foreground.
-DWORD finish_game(const PROCESS_INFORMATION& process, int& foreground_samples) {
-    if (!process.hProcess) return static_cast<DWORD>(-1);
-    const ULONGLONG begin = GetTickCount();
-    DWORD waited = WAIT_TIMEOUT;
-    while ((waited = WaitForSingleObject(process.hProcess, 10)) == WAIT_TIMEOUT && GetTickCount() - begin < 60000)
-        foreground_samples += in_foreground(process.dwProcessId);
-    if (waited != WAIT_OBJECT_0) TerminateProcess(process.hProcess, 2);
-    DWORD code = static_cast<DWORD>(-1);
-    GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return code;
-}
-
-DWORD run_game(const std::string& arguments, int& foreground_samples) {
-    return finish_game(start_game(arguments), foreground_samples);
-}
-
-struct Search {
-    DWORD process;
-    HWND window;
-};
-
-BOOL CALLBACK of_process(HWND window, LPARAM to) {
-    auto* search = reinterpret_cast<Search*>(to);
-    DWORD owner = 0;
-    GetWindowThreadProcessId(window, &owner);
-    char name[32] = {};
-    GetClassNameA(window, name, sizeof(name));
-    if (owner != search->process || std::string(name) != "re-slavezero") return TRUE;
-    search->window = window;
-    return FALSE;
-}
-
 // The game reports every screen and selection in its log.
 bool logged(const std::string& line, int times = 1) {
     const auto found = [&] {
-        const std::string log = content(exe_dir() + "slavezero.log");
+        const std::string log = content(sz::exe_folder() + "slavezero.log");
         int count = 0;
         for (size_t at = log.find(line); at != std::string::npos; at = log.find(line, at + 1)) ++count;
         return count >= times;
     };
-    const ULONGLONG begin = GetTickCount();
+    const uint32_t begin = sz::ticks();
     while (!found()) {
-        if (GetTickCount() - begin > 90000) return false;  // AddressSanitizer is slow
-        Sleep(20);
+        if (sz::ticks() - begin > 90000) return false;  // AddressSanitizer is slow
+        sz::sleep_ms(20);
     }
     return true;
+}
+
+int run_game(const std::string& arguments, int& foreground_samples) {
+    return Program(arguments).finish(foreground_samples);
 }
 
 }  // namespace
@@ -109,35 +58,34 @@ bool logged(const std::string& line, int times = 1) {
 RE_TEST(app_background_window_stays_invisible) {
     sz::Window window(L"test", 640, 480);
     check(window.pump(), "window open");
-    check(MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONULL) == nullptr, "window on no screen");
-    check(!in_foreground(GetCurrentProcessId()), "not in the foreground");
+    check(!on_screen(window), "window on no screen");
+    check(!in_foreground(), "not in the foreground");
     int room_width = 0, room_height = 0;
     window.room(room_width, room_height);
     check(room_width >= 640 && room_height >= 480, "room on the screen");
     // Also larger than any screen (-res).
     window.resize(3200, 2400);
-    RECT area = {};
-    GetClientRect(window.handle(), &area);
-    check(area.right == 3200 && area.bottom == 2400,
-          "resized: " + std::to_string(area.right) + "x" + std::to_string(area.bottom));
-    check(MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONULL) == nullptr, "still on no screen");
-    PostMessageW(window.handle(), WM_CLOSE, 0, 0);
+    int width = 0, height = 0;
+    sz::client_size(window.handle(), width, height);
+    check(width == 3200 && height == 2400, "resized: " + std::to_string(width) + "x" + std::to_string(height));
+    check(!on_screen(window), "still on no screen");
+    close(window);
     check(!window.pump(), "closing ends the loop");
 }
 
-RE_TEST_DATA(app_shot_same_picture_from_both_renderers) {
+RE_TEST_DATA_WINDOWS(app_shot_same_picture_from_both_renderers) {
     std::string pictures[2];
     const char* renderers[2] = {"d3d9", "gdi"};
     for (int i = 0; i < 2; ++i) {
-        const std::string shot = exe_dir() + "shot-" + renderers[i] + ".bmp";
-        DeleteFileA(shot.c_str());
+        const std::string shot = sz::exe_folder() + "shot-" + renderers[i] + ".bmp";
+        sz::delete_file(shot);
         int foreground = 0;
-        const DWORD code =
+        const int code =
             run_game("-data \"" + game_dir + "\" -renderer " + renderers[i] + " -shot \"" + shot + "\"", foreground);
         check(code == 0, std::string(renderers[i]) + ": exit code " + std::to_string(code));
         check(foreground == 0, std::string(renderers[i]) + ": never in the foreground");
         // Without this a silent fall back to GDI would compare GDI with itself.
-        check(content(exe_dir() + "slavezero.log").find(std::string("renderer: ") + renderers[i]) != std::string::npos,
+        check(content(sz::exe_folder() + "slavezero.log").find(std::string("renderer: ") + renderers[i]) != std::string::npos,
               std::string(renderers[i]) + ": really used");
         pictures[i] = content(shot);
     }
@@ -148,10 +96,10 @@ RE_TEST_DATA(app_shot_same_picture_from_both_renderers) {
 }
 
 RE_TEST_DATA(app_level_shot) {
-    const std::string shot = exe_dir() + "shot-level.bmp";
-    DeleteFileA(shot.c_str());
+    const std::string shot = sz::exe_folder() + "shot-level.bmp";
+    sz::delete_file(shot);
     int foreground = 0;
-    const DWORD code = run_game(
+    const int code = run_game(
         "-data \"" + game_dir + "\" -level m01_a -camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"", foreground);
     check(code == 0, "exit code " + std::to_string(code));
     check(foreground == 0, "never in the foreground");
@@ -160,11 +108,11 @@ RE_TEST_DATA(app_level_shot) {
 
 // -res draws the picture larger, off screen as well.
 RE_TEST_DATA(app_level_shot_higher_resolution) {
-    const std::string shot = exe_dir() + "shot-level-res.bmp";
-    for (const char* renderer : {"d3d9", "gdi"}) {
-        DeleteFileA(shot.c_str());
+    const std::string shot = sz::exe_folder() + "shot-level-res.bmp";
+    for (const char* renderer : kRenderers) {
+        sz::delete_file(shot);
         int foreground = 0;
-        const DWORD code =
+        const int code =
             run_game("-data \"" + game_dir + "\" -renderer " + renderer + " -res 1600x1200 -level m01_a " +
                          "-camera 1247.3,-2975,298,90,0 -shot \"" + shot + "\"",
                      foreground);
@@ -175,11 +123,11 @@ RE_TEST_DATA(app_level_shot_higher_resolution) {
 
 // A scenario of the oracle, played without drawing, leaves the sound log tools/sounds.py compares.
 RE_TEST_DATA(app_scenario_writes_sound_log) {
-    const std::string scenario = exe_dir() + "scenario.txt", log = exe_dir() + "sounds.log";
+    const std::string scenario = sz::exe_folder() + "scenario.txt", log = sz::exe_folder() + "sounds.log";
     std::ofstream(scenario) << "level m01_a\noption Music On=1\nengine 100\n130 down 87\n160 quit\n";
-    DeleteFileA(log.c_str());
+    sz::delete_file(log);
     int foreground = 0;
-    const DWORD code = run_game(
+    const int code = run_game(
         "-data \"" + game_dir + "\" -level m01_a -background -scenario \"" + scenario + "\" -soundlog \"" + log + "\"",
         foreground);
     check(code == 0, "exit code " + std::to_string(code));
@@ -190,33 +138,27 @@ RE_TEST_DATA(app_scenario_writes_sound_log) {
 
 // W moves the free camera forward, here along +y; Enter logs where it is.
 RE_TEST_DATA(app_free_camera_moves) {
-    DeleteFileA((exe_dir() + "slavezero.log").c_str());
-    const PROCESS_INFORMATION process =
-        start_game("-data \"" + game_dir + "\" -background -level m01_a -camera 1247.3,-2975,298,90,0");
+    sz::delete_file(sz::exe_folder() + "slavezero.log");
+    Program process("-data \"" + game_dir + "\" -background -level m01_a -camera 1247.3,-2975,298,90,0");
     check(logged("renderer: "), "started");
-    Search search = {process.dwProcessId, nullptr};
-    EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
-    check(search.window != nullptr, "game window found");
+    check(process.find_window(), "game window found");
 
-    const auto send = [&](UINT message, int code) {
-        PostMessageW(search.window, message, static_cast<WPARAM>(code), 0);
-    };
     float y = -2975;
-    if (search.window) {
-        send(WM_KEYDOWN, 'W');
-        const ULONGLONG begin = GetTickCount();
-        while (y < -2955 && GetTickCount() - begin < 30000) {
-            send(WM_KEYDOWN, VK_RETURN);
-            Sleep(50);
-            const std::string log = content(exe_dir() + "slavezero.log");
+    if (process.has_window()) {
+        process.key('W');
+        const uint32_t begin = sz::ticks();
+        while (y < -2955 && sz::ticks() - begin < 30000) {
+            process.key(VK_RETURN);
+            sz::sleep_ms(50);
+            const std::string log = content(sz::exe_folder() + "slavezero.log");
             const size_t at = log.rfind("camera ");
-            if (at != std::string::npos) sscanf_s(log.c_str() + at, "camera %*f,%f", &y);
+            if (at != std::string::npos) std::sscanf(log.c_str() + at, "camera %*f,%f", &y);
         }
-        send(WM_KEYUP, 'W');
-        send(WM_KEYDOWN, VK_ESCAPE);
+        process.key_up('W');
+        process.key(VK_ESCAPE);
     }
     int foreground = 0;
-    const DWORD code = finish_game(process, foreground);
+    const int code = process.finish(foreground);
     check(y >= -2955, "moved forward to y " + std::to_string(y));
     check(code == 0, "exit code " + std::to_string(code));
     check(foreground == 0, "never in the foreground");
@@ -224,32 +166,27 @@ RE_TEST_DATA(app_free_camera_moves) {
 
 // -level without a camera puts the player into the mission: W walks, here along +y, Enter logs where the player is.
 RE_TEST_DATA(app_player_walks) {
-    DeleteFileA((exe_dir() + "slavezero.log").c_str());
-    const PROCESS_INFORMATION process = start_game("-data \"" + game_dir + "\" -background -level m01_a");
+    sz::delete_file(sz::exe_folder() + "slavezero.log");
+    Program process("-data \"" + game_dir + "\" -background -level m01_a");
     check(logged("renderer: "), "started");
-    Search search = {process.dwProcessId, nullptr};
-    EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
-    check(search.window != nullptr, "game window found");
+    check(process.find_window(), "game window found");
 
-    const auto send = [&](UINT message, int code) {
-        PostMessageW(search.window, message, static_cast<WPARAM>(code), 0);
-    };
     float y = -2896;
-    if (search.window) {
-        send(WM_KEYDOWN, 'W');
-        const ULONGLONG begin = GetTickCount();
-        while (y < -2800 && GetTickCount() - begin < 90000) {  // the opening scene stands for some 17 s first
-            send(WM_KEYDOWN, VK_RETURN);
-            Sleep(50);
-            const std::string log = content(exe_dir() + "slavezero.log");
+    if (process.has_window()) {
+        process.key('W');
+        const uint32_t begin = sz::ticks();
+        while (y < -2800 && sz::ticks() - begin < 90000) {  // the opening scene stands for some 17 s first
+            process.key(VK_RETURN);
+            sz::sleep_ms(50);
+            const std::string log = content(sz::exe_folder() + "slavezero.log");
             const size_t at = log.rfind("player ");
-            if (at != std::string::npos) sscanf_s(log.c_str() + at, "player %*f,%f", &y);
+            if (at != std::string::npos) std::sscanf(log.c_str() + at, "player %*f,%f", &y);
         }
-        send(WM_KEYUP, 'W');
-        send(WM_KEYDOWN, VK_ESCAPE);
+        process.key_up('W');
+        process.key(VK_ESCAPE);
     }
     int foreground = 0;
-    const DWORD code = finish_game(process, foreground);
+    const int code = process.finish(foreground);
     check(y >= -2800, "walked forward to y " + std::to_string(y));
     check(code == 0, "exit code " + std::to_string(code));
     check(foreground == 0, "never in the foreground");
@@ -259,37 +196,27 @@ RE_TEST_DATA(app_player_walks) {
 // messages, the way Windows delivers real input. The menu of a mission saves into a slot, loads it, resumes and quits;
 // a second start loads from the main menu.
 RE_TEST_DATA(app_autopilot_new_game_and_quit) {
-    // The game is DPI aware: without this, on a scaled desktop Windows scales the pointer positions posted to it.
-    // Loaded by name, as the game does: it does not exist on XP.
-    using SetAware = BOOL(WINAPI*)();
-    if (const auto aware =
-            reinterpret_cast<SetAware>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDPIAware")))
-        aware();
-    DeleteFileA((exe_dir() + "slavezero.sav").c_str());
-    DeleteFileA((exe_dir() + "slavezero.ini").c_str());  // the options as they come: movies are skipped
+    sz::delete_file(sz::exe_folder() + "slavezero.sav");
+    sz::delete_file(sz::exe_folder() + "slavezero.ini");  // the options as they come: movies are skipped
     for (int i = 1; i <= 99; ++i) {
         char name[32];
         std::snprintf(name, sizeof(name), "savegame%02d.sav", i);
-        DeleteFileA((exe_dir() + name).c_str());
+        sz::delete_file(sz::exe_folder() + name);
     }
 
-    Search search = {0, nullptr};
+    std::unique_ptr<Program> process;
     const auto start = [&] {
-        DeleteFileA((exe_dir() + "slavezero.log").c_str());
-        const PROCESS_INFORMATION process = start_game("-data \"" + game_dir + "\" -background");
+        sz::delete_file(sz::exe_folder() + "slavezero.log");
+        process = std::make_unique<Program>("-data \"" + game_dir + "\" -background");
         check(logged("screen: main New Game"), "starts in the main menu");
-        search = {process.dwProcessId, nullptr};
-        EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
-        check(search.window != nullptr, "game window found");
-        return process;
+        check(process->find_window(), "game window found");
     };
-    const auto move = [&](int x, int y) { PostMessageW(search.window, WM_MOUSEMOVE, 0, MAKELPARAM(x, y)); };
     const auto key = [&](int code, int times = 1) {
-        for (int i = 0; i < times; ++i) PostMessageW(search.window, WM_KEYDOWN, static_cast<WPARAM>(code), 0);
+        for (int i = 0; i < times; ++i) process->key(code);
     };
-    const auto finish = [&](const PROCESS_INFORMATION& process) {
+    const auto finish = [&] {
         int foreground = 0;
-        const DWORD code = finish_game(process, foreground);
+        const int code = process->finish(foreground);
         check(code == 0, "exit code " + std::to_string(code));
         check(foreground == 0, "never in the foreground");
         check(logged("quit from the menu"), "ended by the menu");
@@ -306,14 +233,14 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         key(VK_RETURN);
     };
 
-    PROCESS_INFORMATION process = start();
-    if (search.window) {
+    start();
+    if (process->has_window()) {
         key(VK_RETURN);
         check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
         key(VK_RETURN);
         check(logged("screen: mission"), "the mission starts");
         check(logged("level m01_a: "), "the level is there");
-        check(content(exe_dir() + "slavezero.log").find("m00_intro") == std::string::npos, "without the intro");
+        check(content(sz::exe_folder() + "slavezero.log").find("m00_intro") == std::string::npos, "without the intro");
         key(VK_F5);
         check(logged("game saved: m01_a, "), "F5 saves");
         key(VK_F9);
@@ -327,7 +254,7 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         check(logged("screen: save list Save row 0"), "the list with a new save");
         key(VK_RETURN);
         check(logged("game saved: m01_a, ", 2), "saved into a slot, and back in the game");
-        check(content(exe_dir() + "savegame01.sav").rfind("slavezero-save", 0) == 0, "the slot's file");
+        check(content(sz::exe_folder() + "savegame01.sav").rfind("slavezero-save", 0) == 0, "the slot's file");
 
         key(VK_ESCAPE);
         check(logged("screen: pause Resume Game", 2), "the menu again");
@@ -347,11 +274,11 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         check(logged("player "), "the game takes keys again");
         quit_from_the_mission(4);
     }
-    finish(process);
+    finish();
 
-    process = start();
-    if (search.window) {
-        move(320, 188);
+    start();
+    if (process->has_window()) {
+        process->move(320, 188);
         check(logged("screen: main Load Game"), "the pointer selects load game");
         key(VK_RETURN);
         check(logged("screen: load list Load Game row 0"), "the list from the main menu");
@@ -360,12 +287,12 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         check(logged("game loaded: m01_a, "), "the saved game starts");
         quit_from_the_mission(1);
     }
-    finish(process);
+    finish();
 }
 
 // The seconds with something to hear in the `nth` camera scene the log has reported.
 double scene_sound(int nth) {
-    const std::string log = content(exe_dir() + "slavezero.log"), line = "scene sound: ";
+    const std::string log = content(sz::exe_folder() + "slavezero.log"), line = "scene sound: ";
     size_t at = log.find(line);
     while (nth-- > 0 && at != std::string::npos) at = log.find(line, at + 1);
     return at == std::string::npos ? -1 : std::atof(log.c_str() + at + line.size());
@@ -375,22 +302,20 @@ double scene_sound(int nth) {
 // or until Esc. Without the autopilot the intro and then the first mission's opening are watched for a few seconds, and
 // the sound of both has to reach the mixer: the path the player takes, not a viewer of its own.
 RE_TEST_DATA(app_new_game_plays_the_intro) {
-    const std::string settings = exe_dir() + "slavezero.ini";
+    const std::string settings = sz::exe_folder() + "slavezero.ini";
     std::ofstream(settings, std::ios::binary) << "Skip Movies=0\r\n";
     for (const bool skipped : {false, true}) {
-        DeleteFileA((exe_dir() + "slavezero.log").c_str());
-        const PROCESS_INFORMATION process =
-            start_game("-data \"" + game_dir + "\" -background" + (skipped ? "" : " -autopilot 140"));
+        sz::delete_file(sz::exe_folder() + "slavezero.log");
+        Program process("-data \"" + game_dir + "\" -background" + (skipped ? "" : " -autopilot 140"));
         check(logged("screen: main New Game"), "starts in the main menu");
-        Search search = {process.dwProcessId, nullptr};
-        EnumWindows(of_process, reinterpret_cast<LPARAM>(&search));
-        const auto key = [&](int code) { PostMessageW(search.window, WM_KEYDOWN, static_cast<WPARAM>(code), 0); };
+        process.find_window();
+        const auto key = [&](int code) { process.key(code); };
         key(VK_RETURN);
         check(logged("screen: difficulty Easy"), "new game asks for the difficulty");
         key(VK_RETURN);
         check(logged("level m00_intro: "), "the intro comes first");
         if (skipped) {
-            Sleep(4000);
+            sz::sleep_ms(4000);
             key(VK_ESCAPE);
         }
         check(logged(skipped ? "intro skipped" : "intro over"), "the intro ends");
@@ -398,7 +323,7 @@ RE_TEST_DATA(app_new_game_plays_the_intro) {
         if (skipped) {
             check(logged("scene sound: ") && scene_sound(0) > 1,
                   "the intro is heard: " + std::to_string(scene_sound(0)));
-            Sleep(4000);
+            sz::sleep_ms(4000);
         }
         key(VK_ESCAPE);
         check(logged("screen: pause Resume Game"), "Esc opens the menu of the mission");
@@ -407,10 +332,10 @@ RE_TEST_DATA(app_new_game_plays_the_intro) {
         key(VK_LEFT);
         key(VK_RETURN);
         int foreground = 0;
-        const DWORD code = finish_game(process, foreground);
+        const int code = process.finish(foreground);
         check(code == 0, "exit code " + std::to_string(code));
         check(foreground == 0, "never in the foreground");
         if (skipped) check(scene_sound(1) > 1, "so is the mission's opening: " + std::to_string(scene_sound(1)));
     }
-    DeleteFileA(settings.c_str());
+    sz::delete_file(settings);
 }

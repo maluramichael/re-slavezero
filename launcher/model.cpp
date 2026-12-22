@@ -1,13 +1,12 @@
 #include "model.h"
 
-#include <windows.h>
-
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <sstream>
 
 #include "game/controls.h"
+#include "platform/system.h"
 
 namespace sz::launcher {
 namespace {
@@ -166,9 +165,12 @@ std::string arguments(const Values& values) {
 }
 
 std::string problem(const std::string& game, const Values& values) {
-    for (const char* file : {"Data\\dat.zip", "Data\\textures.zip", "Missions"})
-        if (GetFileAttributesA((game + "\\" + file).c_str()) == INVALID_FILE_ATTRIBUTES)
-            return "The game folder has no " + std::string(file) + ": choose the folder with the files of your game.";
+    for (const std::string file : {"Data\\dat.zip", "Data\\textures.zip", "Missions"}) {
+        std::string path = game + "/" + file;
+        std::replace(path.begin(), path.end(), '\\', '/');
+        if (!file_exists(path))
+            return "The game folder has no " + file + ": choose the folder with the files of your game.";
+    }
     for (const Row& row : rows()) {
         const auto value = values.find(row.id);
         if (value == values.end()) continue;

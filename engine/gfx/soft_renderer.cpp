@@ -1,10 +1,9 @@
-#include <windows.h>
-
 #include <algorithm>
 #include <cmath>
 #include <utility>
 
 #include "gfx/renderer.h"
+#include "platform/window.h"
 
 namespace sz {
 namespace {
@@ -122,16 +121,16 @@ Image stretched(const Image& from, float sx, float sy) {
 
 class SoftRenderer : public Renderer {
 public:
-    explicit SoftRenderer(HWND window) : window_(window) {}
+    explicit SoftRenderer(HWND__* window) : window_(window) {}
 
     const char* name() const override { return "gdi"; }
 
     bool begin_frame(uint32_t clear) override {
-        RECT client = {};
-        GetClientRect(window_, &client);
-        if (client.right <= 0 || client.bottom <= 0) return false;
+        int width = 0, height = 0;
+        client_size(window_, width, height);
+        if (width <= 0 || height <= 0) return false;
         // ponytail: following the window would cost a multiple of the CPU time; only a chosen height is drawn larger.
-        size_frame(client.right, client.bottom, lines_ == 0 ? kAsFitted : lines_);
+        size_frame(width, height, lines_ == 0 ? kAsFitted : lines_);
         frame_.width = width_;
         frame_.height = height_;
         frame_.pixels.assign(static_cast<size_t>(frame_.width) * frame_.height, clear);
@@ -197,26 +196,10 @@ public:
             for (uint32_t& pixel : frame_.pixels)
                 pixel = static_cast<uint32_t>(ramp_[pixel >> 16 & 255]) << 16 |
                         static_cast<uint32_t>(ramp_[pixel >> 8 & 255]) << 8 | ramp_[pixel & 255];
-        BITMAPINFO info = {};
-        info.bmiHeader.biSize = sizeof(info.bmiHeader);
-        info.bmiHeader.biWidth = frame_.width;
-        info.bmiHeader.biHeight = -frame_.height;  // top-down
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        info.bmiHeader.biCompression = BI_RGB;
-        HDC dc = GetDC(window_);
-        RECT client = {};
-        GetClientRect(window_, &client);
-        const Rect to = fit_rect(client.right, client.bottom, fit_width_, fit_height_);
-        if (fit_width_ && (to.width != frame_.width || to.height != frame_.height)) {
-            SetStretchBltMode(dc, HALFTONE);
-            StretchDIBits(dc, to.x, to.y, to.width, to.height, 0, 0, frame_.width, frame_.height, frame_.pixels.data(),
-                          &info, DIB_RGB_COLORS, SRCCOPY);
-        } else {
-            SetDIBitsToDevice(dc, to.x, to.y, frame_.width, frame_.height, 0, 0, 0, frame_.height, frame_.pixels.data(),
-                              &info, DIB_RGB_COLORS);
-        }
-        ReleaseDC(window_, dc);
+        int width = 0, height = 0;
+        client_size(window_, width, height);
+        const Rect to = fit_rect(width, height, fit_width_, fit_height_);
+        show_pixels(window_, frame_, fit_width_ ? to : Rect{to.x, to.y, frame_.width, frame_.height});
         if (capture) *capture = frame_;
     }
 
@@ -315,7 +298,7 @@ private:
         });
     }
 
-    HWND window_;
+    HWND__* window_;
     Image frame_;
     std::array<uint8_t, 256> ramp_ = {};
     bool ramp_on_ = false;

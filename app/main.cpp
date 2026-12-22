@@ -23,8 +23,6 @@
 // and the picture what fits into it (also off screen, for pictures with -shot).
 // A new game starts with the intro m00_intro when the option "Skip Movies" is off (it is on unless turned off;
 // -skipintro turns it on); fire or Esc skip the intro.
-#include <windows.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -56,6 +54,8 @@
 #include "gfx/renderer.h"
 #include "menu/menu.h"
 #include "platform/bmp.h"
+#include "platform/keys.h"
+#include "platform/system.h"
 #include "platform/window.h"
 #include "re/log.h"
 #include "scenario.h"
@@ -94,37 +94,30 @@ struct Options {
     float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
 };
 
-std::string ansi(const wchar_t* text, const char* what) {
-    // ponytail: folder in the ANSI code page, as the file functions take it; wide paths if one ever fails.
-    char out[MAX_PATH] = {};
-    if (!WideCharToMultiByte(CP_ACP, 0, text, -1, out, MAX_PATH, nullptr, nullptr))
-        throw std::runtime_error(std::string(what) + ": name too long");
-    return out;
-}
-
-Options parse(int argc, wchar_t** argv) {
+Options parse(const std::vector<std::wstring>& argv) {
+    const size_t argc = argv.size();
     Options options;
-    for (int i = 1; i < argc; ++i) {
-        const std::wstring arg = argv[i];
+    for (size_t i = 0; i < argc; ++i) {
+        const std::wstring& arg = argv[i];
         if (arg == L"-data" && i + 1 < argc) {
-            options.data = ansi(argv[++i], "-data");
+            options.data = sz::narrow(argv[++i], "-data");
         } else if (arg == L"-level" && i + 1 < argc) {
-            options.level = ansi(argv[++i], "-level");
+            options.level = sz::narrow(argv[++i], "-level");
         } else if (arg == L"-camera" && i + 1 < argc) {
             View& v = options.view;
-            if (swscanf_s(argv[++i], L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z, &v.yaw,
+            if (std::swscanf(argv[++i].c_str(), L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z, &v.yaw,
                           &v.pitch, &v.roll) < 5)
                 throw std::runtime_error("-camera needs x,y,z,yaw,pitch[,roll]");
             options.placed = true;
         } else if (arg == L"-autopilot" && i + 1 < argc) {
-            options.autopilot = std::max(0.0f, static_cast<float>(_wtof(argv[++i])));
+            options.autopilot = std::max(0.0f, static_cast<float>(std::wcstod(argv[++i].c_str(), nullptr)));
         } else if (arg == L"-controls" && i + 1 < argc) {
-            const std::wstring kind = argv[++i];
+            const std::wstring& kind = argv[++i];
             if (kind != L"modern" && kind != L"classic") throw std::runtime_error("-controls needs modern or classic");
             options.modern = kind == L"modern";
             options.modern_forced = true;
         } else if (arg == L"-res" && i + 1 < argc) {
-            if (swscanf_s(argv[++i], L"%dx%d", &options.width, &options.height) != 2 || options.width < 1 ||
+            if (std::swscanf(argv[++i].c_str(), L"%dx%d", &options.width, &options.height) != 2 || options.width < 1 ||
                 options.height < 1)
                 throw std::runtime_error("-res needs <width>x<height>");
         } else if (arg == L"-skipintro") {
@@ -140,7 +133,7 @@ Options parse(int argc, wchar_t** argv) {
         } else if (arg == L"-soundlog" && i + 1 < argc) {
             options.sound_log = argv[++i];
         } else if (arg == L"-renderer" && i + 1 < argc) {
-            const std::wstring kind = argv[++i];
+            const std::wstring& kind = argv[++i];
             if (kind == L"d3d9")
                 options.renderer = sz::RendererKind::D3d9;
             else if (kind == L"gdi")
@@ -154,13 +147,6 @@ Options parse(int argc, wchar_t** argv) {
     return options;
 }
 
-std::string exe_folder() {
-    char path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    const std::string exe(path, length);
-    return exe.substr(0, exe.find_last_of("\\/") + 1);
-}
-
 bool write_image(const std::wstring& path, const sz::Image& image) {
     return sz::write_bmp(path, image.width, image.height, image.pixels.data());
 }
@@ -170,7 +156,7 @@ bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera
                 sz::Image* capture) {
     if (!renderer.begin_frame(0)) return false;
     // A picture taken for a file shows the animations at their start, so that it can be repeated.
-    if (scene) scene->draw(renderer, camera, renderer.width(), renderer.height(), capture ? 0 : GetTickCount() * 0.001);
+    if (scene) scene->draw(renderer, camera, renderer.width(), renderer.height(), capture ? 0 : sz::ticks() * 0.001);
     if (over) renderer.picture(*over);
     renderer.end_frame(capture);
     return true;
@@ -200,7 +186,7 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
     float speed = 4;  // units per frame
     int mouse_x = 0, mouse_y = 0;
     bool mouse_seen = false;
-    ULONGLONG last = GetTickCount();
+    uint64_t last = sz::ticks();
     while (window.pump()) {
         for (const sz::Input& input : window.take_input()) {
             if (input.kind == sz::Input::Kind::Move) {
@@ -227,7 +213,7 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
             }
         }
         // Steps of a sixtieth of a second, however long a frame takes.
-        const ULONGLONG now = GetTickCount();
+        const uint64_t now = sz::ticks();
         const float steps = std::min<float>(static_cast<float>(now - last) * 0.06f, 6);
         last = now;
         const auto axis = [&](int plus, int minus) {
@@ -241,13 +227,13 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
         view.position.y += camera.forward.y * ahead + camera.right.y * aside;
         view.position.z += camera.forward.z * ahead + camera.right.z * aside + axis(VK_SPACE, 'C') * speed * steps;
         // A frame that was drawn has waited for the screen; a Sleep on top takes 15 ms and costs every other frame.
-        if (!draw_frame(renderer, &scene, view.camera(), nullptr, nullptr)) Sleep(5);
+        if (!draw_frame(renderer, &scene, view.camera(), nullptr, nullptr)) sz::sleep_ms(5);
     }
 }
 
 // The engine's own settings, next to the program: they win over szOptions.ini and leave that file as it is.
 std::string settings_path() {
-    return exe_folder() + "slavezero.ini";
+    return sz::exe_folder() + "slavezero.ini";
 }
 
 // -controls, when given, wins over the options menu.
@@ -426,7 +412,7 @@ struct Stage {
 };
 
 std::string save_path() {
-    return exe_folder() + "slavezero.sav";
+    return sz::exe_folder() + "slavezero.sav";
 }
 
 // The saved game in `path`, if there is one.
@@ -454,7 +440,7 @@ void offer_saves(sz::Menu& menu, const std::string& game, bool can_save) {
     const std::map<std::string, std::string> levels =
         names == dat.end() ? std::map<std::string, std::string>() : names->second;
     std::vector<std::string> titles;
-    for (const std::string& path : sz::saved_slots(exe_folder())) {
+    for (const std::string& path : sz::saved_slots(sz::exe_folder())) {
         const std::string title = sz::save_title(path, levels);
         titles.push_back(title.empty() ? "?" : title);  // keeps its place, so that it can be deleted
     }
@@ -464,7 +450,7 @@ void offer_saves(sz::Menu& menu, const std::string& game, bool can_save) {
 
 // The file of the list's slot; -1: the quick save.
 std::string slot_file(int slot) {
-    const std::vector<std::string> slots = sz::saved_slots(exe_folder());
+    const std::vector<std::string> slots = sz::saved_slots(sz::exe_folder());
     return slot >= 0 && slot < static_cast<int>(slots.size()) ? slots[static_cast<size_t>(slot)] : save_path();
 }
 
@@ -562,13 +548,13 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         const std::vector<uint32_t> out(all.begin() + static_cast<std::ptrdiff_t>(heard), all.end());
         heard = all.size();
         for (const uint32_t number : out)
-            stage.scene.hear(number, GetTickCount() * 0.001);  // the clock of draw_frame()
+            stage.scene.hear(number, sz::ticks() * 0.001);  // the clock of draw_frame()
         return out;
     };
     const auto sound = [&](std::vector<sz::Noise> noises) {
         const sz::Camera ear = stage.battle.view(world, player, player.position());
         const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
-        if (const char* thunder = stage.scene.thunder(GetTickCount() * 0.001)) noises.push_back({thunder, {}, true});
+        if (const char* thunder = stage.scene.thunder(sz::ticks() * 0.001)) noises.push_back({thunder, {}, true});
         soundscape.duck(stage.battle.fma().running());
         soundscape.step(ear.position, ear.right, numbers, noises);
     };
@@ -629,7 +615,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         controls = sz::Controls(ini, false);  // the original's keys, as the oracle plays them
         audio.apply(sz::Settings::read(ini));
         audio.unplug();  // mixed below, a step's worth per step, so that the log does not depend on the clock
-        std::ofstream log(options.sound_log);
+        std::ofstream log(sz::stream_name(options.sound_log));
         if (!log) throw std::runtime_error("-scenario needs a -soundlog that can be written");
         int frame = scenario.start;
         audio.mixer().watch([&](const std::string& line) { log << frame << ' ' << line << '\n'; });
@@ -732,11 +718,11 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                         break;
                     case sz::Pick::Save:
                         write_save(save, stage.battle, "SAVE_GAME_MESSAGE",
-                                   menu.slot() < 0 ? sz::free_slot(exe_folder()) : slot_file(menu.slot()));
+                                   menu.slot() < 0 ? sz::free_slot(sz::exe_folder()) : slot_file(menu.slot()));
                         resume();
                         break;
                     case sz::Pick::Delete:
-                        DeleteFileA(slot_file(menu.slot()).c_str());
+                        sz::delete_file(slot_file(menu.slot()));
                         offer_saves(menu, game, !stage.battle.dead() && !over());
                         break;
                 }
@@ -776,7 +762,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             session.menu->render(menu_picture, true, session.menu->backdrop());
             draw(owed / sz::Player::kStepSeconds, nullptr, &menu_picture);
             last = std::chrono::steady_clock::now();
-            Sleep(15);
+            sz::sleep_ms(15);
             continue;
         }
         if (!pilot) {
@@ -799,7 +785,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             if (!stage.battle.next_level().empty()) return onward("over");
             if (left() || ended >= 1 << 20) return {};
         }
-        if (!draw(owed / sz::Player::kStepSeconds, nullptr)) Sleep(5);  // as in fly()
+        if (!draw(owed / sz::Player::kStepSeconds, nullptr)) sz::sleep_ms(5);  // as in fly()
     }
     return {};
 }
@@ -875,8 +861,8 @@ void view_level(const Options& options, const std::string& game) {
 }
 
 int run(const Options& options) {
-    if (options.background) _putenv_s("SLAVEZERO_BACKGROUND", "1");
-    const std::string game = options.data.empty() ? exe_folder() : options.data;
+    if (options.background) sz::enter_background_mode();
+    const std::string game = options.data.empty() ? sz::exe_folder() : options.data;
     if (!options.level.empty()) {
         view_level(options, game);
         return 0;
@@ -918,7 +904,7 @@ int run(const Options& options) {
         }
         const sz::Pick pick = menu.take_pick();
         if (pick == sz::Pick::Delete) {
-            DeleteFileA(slot_file(menu.slot()).c_str());
+            sz::delete_file(slot_file(menu.slot()));
             offer_saves(menu, game, false);
         } else if (pick == sz::Pick::NewGame || pick == sz::Pick::Load) {
             Session session;
@@ -947,24 +933,37 @@ int run(const Options& options) {
         sz::Image over;
         menu.render(over, true, menu.backdrop());
         draw_frame(*renderer, &scene, camera, &over, nullptr);
-        Sleep(15);
+        sz::sleep_ms(15);
     }
     if (menu.quit()) re::log_line("quit from the menu");
     return 0;
 }
 
-}  // namespace
-
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
-    re::log_open(exe_folder() + "slavezero.log");
+int start(const std::vector<std::wstring>& arguments) {
+    re::log_open(sz::exe_folder() + "slavezero.log");
     try {
-        return run(parse(__argc, __wargv));
+        return run(parse(arguments));
     } catch (const std::exception& error) {
         re::log_line("error: %s", error.what());
         // Unattended runs never open a dialog.
-        if (!sz::background_mode() && !std::wcsstr(GetCommandLineW(), L"-shot") &&
-            !std::wcsstr(GetCommandLineW(), L"-background"))
-            MessageBoxA(nullptr, error.what(), "re-slavezero", MB_ICONERROR);
+        const auto given = [&](const wchar_t* name) {
+            return std::find(arguments.begin(), arguments.end(), name) != arguments.end();
+        };
+        if (!sz::background_mode() && !given(L"-shot") && !given(L"-background")) sz::show_error(error.what());
         return 1;
     }
 }
+
+}  // namespace
+
+#ifdef _WIN32
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    return start({__wargv + 1, __wargv + __argc});
+}
+#else
+int main(int argc, char** argv) {
+    std::vector<std::wstring> arguments;
+    for (int i = 1; i < argc; ++i) arguments.push_back(sz::widen(argv[i]));
+    return start(arguments);
+}
+#endif

@@ -1,6 +1,4 @@
 // The level files, every mission of the game, and m01_a seen from where the camera of the original stood.
-#include <windows.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -19,6 +17,7 @@
 #include "assets/zip.h"
 #include "audio/audio.h"
 #include "game/messages.h"
+#include "platform.h"
 #include "platform/window.h"
 #include "re/test.h"
 #include "scene/scene.h"
@@ -113,14 +112,7 @@ Bytes one_region() {
 
 std::vector<std::string> missions(const std::string& game) {
     std::vector<std::string> out;
-    WIN32_FIND_DATAA found = {};
-    const HANDLE search = FindFirstFileA((game + "/Missions/*.zip").c_str(), &found);
-    if (search == INVALID_HANDLE_VALUE) return out;
-    do {
-        const std::string file = found.cFileName;
-        out.push_back(file.substr(0, file.size() - 4));
-    } while (FindNextFileA(search, &found));
-    FindClose(search);
+    for (const std::string& file : zips_in(game + "/Missions")) out.push_back(file.substr(0, file.size() - 4));
     return out;
 }
 
