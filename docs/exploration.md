@@ -381,7 +381,7 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
 | `b_boss1_*` bis `b_boss5_*`, `a_arbiter_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_wolf_*`, `a_ghost_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
 | `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmaburst_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
-| `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*`, `e_lift_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`, `zAnimPlayer`) |
+| `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`) |
 | `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
 | `w_stonedog_dry`, `w_stonedog_ready`, `w_stonedog_stow`, `w_stonedog_reload`, `w_stonedog_gun_dry`, `_fire`, `_ready`, `_stow` | `SlaveZero.dat` nennt für den StoneDog andere: Leerklicken und Schuss des Shrieker, zum Laden `w_stonedog_gun_reload` |
 | `v_car_a_loop`, `v_car_b_loop`, `a_slave0_strafe_outro`, `w_avenger_gun_fire_loop`, `_outro` | in einer Tabelle oder nur im Archiv, kein Programm liest sie |
@@ -904,7 +904,7 @@ Stand 22.12.2026. `m02_a` und `m02_b` mit dem, was die erste Mission nicht brauc
 ### Belegt (aus den Skript-DLLs, den Leveldateien und den Spieldaten gelesen)
 
 - `zSDS`: eine Luke im Boden. Wort 0 die Zahl, die sie öffnet, Wort 1 ihre Gesundheit, Wort 2 die Zahl, die sie stilllegt, Wort 3 die Gegnerart, ab Byte 16 der Name eines Gegners im Level, der die Vorlage ist: er steht versteckt da und zählt nicht. Wort 12 schickt sie, wenn sie zerstört wird. Beim Öffnen läuft `sds_open` (120 Ticks), beim Ereignis `sds_enemyspawn` (Tick 61) entsteht die Kopie am Teil `p_sds_enemyspawnNN`, am Ende wird sie losgelassen und bekommt ihre Weckzahl. Zerstört bleibt nur `p_sds_basedoor_deadNN`, dazu `e_explosion_sds` und der Rauch `e_sds_fire`. Namen und Ton stehen in `[zSDS]` der `SlaveZero.dat`.
-- `zAnimPlayer`: Wort 0 die Zahl, Wort 1 die Art (0 einmal, dann Ruhe, 1 einmal, 2 immer wieder), ab Byte 12 der Name der Animation, Wort 11 ob es im Weg steht, ab Byte 48 der Ton der Fahrt, ab Byte 80 der Ton beim Halt. Eine Zahl startet die Animation, das Ereignis `anim_halt` hält sie bis zur nächsten an, `trigger_<Zahl>` schickt eine Zahl. Die Aufzüge sind solche Objekte: `h_finallift_02` fährt 160 hoch, wartet und kommt zurück.
+- `zAnimPlayer` (siehe oben) als Aufzug: Wort 11 sagt, ob er im Weg steht, ab Byte 48 der Ton der Fahrt, ab Byte 80 der Ton beim Halt. `h_finallift_02` fährt 160 hoch, wartet und kommt zurück.
 - `zJammer`: Wort 6 weckt ihn, Wort 7 schickt er beim Tod, der Pfad ab Byte 32, Wort 17 die Schussweite, Wort 18 und 19 die Streuung. `path_flying` im Pfad lässt ihn abheben. Er schießt Plasma.
 - `zBlackWidow`: Wort 8 weckt sie, Wort 9 schickt sie beim Tod, der Pfad ab Byte 40, Wort 6 und 7 die Abstände, Wort 30 die Schussweite, Wort 31 und 32 die Streuung. Der Turm `a_blackwidow_turret` ist ein eigenes Modell am Teil `a_blackwidow_turret_emitter`. Die Skripte fragen nach `BW Shot Delay ...`, die Datei hat diese Schlüssel nicht, also gelten die Werte aus der DLL: 2 bis 6 s zwischen den Salven, 0,25 bis 0,5 s zwischen den Schüssen.
 - `zAvenger` als Fund (`h_pickup_08`): die Waffe, die der Mech schon trägt.
@@ -914,6 +914,7 @@ Stand 22.12.2026. `m02_a` und `m02_b` mit dem, was die erste Mission nicht brauc
 - Eine Luke hat höchstens zwei ihrer Gegner gleichzeitig draußen.
 - Jammer und Black Widow folgen ihrem Pfad, dann stehen oder verfolgen sie wie die anderen Gegner. Ausweichen, Wände hochlaufen und die abgeworfenen Gegenstände fehlen.
 - Der Avenger bleibt liegen: der Mech hat nie weniger.
+- Der Autopilot-Test beginnt jeden Abschnitt der zweiten Mission mit voller Gesundheit und vollem Vorrat: mit dem, was er selbst mitbringt, geht ihm in der letzten Halle die Munition aus.
 
 ## Offen
 

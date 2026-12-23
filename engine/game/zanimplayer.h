@@ -1,6 +1,7 @@
 // The script zAnimPlayer: plays an animation of its model when its number comes and sends a number at every
 // "trigger_<number>" event of it. At "anim_halt" it stands still until the number comes again.
-// What it sends and, for a lift of battle.h, where it takes its object. The invisible blockers among them, walls that are gone after "up", are Props of battle.h.
+// What it sends and, for a lift of battle.h, where it takes its object. The invisible blockers among them, walls that
+// are gone after "up", are Props of battle.h.
 #pragma once
 #include <cstdint>
 #include <set>

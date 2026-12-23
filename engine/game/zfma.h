@@ -89,7 +89,7 @@ private:
         const Model* model = nullptr;
         Matrix place;
         const Track* cut = nullptr;  // as of a director
-        bool stays = false;  // its object keeps the place the scene ends it at
+        bool stays = false;          // its object keeps the place the scene ends it at
     };
     struct Director {
         uint32_t scene = 0, starts = 0;

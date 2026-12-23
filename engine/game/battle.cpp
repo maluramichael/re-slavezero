@@ -1574,8 +1574,8 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     const std::string bang = named(mind.section, "Fire Sound");
     // The spider's loop ends with its burst.
     if (!bang.empty() || enemy.script != "zblackwidow" || mind.burst <= 1)
-    noise({bang.empty() ? named(mind.section, "Fire Sound Outro") : bang, eye, false, 0,
-           pitched(mind.section, "Fire Pitch Min", "Fire Pitch Max")});
+        noise({bang.empty() ? named(mind.section, "Fire Sound Outro") : bang, eye, false, 0,
+               pitched(mind.section, "Fire Pitch Min", "Fire Pitch Max")});
     if (mind.burst > 1) {
         --mind.burst;
         mind.wait = static_cast<int>(between(mind.burst_delay_min, mind.burst_delay_max) * kStepsPerSecond);

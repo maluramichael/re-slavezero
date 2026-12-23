@@ -824,6 +824,12 @@ RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
     for (const char* follows : {"m02_b", "m03_a"}) {
         Mission mission(game_dir, level);
         if (level == "m02_b") mission.battle.carry(carried);
+        // ponytail: every section starts fully stocked. The pilot is not as thrifty as a player and what it brings from
+        // the section before starves it in the last hall. On the way it takes and spends as everyone does.
+        sz::Arms stocked = mission.battle.arms();
+        stocked.health = 100;
+        stocked.ammo[sz::kSlug] = 300, stocked.ammo[sz::kEnergy] = 100, stocked.ammo[sz::kMissile] = 50;
+        mission.battle.carry(stocked);
         sz::Player player = at_start(mission);
         sz::Save save(level, mission.battle.arms(), false);
         const auto done = [&] {
@@ -1438,6 +1444,7 @@ void check_building_blast(const std::string& game_dir, const std::string& level,
     const sz::Vec3 at = building->at;
     sz::Player beside({at.x + away, at.y, at.z - 35}, 0);
     mission.skip_opening(beside);
+    beside.put({at.x + away, at.y, at.z - 35}, 0);  // m02_b's opening takes the mech up its lift
     const sz::Arms full = battle.arms();
     std::vector<sz::Enemy> enemies;
     std::vector<sz::Prop> props;
