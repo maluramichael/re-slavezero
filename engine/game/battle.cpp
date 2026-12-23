@@ -143,8 +143,8 @@ bool is_enemy(const std::string& script) {
 }
 
 bool is_pickup(const std::string& script) {
-    return script == "zpickup" || script == "zavenger" || script == "zironroar" || script == "zplasma200" || script == "zshrieker" ||
-           script == "zstonedog";
+    return script == "zpickup" || script == "zavenger" || script == "zironroar" || script == "zplasma200" ||
+           script == "zshrieker" || script == "zstonedog";
 }
 
 // How far along from -> to the standing cylinder of `radius` and `height` with its middle at `middle` is met, 0 to 1;
@@ -172,8 +172,7 @@ bool battle_moves(const Instance& instance) {
     const std::string& s = instance.script;
     // Triggers are never drawn: their script hides them.
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
-           s == "zwalker" || s == "ztraffic" || s == "zhover" ||
-           s == "zanimplayer" || s == "zsds";
+           s == "zwalker" || s == "ztraffic" || s == "zhover" || s == "zanimplayer" || s == "zsds";
 }
 
 namespace {
@@ -252,9 +251,18 @@ int steps_in(float seconds) {
 }  // namespace
 
 std::vector<std::string> Battle::effect_models() {
-    std::vector<std::string> out = {
-        "e_explosion_aircar", "e_explosion_aircar_01", "e_explosion_core",    "e_explosion_corew", kCarBlast,
-        "e_slavestomp_wave",  "a_commando_blood",      "w_slave_punchsparks", "w_m99_rail",        "w_titan_railcore", "e_explosion_sds",     "e_sds_fire"};
+    std::vector<std::string> out = {"e_explosion_aircar",
+                                    "e_explosion_aircar_01",
+                                    "e_explosion_core",
+                                    "e_explosion_corew",
+                                    kCarBlast,
+                                    "e_slavestomp_wave",
+                                    "a_commando_blood",
+                                    "w_slave_punchsparks",
+                                    "w_m99_rail",
+                                    "w_titan_railcore",
+                                    "e_explosion_sds",
+                                    "e_sds_fire"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);

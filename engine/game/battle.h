@@ -1,8 +1,8 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
 // zapc, zcommando, zfirefly, zhyena, ztitan, zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer,
-// zlevel, wgamescript, zwalker, ztraffic, zhover and zsds; values from SlaveZero.dat and the level, behaviour simplified
-// (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
+// zlevel, wgamescript, zwalker, ztraffic, zhover and zsds; values from SlaveZero.dat and the level, behaviour
+// simplified (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
 #include <functional>
