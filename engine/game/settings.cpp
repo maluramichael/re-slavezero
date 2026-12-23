@@ -66,6 +66,7 @@ Settings Settings::read(const std::string& text, Settings out) {
         if (key == "Ambient On") out.ambient = on;
         if (key == "Music Volume") out.music_volume = std::clamp(number, 0.0f, 1.0f);
         if (key == "SFX Volume") out.sfx_volume = std::clamp(number, 0.0f, 1.0f);
+        if (key == "Reverb") out.reverb = on;
         if (key == "Mouse Sensitivity") out.mouse_speed = std::clamp(number, 0.25f, 3.0f);
         if (key == "Invert Mouse") out.invert_mouse = on;
         if (key == "Fly Mode") out.first_person = value == "3";
@@ -91,10 +92,11 @@ std::string Settings::text() const {
     char out[512];
     std::snprintf(out, sizeof out,
                   "[Audio]\r\nAudio On=%d\r\nMusic On=%d\r\nAmbient On=%d\r\nMusic Volume=%f\r\nSFX Volume=%f\r\n"
+                  "Reverb=%d\r\n"
                   "[Controls]\r\nMouse Sensitivity=%f\r\nInvert Mouse=%d\r\nFly Mode=%d\r\nModern Controls=%d\r\n"
                   "[Video]\r\nFullscreen=%d\r\nResolution=%d\r\nWidescreen=%d\r\nSkip Movies=%d\r\nGamma=%f\r\n",
-                  audio, music, ambient, music_volume, sfx_volume, mouse_speed, invert_mouse, first_person ? 3 : 0,
-                  modern, fullscreen, resolution, widescreen, skip_movies, gamma);
+                  audio, music, ambient, music_volume, sfx_volume, reverb, mouse_speed, invert_mouse,
+                  first_person ? 3 : 0, modern, fullscreen, resolution, widescreen, skip_movies, gamma);
     return out;
 }
 

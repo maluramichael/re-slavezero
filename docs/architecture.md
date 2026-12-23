@@ -92,7 +92,7 @@ everywhere.
 | change how enemies or weapons behave | `engine/game/battle.cpp`, tested by `tests/test_battle.cpp` |
 | change what sets enemies off | `engine/game/messages.cpp` and the script's module, tested by `tests/test_battle.cpp` |
 | read another file format | `engine/assets/` |
-| change what something sounds like | `engine/game/battle.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, tested by `tests/test_audio.cpp` |
+| change what something sounds like | `engine/game/battle.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, the reverb of the modern mode in `engine/audio/reverb.cpp`, tested by `tests/test_audio.cpp` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
 | build and test | `tools/build.py`, on macOS `tools/build-mac.sh -t`; format, lint, AddressSanitizer: `tools/check.ps1` |
 | update the pictures and the progress chart of the README | `tools/shots.ps1` with `docs/images/shots.txt`, `tools/progress.py` |

@@ -21,6 +21,7 @@ struct Settings {
     // [Audio]
     bool audio = true, music = true, ambient = true;
     float music_volume = 1, sfx_volume = 1;
+    bool reverb = false;  // the engine's own, heard only together with `modern`
     // [Controls]: "Mouse Sensitivity", "Invert Mouse", "Fly Mode" (3 looks out of the head); `modern` is the engine's
     // own: space jumps, V changes the view, F5 and F9 save and load, the mouse looking up looks up.
     float mouse_speed = 1;

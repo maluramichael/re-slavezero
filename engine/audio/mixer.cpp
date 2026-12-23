@@ -44,7 +44,8 @@ void Mixer::report(const char* what, const Voice& voice, bool values, const Vec3
     watch_(text);
 }
 
-int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool loop, const Vec3* at, int rate) {
+int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool loop, const Vec3* at, int rate,
+                bool echoes) {
     if (!sound || sound->samples.empty()) return 0;
     const std::lock_guard<std::mutex> held(lock_);
     if (voices_.size() >= kMostVoices) return 0;
@@ -52,6 +53,7 @@ int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool 
     voice.id = ++ids_;
     voice.sound = std::move(sound);
     voice.loop = loop;
+    voice.echoes = echoes;
     voice.rate = std::max(voice.sound->rate + rate, 100);
     volumes(gain, pan, voice.left, voice.right);
     voice.volume = millibels(std::max(voice.left, voice.right));
@@ -59,6 +61,16 @@ int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool 
     report("play", voice, true, at);
     voices_.push_back(std::move(voice));
     return ids_;
+}
+
+void Mixer::reverb(const ReverbPreset* room) {
+    const std::lock_guard<std::mutex> held(lock_);
+    if (!room) {
+        reverb_.reset();
+        return;
+    }
+    if (!reverb_) reverb_ = std::make_unique<Reverb>(kRate);
+    reverb_->set(*room);
 }
 
 void Mixer::set(int id, float gain, float pan) {
@@ -120,6 +132,7 @@ size_t Mixer::heard() const {
 void Mixer::mix(int16_t* out, size_t frames) {
     const std::lock_guard<std::mutex> held(lock_);
     sum_.assign(frames * 2, 0.0f);
+    if (reverb_) echoing_.assign(frames, 0.0f);
     for (Voice& voice : voices_) {
         if (paused_ && !voice.carries) continue;
         const Sound& sound = *voice.sound;
@@ -137,9 +150,11 @@ void Mixer::mix(int16_t* out, size_t frames) {
                 const float a = sound.samples[frame * channels + channel], b = sound.samples[next * channels + channel];
                 return a + (b - a) * share;
             };
-            const float left = sample(0);
+            const float left = sample(0), right = channels > 1 ? sample(1) : left;
             sum_[i * 2] += left * voice.left;
-            sum_[i * 2 + 1] += (channels > 1 ? sample(1) : left) * voice.right;
+            sum_[i * 2 + 1] += right * voice.right;
+            // The room does not care for the side: as loud as the nearer ear has it.
+            if (reverb_ && voice.echoes) echoing_[i] += (left + right) / 2 * std::max(voice.left, voice.right);
             voice.at += step;
         }
     }
@@ -150,6 +165,7 @@ void Mixer::mix(int16_t* out, size_t frames) {
                                      return true;
                                  }),
                   voices_.end());
+    if (reverb_ && !paused_) reverb_->add(echoing_.data(), sum_.data(), frames);
     for (size_t i = 0; i < frames * 2; ++i)
         out[i] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, sum_[i])));
     if (paused_) return;

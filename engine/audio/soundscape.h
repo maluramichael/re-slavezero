@@ -1,5 +1,6 @@
-// What one level sounds like: its music (zjukebox), ambience (zambientaudio), placed sounds (z3daudio), the noises of
-// the fight and the speech that game/zvoiceover.h says. Fed once a step; stands for those scripts.
+// What one level sounds like: its music (zjukebox), ambience (zambientaudio), placed sounds (z3daudio), rooms
+// (zreverb), the noises of the fight and the speech that game/zvoiceover.h says. Fed once a step; stands for those
+// scripts.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -34,7 +35,7 @@ public:
     }
     // The level's first music without waiting for its number: behind the menu.
     void play_first();
-    // Numbers that came while nothing was heard (a loaded game): only the music follows them.
+    // Numbers that came while nothing was heard (a loaded game): only the music and the room follow them.
     void catch_up(const std::vector<uint32_t>& numbers);
     // The line of speech of now; one that has not started here yet is played from its start.
     void speak(const Voice& voice);
@@ -73,6 +74,7 @@ private:
 
     void number(uint32_t number);
     void jukebox(uint32_t number);
+    void enter(uint32_t number);
     float placed_gain(const SoundSetting& setting, const Vec3& at, float& pan) const;
     // 0: nothing plays, for want of the sound or, if it is not a loop, because it is out of earshot.
     int start(const std::string& name, const Vec3& at, bool own, bool loop, int rate = 0);
@@ -81,8 +83,9 @@ private:
     Audio& audio_;
     std::vector<Track> tracks_;
     std::vector<Spot> spots_;
-    std::map<int, Lasting> loops_;  // by Noise::loop
-    std::map<int, int> channels_;   // Noise::channel to voice
+    std::multimap<uint32_t, std::string> rooms_;  // zreverb by its number
+    std::map<int, Lasting> loops_;                // by Noise::loop
+    std::map<int, int> channels_;                 // Noise::channel to voice
     std::string speech_name_;
     int speech_voice_ = 0;
     uint32_t spoken_ = 0;  // Voice::starts heard last

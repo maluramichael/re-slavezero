@@ -6,6 +6,7 @@ add_library(slavezero_engine STATIC
   assets/zip.cpp
   audio/audio.cpp
   audio/mixer.cpp
+  audio/reverb.cpp
   audio/soundscape.cpp
   game/autopilot.cpp
   game/battle.cpp

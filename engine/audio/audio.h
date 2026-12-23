@@ -30,6 +30,7 @@ struct SoundSetting {
     float gain = 1;
     float full = 300, reach = 1500;  // full up to the one, not heard beyond the other
     bool loop = false;
+    bool echoes = false;  // where there is a reverb
 };
 
 class Audio {
@@ -54,6 +55,11 @@ public:
     // A camera scene starts or ends. While it runs the music is at half at most, even with "Music On" off. After it
     // the music stays there until the slider is moved, as in the original (docs/exploration.md, "Ton").
     void scene(bool running);
+    // A zReverb of this name got its number: its environment of reverb.dat from now on, empty: none. Heard only with
+    // the option and in the modern mode.
+    void room(const std::string& name);
+    // The "EAX Environment" that is heard, -1: none.
+    int environment() const { return reverb_on_ ? environment_ : -1; }
     float pan_skew() const { return pan_skew_; }
     bool ambient() const { return ambient_ && !scene_; }  // a camera scene switches to music
 
@@ -65,7 +71,10 @@ private:
     std::vector<std::unique_ptr<ZipArchive>> archives_;
     std::map<std::string, Entry> entries_;  // by name in lower case, without the ending
     std::map<std::string, std::shared_ptr<const Sound>> read_;
-    Dat settings_;  // audio.dat, sections in lower case
+    Dat settings_;                      // audio.dat, sections in lower case
+    std::map<std::string, int> rooms_;  // reverb.dat by name in lower case
+    int environment_ = -1;
+    bool reverb_on_ = false;
     float base_ = 0, pan_skew_ = 30, effects_ = 1, slider_ = 1;
     bool ambient_ = true, audio_on_ = true, music_on_ = true, scene_ = false, halved_ = false;
     Mixer mixer_;

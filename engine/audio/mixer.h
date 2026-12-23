@@ -10,6 +10,7 @@
 
 #include "assets/level.h"
 #include "assets/sound.h"
+#include "audio/reverb.h"
 
 namespace sz {
 
@@ -19,9 +20,12 @@ public:
     static constexpr size_t kMostVoices = 64;
 
     // `gain` 0 to 1, `pan` -1 (left) to 1. Returns a number for the voice, 0: too many are playing already. `at` is
-    // where in the level it comes from, only for the log. `rate` Hz come on top of the rate of the sound.
+    // where in the level it comes from, only for the log. `rate` Hz come on top of the rate of the sound. `echoes`: the
+    // reverb hears it.
     int play(std::shared_ptr<const Sound> sound, float gain, float pan = 0, bool loop = false, const Vec3* at = nullptr,
-             int rate = 0);
+             int rate = 0, bool echoes = false);
+    // The room the echoing voices are in, nullptr: none, at once. Without one the mix is exactly that of the voices.
+    void reverb(const ReverbPreset* room);
     // Told of every start, change and end of a voice, one line each, as the oracle writes them of the original
     // (docs/oracle.md, "Sound log"). Volume and balance are in millibels, as DirectSound takes them.
     void watch(std::function<void(const std::string&)> watch);
@@ -45,14 +49,16 @@ private:
         double at = 0;  // frame of `sound`
         float left = 0, right = 0;
         bool loop = false, carries = false;  // carries: plays through a pause
-        int volume = 0, pan = 0;             // millibels, as last reported
-        int rate = 0;                        // Hz it plays at
+        bool echoes = false;
+        int volume = 0, pan = 0;  // millibels, as last reported
+        int rate = 0;             // Hz it plays at
     };
     void report(const char* what, const Voice& voice, bool values, const Vec3* at = nullptr) const;
     std::function<void(const std::string&)> watch_;
     mutable std::mutex lock_;
     std::vector<Voice> voices_;
-    std::vector<float> sum_;
+    std::vector<float> sum_, echoing_;
+    std::unique_ptr<Reverb> reverb_;
     int ids_ = 0;
     size_t mixed_ = 0, heard_ = 0;
     bool paused_ = false;

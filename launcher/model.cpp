@@ -43,6 +43,7 @@ const std::vector<Row>& rows() {
         {S, Tab::Game, C, "Ambient On", "Ambient sound", nullptr},
         {S, Tab::Game, T, "Music Volume", "Music volume (0 to 1)", nullptr},
         {S, Tab::Game, T, "SFX Volume", "Effects volume (0 to 1)", nullptr},
+        {S, Tab::Game, C, "Reverb", "Reverb (with modern controls)", nullptr},
 
         {S, Tab::Video, C, "Fullscreen", "Fullscreen (borderless)", nullptr},
         {S, Tab::Video, L, "Resolution", "Resolution", nullptr},

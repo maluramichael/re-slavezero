@@ -35,6 +35,8 @@ Soundscape::Soundscape(Audio& audio, const std::vector<Instance>& placed,
     for (const Instance& instance : placed) {
         if (instance.script == "zjukebox") {
             tracks_.push_back({word(instance, 0), word(instance, 9), text(instance, 4)});
+        } else if (instance.script == "zreverb") {
+            rooms_.emplace(word(instance, 4), instance.name);
         } else if (instance.script == "zambientaudio") {
             Spot spot;  // no start number: it plays whenever the camera is near enough
             if (word(instance, 0) != 0) {
@@ -63,6 +65,7 @@ Soundscape::Soundscape(Audio& audio, const std::vector<Instance>& placed,
 
 Soundscape::~Soundscape() {
     duck(false);
+    audio_.room({});
     for (const Track& track : tracks_) audio_.mixer().stop(track.voice);
     audio_.mixer().stop(speech_voice_);
     for (const Spot& spot : spots_) audio_.mixer().stop(spot.voice);
@@ -83,7 +86,8 @@ int Soundscape::start(const std::string& name, const Vec3& at, bool own, bool lo
     const float gain = own ? setting.gain : placed_gain(setting, at, pan);
     // A loop that is out of earshot now may come near.
     if (gain <= 0 && !loop) return 0;
-    return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop, own ? nullptr : &at, rate);
+    return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop, own ? nullptr : &at, rate,
+                               setting.echoes);
 }
 
 // Keeps a lasting noise going: its intro first, then the loop, which stops out of earshot and starts again near.
@@ -158,11 +162,22 @@ void Soundscape::play_first() {
 }
 
 void Soundscape::catch_up(const std::vector<uint32_t>& numbers) {
-    for (const uint32_t n : numbers) jukebox(n);
+    for (const uint32_t n : numbers) {
+        jukebox(n);
+        enter(n);
+    }
+}
+
+// The last zReverb that got its number is the room (zReverb.dll 0x100012f0).
+void Soundscape::enter(uint32_t number) {
+    if (number == 0) return;
+    const auto [first, last] = rooms_.equal_range(number);
+    for (auto room = first; room != last; ++room) audio_.room(room->second);
 }
 
 void Soundscape::number(uint32_t number) {
     jukebox(number);
+    enter(number);
     for (Spot& spot : spots_) {
         if (number == 0) continue;
         if (spot.stops == number) {

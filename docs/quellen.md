@@ -94,6 +94,11 @@ Quelle: `make-texture-pack.py` (MIT) und XeNTaX-Thread.
 ### DC-Audio und -Grafik
 `.ADP`, `.KAT`/`.NAM` (Soundbänke), `.STR` (Streams), `.PVR` (Texturen), VMU-Saves.
 
+### Werte der EAX-Umgebungen
+
+- `include/AL/efx-presets.h` aus https://github.com/kcat/openal-soft (abgerufen 23.12.2026): die Umgebungen von EAX als Zahlen, in der Reihenfolge ihrer Nummern 0 bis 25. Übernommen sind nur die Zahlen (`engine/audio/reverb.cpp`), kein Code; die Datei selbst nennt keine Lizenz.
+- Gegenprobe: die Makros `I3DL2_ENVIRONMENT_PRESET_*` in `include/dsound.h` von https://github.com/wine-mirror/wine nennen dieselben Nachhallzeiten.
+
 ## Mod- und Format-Foren
 - XeNTaX-Spiegel (keine Lizenz, nur lesen): https://github.com/XeNTaXBackup/XeNTaXBackup.github.io
   - "Slave Zero texture files .tex": Daten ab 0x10, Noesis-Python-Skript `tex_SLaveZero_tex.zip` erwähnt, Demo-Texturen weichen von der Verkaufsfassung ab.

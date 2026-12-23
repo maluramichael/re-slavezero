@@ -178,12 +178,12 @@ RE_TEST(settings_files) {
     changed.audio = false;
     changed.music_volume = 0.3f;
     changed.mouse_speed = 1.75f;
-    changed.invert_mouse = changed.first_person = changed.fullscreen = true;
+    changed.reverb = changed.invert_mouse = changed.first_person = changed.fullscreen = true;
     changed.modern = changed.skip_movies = false;
     changed.resolution = 960;
     changed.widescreen = true;
     const sz::Settings again = sz::Settings::read(changed.text());
-    check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f &&
+    check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f && again.reverb &&
               again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies &&
               again.resolution == 960 && again.widescreen,
           "what is written reads back");
@@ -238,6 +238,11 @@ RE_TEST_DATA(menu_options_pages) {
     // A click on the bar sets it there.
     menu.click(322 + 60, 150 + 4 * 38);
     check(std::fabs(menu.settings().sfx_volume - 0.5f) < 0.001f, "a click on the bar");
+    menu.select(1);
+    at(sz::Screen::Audio, "Reverb");
+    check(!menu.settings().reverb, "no reverb unless turned on");
+    menu.activate();
+    check(menu.settings().reverb, "reverb");
     menu.tab(1);
     at(sz::Screen::Audio, "Back");
     menu.activate();

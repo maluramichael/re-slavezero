@@ -85,6 +85,7 @@ Missions | Mission 15: Apocalypse and ending | -
 Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mission,app_autopilot_new_game_and_quit,menu_screens
 
 Sound | Effects, ambience and speech (.wav, .wv2) | audio_adpcm,audio_wav,audio_mixer,audio_all_sounds,audio_level,battle_noises
+Sound | Reverb of the levels as an option of the modern mode | audio_reverb,audio_reverb_of_a_level
 Sound | Effects on the triggers of the original: water steps, visor, doors, punch and stomp, traffic, explosions, hums | battle_steps_sound_and_splash,battle_punch_and_stomp_sound_where_they_land,battle_visor_sounds_on_an_enemy,battle_doors_orbs_and_machines_sound,battle_a_car_hoots_at_who_is_in_its_way,audio_intros_channels_and_placed_loops
 Sound | Music of every level, started, changed, looped and turned down as in the original | audio_all_sounds,audio_level,audio_music_of_every_level,audio_mixer
 Sound | Radio messages: priority, follow-up lines and timing as in the original | voice_priority_chain_and_cut,voice_chain_keeps_its_time,voice_lines_of_every_level,app_radio_like_original

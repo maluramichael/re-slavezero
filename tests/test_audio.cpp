@@ -540,3 +540,144 @@ RE_TEST_DATA(audio_rain_plays_until_it_is_switched_off) {
     run(1);
     check(audio.mixer().voices() == 0, "it plays on after the rain");
 }
+
+namespace {
+
+// Loudness of a stretch of a mix, both ears.
+double loudness(const std::vector<int16_t>& mixed, double from, double to) {
+    const auto at = [&](double seconds) {
+        return std::min(static_cast<size_t>(seconds * sz::Mixer::kRate) * 2, mixed.size());
+    };
+    double sum = 0;
+    for (size_t i = at(from); i < at(to); ++i) sum += static_cast<double>(mixed[i]) * mixed[i];
+    return std::sqrt(sum / static_cast<double>(std::max<size_t>(at(to) - at(from), 1)));
+}
+
+// A twentieth of a second of noise, the same every time.
+std::shared_ptr<const sz::Sound> burst() {
+    std::vector<int16_t> samples(sz::Mixer::kRate / 20);
+    uint32_t seed = 1;
+    for (int16_t& sample : samples) {
+        seed = seed * 1103515245u + 12345u;
+        sample = static_cast<int16_t>(static_cast<int>(seed >> 16 & 0x7FFF) - 0x4000);
+    }
+    return tone(std::move(samples));
+}
+
+}  // namespace
+
+// The echo of a room: only for the voices that ask for it, as long as the environment says, and nothing without one.
+RE_TEST(audio_reverb) {
+    const auto mixed = [&](int environment, bool echoes, double seconds) {
+        sz::Mixer mixer;
+        mixer.reverb(sz::reverb_preset(environment));
+        mixer.play(burst(), 1, 0, false, nullptr, 0, echoes);
+        std::vector<int16_t> out(static_cast<size_t>(seconds * sz::Mixer::kRate) * 2);
+        // In pieces, as a device takes them.
+        for (size_t at = 0; at < out.size(); at += 1470)
+            mixer.mix(&out[at], std::min<size_t>(1470, out.size() - at) / 2);
+        return out;
+    };
+    check(!sz::reverb_preset(-1) && !sz::reverb_preset(26) && sz::reverb_preset(25), "26 environments");
+    const std::vector<int16_t> plain = mixed(-1, true, 1);
+    const std::shared_ptr<const sz::Sound> sound = burst();
+    bool same = true;
+    for (size_t i = 0; i < plain.size(); ++i)
+        same = same && plain[i] == (i / 2 < sound->samples.size() ? sound->samples[i / 2] : 0);
+    check(same, "without a room the mix is the sound, sample for sample");
+    check(mixed(5, false, 1) == plain, "a voice that does not echo stays as it was");
+    for (int environment = 0; environment < 26; ++environment) {
+        const sz::ReverbPreset& preset = *sz::reverb_preset(environment);
+        const std::string name = "environment " + std::to_string(environment);
+        const double start = 0.05 + preset.reflections_delay + preset.late_delay + 0.06;
+        const double length = std::min(preset.decay, 3.0f);
+        const std::vector<int16_t> out = mixed(environment, true, start + length + 0.1);
+        const double first = loudness(out, start, start + length / 10);
+        const double later = loudness(out, start + length / 2, start + length * 0.6);
+        // -60 dB over `decay`; the high notes are gone sooner.
+        const double lost = 20 * std::log10(std::max(first, 0.01) / std::max(later, 0.01));
+        const double wanted = 30 * length / preset.decay;
+        // Next to nothing behind carpets and padding (1, 4 and 11).
+        check(first > 0.1, name + " has a tail: " + std::to_string(first));
+        check(first < 9000, name + " is quieter than the sound: " + std::to_string(first));
+        if (later > 2)  // below that the steps of 16 bits decide
+            check(lost > wanted * 0.7 && lost < wanted * 1.3 + 14,
+                  name + " loses " + std::to_string(lost) + " dB instead of " + std::to_string(wanted));
+        std::printf("  %2d: %.0f after the sound, -%.1f dB (%.1f) after %.2f s\n", environment, first, lost, wanted,
+                    length / 2);
+    }
+    // Paused, the echo waits with the voices; switched off it ends.
+    sz::Mixer mixer;
+    mixer.reverb(sz::reverb_preset(5));
+    mixer.play(burst(), 1, 0, false, nullptr, 0, true);
+    std::vector<int16_t> out(sz::Mixer::kRate / 5 * 2);
+    const auto next = [&] {
+        mixer.mix(out.data(), out.size() / 2);
+        return loudness(out, 0, 1);
+    };
+    next();
+    mixer.pause(true);
+    check(next() == 0, "silent in a pause");
+    mixer.pause(false);
+    check(next() > 1, "and on again after it");
+    mixer.reverb(nullptr);
+    check(next() == 0, "nothing left once it is off");
+}
+
+// The numbers of m01_a choose the environment of reverb.dat; the option and the modern mode decide whether it is heard.
+RE_TEST_DATA(audio_reverb_of_a_level) {
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const auto find = [&](const std::string& name) { return scene.find(name); };
+    const sz::Noise shot{"e_explosion_small_01", {200, 0, 0}};
+    // A second and a half with an explosion at its start, after these numbers.
+    const auto play = [&](bool option, bool modern, const std::vector<uint32_t>& numbers, const sz::Noise& noise,
+                          int* room) {
+        sz::Audio audio(game_dir);
+        sz::Settings settings;
+        settings.music = settings.ambient = false;
+        settings.reverb = option;
+        settings.modern = modern;
+        audio.apply(settings);
+        audio.unplug();
+        std::vector<sz::Instance> rooms;
+        for (const sz::Instance& instance : scene.placed())
+            if (instance.script == "zreverb") rooms.push_back(instance);
+        check(rooms.size() == 6, "rooms of m01_a: " + std::to_string(rooms.size()));
+        sz::Soundscape level(audio, rooms, find);
+        for (const uint32_t number : numbers) level.step({}, {1, 0, 0}, {number}, {});
+        if (room) *room = audio.environment();
+        std::vector<int16_t> out(static_cast<size_t>(sz::Mixer::kRate) / 30 * 2 * 150);
+        for (size_t at = 0; at < out.size(); at += out.size() / 150) {
+            level.step({}, {1, 0, 0}, {}, at == 0 ? std::vector<sz::Noise>{noise} : std::vector<sz::Noise>{});
+            audio.mixer().mix(&out[at], out.size() / 300);
+        }
+        return out;
+    };
+    const std::vector<int16_t> plain = play(false, true, {}, shot, nullptr);
+    check(loudness(plain, 0, 1) > 10, "the explosion is heard");
+    int room = 0;
+    check(play(false, true, {55000}, shot, &room) == plain && room == -1, "off: the same samples");
+    check(play(true, false, {55000}, shot, &room) == plain && room == -1, "nor in the original mode");
+    check(play(true, true, {}, shot, &room) == plain && room == -1, "nor before the first number");
+    // As reverb.dat has them; h_reverb_start (4100) is not in it: generic.
+    const std::pair<uint32_t, int> wanted[] = {{4100, 0},   {55000, 5},  {55001, 14},
+                                               {55003, 20}, {55004, 16}, {55005, 18}};
+    std::vector<std::vector<int16_t>> heard;
+    for (const auto& [number, environment] : wanted) {
+        heard.push_back(play(true, true, {number}, shot, &room));
+        check(room == environment, std::to_string(number) + " leads to " + std::to_string(room));
+        check(heard.back() != plain, std::to_string(number) + " is heard");
+    }
+    for (size_t i = 1; i < heard.size(); ++i) check(heard[i] != heard[i - 1], "every room sounds different");
+    play(true, true, {55000, 55003}, shot, &room);
+    check(room == 20, "the last number counts");
+    // The tail: the explosion is over, the stone room is not.
+    size_t end = plain.size();
+    while (end > 0 && plain[end - 1] == 0) --end;
+    const double over = static_cast<double>(end) / 2 / sz::Mixer::kRate;
+    const double tail = loudness(heard[1], over, over + 0.3);
+    check(over < 4.5 && tail > 1, "a tail of " + std::to_string(tail) + " after " + std::to_string(over) + " s");
+    sz::Noise own = shot;
+    own.own = true;
+    check(play(true, true, {55000}, own, nullptr) == play(false, true, {}, own, nullptr), "the player's own stay dry");
+}

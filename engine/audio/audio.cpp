@@ -69,6 +69,14 @@ Audio::Audio(const std::string& game, const std::string& own) {
     } catch (const std::runtime_error& error) {
         re::log_line("no audio.dat: %s", error.what());
     }
+    try {
+        ZipArchive tables(game + "/Data/dat.zip");
+        for (const auto& section : read_dat(tables.read("reverb.dat")))
+            for (const auto& key : section.second)
+                if (lower(key.first) == "eax environment") rooms_[lower(section.first)] = std::atoi(key.second.c_str());
+    } catch (const std::runtime_error& error) {
+        re::log_line("no reverb.dat: %s", error.what());
+    }
     base_ = value(settings_["audio manager"], "base volume", 600);  // the defaults of wDSound.dll
     pan_skew_ = value(settings_["audio manager"], "pan skew", 30);
     apply(Settings::load(game, own));
@@ -80,8 +88,24 @@ void Audio::apply(const Settings& settings) {
     slider_ = settings.music_volume;
     audio_on_ = settings.audio;
     music_on_ = settings.music;
-    ambient_ = settings.audio && settings.ambient && !settings.music;               // only without music (0x10004bd0)
+    ambient_ = settings.audio && settings.ambient && !settings.music;  // only without music (0x10004bd0)
+    const bool reverb = settings.modern && settings.reverb;
+    if (reverb != reverb_on_) mixer_.reverb(reverb ? reverb_preset(environment_) : nullptr);
+    reverb_on_ = reverb;
     if (settings.audio && !speaker_) speaker_ = std::make_unique<Speaker>(mixer_);  // off again only goes quiet
+}
+
+void Audio::room(const std::string& name) {
+    int next = -1;
+    if (!name.empty()) {
+        // One the file does not have is 0, generic (zReverb.dll 0x10001380).
+        const auto found = rooms_.find(lower(name));
+        next = found == rooms_.end() ? 0 : found->second;
+        if (!reverb_preset(next)) return;  // the original only complains
+    }
+    if (next == environment_) return;
+    environment_ = next;
+    if (reverb_on_) mixer_.reverb(reverb_preset(environment_));
 }
 
 void Audio::scene(bool running) {
@@ -132,6 +156,8 @@ SoundSetting Audio::setting(const std::string& name, bool flat, float millibels)
         out.reach = value(found->second, "maxdis", out.reach);
         out.loop = value(found->second, "loop", 0) != 0;
     }
+    // Only sounds in the level are the card's (wDSound.dll 0x10003b90), and not those kept from it.
+    out.echoes = !flat && (found == settings_.end() || value(found->second, "force software", 0) == 0);
     // Millibels above the "Base Volume" of audio.dat. More than 1 is only cut off once slider and distance are in.
     out.gain = std::pow(10.0f, (volume + millibels - base_) / 2000);
     return out;

@@ -139,11 +139,13 @@ Menu::Menu(const std::string& game) {
         into.push_back(options_.back());  // Back stands where it does on the page before
     };
     constexpr Kind kSwitch = Kind::Toggle, kSlide = Kind::Slider;
-    page(audio_, {{"Audio Enable", nullptr, nullptr, kSwitch, 0, 1, 1, true},
-                  {"Music", "music", "play the music", kSwitch, 0, 1, 1, true},
-                  {"Ambient", "ambient sound", "play the sounds of the surroundings", kSwitch, 0, 1, 1, true},
-                  {"Music Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true},
-                  {"SFX Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true}});
+    page(audio_,
+         {{"Audio Enable", nullptr, nullptr, kSwitch, 0, 1, 1, true},
+          {"Music", "music", "play the music", kSwitch, 0, 1, 1, true},
+          {"Ambient", "ambient sound", "play the sounds of the surroundings", kSwitch, 0, 1, 1, true},
+          {"Music Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true},
+          {"SFX Volume", nullptr, nullptr, kSlide, 0, 1, 0.1f, true},
+          {"Reverb", "reverb", "sounds echo in halls and streets, only with modern controls", kSwitch, 0, 1, 1, true}});
     page(video_,
          {{"Fullscreen", "fullscreen", "show the game over the whole screen, without a frame", kSwitch, 0, 1, 1, true},
           {"Resolution", nullptr, nullptr, kSwitch, 0, 1, 1, true},
@@ -469,6 +471,7 @@ const bool* Menu::flag_at(const Entry& entry) const {
     if (entry.label == "Audio Enable") return &settings_.audio;
     if (entry.label == "Music") return &settings_.music;
     if (entry.label == "Ambient") return &settings_.ambient;
+    if (entry.label == "Reverb") return &settings_.reverb;
     if (entry.label == "Fullscreen") return &settings_.fullscreen;
     if (entry.label == "Widescreen") return &settings_.widescreen;
     if (entry.label == "Skip Movies") return &settings_.skip_movies;
