@@ -57,6 +57,7 @@
   "battle_door_sends_the_numbers_of_its_animations",
   "battle_doors_and_lifts_send_in_their_levels",
   "battle_doors_orbs_and_machines_sound",
+  "battle_enemies_are_lit_as_their_scripts_say",
   "battle_enemy_shot_models",
   "battle_fallen_building_throws_out_its_girder",
   "battle_falling_building_hurts_what_stands_around_it",
