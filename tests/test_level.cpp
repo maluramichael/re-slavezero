@@ -910,6 +910,21 @@ RE_TEST_CASE_(level_menu_tank_like_original, true, SLAVEZERO_ORACLE) {
     const double share = same(engine, original, beside_the_tank);
     std::printf("  menu tank: %.1f %% like the original\n", share);
     check(share >= 95, "tank: " + std::to_string(share));
+    // The dark water passes that share at any opacity, its mean colour error does not: at the time of the picture it
+    // is about 1.1 with the opacity keys of the decoration and about 4 without them.
+    const sz::Image then = picture((300 - 2) / 30.0, sz::camera_from(eye->matrix));
+    if (then.width != 640) return check(false, "no picture");
+    double error = 0;
+    for (int y = 0; y < 360; ++y)
+        for (int x = 445; x < 640; ++x) {
+            const uint32_t p = then.pixels[static_cast<size_t>(y) * 640 + x];
+            const uint32_t q = original.pixels[static_cast<size_t>(y) * 640 + x];
+            for (int shift = 0; shift <= 16; shift += 8)
+                error += std::abs(static_cast<int>(p >> shift & 255) - static_cast<int>(q >> shift & 255));
+        }
+    error /= 3.0 * 360 * (640 - 445);
+    std::printf("  menu tank: mean colour error %.3f\n", error);
+    check(error < 2, "tank colour: " + std::to_string(error));
 }
 
 // A shot plays its model's first animation, as every object of the original does: "tolength" draws the tracer of the

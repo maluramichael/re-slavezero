@@ -444,9 +444,7 @@ struct Scene::Loader {
             if (hidden) continue;
             int shadow = instance.shadow;
             flags = instance.flags;
-            // Decoration keeps still: the tanks of the menu have opacity keys and the original draws them without.
-            const Model* animated =
-                instance.script.empty() && !(instance.flags & kInstanceDecoration) ? animated_part(*model) : nullptr;
+            const Model* animated = instance.script.empty() ? animated_part(*model) : nullptr;
             animation = animated ? animated->first_animation : std::string();
             add(*model, instance.matrix, region, shadow, sky);
             flags = 0;
