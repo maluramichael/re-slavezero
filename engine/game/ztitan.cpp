@@ -22,8 +22,8 @@ float real(const Instance& instance, size_t index) {
 
 ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : model_(model) {
     // The first word picks the sort.
-    const std::string section = word(instance, 0) == 0 ? "zTitan (Police)" : "zTitan (Military)";
-    const auto read = [&](const char* key) {
+    const std::string sort = word(instance, 0) == 0 ? "zTitan (Police)" : "zTitan (Military)";
+    const auto of = [&](const std::string& section, const char* key) {
         const auto found = dat.find(section);
         if (found != dat.end()) {
             const auto value = found->second.find(key);
@@ -31,6 +31,7 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
         }
         throw std::runtime_error("SlaveZero.dat misses [" + section + "] " + key);
     };
+    const auto read = [&](const char* key) { return of(sort, key); };
     range_ = real(instance, 1);
     chase_ = real(instance, 7);
     keep_ = real(instance, 8);
@@ -46,6 +47,7 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
     streak_damage = read("Cluster Damage");
     streak_splash = read("Cluster Explostion Damage");  // so spelled in the file
     streak_radius = read("Cluster Explostion Radius");
+    streak_height = of("zTitanCluster", "Height");
     streak_delay_ = read("Cluster Shot Delay");
     delay_min_ = read("Rail Shot Delay Min");
     delay_max_ = read("Rail Shot Delay Max");

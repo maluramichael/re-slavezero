@@ -167,17 +167,27 @@ struct Door {
     bool aperture = false;  // zDoor word 4: an iris, else a jaw gate
 };
 
-// How a rocket speeds up, as zRocket.dll (0x100019c0) and zGuidedRocket.dll (0x10001880): with the square of the time,
-// slowly at first. Speeds in units a step.
+// How a shot speeds up. Rockets, as zRocket.dll (0x100019c0) and zGuidedRocket.dll (0x10001880): with the square of the
+// time, slowly at first; plasma, as zPlasmaBullet.dll (0x10001880): evenly. Speeds in units a step.
 struct Climb {
     float from = 0, to = 0, ticks = 0;  // no ticks: the speed stays as it is
+    bool even = false;
     float at(int steps) const;
+};
+
+// The path of the titan's streaks (zTitanCluster.dll 0x10001e30): straight to the target at a fixed speed, raised by
+// half a sine. `length` is 0 for any other shot.
+struct Arc {
+    Vec3 from, way;  // `way` in units a tick
+    float length = 0, height = 0;
+    float share(int steps) const;  // of the way done
+    Vec3 at(int steps) const;
 };
 
 struct Shot {
     std::string model;
     Vec3 position, velocity;  // per step
-    float speed = 0, top_speed = 0, acceleration = 0, gravity = 0;
+    float speed = 0, gravity = 0;
     float damage = 0, splash = 0, splash_radius = 0;
     int age = 0;
     bool mine = false, gone = false;
@@ -186,6 +196,7 @@ struct Shot {
     Vec3 tail = {};             // up to where its smoke trail lies
     int serial = 0, pitch = 0;  // of the noise it makes in flight
     Climb climb = {};
+    Arc arc = {};
 };
 
 // Where the middle of the picture points: at an enemy (its index) or at the level.
@@ -275,11 +286,14 @@ public:
 
 private:
     struct Gun {
-        float damage = 0, speed = 0, gravity = 0, splash = 0, splash_radius = 0, top_speed = 0, acceleration = 0;
+        float damage = 0, speed = 0, gravity = 0, splash = 0, splash_radius = 0;
         float delay = 1;  // seconds
         Climb climb = {};
-        void rocket(float start, float top, float ticks);  // speeds in units a tick, as in the file
-        float steps_to(float distance) const;              // how long a shot takes
+        // Speeds in units a tick, as in the file.
+        void bullet(float a_tick);
+        void rocket(float start, float top, float ticks);
+        void plasma(float start, float top, float ticks);
+        float steps_to(float distance) const;  // how long a shot takes
     };
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
     struct Mind {

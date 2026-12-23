@@ -27,8 +27,25 @@ bool is_hurt(const Arms& arms) {
 bool is_dry(const Arms& arms) {
     return arms.ammo[kSlug] < 25 && arms.ammo[kMissile] < 5;
 }
+// Little enough to open a building for more: later there may be nothing left to open it with.
+bool is_low(const Arms& arms) {
+    return arms.ammo[kSlug] < 60 && arms.ammo[kMissile] < 5;
+}
 // Out of the fight and off to the next health: against the titan, which takes 12 a hit, staying on is death.
 constexpr float kFlee = 40;
+// With little left it takes on with the fist whom the fist fells, and keeps the rounds for what only they break: the
+// generators, 64 of the Avenger's each.
+bool spares(const Battle& battle, const Enemy& enemy) {
+    const Arms& arms = battle.arms();
+    if (arms.ammo[kSlug] >= 80 || arms.ammo[kMissile] >= 5) return false;
+    if (enemy.script != "zpiranha" && enemy.script != "zsentinel1") return false;
+    // Not under the fire of a titan: there every second counts.
+    for (const Enemy& other : battle.enemies())
+        if (other.script == "ztitan" && other.dead < 0) return false;
+    return std::any_of(battle.props().begin(), battle.props().end(), [](const Prop& prop) {
+        return !prop.gone && prop.shootable && !prop.building && prop.full >= 50;
+    });
+}
 float flat(const Vec3& a, const Vec3& b) {
     return std::hypot(a.x - b.x, a.y - b.y);
 }
@@ -47,7 +64,7 @@ bool shuts_in(const Prop& prop, const Battle& battle) {
         if (pickup.taken || !prop.holds(pickup.position, 1)) continue;
         if (is_health(pickup)
                 ? is_hurt(battle.arms())
-                : is_dry(battle.arms()) && (pickup.model == "p_ammo_slug" || pickup.model == "p_ammo_missile"))
+                : is_low(battle.arms()) && (pickup.model == "p_ammo_slug" || pickup.model == "p_ammo_missile"))
             return true;
     }
     return false;
@@ -135,7 +152,7 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     // A hyena flies off at the end of its path: shot at from farther.
     const float usual = enemy.script == "zhyena" ? 2 * kRange : kRange;
     const float range = found == range_.end() ? usual : found->second;
-    if (distance > (armed(battle.arms()) ? range : kPunch)) return false;
+    if (distance > (armed(battle.arms()) && !spares(battle, enemy) ? range : kPunch)) return false;
     if (std::fabs(middle.z - feet.z - 60) > distance * 1.7f + 40) return false;  // too steep to look at
     const Vec3 hand = {feet.x, feet.y, feet.z + kMuzzle}, head = {feet.x, feet.y, feet.z + 68};
     // The gun is beside the body, on the right arm, and the launcher on the left shoulder: at a corner the eye sees
@@ -147,22 +164,31 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
            world.ray({hand.x - side.x, hand.y - side.y, hand.z}, middle) >= 1;
 }
 
-bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) {
+bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const {
     const Vec3 middle = prop.middle(), hand = {feet.x, feet.y, feet.z + kMuzzle};
+    const auto found = prop_range_.find(&prop);
+    const float range = found == prop_range_.end() ? kRange : found->second;
     // Buildings are no one's way: it leaves them standing, unless one shuts in what it needs.
-    if (prop.gone || !prop.shootable || (prop.building && !shuts_in(prop, battle)) || flat(feet, middle) > kRange ||
+    if (prop.gone || !prop.shootable || (prop.building && !shuts_in(prop, battle)) || flat(feet, middle) > range ||
         std::fabs(middle.z - hand.z) > flat(feet, middle))
         return false;
-    const float share = world.ray(hand, middle);
-    return prop.holds({hand.x + (middle.x - hand.x) * share, hand.y + (middle.y - hand.y) * share,
-                       hand.z + (middle.z - hand.z) * share},
-                      3);
+    // From the gun beside the body as well, or a corner takes the shots.
+    const float reach = 12 / std::max(flat(feet, middle), 1.0f);
+    for (const float side : {0.0f, reach, -reach}) {
+        const Vec3 from = {hand.x + (middle.y - feet.y) * side, hand.y + (feet.x - middle.x) * side, hand.z};
+        const float share = world.ray(from, middle);
+        if (!prop.holds({from.x + (middle.x - from.x) * share, from.y + (middle.y - from.y) * share,
+                         from.z + (middle.z - from.z) * share},
+                        3))
+            return false;
+    }
+    return true;
 }
 
 // The nearest node, by number of edges, from which to hit an enemy or to take what is needed.
 bool Autopilot::plan(const World& world, const Player& player, const Battle& battle) {
     path_.clear();
-    to_health_ = false;
+    to_health_ = to_ammo_ = false;
     jumping_ = false;
     age_ = 0;
     const Arms& arms = battle.arms();
@@ -184,7 +210,8 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
     // trigger that may bring more enemies, and last an enemy even down a pit.
     for (const int wish : {0, 6, 1, 2, 4, 3}) {
-        if ((wish == 0 || wish == 6) && !hurt && !dry) continue;
+        if (wish == 0 && !hurt && !dry) continue;
+        if (wish == 6 && !hurt && !is_low(arms)) continue;
         if ((wish == 2 || wish == 6) && !armed(arms)) continue;  // nothing to break it with
         std::unordered_map<int, std::pair<int, Edge>> came;      // node -> from, edge
         std::deque<int> open = {path_from_};
@@ -225,6 +252,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         for (const Pickup& pickup : battle.pickups())
             to_health_ |= wish == 0 && is_health(pickup) && battle.wanted(pickup) &&
                           near_pickup(nodes_[static_cast<size_t>(found)].at, pickup);
+        to_ammo_ = dry && (wish == 0 || wish == 6);
         return true;
     }
     return false;
@@ -267,6 +295,15 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             target = -1;
         else
             no_help_ = arms.health;
+    }
+    // The last rounds are for the building that has more of them inside: spent on an enemy, it stays shut for good.
+    if (!is_dry(arms)) no_ammo_ = false;
+    if (target >= 0 && is_dry(arms) && armed(arms) && !no_ammo_) {
+        if (!to_ammo_ || (path_.empty() && !breaking_)) plan(world, player, battle);
+        if (to_ammo_)
+            target = -1;
+        else
+            no_ammo_ = true;
     }
 
     if (target >= 0) {
@@ -324,6 +361,14 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             if (prop.holds(battle.aim(world, player).point, 3)) {
                 pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] > 0 ? kKeyFire : kKeyRocket);
                 missed_ = 0;
+                if (shot_at_ != &prop || prop.health < prop_health_) firing_ = 0;
+                shot_at_ = &prop;
+                prop_health_ = prop.health;
+                // A second and a half without a hit: something takes the shots, go closer.
+                if (++firing_ > 45) {
+                    prop_range_[&prop] = flat(feet, prop.middle()) * 0.6f;
+                    firing_ = 0;
+                }
             } else if (++missed_ > 90) {  // the crosshair never gets onto it: a small light high up
                 left_alone_.insert(&prop);
                 missed_ = 0;

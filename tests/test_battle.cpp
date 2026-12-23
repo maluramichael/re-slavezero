@@ -10,6 +10,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "assets/sound.h"
@@ -380,7 +381,8 @@ RE_TEST(battle_camera_scene_arms_its_actor) {
     check(cut.take_orders() == std::vector<std::string>{"restore_weapons"}, "skipped, the short version's events");
 }
 
-// The intro gives the mech the Iron Roar and has it fire at a mark; as nothing takes it back, it keeps it.
+// The intro gives the mech the Iron Roar and has it fire at a mark, which a bullet reaches within a step. As
+// nothing takes the gun back, it keeps it.
 RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
     Mission mission(game_dir, "m00_intro");
     sz::Player player = at_start(mission);
@@ -389,22 +391,19 @@ RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
             if (pose.target == sz::kFmaPlayer) return pose;
         return sz::FmaPose();
     };
-    size_t most = 0;
-    bool towards = true;
-    sz::Vec3 aim;
-    int steps = 0;
-    for (; steps < 30 * 130 && !(most && !played().fires); ++steps) {
+    int hits = 0;
+    bool close = true;
+    for (int steps = 0; steps < 30 * 130 && !(hits && !played().fires); ++steps) {
         player.step(mission.world, {});
         mission.battle.step(mission.world, player, {});
         const sz::FmaPose pose = played();
-        if (pose.fires) aim = pose.aim;
-        most = std::max(most, mission.battle.shots().size());
-        for (const sz::Shot& shot : mission.battle.shots())
-            if (shot.age < 2)
-                towards &=
-                    shot.velocity.x * (aim.x - shot.position.x) + shot.velocity.y * (aim.y - shot.position.y) > 0;
+        for (const sz::Blast& blast : mission.battle.blasts()) {
+            if (!pose.fires || blast.steps > 1 || blast.model != "w_ironroar_hitfx") continue;
+            ++hits;
+            close &= std::hypot(blast.at.x - pose.aim.x, blast.at.y - pose.aim.y, blast.at.z - pose.aim.z) < 200;
+        }
     }
-    check(most > 0 && towards, "shots fly at the mark, up to " + std::to_string(most) + " at once");
+    check(hits > 0 && close, "shots hit at the mark: " + std::to_string(hits));
     check(std::string(mission.battle.arms().gun()) == "w_ironroar_gun", "out of the Iron Roar");
     check(player.overlay().weight == 1, "with the arm up");
     sz::Keys skip;
@@ -454,9 +453,11 @@ struct Watched {
         player.step(mission.world, {});
         mission.battle.step(mission.world, player, keys);
         for (const sz::Shot& shot : mission.battle.shots()) {
-            if (shot.age > 1) continue;  // 1: fired in this step
-            ++(shot.model == "w_ironroar_bullet" ? slugs : shot.model == "w_shrieker_bullet" ? rockets : others);
+            if (shot.age > 1 || shot.model == "w_ironroar_bullet") continue;  // 1: fired in this step
+            ++(shot.model == "w_shrieker_bullet" ? rockets : others);
         }
+        // A bullet of the Iron Roar has hit within the step it was fired in: its muzzle flash tells.
+        slugs += mission.battle.muzzle() == 0 && std::string(mission.battle.arms().gun()) == "w_ironroar_gun";
     }
     std::string at(int tick) {
         for (; ticks < tick; ticks += 4) step({});
@@ -1747,9 +1748,9 @@ struct Duel {
     sz::Player player{{0, 0, 0}, 0};
     std::unique_ptr<sz::Battle> battle;
 
-    // `values` are the section's own, the others stay 1.
+    // `values` are the section's own, `plasma` those of [zPlasma200], the others stay 1.
     Duel(const char* script, const char* section, const std::vector<sz::Vec3>& water = {},
-         const std::map<std::string, std::string>& values = {}) {
+         const std::map<std::string, std::string>& values = {}, const std::map<std::string, std::string>& plasma = {}) {
         sz::Instance placed;
         placed.name = script;
         placed.script = script;
@@ -1767,6 +1768,7 @@ struct Duel {
         put("zPlayer",
             {"Punch Hand Damage", "Punch Hand Range", "Stomp Radius", "Stomp Damage", "Max Slug Ammo",
              "Max Energy Ammo", "Max Missile Ammo", "Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"});
+        put("zFirestreak", {"startspeed"});
         put(section, {"Health",
                       "Shot Damage",
                       "Shot Speed",
@@ -1788,6 +1790,7 @@ struct Duel {
                       "Punch Damage",
                       "Pursuit Speed Min"});
         for (const auto& [key, value] : values) dat[section][key] = value;
+        for (const auto& [key, value] : plasma) dat["zPlasma200"][key] = value;
         battle = std::make_unique<sz::Battle>(
             dat, std::vector<sz::Instance>{placed},
             [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
@@ -1795,9 +1798,9 @@ struct Duel {
         battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); }, {}, {}, water);
     }
 
-    void step() {
-        player.step(world, {});
-        battle->step(world, player, {});
+    void step(const sz::Keys& keys = {}) {
+        player.step(world, keys);
+        battle->step(world, player, keys);
     }
 };
 
@@ -1858,6 +1861,73 @@ RE_TEST(battle_rockets_speed_up_as_in_the_original) {
         if (shots.empty()) return;
         check(std::fabs(speed() - kWant[i]) < 0.01f,
               "speed at age " + std::to_string(kAges[i]) + ": " + std::to_string(speed()));
+    }
+}
+
+// Speeds in the file are units a tick, four ticks a step. A bullet keeps its speed. The streaks of a firefly have that
+// of [zFirestreak], whatever its own section says: its script never hands Shot Speed over.
+RE_TEST(battle_bullets_fly_in_units_a_tick) {
+    const struct {
+        const char *script, *section;
+        float a_step;
+    } kShots[] = {{"zpiranha", "zPiranha (Industrial)", 12}, {"zfirefly", "zFireFly", 4}, {"zapc", "zAPC", 4}};
+    for (const auto& want : kShots) {
+        Duel duel(want.script, want.section, {}, {{"Shot Speed", "3"}});
+        const auto& shots = duel.battle->shots();
+        for (int step = 0; step < 300 && shots.empty(); ++step) duel.step();
+        check(!shots.empty(), std::string(want.script) + " fires");
+        if (shots.empty()) continue;
+        const sz::Vec3 from = shots[0].position;
+        const int age = shots[0].age;
+        for (int step = 0; step < 5; ++step) duel.step();
+        check(!shots.empty() && shots[0].age == age + 5, "still on its way");
+        if (shots.empty()) continue;
+        const sz::Vec3& at = shots[0].position;
+        const float gone = std::sqrt((at.x - from.x) * (at.x - from.x) + (at.y - from.y) * (at.y - from.y) +
+                                     (at.z - from.z) * (at.z - from.z));
+        check(std::fabs(gone - 5 * want.a_step) < 0.05f,
+              std::string(want.script) + ": way of five steps " + std::to_string(gone));
+    }
+}
+
+// The plasma gun's shot gains one unit a tick in 60 ticks, evenly, up to its top speed.
+RE_TEST(battle_plasma_speeds_up_evenly) {
+    Duel duel("zpiranha", "zPiranha (Industrial)", {}, {{"Health", "1000"}},
+              {{"ShotStartSpeed", "1"}, {"ShotMaxSpeed", "1.5"}});
+    sz::Arms arms = duel.battle->arms();
+    arms.plasma = arms.energy_in_hand = true;
+    arms.ammo[1] = 10;
+    duel.battle->carry(arms);
+    sz::Keys fire;
+    fire.fire = true;
+    const auto mine = [&]() -> const sz::Shot* {
+        for (const sz::Shot& shot : duel.battle->shots())
+            if (shot.mine) return &shot;
+        return nullptr;
+    };
+    for (int step = 0; step < 60 && !mine(); ++step) duel.step(fire);
+    check(mine() != nullptr, "the plasma gun fires");
+    // A shot of age n has made its n-th step at the speed of n - 1: 4 units a step and 4 / 15 more each step, to 6.
+    for (const auto& [age, want] : {std::pair{1, 4.0f}, {4, 4.8f}, {8, 5.8667f}, {9, 6.0f}, {12, 6.0f}}) {
+        while (mine() && mine()->age < age) duel.step();
+        const sz::Shot* shot = mine();
+        check(shot != nullptr, "still on its way");
+        if (!shot) return;
+        const sz::Vec3& v = shot->velocity;
+        const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        check(std::fabs(speed - want) < 0.01f, "speed at age " + std::to_string(age) + ": " + std::to_string(speed));
+    }
+}
+
+// The titan's streaks go straight to the target at a fixed speed, and half a sine lifts them on the way.
+RE_TEST(battle_titan_streaks_fly_a_sine) {
+    const sz::Arc arc = {{0, 0, 100}, {1.5f, 0, 0}, 600, 150};
+    for (const auto& [step, share, high] :
+         {std::tuple{0, 0.0f, 100.0f}, {25, 0.25f, 206.066f}, {50, 0.5f, 250.0f}, {100, 1.0f, 100.0f}}) {
+        const sz::Vec3 at = arc.at(step);
+        check(std::fabs(arc.share(step) - share) < 0.001f && std::fabs(at.x - 600 * share) < 0.01f &&
+                  std::fabs(at.z - high) < 0.01f,
+              "step " + std::to_string(step) + ": " + std::to_string(at.x) + " " + std::to_string(at.z));
     }
 }
 

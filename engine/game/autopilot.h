@@ -49,7 +49,7 @@ private:
     bool plan(const World& world, const Player& player, const Battle& battle);
     void look(Pad& pad, const Player& player, float yaw, float pitch) const;
     bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
-    static bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle);
+    bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const;
 
     float yaw_count_, pitch_count_;  // degrees a count of the mouse turns
     std::vector<Node> nodes_;
@@ -66,12 +66,17 @@ private:
     Vec3 goal_said_;
     Vec3 start_;  // where the level began
     size_t target_ = 0;
-    size_t broken_ = 0;                 // props gone when the way net was made
-    int firing_ = 0;                    // steps at the target without hurting it
-    int missed_ = 0;                    // steps with the crosshair beside what it wants to break
-    std::set<const Prop*> left_alone_;  // what it could not get the crosshair onto
+    size_t broken_ = 0;                                  // props gone when the way net was made
+    int firing_ = 0;                                     // steps at the target without hurting it
+    int missed_ = 0;                                     // steps with the crosshair beside what it wants to break
+    std::set<const Prop*> left_alone_;                   // what it could not get the crosshair onto
+    std::unordered_map<const Prop*, float> prop_range_;  // from how far to shoot at it, once shots got lost
+    const Prop* shot_at_ = nullptr;
+    float prop_health_ = 0;
     float target_health_ = 0;
     bool to_health_ = false;                   // the way leads to health
+    bool to_ammo_ = false;                     // the way leads to ammunition or to what it is shut in
+    bool no_ammo_ = false;                     // looked for some since it ran dry, and there is none
     float no_help_ = -1;                       // the health at which it found no way to any
     std::unordered_map<size_t, float> range_;  // how close it has to get, by enemy; smaller after misses
 };

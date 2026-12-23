@@ -43,7 +43,7 @@ Player | First person view | player_moves_on_a_course
 Player | Fist and stomp | battle_weapons_on_a_floor
 Player | Picking up and throwing objects | -
 
-Combat | Ballistic weapons | battle_autopilot_plays_the_first_mission
+Combat | Ballistic weapons | battle_autopilot_plays_the_first_mission,battle_bullets_fly_in_units_a_tick
 Combat | Energy weapons | battle_weapons_on_a_floor
 Combat | Changing guns: one to the back, the other into the hand | battle_changes_guns_over_the_shoulder,player_changes_guns_with_the_upper_body
 Combat | Shoulder rockets | battle_weapons_on_a_floor

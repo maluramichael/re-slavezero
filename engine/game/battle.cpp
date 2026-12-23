@@ -24,7 +24,7 @@ constexpr float kPlayerRadius = 16, kPlayerHeight = 70, kMuzzle = 45;
 constexpr float kEnemyTurn = 6;  // degrees a step
 constexpr float kEnemyStepUp = 25, kEnemyDrop = 40;
 constexpr float kReach = 2000;     // as far as the player aims
-constexpr int kShotLife = 150;     // steps
+constexpr int kShotLife = 300;     // steps: 1200 ticks, as in the scripts (only zBullet has 960)
 constexpr int kStayDead = 90;      // steps until fire leaves the death screen (Stay Dead Time=3)
 constexpr int kMessage = 90;       // steps a message stays
 constexpr int kCorpse = 90;        // steps a destroyed vehicle or flyer stays
@@ -34,8 +34,11 @@ constexpr float kShakeAmplitude = 10, kShakeTicks = 60, kShakeRange = 500;
 // The titan: how fast it walks and turns (both assumed), how far it sees, and how fast its rail flies, which in the
 // original is there at once.
 constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kRailSpeed = 150;
-// The titan's streaks rise this high (zTitanCluster Height in SlaveZero.dat) and fall this fast (assumed).
-constexpr float kStreakFall = 0.5f;
+// The titan's streaks (zTitanCluster.dll 0x10001870, 0x10001e30): units a tick, how much of the way they fly in their
+// arc, and what they fall a step after it.
+constexpr float kStreakSpeed = 1.5f, kStreakArc = 0.98f, kStreakFall = 0.5f;
+// zPlasmaBullet's Acceleration, which SlaveZero.dat leaves out: ticks for one unit a tick more.
+constexpr float kPlasmaClimb = 60;
 // zAPC: five commandos a deploy_troops, 30 units out within 45 degrees of its front; the doors stay open 360 ticks.
 constexpr int kSquad = 5;
 constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
@@ -288,15 +291,16 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         // A second object of the script lies in every level and waits for no number.
         if (instance.script == "zlevel" && zlevel(instance).ends != 0) level_ = zlevel(instance);
     if (level_.starts) messages_.send(level_.starts);
-    // Speeds in the file are units a step of the original's thirty a second.
-    avenger_ = {number(dat, "zAvenger", "BulletDamage"), number(dat, "zAvenger", "BulletSpeed")};
+    avenger_.damage = number(dat, "zAvenger", "BulletDamage");
+    avenger_.bullet(number(dat, "zAvenger", "BulletSpeed"));
     avenger_.delay = number(dat, "zAvenger", "FireDelayS");
-    iron_roar_ = {number(dat, "zIronRoar", "BulletDamage"), number(dat, "zIronRoar", "BulletSpeed")};
+    iron_roar_.damage = number(dat, "zIronRoar", "BulletDamage");
+    iron_roar_.bullet(number(dat, "zIronRoar", "BulletSpeed"));
     iron_roar_.delay = number(dat, "zIronRoar", "FireDelay");
-    plasma_ = {number(dat, "zPlasma200", "ShotDamage"), number(dat, "zPlasma200", "ShotStartSpeed")};
+    plasma_.damage = number(dat, "zPlasma200", "ShotDamage");
+    plasma_.plasma(number(dat, "zPlasma200", "ShotStartSpeed"), number(dat, "zPlasma200", "ShotMaxSpeed"),
+                   kPlasmaClimb);
     plasma_.delay = number(dat, "zPlasma200", "FireDelay");
-    plasma_.top_speed = number(dat, "zPlasma200", "ShotMaxSpeed");
-    plasma_.acceleration = 0.2f;
     // Both launchers' scripts hold the start and the time themselves (zShrieker.dll 0x10001600, zStoneDog.dll
     // 0x100021d0).
     shrieker_.damage = number(dat, "zShrieker", "MissileDamage");
@@ -433,7 +437,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                                         : "zPiranha (Military)";
             mind.section = s;
             enemy.health = read(s, "Health");
-            mind.gun = {read(s, "Shot Damage"), read(s, "Shot Speed")};
+            mind.gun.damage = read(s, "Shot Damage");
+            mind.gun.bullet(read(s, "Shot Speed"));
             mind.shot = "w_ironroar_bullet";
             mind.delay_min = read(s, "Shot Delay Min");
             mind.delay_max = read(s, "Shot Delay Max");
@@ -499,8 +504,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             wakes = 14;
             mind.section = "zAPC";
             enemy.health = read("zAPC", "Health");
-            // The file has no delay and no speed for its gun: assumed.
-            mind.gun = {read("zAPC", "Shot Damage"), 6};
+            // It names no speed to its streaks (zAPC.dll 0x10002e60), they have their own. The file has no delay:
+            // assumed.
+            mind.gun.damage = read("zAPC", "Shot Damage");
+            mind.gun.bullet(read("zFirestreak", "startspeed"));
             mind.shot = "w_titan_firestreak";
             mind.delay_min = 0.5f;
             mind.delay_max = 1.5f;
@@ -528,8 +535,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.hyena = ZHyena(instance);
             enemy.health = ZHyena::kHealth;
             enemy.away = true;
-            // A streak's speed is units a tick.
-            mind.gun = {ZHyena::kStreakDamage, read("zFirestreak", "startspeed") * 4};
+            mind.gun.damage = ZHyena::kStreakDamage;
+            mind.gun.bullet(read("zFirestreak", "startspeed"));
             mind.shot = "w_firestreak_bullet";
             mind.delay_min = read("zHyena", "Shot Delay Min");
             mind.delay_max = read("zHyena", "Shot Delay Max");
@@ -541,7 +548,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             wakes = 4, dies = 5;
             mind.section = "zFireFly";
             enemy.health = read("zFireFly", "Health");
-            mind.gun = {read("zFireFly", "Shot Damage"), read("zFireFly", "Shot Speed")};
+            // The script reads Shot Speed and does not hand it over (zFireFly.dll 0x10003560): its streaks have their
+            // own.
+            mind.gun.damage = read("zFireFly", "Shot Damage");
+            mind.gun.bullet(read("zFirestreak", "startspeed"));
             mind.shot = "w_firestreak_bullet";
             mind.delay_min = read("zFireFly", "Shot Delay Min");
             mind.delay_max = read("zFireFly", "Shot Delay Max");
@@ -625,7 +635,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             Mind mind;
             mind.section = "zCommando";
             mind.body = model ? model(enemy.model) : nullptr;
-            mind.gun = {number(dat, "zCommando", "Shot Damage"), number(dat, "zCommando", "Shot Speed")};
+            mind.gun.damage = number(dat, "zCommando", "Shot Damage");
+            mind.gun.bullet(number(dat, "zCommando", "Shot Speed"));
             mind.shot = "e_spark_streak_a";
             // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
             mind.delay_min = 1;
@@ -707,11 +718,31 @@ Vec3 Battle::barrel(const World& world, const FmaPose& body, const Overlay& over
 
 float Climb::at(int steps) const {
     const float part = ticks > 0 ? std::min(static_cast<float>(steps * Player::kTicks) / ticks, 1.0f) : 1;
-    return from + (to - from) * part * part;
+    return from + (to - from) * (even ? part : part * part);
+}
+
+float Arc::share(int steps) const {
+    return static_cast<float>(steps * Player::kTicks) * sz::length(way) / length;
+}
+
+Vec3 Arc::at(int steps) const {
+    Vec3 out = plus(from, way, static_cast<float>(steps * Player::kTicks));
+    out.z += std::sin(share(steps) * 180 * kRadians) * height;
+    return out;
+}
+
+void Battle::Gun::bullet(float a_tick) {
+    speed = a_tick * Player::kTicks;
 }
 
 void Battle::Gun::rocket(float start, float top, float ticks) {
     climb = {start * Player::kTicks, top * Player::kTicks, ticks};
+    speed = climb.at(0);
+}
+
+// One unit a tick more every `ticks`.
+void Battle::Gun::plasma(float start, float top, float ticks) {
+    climb = {start * Player::kTicks, top * Player::kTicks, (top - start) * ticks, true};
     speed = climb.at(0);
 }
 
@@ -733,8 +764,6 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     shot.model = model;
     shot.position = from;
     shot.speed = gun.speed;
-    shot.top_speed = gun.top_speed;
-    shot.acceleration = gun.acceleration;
     shot.gravity = gun.gravity;
     shot.climb = gun.climb;
     shot.velocity = {way.x / distance * gun.speed, way.y / distance * gun.speed, way.z / distance * gun.speed};
@@ -1471,14 +1500,15 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     for (const float* around : kAround) {
         const float spread = 2 * mind.titan.streak_radius;
         const Vec3 to = {target.x + around[0] * spread, target.y + around[1] * spread, feet.z};
-        const float up = std::sqrt(2 * kStreakFall * 150);
-        const float steps = (up + std::sqrt(up * up + 2 * kStreakFall * std::max(eye.z - to.z, 0.0f))) / kStreakFall;
         Shot shot;
         shot.model = mind.shot;
         shot.position = eye;
-        shot.velocity = {(to.x - eye.x) / steps, (to.y - eye.y) / steps, up};
-        shot.speed = length(shot.velocity);
-        shot.gravity = -kStreakFall;
+        const Vec3 way = minus(to, eye);
+        shot.arc.from = eye;
+        shot.arc.length = std::max(length(way), 1.0f);
+        const float part = kStreakSpeed / shot.arc.length;
+        shot.arc.way = {way.x * part, way.y * part, way.z * part};
+        shot.arc.height = mind.titan.streak_height;
         shot.damage = mind.titan.streak_damage;
         shot.splash = mind.titan.streak_splash;
         shot.splash_radius = mind.titan.streak_radius;
@@ -1556,10 +1586,14 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
     const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     for (Shot& shot : shots_) {
         if (shot.played != played) continue;
-        const bool climbs = shot.climb.ticks > 0;
-        if (climbs || (shot.acceleration > 0 && shot.speed < shot.top_speed)) {
-            const float faster =
-                climbs ? shot.climb.at(shot.age) : std::min(shot.speed + shot.acceleration, shot.top_speed);
+        if (shot.arc.length > 0) {
+            if (shot.arc.share(shot.age) <= kStreakArc)
+                shot.velocity = minus(shot.arc.at(shot.age + 1), shot.position);
+            else
+                shot.gravity = -kStreakFall;
+        }
+        if (shot.climb.ticks > 0) {
+            const float faster = shot.climb.at(shot.age);
             const float share = faster / shot.speed;
             shot.velocity = {shot.velocity.x * share, shot.velocity.y * share, shot.velocity.z * share};
             shot.speed = faster;
