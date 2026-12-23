@@ -288,7 +288,21 @@ void ZExplosion::puffs(const Streak& streak, const Camera& camera, const Find& f
         z = normal({eye.x - x.x * share, eye.y - x.y * share, eye.z - x.z * share});
         y = {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
     }
-    out.push_back({model, laid(x, y, z, {length, 1, 1}, streak.from), streak.opacity(), 0});
+    // As the original (zTank.dll 0x10003a00, zTitan.dll 0x10004240): the template's animation stands at as many ticks
+    // as the beam is long, which stretches the strip and carries the glare at its far end along.
+    const std::string& animation = model->first_animation;
+    const std::function<void(const Model&, const Matrix&, float)> draw = [&](const Model& part, const Matrix& place,
+                                                                             float plain) {
+        if (!part.polygons.empty()) {
+            const Track* track = track_of(part, animation);
+            const Vec3 size = track && !track->scales.empty() ? track_scale(*track, length) : Vec3{plain, 1, 1};
+            out.push_back(
+                {&part, multiply(laid({1, 0, 0}, {0, 1, 0}, {0, 0, 1}, size, {}), place), streak.opacity(), 0});
+        }
+        for (const Model& child : part.children)
+            draw(child, multiply(part_place(child, animation, length, false), place), 1);
+    };
+    draw(*model, laid(x, y, z, {1, 1, 1}, streak.from), length);
 }
 
 std::vector<const Model*> ZExplosion::parts(const std::string& blast, const Find& find) const {

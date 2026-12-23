@@ -34,6 +34,8 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
     range_ = real(instance, 1);
     chase_ = real(instance, 7);
     keep_ = real(instance, 8);
+    aim_off = real(instance, 4);
+    aim_high = real(instance, 5);
     wakes = word(instance, 9);
     dies = word(instance, 10);
     bar_on = word(instance, 22);

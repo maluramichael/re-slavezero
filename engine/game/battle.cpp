@@ -30,9 +30,9 @@ constexpr int kCorpse = 90;        // steps a destroyed vehicle or flyer stays
 constexpr int kLongestFall = 150;  // steps a gunship over nothing tumbles
 // The camera shake of a falling building: what zBuilding takes when SlaveZero.dat says nothing, as it does.
 constexpr float kShakeAmplitude = 10, kShakeTicks = 60, kShakeRange = 500;
-// The titan: how fast it walks and turns (both assumed), how far it sees, and how fast its rail flies, which in the
-// original is there at once.
-constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kRailSpeed = 150;
+// The titan: how fast it walks and turns (both assumed), how far it sees, and how far its rail gun swings beside and
+// up and down (Max Rail Yaw and Max Rail Pitch, their defaults in zTitan.dll).
+constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kTitanAim = 55;
 // The titan's streaks rise this high (zTitanCluster Height in SlaveZero.dat) and fall this fast (assumed).
 constexpr float kStreakFall = 0.5f;
 // zAPC: five commandos a deploy_troops, 30 units out within 45 degrees of its front; the doors stay open 360 ticks.
@@ -195,7 +195,7 @@ constexpr Impact kImpacts[] = {
     {"w_firestreak_bullet", false, "e_explosion_firestreak", "", kAsOnWalls},
     {"w_titan_firestreak", false, "e_explosion_firestreak", "", kAsOnWalls},
     {"e_spark_streak_a", false, "e_spark_commando", "w_ironroar_patch", ""},
-    {"titan rail", false, "w_titanrail_hitfx", "", nullptr},
+    {"w_titan_railcore", false, "w_titanrail_hitfx", "", nullptr},
     {"titan streak", false, "e_explosion_core", "w_shrieker_patch", kWaterBlast},
 };
 const Impact* impact_of(const Shot& shot) {
@@ -246,7 +246,8 @@ int steps_in(float seconds) {
 
 std::vector<std::string> Battle::effect_models() {
     std::vector<std::string> out = {"e_explosion_aircar", "e_explosion_core", "e_explosion_corew",   kCarBlast,
-                                    "e_slavestomp_wave",  "a_commando_blood", "w_slave_punchsparks", "w_m99_rail"};
+                                    "e_slavestomp_wave",  "a_commando_blood", "w_slave_punchsparks", "w_m99_rail",
+                                    "w_titan_railcore"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
@@ -1174,17 +1175,21 @@ void Battle::unload(const World& world, size_t index) {
     mind.loop = true;
 }
 
-// zTank's shot: from the emitter of the gun along the turret, to whatever is in the way first.
-void Battle::rail(const World& world, const Player& player, size_t index) {
+// Where this part of an enemy is, as it stands and moves now; without the model a point this high above its feet.
+Vec3 Battle::emitter(size_t index, const char* name, float height) const {
     const Enemy& enemy = enemies_[index];
     const Mind& mind = minds_[index];
-    Vec3 from = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
     Matrix part;
-    if (mind.body && part_world(*mind.body, standing(enemy.position, enemy.yaw), "v_m99_gun_emitter", mind.animation,
-                                mind.time, true, {}, {}, part))
-        from = transform({}, part);
-    const float yaw = enemy.yaw * kRadians, up = mind.tank.raised * kRadians;
-    const Vec3 way = {std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
+    if (mind.body && part_world(*mind.body, standing(enemy.position, enemy.yaw), name, mind.animation, mind.time,
+                                mind.loop, {}, {}, part))
+        return transform({}, part);
+    return {enemy.position.x, enemy.position.y, enemy.position.z + height};
+}
+
+// The shot of zTank and zTitan: a beam along `way` (of length one), to whatever is in the way first. It is there and
+// hurts at once.
+void Battle::rail(const World& world, const Player& player, const Vec3& from, const Vec3& way, float damage,
+                  const char* model) {
     const Vec3 far = plus(from, way, ZTank::kRange);
     Vec3 face;
     bool fixed = false;
@@ -1194,14 +1199,14 @@ void Battle::rail(const World& world, const Player& player, size_t index) {
     const bool hit = at <= 1 && at <= wall;
     const float share = std::min({hit ? at : wall, 1.0f});
     const Vec3 end = plus(from, way, ZTank::kRange * share);
-    if (hit) arms_.health -= mind.gun.damage;
+    if (hit) arms_.health -= damage;
     if (share < 1) {
         Shot beam;
-        beam.model = "w_m99_rail";
+        beam.model = model;
         beam.velocity = way;
         strike(beam, end, face, !hit, fixed);
     }
-    streaks_.push_back({"w_m99_rail", from, end, false, kRailHold, kRailFade});
+    streaks_.push_back({model, from, end, false, kRailHold, kRailFade});
 }
 
 // The piece of smoke from where the last one ended to the rocket.
@@ -1342,7 +1347,10 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     if (!sees) return;
     if (--mind.wait > 0) return;
     if (enemy.script == "ztank") {
-        rail(world, player, index);
+        const float yaw = enemy.yaw * kRadians, up = mind.tank.raised * kRadians;
+        const Vec3 along = {std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
+        rail(world, player, emitter(index, "v_m99_gun_emitter", enemy.height * 0.8f), along, mind.gun.damage,
+             "w_m99_rail");
     } else {
         // The shot takes a moment after the enemy turned to the player.
         if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
@@ -1397,7 +1405,16 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     mind.loop = mind.titan.loops();
 
     if (deed.lock) {
-        mind.locked = target;
+        // As zTitan.dll (0x10003320): from the emitter of the gun at the player as they stand now, a little beside.
+        mind.muzzle = emitter(index, "a_titan_gun_emitter", enemy.height * 0.6f);
+        const Vec3 at = {target.x + between(-mind.titan.aim_off, mind.titan.aim_off), target.y,
+                         target.z + between(-mind.titan.aim_high, mind.titan.aim_high)};
+        const Vec3 to = minus(at, mind.muzzle);
+        const float swing = turn_of(std::atan2(to.y, to.x) / kRadians - enemy.yaw);
+        const float yaw = (enemy.yaw + std::max(-kTitanAim, std::min(kTitanAim, swing))) * kRadians;
+        const float raise = std::atan2(to.z, std::hypot(to.x, to.y)) / kRadians;
+        const float up = std::max(-kTitanAim, std::min(kTitanAim, raise)) * kRadians;
+        mind.aimed = {std::cos(yaw) * std::cos(up), std::sin(yaw) * std::cos(up), std::sin(up)};
         noise(named(mind.section, "Rail Charge Sound"), eye);
     }
     if (deed.sabre) {
@@ -1406,12 +1423,7 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     }
     if (deed.rail) noise(named(mind.section, "Rail Fire Sound"), eye);
     if (deed.streaks) noise(named(mind.section, "Rocket Fire Sound"), eye);
-    if (deed.rail) {
-        const Vec3 way = minus(mind.locked, eye);
-        const float far = std::max(length(way), 1.0f);
-        shoot("w_firestreak_bullet", eye, plus(eye, way, 1000 / far), {mind.titan.rail_damage, kRailSpeed}, false);
-        shots_.back().as = "titan rail";
-    }
+    if (deed.rail) rail(world, player, mind.muzzle, mind.aimed, mind.titan.rail_damage, "w_titan_railcore");
     if (!deed.streaks) return;
     // Five streaks high up and down around the player.
     const float kAround[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
