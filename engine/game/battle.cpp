@@ -1663,8 +1663,8 @@ float Battle::muzzle() const {
     return ticks < kMuzzleTicks ? ticks : -1;
 }
 
-// As the script zBuilding, apart from its walls: it explodes, shakes the camera, may throw a girder out and hurts who
-// stands close.
+// As the script zBuilding, apart from its walls: it explodes, shakes the camera, hurts what its explosion reaches
+// and may throw a girder out.
 void Battle::fall(World& world, Player& player, Prop& prop) {
     noise(prop.sound, prop.middle());  // zBuilding plays its own, then every explosion again
     blast_noise(prop.sound, prop.explosion, prop.middle());
@@ -1672,9 +1672,7 @@ void Battle::fall(World& world, Player& player, Prop& prop) {
     const Vec3 to = minus(player.position(), prop.at);
     const float far = to.x * to.x + to.y * to.y + to.z * to.z, range = kShakeRange * kShakeRange;
     if (far < range) player.quake((1 - far / range) * kShakeAmplitude, kShakeTicks);
-    if (far < prop.blast_radius * prop.blast_radius) arms_.health -= prop.blast_damage;
-    for (size_t i = 0; i < enemies_.size(); ++i)
-        if (length(minus(enemies_[i].middle(), prop.at)) < prop.blast_radius) damage(i, prop.blast_damage, player);
+    hurt_around(prop, player);
     if (prop.girder >= 0 && between(0, 2) < 1) {
         Pickup& girder = pickups_[static_cast<size_t>(prop.girder)];
         girder.taken = false;
@@ -1688,8 +1686,9 @@ float Prop::distance(const Vec3& point) const {
     return length({off(point.x, low.x, high.x), off(point.y, low.y, high.y), off(point.z, low.z, high.z)});
 }
 
-// The explosion a wreck sets off (zExplosion with a radius): everyone within it loses the full damage once, however far
-// away and whatever wall is between, the player, enemies, cars and walkers, and what can be shot to pieces.
+// The explosion a building or a wreck sets off (zExplosion with a radius): everyone within it loses the full damage
+// once, however far away and whatever wall is between, the player, enemies, cars and walkers, and what can be shot to
+// pieces.
 void Battle::hurt_around(const Prop& prop, const Player& player) {
     const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     if (length(minus(body, prop.at)) < prop.blast_radius + kPlayerRadius) arms_.health -= prop.blast_damage;

@@ -918,6 +918,37 @@ bool stand_before_enemy(Mission& mission, size_t index, sz::Player& player) {
     return false;
 }
 
+struct Reached {
+    size_t enemies = 0, spared = 0, things = 0;
+};
+
+// Since enemies and things were as given, this one has blown up: who stands within its radius lost its damage once,
+// everyone else nothing.
+Reached check_blast(const sz::Battle& battle, const sz::Prop& from, const std::vector<sz::Enemy>& enemies,
+                    const std::vector<sz::Prop>& props, const std::string& where) {
+    Reached reached;
+    const sz::Vec3 at = from.at;
+    for (size_t i = 0; i < enemies.size(); ++i) {
+        if (!enemies[i].there()) continue;
+        const sz::Vec3 middle = enemies[i].middle();
+        const float gap = std::hypot(middle.x - at.x, middle.y - at.y, middle.z - at.z) - enemies[i].radius;
+        const float lost = enemies[i].health - battle.enemies()[i].health;
+        if (std::fabs(gap - from.blast_radius) < 5) continue;  // it may have crossed the line in this step
+        const bool within = gap < from.blast_radius;
+        ++(within ? reached.enemies : reached.spared);
+        if (lost != (within ? from.blast_damage : 0))
+            check(false, where + enemies[i].name + " loses " + std::to_string(lost));
+    }
+    for (size_t i = 0; i < props.size(); ++i) {
+        if (props[i].moving == from.moving) continue;
+        const float lost = props[i].health - battle.props()[i].health;
+        const bool within = !props[i].gone && props[i].shootable && props[i].distance(at) < from.blast_radius;
+        reached.things += within;
+        if (lost != (within ? from.blast_damage : 0)) check(false, where + "a thing loses " + std::to_string(lost));
+    }
+    return reached;
+}
+
 // A shot generator blows up 165 ticks later, at the event radius_damage of its wreck: who stands within its radius
 // loses health, who stands outside does not.
 void check_generator_blast(const std::string& game_dir, const std::string& level, float away, bool inside) {
@@ -956,25 +987,11 @@ void check_generator_blast(const std::string& game_dir, const std::string& level
     const std::string where = level + ", " + std::to_string(away) + " away: ";
     check(battle.arms().health == full.health - (inside ? 50 : 0),
           where + "health " + std::to_string(battle.arms().health));
-    size_t hit = 0, spared = 0, broken = 0;
-    for (size_t i = 0; i < enemies.size(); ++i) {
-        if (!enemies[i].there()) continue;
-        const sz::Vec3 middle = enemies[i].middle();
-        const float gap = std::hypot(middle.x - at.x, middle.y - at.y, middle.z - at.z) - enemies[i].radius;
-        const float lost = enemies[i].health - battle.enemies()[i].health;
-        if (std::fabs(gap - generator->blast_radius) < 5) continue;  // it may have crossed the line in this step
-        const bool within = gap < generator->blast_radius;
-        ++(within ? hit : spared);
-        if (lost != (within ? 50 : 0)) check(false, where + enemies[i].name + " loses " + std::to_string(lost));
-    }
-    check(hit > 0 && spared > 0, where + std::to_string(hit) + " enemies hit, " + std::to_string(spared) + " spared");
-    for (size_t i = 0; i < props.size(); ++i) {
-        const float lost = props[i].health - battle.props()[i].health;
-        const bool within = !props[i].gone && props[i].shootable && props[i].distance(at) < generator->blast_radius;
-        broken += within;
-        if (lost != (within ? 50 : 0)) check(false, where + "a thing loses " + std::to_string(lost));
-    }
-    check((broken > 0) == (level == "m01_b"), where + std::to_string(broken) + " things hit, a carcass in m01_b");
+    const Reached reached = check_blast(battle, *generator, enemies, props, where);
+    check(reached.enemies > 0 && reached.spared > 0,
+          where + std::to_string(reached.enemies) + " enemies hit, " + std::to_string(reached.spared) + " spared");
+    check((reached.things > 0) == (level == "m01_b"),
+          where + std::to_string(reached.things) + " things hit, a carcass in m01_b");
     const float left = battle.arms().health;
     battle.step(mission.world, beside, {});
     check(battle.arms().health == left, where + "only once");
@@ -984,6 +1001,46 @@ RE_TEST_DATA(battle_generator_hurts_what_stands_around_it) {
     check_generator_blast(game_dir, "m01_a", 200, true);
     check_generator_blast(game_dir, "m01_a", 275, false);
     check_generator_blast(game_dir, "m01_b", 150, true);
+}
+
+// A building blows up as it falls and hurts what its explosion reaches. Brought down by its number, so that no shot
+// takes anything besides.
+void check_building_blast(const std::string& game_dir, const std::string& level, uint32_t number, float away,
+                          bool inside, size_t things) {
+    Mission mission(game_dir, level);
+    sz::Battle& battle = mission.battle;
+    const sz::Prop* building = nullptr;
+    for (const sz::Prop& prop : battle.props())
+        if (prop.building && prop.falls_to == number) building = &prop;
+    check(building != nullptr, level + ": a building that falls to its number");
+    if (!building) return;
+    const sz::Vec3 at = building->at;
+    sz::Player beside({at.x + away, at.y, at.z - 35}, 0);
+    mission.skip_opening(beside);
+    const sz::Arms full = battle.arms();
+    std::vector<sz::Enemy> enemies;
+    std::vector<sz::Prop> props;
+    battle.send(number);
+    for (int i = 0; i < 10 && !building->gone; ++i) {
+        enemies = battle.enemies();
+        props = battle.props();
+        battle.carry(full);
+        battle.step(mission.world, beside, {});
+    }
+    const std::string where = level + ", " + std::to_string(static_cast<int>(away)) + " away: ";
+    check(building->gone, where + "it falls");
+    const float lost = full.health - battle.arms().health;
+    check(lost == (inside ? building->blast_damage : 0), where + "the player loses " + std::to_string(lost));
+    const Reached reached = check_blast(battle, *building, enemies, props, where);
+    check(reached.spared > 0 && reached.things == things && (reached.enemies > 0) == (level == "m02_b"),
+          where + std::to_string(reached.enemies) + " enemies and " + std::to_string(reached.things) + " things hit, " +
+              std::to_string(reached.spared) + " enemies spared");
+}
+
+RE_TEST_DATA(battle_falling_building_hurts_what_stands_around_it) {
+    check_building_blast(game_dir, "m02_b", 104, 100, true, 0);
+    check_building_blast(game_dir, "m02_b", 104, 175, false, 0);
+    check_building_blast(game_dir, "m08_a", 6000, 90, false, 2);
 }
 
 // Without game data: explosions leave alone what szDestructible.dat says so of (the train of a later mission).
