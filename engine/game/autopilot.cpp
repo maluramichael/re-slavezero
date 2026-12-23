@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <thread>
 #include <unordered_set>
 
 #include "game/wcamera.h"
@@ -87,11 +88,11 @@ int Autopilot::node(const Vec3& at) {
     return found.first->second;
 }
 
+namespace {
+
 // Where sixteen ways of walking a short stretch and of jumping end up.
-void Autopilot::expand(const World& world, int from) {
-    if (nodes_[static_cast<size_t>(from)].expanded) return;
-    nodes_[static_cast<size_t>(from)].expanded = true;
-    const Vec3 start = nodes_[static_cast<size_t>(from)].at;
+std::vector<Autopilot::Walk> walks_from(const World& world, const Vec3& start) {
+    std::vector<Autopilot::Walk> walks;
     for (int way = 0; way < 16; ++way) {
         const float yaw = static_cast<float>(way) * 22.5f;
         for (const bool jump : {false, true}) {
@@ -109,9 +110,41 @@ void Autopilot::expand(const World& world, int from) {
             }
             const Vec3 end = player.position();
             if (player.state() == Player::State::Air || end.z < start.z - 500 || flat(end, start) < 6) continue;
-            const int to = node(end);
-            if (to != from) nodes_[static_cast<size_t>(from)].edges.push_back({to, jump, yaw});
+            walks.push_back({end, jump, yaw});
         }
+    }
+    return walks;
+}
+
+}  // namespace
+
+// The walks are physics and nothing else: those of the nodes next in line are worked out ahead, on every core. What
+// comes of them is the same as one by one.
+void Autopilot::look_ahead(const World& world, const std::deque<int>& open) {
+    const size_t cores = std::max(1u, std::thread::hardware_concurrency());
+    std::vector<std::pair<const Vec3, std::vector<Walk>*>> work;
+    for (size_t i = 0; i < open.size() && work.size() < 4 * cores; ++i) {
+        const Node& node = nodes_[static_cast<size_t>(open[i])];
+        if (!node.expanded && !ahead_.count(open[i])) work.emplace_back(node.at, &ahead_[open[i]]);
+    }
+    std::vector<std::thread> threads;
+    for (size_t t = 0; t < std::min(cores, work.size()); ++t)
+        threads.emplace_back([&work, &world, t, cores] {
+            for (size_t i = t; i < work.size(); i += cores) *work[i].second = walks_from(world, work[i].first);
+        });
+    for (std::thread& thread : threads) thread.join();
+}
+
+void Autopilot::expand(const World& world, int from) {
+    if (nodes_[static_cast<size_t>(from)].expanded) return;
+    nodes_[static_cast<size_t>(from)].expanded = true;
+    const auto found = ahead_.find(from);
+    const std::vector<Walk> walks =
+        found != ahead_.end() ? std::move(found->second) : walks_from(world, nodes_[static_cast<size_t>(from)].at);
+    if (found != ahead_.end()) ahead_.erase(found);
+    for (const Walk& walk : walks) {
+        const int to = node(walk.end);
+        if (to != from) nodes_[static_cast<size_t>(from)].edges.push_back({to, walk.jump, walk.yaw});
     }
 }
 
@@ -150,7 +183,8 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     const float distance = flat(feet, middle);
     const auto found = range_.find(index);
     // A hyena flies off at the end of its path: shot at from farther.
-    const float usual = enemy.script == "zhyena" ? 2 * kRange : kRange;
+    // With the Nemesis out, its guards fire from as far as the ship hangs.
+    const float usual = battle.ship() ? 6 * kRange : enemy.script == "zhyena" ? 2 * kRange : kRange;
     const float range = found == range_.end() ? usual : found->second;
     if (distance > (armed(battle.arms()) && !spares(battle, enemy) ? range : kPunch)) return false;
     if (std::fabs(middle.z - feet.z - 60) > distance * 1.7f + 40) return false;  // too steep to look at
@@ -167,7 +201,8 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
 bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const {
     const Vec3 middle = prop.middle(), hand = {feet.x, feet.y, feet.z + kMuzzle};
     const auto found = prop_range_.find(&prop);
-    const float range = found == prop_range_.end() ? kRange : found->second;
+    // The Nemesis hangs far out: shot at from where it can be seen.
+    const float range = found != prop_range_.end() ? found->second : prop.moves ? 6 * kRange : kRange;
     // Buildings are no one's way: it leaves them standing, unless one shuts in what it needs.
     if (prop.gone || !prop.shootable || (prop.building && !shuts_in(prop, battle)) || flat(feet, middle) > range ||
         std::fabs(middle.z - hand.z) > flat(feet, middle))
@@ -188,6 +223,7 @@ bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop
 // The nearest node, by number of edges, from which to hit an enemy or to take what is needed.
 bool Autopilot::plan(const World& world, const Player& player, const Battle& battle) {
     path_.clear();
+    ahead_.clear();
     to_health_ = to_ammo_ = false;
     jumping_ = false;
     age_ = 0;
@@ -209,7 +245,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
     // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
     // trigger that may bring more enemies, then a lift to another floor (8), and last an enemy even down a pit.
-    for (const int wish : {0, 6, 1, 2, 4, 8, 3}) {
+    for (const int wish : {0, 6, 1, 2, 4, 8, 3, 10}) {
         if (wish == 0 && !hurt && !dry) continue;
         if (wish == 6 && !hurt && !is_low(arms)) continue;
         if ((wish == 2 || wish == 6) && !armed(arms)) continue;  // nothing to break it with
@@ -238,12 +274,23 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     found = at;
             for (const ZTrigger& trigger : battle.triggers())
                 if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
+            // Onto the trigger that opens a shut door: it may be one that fires every time.
+            for (const ZTrigger& trigger : battle.triggers())
+                for (const Door& door : battle.doors())
+                    if (found < 0 && wish == 10 && at != path_from_ && opened_[&trigger] < 3 && door.part >= 0 &&
+                        trigger.sends() == door.door.hears() && trigger.holds(feet))
+                        found = at, ++opened_[&trigger];
             // Onto the trigger that sets a lift going.
             for (const ZTrigger& trigger : battle.triggers())
                 for (const Lift& lift : battle.lifts())
                     if (found < 0 && wish == 8 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 3 &&
                         !lift.play.moving() && trigger.sends() == lift.play.hears() && trigger.holds(feet))
                         found = at;
+            if (!nodes_[static_cast<size_t>(at)].expanded && !ahead_.count(at)) {
+                open.push_front(at);
+                look_ahead(world, open);
+                open.pop_front();
+            }
             expand(world, at);
             for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
                 if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
@@ -272,6 +319,16 @@ void Autopilot::look(Pad& pad, const Player& player, float yaw, float pitch) con
     pad.dy = counts(pitch - player.pitch(), pitch_count_);
 }
 
+// Side to side, as long as there is ground.
+void Autopilot::dodge(Pad& pad, const World& world, const Player& player) const {
+    const Vec3 feet = player.position();
+    const float radians = player.yaw() / kDegrees;
+    const float side = (steps_ / 24) % 2 ? 1.0f : -1.0f;  // 1: right
+    float floor = 0;
+    const float x = feet.x + std::sin(radians) * side * 40, y = feet.y - std::cos(radians) * side * 40;
+    if (world.floor(x, y, feet.z + 25, 4, floor) && floor > feet.z - 30) pad.held.insert(side > 0 ? 'D' : 'A');
+}
+
 Pad Autopilot::step(const World& world, const Player& player, const Battle& battle) {
     Pad pad;
     if (battle.fma().running()) return pad;  // watches; the scene does not count as time on the way
@@ -294,6 +351,13 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             (target < 0 || flat(feet, battle.enemies()[i].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
             target = static_cast<int>(i);
+
+    // The ship lets out jammers as long as it flies: it comes before them.
+    const Prop* ship = battle.ship();
+    const bool boarding = ship && armed(arms) && !jumping_ && player.state() != Player::State::Air &&
+                          arms.health >= kFlee && can_break(world, feet, *ship, battle) &&
+                          (target < 0 || battle.enemies()[static_cast<size_t>(target)].script == "zjammer");
+    if (boarding) breaking_ = true, target = -1;
 
     if (target >= 0 && arms.health < kFlee && arms.health != no_help_) {
         if (!to_health_ || path_.empty()) plan(world, player, battle);
@@ -336,13 +400,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         }
         // The arm takes its time: it comes up while the crosshair is still on the way.
         if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);
-        // Side to side, as long as there is ground; on a lift it stands still.
-        if (battle.carried()) return pad;
-        const float radians = player.yaw() / kDegrees;
-        const float side = (steps_ / 24) % 2 ? 1.0f : -1.0f;  // 1: right
-        float floor = 0;
-        const float x = feet.x + std::sin(radians) * side * 40, y = feet.y - std::cos(radians) * side * 40;
-        if (world.floor(x, y, feet.z + 25, 4, floor) && floor > feet.z - 30) pad.held.insert(side > 0 ? 'D' : 'A');
+        // On a lift it stands still.
+        if (!battle.carried()) dodge(pad, world, player);
         return pad;
     }
 
@@ -363,11 +422,13 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         rode_ = false;
         nodes_.clear();
         cells_.clear();
+        ahead_.clear();
         path_.clear();
         jumping_ = false;
     }
     if (breaking_) {
         for (const Prop& prop : battle.props()) {
+            if (boarding && &prop != ship) continue;
             if (!armed(arms) || left_alone_.count(&prop) || !can_break(world, feet, prop, battle)) continue;
             const Camera camera = steady_camera(world, player, feet);
             const Vec3 to = prop.middle();
@@ -375,12 +436,17 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
                  std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
             if (prop.holds(battle.aim(world, player).point, 3)) {
                 pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] > 0 ? kKeyFire : kKeyRocket);
+                // The ship takes all there is, and shoots back all the while.
+                if (prop.moves) {
+                    pad.held.insert(kKeyRocket);
+                    dodge(pad, world, player);
+                }
                 missed_ = 0;
                 if (shot_at_ != &prop || prop.health < prop_health_) firing_ = 0;
                 shot_at_ = &prop;
                 prop_health_ = prop.health;
                 // A second and a half without a hit: something takes the shots, go closer.
-                if (++firing_ > 45) {
+                if (++firing_ > (prop.moves ? 150 : 45)) {
                     prop_range_[&prop] = flat(feet, prop.middle()) * 0.6f;
                     firing_ = 0;
                 }
@@ -413,6 +479,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             fresh_ = true;
             nodes_.clear();
             cells_.clear();
+            ahead_.clear();
             path_.clear();
             return pad;
         }

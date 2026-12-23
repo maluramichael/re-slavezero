@@ -3,6 +3,7 @@
 // health and ammunition when it runs low, in the middle of a fight too when it is about to lose it.
 #pragma once
 #include <cstdint>
+#include <deque>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -28,6 +29,13 @@ public:
     // Enemies are left, but none it can get at.
     bool given_up() const { return given_up_; }
 
+    // Where one try at walking or jumping ends.
+    struct Walk {
+        Vec3 end;
+        bool jump = false;
+        float yaw = 0;
+    };
+
 private:
     struct Edge {
         int to = 0;
@@ -44,17 +52,20 @@ private:
     };
 
     int node(const Vec3& at);
+    void look_ahead(const World& world, const std::deque<int>& open);
     void expand(const World& world, int from);
     bool leads_on(const World& world, int from);
     bool plan(const World& world, const Player& player, const Battle& battle);
     void look(Pad& pad, const Player& player, float yaw, float pitch) const;
+    void dodge(Pad& pad, const World& world, const Player& player) const;
     bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
     bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const;
 
     float yaw_count_, pitch_count_;  // degrees a count of the mouse turns
     std::vector<Node> nodes_;
     std::unordered_map<uint64_t, int> cells_;
-    std::vector<Edge> path_;  // edges still to go, the first from path_from_
+    std::unordered_map<int, std::vector<Walk>> ahead_;  // of nodes the search has not come to yet
+    std::vector<Edge> path_;                            // edges still to go, the first from path_from_
     int path_from_ = -1;
     Vec3 last_;      // where it was when it last got on
     int still_ = 0;  // steps without getting on
@@ -69,6 +80,7 @@ private:
     size_t broken_ = 0;                                  // props gone when the way net was made
     int firing_ = 0;                                     // steps at the target without hurting it
     int missed_ = 0;                                     // steps with the crosshair beside what it wants to break
+    std::unordered_map<const ZTrigger*, int> opened_;    // times it was gone to for the door it opens
     std::set<const Prop*> left_alone_;                   // what it could not get the crosshair onto
     std::unordered_map<const Prop*, float> prop_range_;  // from how far to shoot at it, once shots got lost
     const Prop* shot_at_ = nullptr;
