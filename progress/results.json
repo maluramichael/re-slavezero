@@ -10,6 +10,7 @@
   "app_options_change_while_it_runs",
   "app_player_walks",
   "app_radio_like_original",
+  "app_scenario_without_mission_ends",
   "app_scenario_writes_sound_log",
   "app_shot_same_picture_from_both_renderers",
   "assets_chunks",
