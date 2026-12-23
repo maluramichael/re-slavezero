@@ -598,6 +598,60 @@ RE_TEST_DATA(battle_camera_scene_hides_parts_of_its_actors) {
     check(seen == 2, "the scene moves the Titan and the manta");
 }
 
+// zTitan (0x10005c90): the five streaks of the shell aim at a circle of radius 80 around the player, 40 above the
+// feet, 72 degrees apart, in the plane of the second and third axis of its rocket emitter.
+RE_TEST_DATA(battle_titan_salvo_targets) {
+    Mission mission(game_dir, "m01_b");
+    sz::Battle& battle = mission.battle;
+    const sz::Enemy& titan = mission.enemy("h_miniboss_titan");
+    sz::Player away = at_start(mission);
+    mission.skip_opening(away);
+    battle.send(titan.waits);
+    sz::Keys fire;
+    fire.fire = true;
+    for (int step = 0; step < 900 && (titan.coming || titan.waits || battle.fma().running()); ++step)
+        battle.step(mission.world, away, battle.fma().running() && step % 2 ? fire : sz::Keys{});
+    const float yaw = titan.yaw * 0.0174532925f;
+    const sz::Vec3 feet = {titan.position.x + 200 * std::cos(yaw), titan.position.y + 200 * std::sin(yaw),
+                           titan.position.z};
+    sz::Player player(feet, titan.yaw + 180);
+    std::vector<sz::Vec3> targets;
+    // Shot at between two of its rail shots it closes its shell.
+    for (int step = 0; step < 3000 && targets.empty(); ++step) {
+        sz::Arms arms = battle.arms();
+        arms.health = 1000;
+        arms.ammo[0] = 100;
+        battle.carry(arms);
+        player.step(mission.world, fire);
+        battle.step(mission.world, player, fire);
+        for (const sz::Shot& shot : battle.shots()) {
+            if (shot.mine || !shot.as || shot.as != std::string("titan streak")) continue;
+            const float ticks =
+                shot.arc.length / std::sqrt(shot.arc.way.x * shot.arc.way.x + shot.arc.way.y * shot.arc.way.y +
+                                            shot.arc.way.z * shot.arc.way.z);
+            targets.push_back({shot.arc.from.x + shot.arc.way.x * ticks, shot.arc.from.y + shot.arc.way.y * ticks,
+                               shot.arc.from.z + shot.arc.way.z * ticks});
+        }
+    }
+    if (targets.size() != 5) return check(false, "five streaks: " + std::to_string(targets.size()));
+    const auto apart = [](const sz::Vec3& a, const sz::Vec3& b) {
+        return std::hypot(std::hypot(a.x - b.x, a.y - b.y), a.z - b.z);
+    };
+    const sz::Vec3 centre = {feet.x, feet.y, feet.z + 40};
+    for (size_t i = 0; i < 5; ++i) {
+        check(std::fabs(apart(targets[i], centre) - 80) < 1,
+              "80 from the player: " + std::to_string(apart(targets[i], centre)));
+        const float side = apart(targets[i], targets[(i + 1) % 5]);  // 2 * 80 * sin(36 degrees)
+        check(std::fabs(side - 94.05f) < 1, "72 degrees to the next: " + std::to_string(side));
+    }
+    // The circle stands upright across the way the titan faces, its first target straight above the player.
+    const float facing = titan.yaw * 0.0174532925f;
+    for (const sz::Vec3& target : targets)
+        check(std::fabs((target.x - centre.x) * std::cos(facing) + (target.y - centre.y) * std::sin(facing)) < 2,
+              "upright");
+    check(std::fabs(targets[0].z - centre.z - 80) < 1, "the first one above");
+}
+
 // The bubble around the Titan as it comes down, and the yellow glow of its shoulders once it has landed: the flares of
 // the two lamps on its torso, which turn away from the camera in between.
 RE_TEST_DATA(battle_titan_comes_down_in_a_lens_flare) {
@@ -2107,6 +2161,34 @@ struct Duel {
         battle->step(world, player, keys);
     }
 };
+
+// zFirestreak: a hit does 2, whatever Shot Damage of the enemy's section says (1 here). zAPC lets five go at once and
+// the next five one to five seconds later.
+RE_TEST(battle_fire_streaks_as_in_the_original) {
+    const struct {
+        const char *script, *section;
+        size_t volley;
+    } kGunners[] = {{"zfirefly", "zFireFly", 1}, {"zapc", "zAPC", 5}};
+    for (const auto& want : kGunners) {
+        Duel duel(want.script, want.section, {}, {{"Health", "1000"}}, {});
+        sz::Battle& battle = *duel.battle;
+        const auto& shots = battle.shots();
+        const float health = battle.arms().health;
+        const std::string name = want.script;
+        int step = 0;
+        for (; step < 300 && shots.empty(); ++step) duel.step();
+        check(shots.size() == want.volley, name + " at once: " + std::to_string(shots.size()));
+        for (const sz::Shot& shot : shots) check(shot.damage == 2, name + " a streak: " + std::to_string(shot.damage));
+        for (step = 0; step < 100 && !shots.empty(); ++step) duel.step();
+        const float lost = health - battle.arms().health;
+        if (want.volley == 1) continue;  // a firefly circles and may fire again meanwhile
+        check(lost == 2 * want.volley, name + " the player loses " + std::to_string(lost));
+        int pause = step;
+        for (; pause < 300 && shots.empty(); ++pause) duel.step();
+        check(shots.size() == want.volley && pause >= 29 && pause <= 150,
+              name + " the next volley after steps: " + std::to_string(pause));
+    }
+}
 
 // No level has a door that jams: a gate made up for it, with its sounds.
 RE_TEST(battle_stuck_gate_sounds) {

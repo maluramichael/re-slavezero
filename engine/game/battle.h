@@ -421,6 +421,7 @@ private:
         const char* shot = "";
         float delay_min = 1, delay_max = 2, burst_delay_min = 0, burst_delay_max = 0;
         int burst_min = 1, burst_max = 1;
+        int volley = 1;  // shots at once
         float death_radius = 0, death_damage = 0, punch_damage = 0, punch_range = 0;
         float sight = 400, keep_far = 300, keep_near = 80, speed = 2;  // distances it keeps
         float range = 0, spread = 0, rise = 0;  // of its fire: how far (0: as it sees) and how wide
@@ -525,6 +526,7 @@ private:
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player, bool played);
     void smoke(Shot& shot);
+    Matrix part_of(size_t index, const char* name, float height) const;  // its place in the world
     Vec3 emitter(size_t index, const char* name, float height) const;
     void rail(const World& world, const Player& player, const Vec3& from, const Vec3& way, float damage,
               const char* model);

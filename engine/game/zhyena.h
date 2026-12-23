@@ -8,8 +8,7 @@
 namespace sz {
 
 struct ZHyena {
-    // Constants of the scripts zHyena (health) and zFirestreak (damage of one streak).
-    static constexpr float kHealth = 1, kStreakDamage = 2;
+    static constexpr float kHealth = 1;  // a constant of the script
 
     enum class Weapon : uint32_t { Streaks, Torpedo, Bombs };
 

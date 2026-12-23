@@ -38,6 +38,14 @@ constexpr float kTitanSpeed = 2, kTitanTurn = 3, kTitanSight = 1000, kTitanAim =
 // The titan's streaks (zTitanCluster.dll 0x10001870, 0x10001e30): units a tick, how much of the way they fly in their
 // arc, and what they fall a step after it.
 constexpr float kStreakSpeed = 1.5f, kStreakArc = 0.98f, kStreakFall = 0.5f;
+// Its five targets (zTitan.dll 0x10005c90): a circle around the player, so high above the feet as they answer to
+// message 0x402 (zPlayer.dll).
+constexpr float kClusterCircle = 80, kClusterHeight = 40;
+// The streaks of zHyena, zFireFly and zAPC: what a hit does is fixed (zFirestreak.dll 0x100014b0), Shot Damage of
+// their sections never counts.
+constexpr float kFireStreakDamage = 2;
+// zAPC (0x10002e60): five streaks at once, the next volley 120 to 600 ticks later.
+constexpr int kVolley = 5;
 // zPlasmaBullet's Acceleration, which SlaveZero.dat leaves out: ticks for one unit a tick more.
 constexpr float kPlasmaClimb = 60;
 // zAPC: five commandos a deploy_troops, 30 units out within 45 degrees of its front; the doors stay open 360 ticks.
@@ -632,13 +640,16 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             wakes = 14;
             mind.section = "zAPC";
             enemy.health = read("zAPC", "Health");
-            // It names no speed to its streaks (zAPC.dll 0x10002e60), they have their own. The file has no delay:
-            // assumed.
-            mind.gun.damage = read("zAPC", "Shot Damage");
+            // It names no speed to its streaks (zAPC.dll 0x10002e60), they have their own. Words 11 and 12: how far
+            // beside the player each of a volley goes, along the world's x and y.
+            mind.gun.damage = kFireStreakDamage;
             mind.gun.bullet(read("zFirestreak", "startspeed"));
             mind.shot = "w_titan_firestreak";
-            mind.delay_min = 0.5f;
-            mind.delay_max = 1.5f;
+            mind.delay_min = 1;
+            mind.delay_max = 5;
+            mind.volley = kVolley;
+            mind.spread = field(instance, 11, 0);
+            mind.rise = field(instance, 12, 0);
             mind.sight = field(instance, 10, 400);
             mind.keep_far = 200;
             mind.keep_near = 80;
@@ -685,7 +696,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.hyena = ZHyena(instance);
             enemy.health = ZHyena::kHealth;
             enemy.away = true;
-            mind.gun.damage = ZHyena::kStreakDamage;
+            mind.gun.damage = kFireStreakDamage;
             mind.gun.bullet(read("zFirestreak", "startspeed"));
             mind.shot = "w_firestreak_bullet";
             mind.delay_min = read("zHyena", "Shot Delay Min");
@@ -700,7 +711,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             enemy.health = read("zFireFly", "Health");
             // The script reads Shot Speed and does not hand it over (zFireFly.dll 0x10003560): its streaks have their
             // own.
-            mind.gun.damage = read("zFireFly", "Shot Damage");
+            mind.gun.damage = kFireStreakDamage;
             mind.gun.bullet(read("zFirestreak", "startspeed"));
             mind.shot = "w_firestreak_bullet";
             mind.delay_min = read("zFireFly", "Shot Delay Min");
@@ -1873,14 +1884,18 @@ void Battle::unload(const World& world, size_t index) {
 }
 
 // Where this part of an enemy is, as it stands and moves now; without the model a point this high above its feet.
-Vec3 Battle::emitter(size_t index, const char* name, float height) const {
+Matrix Battle::part_of(size_t index, const char* name, float height) const {
     const Enemy& enemy = enemies_[index];
     const Mind& mind = minds_[index];
     Matrix part;
     if (mind.body && part_world(*mind.body, standing(enemy.position, enemy.yaw), name, mind.animation, mind.time,
                                 mind.loop, {}, {}, part))
-        return transform({}, part);
-    return {enemy.position.x, enemy.position.y, enemy.position.z + height};
+        return part;
+    return standing({enemy.position.x, enemy.position.y, enemy.position.z + height}, enemy.yaw);
+}
+
+Vec3 Battle::emitter(size_t index, const char* name, float height) const {
+    return transform({}, part_of(index, name, height));
 }
 
 // The shot of zTank and zTitan: a beam along `way` (of length one), to whatever is in the way first. It is there and
@@ -2091,12 +2106,15 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         // The shot takes a moment after the enemy turned to the player.
         if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
         if (mind.range > 0 && length(minus(target, eye)) > mind.range) return;
-        Vec3 at = target;
-        if (mind.spread > 0) {
-            at.x += between(-mind.spread, mind.spread);
-            at.z += between(-mind.rise, mind.rise);
+        for (int streak = 0; streak < mind.volley; ++streak) {
+            Vec3 at = target;
+            if (mind.spread > 0 || mind.volley > 1) {
+                at.x += between(-mind.spread, mind.spread);
+                // zAPC spreads its volley over the ground, the others spread up and down.
+                (mind.volley > 1 ? at.y : at.z) += between(-mind.rise, mind.rise);
+            }
+            shoot(mind.shot, eye, at, mind.gun, false);
         }
-        shoot(mind.shot, eye, at, mind.gun, false);
     }
     const std::string bang = named(mind.section, "Fire Sound");
     // The spider's loop ends with its burst.
@@ -2250,16 +2268,20 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     if (deed.streaks) noise(named(mind.section, "Rocket Fire Sound"), eye);
     if (deed.rail) rail(world, player, mind.muzzle, mind.aimed, mind.titan.rail_damage, "w_titan_railcore");
     if (!deed.streaks) return;
-    // Five streaks high up and down around the player.
-    const float kAround[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    for (const float* around : kAround) {
-        const float spread = 2 * mind.titan.streak_radius;
-        const Vec3 to = {target.x + around[0] * spread, target.y + around[1] * spread, feet.z};
+    // Five streaks from the rocket emitter, their targets on a circle in the plane of its second and third axis.
+    const Matrix tube = part_of(index, "a_titan_rocket_emitter", enemy.height * 0.6f);
+    const Vec3 from = transform({}, tube);
+    const Vec3 centre = {feet.x, feet.y, feet.z + kClusterHeight};
+    for (int streak = 0; streak < 5; ++streak) {
+        const float around = streak * 72 * kRadians;
+        const float side = kClusterCircle * std::sin(around), up = kClusterCircle * std::cos(around);
+        const Vec3 to = {centre.x + tube.m[4] * side + tube.m[8] * up, centre.y + tube.m[5] * side + tube.m[9] * up,
+                         centre.z + tube.m[6] * side + tube.m[10] * up};
         Shot shot;
         shot.model = mind.shot;
-        shot.position = eye;
-        const Vec3 way = minus(to, eye);
-        shot.arc.from = eye;
+        shot.position = from;
+        const Vec3 way = minus(to, from);
+        shot.arc.from = from;
         shot.arc.length = std::max(length(way), 1.0f);
         const float part = kStreakSpeed / shot.arc.length;
         shot.arc.way = {way.x * part, way.y * part, way.z * part};
