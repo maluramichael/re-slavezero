@@ -129,9 +129,11 @@ public:
     // The colour of the light map on the floor under `feet`, 0x00RRGGBB, as the original looks it up to light who
     // stands there; false: no lit floor below.
     bool floor_light(const Vec3& feet, uint32_t& color) const;
-    // Lights an actor with the colour of its floor, over the level's base light, and, unless `camera` is false, with
-    // the white light left of the camera.
-    void light(int actor, uint32_t floor, bool camera = true);
+    // Lights an actor with the colour of its floor, over the level's base light and `add` (0 to 1), and, unless
+    // `camera` is false, with the white light left of the camera.
+    void light(int actor, uint32_t floor, bool camera = true, float add = 0);
+    // The same with this ambient colour as it is, for who does not ask for its floor's.
+    void tint(int actor, uint32_t color, bool camera);
     // Lights an actor with the lamps of the level until its next pose(), over the base light or what act() gave it.
     void shine(int actor, const FmaPose& played);
     // The first placed object of this name, nullptr: none.

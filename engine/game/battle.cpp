@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 #include <stdexcept>
 
 #include "assets/zip.h"
@@ -2908,6 +2909,44 @@ Camera Battle::view(const World& world, const Player& player, const Vec3& at, fl
     camera.position = {camera.position.x + camera.right.x * player.shake(),
                        camera.position.y + camera.right.y * player.shake(), camera.position.z + player.shake()};
     return camera;
+}
+
+// What the scripts answer to message 0x40a and set up as flags: docs/exploration.md, "Licht der Gegner".
+FigureLight Battle::figure_light(const std::string& script) const {
+    static const std::set<std::string> kCameraLit = {
+        "zarbiter",   "zblackwidow", "zbloodknight", "zboss1",     "zboss2",     "zboss3",       "zboss4",
+        "zboss5",     "zdropship",   "zghostspider", "zjammer",    "zpiranha",   "zraider",      "zsentinel1",
+        "zshiva",     "zslave1",     "ztank",        "ztitan",     "zumberknight", "zwolfspider"};
+    const auto rgb = [](float red, float green, float blue) {
+        const auto byte = [](float share) {
+            return static_cast<uint32_t>(std::lround(std::min(std::max(share, 0.0f), 1.0f) * 255));
+        };
+        return byte(red) << 16 | byte(green) << 8 | byte(blue);
+    };
+    FigureLight out;
+    out.camera = kCameraLit.count(script) != 0;
+    // The other sorts that add an "Ambient Modifier" to their floor's light have 0 there.
+    if (script == "ztank") out.add = number(dat_, "zTank", "Ambient Modifier");
+    if (script == "zapc") out.add = number(dat_, "zAPC", "Ambient Modifier");
+    if (script == "zfirefly") out.add = number(dat_, "zFireFly", "Ambient Modifier");
+    if (script == "zboss4") out.add = number(dat_, "zBoss4", "Ambient Modifier");
+    if (script == "zboss5") out.add = number(dat_, "zBoss5", "Ambient Modifier");
+    if (script == "zboss1" || script == "zboss2") {
+        const char* s = script == "zboss1" ? "zBoss1" : "zBoss2";
+        out.fixed = rgb(number(dat_, s, "Red Ambient Value"), number(dat_, s, "Green Ambient Value"),
+                        number(dat_, s, "Blue Ambient Value"));
+    }
+    if (script == "zboss3")  // its three shapes have the same colour
+        out.fixed = rgb(number(dat_, "zBoss3", "Alpha Red Ambient Value"),
+                        number(dat_, "zBoss3", "Alpha Green Ambient Value"),
+                        number(dat_, "zBoss3", "Alpha Blue Ambient Value"));
+    // zHyena.dll asks for an "Ambient Value" that the file lacks: its own 0.5 holds.
+    if (script == "zhyena") out.fixed = rgb(0.5f, 0.5f, 0.5f);
+    if (script == "zcommando") {
+        const float grey = number(dat_, "zCommando", "Ambient Value");
+        out.fixed = rgb(grey, grey, grey);
+    }
+    return out;
 }
 
 std::vector<Visual> Battle::visuals() const {

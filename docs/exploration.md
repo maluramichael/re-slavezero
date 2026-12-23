@@ -544,7 +544,28 @@ Am Video des PC-Originals gesehen (`knR6zvpDl_0`, 2:54): In der Linkskurve im La
 
 Aus dem Code gelesen: Vor dem Zeichnen fragt das Original die Figur nach ihrem Grundlicht (Nachricht `0x40a`, `RetrieveAmbientLightLevel` bei `0x4254d0`). Es ist der Bildpunkt der Lichtkarte unter ihr (Lage im Rechteck der Bodenfläche entlang x und y) plus die 0,1 des Levels, und es ersetzt für die Eckpunkte der Figur das Grundlicht. Die Engine rechnet genauso (`Scene::floor_light`, `Scene::light`), in der Luft bleibt das Licht des letzten Bodens. Gemessen am Start von `m01_a`: ohne Verdopplung, anders als bei den Flächen des Levels. Der mittlere Farbfehler an der Figur sinkt gegenüber der festen Helligkeit von 27 auf 23, auf den abgewandten Flächen von 21 auf 9.
 
-Dazu kommt ein weißes Licht, das fest links von der Kamera steht (belegt: Code bei `0x424870` und Messung der Eckpunktfarben im laufenden Original). Je Eckpunkt wird die Normale in den Kameraraum gedreht, zu jedem Farbkanal kommt `max(0, -x)` hinzu (x zeigt nach rechts), begrenzt auf 1. Deshalb erscheinen die nach links zeigenden Panzerplatten fast weiß. Das Original schaltet es je Objekt ein (Objektflag `0x02000000`), für die Figur ist es an. Die Engine rechnet genauso, auch für die Waffe in der Hand (am Bild verglichen). Das Original gibt es auch `zboss1`, `zboss2`, `zboss4`, `zshiva`, `zjammer` und `zslave1` (Flags in deren Setup gelesen), `zhyena` fragt nur nach dem Bodenlicht. In der Engine gilt das bisher nur in Kameraszenen, im Kampf haben Gegner weiter eine feste Helligkeit.
+Dazu kommt ein weißes Licht, das fest links von der Kamera steht (belegt: Code bei `0x424870` und Messung der Eckpunktfarben im laufenden Original). Je Eckpunkt wird die Normale in den Kameraraum gedreht, zu jedem Farbkanal kommt `max(0, -x)` hinzu (x zeigt nach rechts), begrenzt auf 1. Deshalb erscheinen die nach links zeigenden Panzerplatten fast weiß. Das Original schaltet es je Objekt ein (Objektflag `0x02000000`), für die Figur ist es an. Die Engine rechnet genauso, auch für die Waffe in der Hand (am Bild verglichen).
+
+### Licht der Gegner
+
+Die Nachricht `0x40a` geht an jedes Objekt mit Objektflag `0x20000` (`LightVertices` bei `0x4347f0`, für Anbauteile `0x431fc0`), das Kameralicht an jedes mit `0x02000000`. Welche Flags und welche Antwort, steht in den Skripten (Flags aus dem Setup, Antwort aus dem Handler, am laufenden Original nachgemessen an `m01_a`):
+
+| Skript | Antwort | Kameralicht |
+|---|---|---|
+| `zsentinel1`, `zpiranha`, `zjammer`, `zblackwidow`, `ztitan` | Bodenlicht | ja |
+| `ztank` | Bodenlicht + 0,6 | ja |
+| `zapc` | Bodenlicht + 0,6 | nein |
+| `zfirefly` | Bodenlicht + 0,3 | nein |
+| `zturret` | Bodenlicht, einmal beim Aufbau | nein |
+| `zboss1`, `zboss2`, `zboss3` | fest (0,3 / 0,65 / 0,3) | ja |
+| `zhyena` | fest 0,5 | nein |
+| `zcommando` | fest 0,9 | nein |
+
+Der Zuschlag ist `Ambient Modifier` aus `SlaveZero.dat`, addiert von `GetModifiedAmbientColor` (`0x408e00`) und auf 0 bis 1 begrenzt. `zHyena.dll` fragt nach `Ambient Value`, den die Datei nicht hat, es gilt der Wert im Code. Ebenfalls mit Kameralicht: `zarbiter`, `zbloodknight`, `zboss4`, `zboss5`, `zdropship`, `zghostspider`, `zraider`, `zshiva`, `zslave1`, `zumberknight`, `zwolfspider`.
+
+Bodenlicht gibt es nur, wenn das Objekt seinen Boden kennt. Den merkt sich `LegalizeVelocity` (`0x4048a0`) mit Flag `0x80`, also bei der Kollision in der Bewegung. Ein Gegner, der noch nie bewegt wurde, antwortet nicht und bekommt nur das Grundlicht 0,1 (am Original gemessen: Piranhas, Sentinel und Fireflies vor dem Aufwachen). Ein Tank rechnet schon, sobald er in Sicht ist. Die Engine hält es so: Geschütze und Tanks haben immer ihren Boden, die übrigen erst, wenn sie wach sind (`app/main.cpp`, `Stage::light`). Offen: ob fliegende Gegner im Kampf in jedem Zustand einen Boden behalten (`zJammer` bewegt sich meist ohne Flag `0x80`).
+
+Verglichen an `m01_a` mit dem Szenario `m01_a_enemies`, mittlerer Farbfehler auf den betroffenen Punkten vorher zu nachher: Tank 19 zu 13, Sentinel 47 zu 29, Piranha 41 zu 23.
 
 ### Licht der Darsteller
 

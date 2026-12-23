@@ -683,18 +683,26 @@ bool Scene::floor_light(const Vec3& feet, uint32_t& color) const {
     return true;
 }
 
-void Scene::light(int actor, uint32_t floor, bool camera) {
-    const Actor& a = actors_.at(static_cast<size_t>(actor));
+void Scene::light(int actor, uint32_t floor, bool camera, float add) {
     uint32_t shade = 0;
     // The base light of 0.1 on top. Unlike the level's surfaces, the figure is not shown twice as bright: measured on
     // the original's pictures (docs/exploration.md).
-    for (const int shift : {16, 8, 0}) shade |= std::min((floor >> shift & 255) + kUnlit / 2u, 255u) << shift;
+    const int over = kUnlit / 2 + static_cast<int>(std::lround(add * 255));
+    for (const int shift : {16, 8, 0}) {
+        const int channel = static_cast<int>(floor >> shift & 255) + over;
+        shade |= static_cast<uint32_t>(std::min(std::max(channel, 0), 255)) << shift;
+    }
+    tint(actor, shade, camera);
+}
+
+void Scene::tint(int actor, uint32_t color, bool camera) {
+    const Actor& a = actors_.at(static_cast<size_t>(actor));
     for (size_t i = a.first; i < a.first + a.count; ++i)
         if (faces_[i].shaded) {
-            faces_[i].surface.shade = shade;
+            faces_[i].surface.shade = color;
             faces_[i].camera_lit = camera;
         }
-    for (const auto& held : a.held) light(held.second.thing, floor, camera);
+    for (const auto& held : a.held) tint(held.second.thing, color, camera);
 }
 
 void Scene::hold(int actor, const std::string& part, int thing, const std::string& animation, float time, bool loop) {

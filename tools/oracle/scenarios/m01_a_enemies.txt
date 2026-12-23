@@ -1,0 +1,15 @@
+# Enemies of m01_a from close by, to compare their light (the mech stays at the start).
+level m01_a
+910 eye 945,-2390,260
+920 shot tank
+925 eye 1263,-1590,275
+935 shot piranha
+940 eye 1263,-1680,300
+950 shot fireflies
+955 eye 869,-1600,255
+965 shot apc
+970 eye 945,-120,150
+980 shot sentinel
+985 eye 1263,-1555,268
+995 shot piranha_close
+996 quit

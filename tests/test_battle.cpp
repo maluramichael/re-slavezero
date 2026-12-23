@@ -230,6 +230,20 @@ void shoot_at(Mission& mission, const sz::Vec3& target) {
 
 // The scene m01_a starts with (director fmadirector): its cameras take the picture, the player takes no keys, and
 // after its 2477 ticks both are back.
+// What the scripts answer when the original asks for their light, and whose setup switches on the camera's.
+RE_TEST_DATA(battle_enemies_are_lit_as_their_scripts_say) {
+    Mission mission(game_dir);
+    const sz::Battle& battle = mission.battle;
+    const sz::FigureLight tank = battle.figure_light("ztank"), apc = battle.figure_light("zapc");
+    check(tank.camera && !tank.fixed && std::abs(tank.add - 0.6f) < 0.001f, "tank: floor plus 0.6, camera");
+    check(!apc.camera && !apc.fixed && std::abs(apc.add - 0.6f) < 0.001f, "carrier: floor plus 0.6");
+    check(battle.figure_light("zsentinel1").camera && battle.figure_light("zpiranha").camera, "camera light");
+    check(!battle.figure_light("zfirefly").camera && !battle.figure_light("zturret").camera, "no camera light");
+    check(battle.figure_light("zboss1").fixed == 0x4DA64D, "Argilus has his own green");
+    check(battle.figure_light("zhyena").fixed == 0x808080 && battle.figure_light("zcommando").fixed == 0xE6E6E6,
+          "gunship and commando are grey wherever they are");
+}
+
 RE_TEST_DATA(battle_camera_scene_takes_the_picture_and_gives_it_back) {
     Mission mission(game_dir);
     sz::Player player = at_start(mission);

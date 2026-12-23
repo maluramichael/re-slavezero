@@ -98,6 +98,14 @@ struct Pickup {
     bool girder = false;  // thrown out by a falling building, lies there and is nobody's to take yet
 };
 
+// The ambient light a script gives its object when the original asks for it (message 0x40a), and whether its setup
+// switches on the white light left of the camera (object flag 0x2000000).
+struct FigureLight {
+    uint32_t fixed = 0;  // 0x00RRGGBB whatever it stands on; 0: the light of the floor under it
+    float add = 0;       // on top of the floor's, 0 to 1
+    bool camera = false;
+};
+
 // Something to draw: one for each enemy, then one for each pickup, then one for each mover, then one wreck for each car
 // among the movers, then one turret for each zblackwidow enemy, in their order.
 struct Visual {
@@ -332,6 +340,8 @@ public:
     // Counts up whenever walls of the level go or come.
     size_t changes() const { return changes_; }
     std::vector<Visual> visuals() const;
+    // How the script of this name (lower case) lights its object; an unknown one by its floor alone.
+    FigureLight figure_light(const std::string& script) const;
     size_t alive() const;
     bool dead() const { return dead_ >= 0; }
     // The camera scene of the level. While one runs, the fighting stands still, the player takes no keys and fire

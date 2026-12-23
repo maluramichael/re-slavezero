@@ -400,6 +400,24 @@ struct Stage {
             else
                 scene.hide(things[i]);
         }
+        // The enemies come first among the visuals, the turrets of the spiders last and lit as their spider is.
+        const std::vector<sz::Enemy>& enemies = battle.enemies();
+        size_t turret = visuals.size() - static_cast<size_t>(std::count_if(enemies.begin(), enemies.end(),
+                                                                           [](const sz::Enemy& enemy) {
+                                                                               return enemy.script == "zblackwidow";
+                                                                           }));
+        for (size_t i = 0; i < enemies.size(); ++i) {
+            const sz::Enemy& enemy = enemies[i];
+            sz::FigureLight as = battle.figure_light(enemy.script);
+            // A script knows its floor once it has moved against the walls: a turret does at its setup, a tank as soon
+            // as it is in sight, the others once they are awake. Before that they have the level's base light.
+            const bool stands = enemy.awake || enemy.script == "ztank" || enemy.script == "zturret";
+            if (visuals[i].shown) light(things[i], as, visuals[i].position, stands);
+            if (enemy.script != "zblackwidow") continue;
+            as.camera = false;  // the turret is a thing of its own, without that flag
+            if (visuals[turret].shown) light(things[turret], as, visuals[i].position, stands);
+            ++turret;
+        }
         for (size_t i = 0; i < props.size(); ++i) {
             const sz::Prop& prop = battle.props()[i];
             if (prop.gone) scene.fell(prop.moving, static_cast<float>(prop.fallen * 4));
@@ -460,6 +478,7 @@ struct Stage {
         const sz::Matrix place = sz::standing(enemy.position, enemy.yaw);
         scene.without(actor, std::move(gone));
         scene.pose(actor, place, boss.mind.animation(), boss.mind.time(), boss.mind.loops());
+        light(actor, battle.figure_light(enemy.script), enemy.position);
         if (boss.beam) {  // its mesh is 1500 long and "grow" shows as much of it as the frame says
             const sz::Vec3 way = {boss.end.x - boss.emitter.x, boss.end.y - boss.emitter.y,
                                   boss.end.z - boss.emitter.z};
@@ -481,6 +500,20 @@ struct Stage {
             scene.hide(boss_effects[2]);
     }
 
+    // The original asks every figure for its ambient light before it draws it (message 0x40a).
+    void light(int actor, const sz::FigureLight& as, const sz::Vec3& feet, bool floor = true) {
+        if (as.fixed) return scene.tint(actor, as.fixed, as.camera);
+        Floor* under = floor ? &floors[actor] : nullptr;
+        if (under && (!under->asked || under->at.x != feet.x || under->at.y != feet.y || under->at.z != feet.z)) {
+            under->found = scene.floor_light(feet, under->color);
+            under->at = feet;
+            under->asked = true;
+        }
+        // Without a floor the script answers nothing: the base light alone.
+        const bool found = under && under->found;
+        scene.light(actor, found ? under->color : 0, as.camera, found ? as.add : 0);
+    }
+
     // What the camera scenes move: at its own place, or where the running scene has it.
     void cast(const sz::Player& mech) {
         const std::vector<sz::FmaPose> played = battle.fma().actors();
@@ -499,16 +532,13 @@ struct Stage {
             else
                 scene.act(scene.actor_of(i), *part, own);
             if (part == played.end()) continue;
-            // As the scripts set up their objects: the big enemies look for their floor's light and have the camera's
-            // as the player has, a gunship only the first; the lamps reach whoever is without the camera's.
-            static const std::set<std::string> kCameraLit = {"zboss1", "zboss2",  "zboss4",
-                                                             "zshiva", "zjammer", "zslave1"};
-            const bool camera = kCameraLit.count(object.script) != 0;
-            if (!camera) scene.shine(scene.actor_of(i), *part);
-            if (!camera && object.script != "zhyena") continue;
-            uint32_t floor = 0;
-            scene.floor_light({part->place.m[12], part->place.m[13], part->place.m[14]}, floor);
-            scene.light(scene.actor_of(i), floor, camera);
+            // As the scripts set up their objects: the big enemies have their script's light and the camera's, the
+            // lamps reach whoever is without the camera's.
+            const sz::FigureLight as = battle.figure_light(object.script);
+            if (as.camera)
+                light(scene.actor_of(i), as, {part->place.m[12], part->place.m[13], part->place.m[14]});
+            else
+                scene.shine(scene.actor_of(i), *part);
         }
         for (const sz::FmaPose& pose : played) {
             if (pose.target != sz::kFmaPlayer) continue;
@@ -529,6 +559,12 @@ struct Stage {
     std::vector<int> boss_effects;  // the beam, the charge and the ring of Argilus
     std::map<std::string, std::vector<int>> shots;
     sz::ZExplosion explosions;
+    struct Floor {
+        sz::Vec3 at;
+        uint32_t color = 0;
+        bool asked = false, found = false;
+    };
+    std::map<int, Floor> floors;  // by actor: most stand still, and looking for their floor takes a moment
 };
 
 std::string save_path() {
