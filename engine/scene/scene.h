@@ -72,6 +72,9 @@ public:
     void without(int actor, std::vector<std::string> parts) {
         actors_.at(static_cast<size_t>(actor)).hidden = std::move(parts);
     }
+    // What is solid on the actor shows this picture of its textures for good, as police or military; what glows on it
+    // keeps running.
+    void skin(int actor, int frame);
     // pose() as an actor of a camera scene says, `own` for one that names no animation: without the parts it hides,
     // with its textures and its light.
     void act(int actor, const FmaPose& played, const std::string& own, const Overlay& over = {});

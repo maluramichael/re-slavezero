@@ -338,7 +338,11 @@ struct Stage {
         for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun", "w_plasmaburst_gun",
                                 "w_shrieker_gun", "w_stonedog_gun"})
             guns[gun] = scene.spawn(gun);
-        for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
+        for (const sz::Enemy& enemy : battle.enemies()) {
+            // The titan's glows are tiny until the scale keys of its animations blow them up.
+            things.push_back(scene.spawn(enemy.model, enemy.script == "ztitan"));
+            if (enemy.skin >= 0) scene.skin(things.back(), enemy.skin);
+        }
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
         for (const sz::Mover& mover : battle.movers()) things.push_back(scene.spawn(mover.model));
         for (const sz::Mover& mover : battle.movers())
@@ -398,6 +402,8 @@ struct Stage {
         const std::vector<sz::Visual> visuals = battle.visuals();
         for (size_t i = 0; i < visuals.size(); ++i) {
             const sz::Visual& v = visuals[i];
+            if (i < battle.enemies().size() && battle.enemies()[i].script == "ztitan")
+                scene.without(things[i], sz::ZTitan::unseen(v.animation, v.time));
             if (v.shown)
                 scene.pose(things[i], sz::standing(v.position, v.yaw, v.pitch, v.roll), v.animation, v.time, v.loop);
             else

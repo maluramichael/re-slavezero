@@ -5,6 +5,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "assets/level.h"
 #include "assets/menu_data.h"
@@ -43,6 +44,10 @@ public:
     bool shelled() const;
 
     const char* animation() const;
+    // The parts of its model that are not drawn in this animation, `time` ticks into it: the two glows of its gun and
+    // blade, the blade's streak and the fire of its launcher. The script (zTitan.dll 0x10002aa0) hides them at every
+    // new animation and shows the ones that animation uses.
+    static std::vector<std::string> unseen(const std::string& animation, float time);
     float time() const { return time_; }  // ticks into the animation
     bool loops() const { return state_ == State::Stand || state_ == State::Walk || state_ == State::Fall; }
 

@@ -85,6 +85,7 @@ struct Enemy {
     float full = 1;         // the health it starts with
     HealthMeter meter;      // the bar of a boss
     bool shielded = false;  // nothing hurts it: the titan in its shell
+    int skin = -1;          // the picture of its textures the script holds, -1: they run with the clock
     float aim_at = 0;       // where to shoot it over its feet, 0: at its middle
     float armour = 0;       // what hits wear down before the health
     bool there() const { return dead < 0 && !away; }

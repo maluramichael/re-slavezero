@@ -659,6 +659,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.section = "zTitan (Police)";
             mind.titan = ZTitan(instance, dat, model ? model(instance.name) : nullptr);
             enemy.health = mind.titan.health;
+            enemy.skin = word(instance, 0) == 0 ? 0 : 1;  // police or military (zTitan.dll 0x100012b0)
             enemy.meter.on = mind.titan.bar_on;
             enemy.meter.off = mind.titan.bar_off;
             enemy.meter.texture = "i_hud_boss0";

@@ -3,7 +3,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
-#include <vector>
 
 namespace sz {
 namespace {
@@ -67,6 +66,17 @@ const char* ZTitan::animation() const {
         "a_titan_saberslice", "a_titan_takehit",     "a_titan_shellup",        "a_titan_shellup_fire_cluster",
         "a_titan_fall",       "a_titan_land"};
     return kNames[static_cast<int>(state_)];
+}
+
+std::vector<std::string> ZTitan::unseen(const std::string& animation, float time) {
+    const bool blade = animation == "a_titan_saberslice";
+    std::vector<std::string> out;
+    // The recoil shows the two glows too, but without opacity keys they stay as faded as the antic left them.
+    if (!blade && animation != "a_titan_fireweap_antic") out = {"suck", "swell"};
+    // From the note "effect_start" of a_titan_sweepfx, which runs beside the slice.
+    if (!blade || time < 190) out.emplace_back("sweep");
+    if (animation != "a_titan_shellup_fire_cluster") out.emplace_back("a_titan_cluster_fire");
+    return out;
 }
 
 float ZTitan::length() const {

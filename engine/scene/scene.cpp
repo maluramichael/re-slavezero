@@ -610,6 +610,12 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
     walk(*self.model, place, unseen(*self.model), {});
 }
 
+void Scene::skin(int actor, int frame) {
+    const Actor& self = actors_.at(static_cast<size_t>(actor));
+    for (size_t i = self.first; i < self.first + self.count; ++i)
+        if (faces_[i].surface.blend == Blend::Opaque) faces_[i].frame = frame;
+}
+
 void Scene::act(int actor, const FmaPose& played, const std::string& own, const Overlay& over) {
     Actor& self = actors_.at(static_cast<size_t>(actor));
     self.hidden = played.hidden;

@@ -27,6 +27,7 @@
 #include "game/zexplosion.h"
 #include "platform.h"
 #include "platform/system.h"
+#include "platform/window.h"
 #include "re/test.h"
 #include "scene/scene.h"
 
@@ -2813,6 +2814,85 @@ RE_TEST_DATA(battle_commandos_squish) {
         check(!battle.enemies()[commando].there() && squished >= 1, stomp ? "stomped" : "run into");
         check(times(listen(mission, player, {}, 5), "a_ped_squish") == 0, "once");
     }
+}
+
+// zTitan (0x10002aa0, 0x10003ac0): the glows of its gun are hidden but for the antic of the rail shot and the slice of
+// the blade, the blade's streak shows late in the slice, the launcher's fire only as the streaks leave.
+RE_TEST(battle_titan_shows_its_effects) {
+    using Parts = std::vector<std::string>;
+    const Parts all = {"suck", "swell", "sweep", "a_titan_cluster_fire"};
+    for (const char* animation : {"a_titan_idle", "a_titan_walkforward", "a_titan_fireweap_recoil", "a_titan_takehit",
+                                  "a_titan_shellup", "a_titan_death"})
+        check(sz::ZTitan::unseen(animation, 0) == all, animation);
+    check(sz::ZTitan::unseen("a_titan_fireweap_antic", 60) == Parts{"sweep", "a_titan_cluster_fire"}, "the charge");
+    check(sz::ZTitan::unseen("a_titan_saberslice", 100) == Parts{"sweep", "a_titan_cluster_fire"}, "the blade glows");
+    check(sz::ZTitan::unseen("a_titan_saberslice", 200) == Parts{"a_titan_cluster_fire"}, "and streaks");
+    check(sz::ZTitan::unseen("a_titan_shellup_fire_cluster", 0) == Parts{"suck", "swell", "sweep"}, "the launcher");
+}
+
+// The gun glows on the screen while the rail shot charges and no more once it is fired: the two glows are quads of less
+// than half a unit, the scale keys of the antic make them a hundred times that.
+RE_TEST_DATA(battle_titan_gun_glows_as_it_charges) {
+    Mission mission(game_dir, "m01_b");
+    sz::Battle& battle = mission.battle;
+    const sz::Enemy& titan = mission.enemy("h_miniboss_titan");
+    const size_t index = static_cast<size_t>(&titan - battle.enemies().data());
+    check(titan.skin == 0, "a police titan keeps its first picture");
+    const int actor = mission.scene.spawn(titan.model, true);
+    mission.scene.skin(actor, titan.skin);
+    sz::Window window(L"test", 640, 480);
+    const auto renderer = sz::make_renderer(window.handle(), sz::RendererKind::Gdi);
+    mission.scene.upload(*renderer);
+    sz::Player away = at_start(mission);
+    mission.skip_opening(away);
+    battle.send(titan.waits);
+    sz::Keys fire;
+    fire.fire = true;
+    for (int step = 0; step < 900 && (titan.coming || titan.waits || battle.fma().running()); ++step)
+        battle.step(mission.world, away, battle.fma().running() && step % 2 ? fire : sz::Keys{});
+    const float yaw = titan.yaw * 0.0174532925f;
+    sz::Player player(
+        {titan.position.x + 200 * std::cos(yaw), titan.position.y + 200 * std::sin(yaw), titan.position.z}, 0);
+    // How many pixels change when the two glows are taken off the titan as it stands now.
+    const auto glowing = [&](const sz::Visual& v) {
+        const float turn = v.yaw * 0.0174532925f + 0.6f;
+        const sz::Vec3 eye = {v.position.x + 120 * std::cos(turn), v.position.y + 120 * std::sin(turn),
+                              v.position.z + 55};
+        const sz::Camera camera = sz::camera_at(eye, v.yaw + 0.6f * 57.29578f + 180, -5);
+        const auto picture = [&](std::vector<std::string> gone) {
+            mission.scene.without(actor, std::move(gone));
+            mission.scene.pose(actor, sz::standing(v.position, v.yaw), v.animation, v.time, v.loop);
+            sz::Image image;
+            if (renderer->begin_frame(0)) {
+                mission.scene.draw(*renderer, camera, renderer->width(), renderer->height(), 0);
+                renderer->end_frame(&image);
+            }
+            return image.pixels;
+        };
+        const std::vector<uint32_t> as_it_is = picture(sz::ZTitan::unseen(v.animation, v.time));
+        const std::vector<uint32_t> bare = picture({"suck", "swell", "sweep", "a_titan_cluster_fire"});
+        size_t changed = 0;
+        for (size_t i = 0; i < as_it_is.size() && i < bare.size(); ++i) changed += as_it_is[i] != bare[i];
+        return changed;
+    };
+    bool charged = false;
+    for (int step = 0; step < 900; ++step) {
+        sz::Arms arms = battle.arms();
+        arms.health = 1000;
+        battle.carry(arms);
+        battle.step(mission.world, player, {});
+        const sz::Visual v = battle.visuals()[index];
+        if (!charged && v.animation == "a_titan_fireweap_antic" && v.time >= 112) {
+            charged = true;
+            const size_t pixels = glowing(v);
+            check(pixels > 500, "the gun glows: " + std::to_string(pixels) + " pixels");
+        }
+        if (charged && v.animation == "a_titan_fireweap_recoil") {
+            const size_t pixels = glowing(v);
+            return check(pixels == 0, "and is dark after the shot: " + std::to_string(pixels) + " pixels");
+        }
+    }
+    check(false, "no shot seen");
 }
 
 // zTitan: one that waits in the air drops when its number comes and lands with a thud.
