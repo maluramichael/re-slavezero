@@ -41,9 +41,7 @@ struct FmaPose {
     std::vector<std::string> hidden;
     int frame = -1;
     float ambient = -1;
-    // What zPlayer does for them: the guns it was given, last one in hand, whether it holds a trigger, and the point it
-    // shoots at instead of straight ahead.
-    std::vector<std::string> guns;
+    // What zPlayer does for them: whether it holds a trigger, and the point it shoots at instead of straight ahead.
     bool fires = false, rockets = false, aims = false;
     Vec3 aim;
 };
@@ -66,6 +64,8 @@ public:
     // Seconds the running scene has scrolled its text, the prologue of the intro (prologue.txt); below 0: it has none.
     float prologue() const;
     std::vector<FmaPose> actors() const;
+    // The events for the player since the last call, in their order, also those of a skipped scene's short version.
+    std::vector<std::string> take_orders() { return std::exchange(orders_, {}); }
     // Of the last step(): the shake the director asks for (0 ticks: none) and the explosions the actors set off.
     float shake() const { return shake_; }
     float shake_ticks() const { return shake_ticks_; }
@@ -81,6 +81,7 @@ private:
         std::string target, name;  // name: its own, "aim_at_<name>" of another actor means it
         const Model* model = nullptr;
         Matrix place;
+        const Track* cut = nullptr;  // as of a director
     };
     struct Director {
         uint32_t scene = 0, starts = 0;
@@ -94,6 +95,7 @@ private:
     std::vector<Director> directors_;
     std::vector<Part> cameras_, actors_;
     std::vector<std::pair<std::string, Vec3>> blasts_;
+    std::vector<std::string> orders_;
     int running_ = -1;  // in directors_
     uint32_t camera_ = 0;
     float time_ = 0, shake_ = 0, shake_ticks_ = 0;

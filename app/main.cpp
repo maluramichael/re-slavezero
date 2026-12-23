@@ -352,7 +352,7 @@ struct Stage {
         scene.hold(player, "a_slave0_live_point_back_dock", gun(battle.arms().stowed()));
         scene.hold(player, "a_slave0_live_point_weap_master", gun(battle.arms().gun()),
                    battle.muzzle() < 0 ? "" : "fire", std::max(battle.muzzle(), 0.0f));
-        if (battle.arms().shoulder) scene.hold(player, "a_slave0_live_point_rocket", guns.at(battle.arms().launcher()));
+        scene.hold(player, "a_slave0_live_point_rocket", gun(battle.arms().shoulder ? battle.arms().launcher() : ""));
         scene.hold(player, "a_slave0_live_point_jets_master", jets, mech.jets(), mech.jets_time(), mech.jets_loop());
         scene.pose(player, mech.place(at, share), mech.animation(), mech.animation_time(), mech.animation_loops(),
                    mech.fade(), mech.overlay(share));

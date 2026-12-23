@@ -336,7 +336,8 @@ RE_TEST(battle_camera_scene_arms_its_actor) {
                                    {8, "rocket_fire_on"},
                                    {12, "aim_off"},
                                    {12, "rocket_fire_off"}};
-    std::vector<sz::Instance> placed = {object("director", sz::kFmaDirector, ""), object("actor", sz::kFmaActor, "it"),
+    std::vector<sz::Instance> placed = {object("director", sz::kFmaDirector, ""),
+                                        object("actor", sz::kFmaActor, sz::kFmaPlayer),
                                         object("mark", sz::kFmaActor, "mark_ref")};
     placed[2].matrix.m[12] = 100;
     placed[2].matrix.m[14] = 40;
@@ -346,7 +347,9 @@ RE_TEST(battle_camera_scene_arms_its_actor) {
     std::vector<uint32_t> sent;
     fma.step(sent);  // 4 ticks
     sz::FmaPose pose = fma.actors().at(0);
-    check(pose.guns == std::vector<std::string>{"w_ironroar_gun"}, "it was given a gun");
+    const std::vector<std::string> orders = fma.take_orders();
+    check(orders.size() == 2 && orders[0] == "give_weapon_W_IronRoar_gun", "it was given a gun");
+    check(fma.take_orders().empty(), "once");
     check(pose.animation == "roar" && pose.time == 304, "the animation starts 300 ticks in");
     check(pose.fires && !pose.rockets && pose.aims && pose.aim.x == 100 && pose.aim.z == 40, "it fires at the mark");
 
@@ -365,9 +368,18 @@ RE_TEST(battle_camera_scene_arms_its_actor) {
     fma.step(sent);
     pose = fma.actors().at(0);
     check(!pose.fires && !pose.rockets && !pose.aims, "and nothing more");
+
+    actor.tracks["skip_fma_anim"].events = {{16, "restore_weapons"}};
+    sz::ZFma cut(placed, [&](const std::string& name) {
+        return name == "director" ? &director : name == "actor" ? &actor : &mark;
+    });
+    cut.step(sent);
+    cut.take_orders();
+    cut.skip(sent);
+    check(cut.take_orders() == std::vector<std::string>{"restore_weapons"}, "skipped, the short version's events");
 }
 
-// The intro gives the mech the Iron Roar and has it fire at a mark; after the scene it has its own gun again.
+// The intro gives the mech the Iron Roar and has it fire at a mark; as nothing takes it back, it keeps it.
 RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
     Mission mission(game_dir, "m00_intro");
     sz::Player player = at_start(mission);
@@ -376,7 +388,6 @@ RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
             if (pose.target == sz::kFmaPlayer) return pose;
         return sz::FmaPose();
     };
-    const std::string own = mission.battle.arms().gun();
     size_t most = 0;
     bool towards = true;
     sz::Vec3 aim;
@@ -400,8 +411,129 @@ RE_TEST_DATA(battle_intro_fires_the_iron_roar) {
     for (int i = 0; i < 4 && mission.battle.fma().running(); ++i) {
         mission.battle.step(mission.world, player, i % 2 ? sz::Keys() : skip);
     }
-    check(!mission.battle.fma().running() && mission.battle.arms().gun() == own && mission.battle.shots().empty(),
-          "after the scene it has its own gun again");
+    check(!mission.battle.fma().running() && std::string(mission.battle.arms().gun()) == "w_ironroar_gun" &&
+              mission.battle.shots().empty(),
+          "after the scene it still has it, and no shot is left");
+}
+
+// What the player brings into the scenes below: the plasma gun in the hand, the Avenger on the back, the StoneDog.
+sz::Arms brought(const Mission& mission) {
+    sz::Arms arms = mission.battle.arms();
+    arms.health = 60;
+    arms.ammo[sz::kSlug] = 37;
+    arms.ammo[sz::kEnergy] = 5;
+    arms.ammo[sz::kMissile] = 3;
+    arms.plasma = arms.energy_in_hand = arms.stone_dog = true;
+    return arms;
+}
+
+// Hand, back, shoulder and ammunition in one line.
+std::string held(const sz::Arms& arms) {
+    std::string out = std::string(arms.gun()) + "|" + arms.stowed() + "|" + (arms.shoulder ? arms.launcher() : "");
+    for (const int ammo : arms.ammo) out += " " + std::to_string(ammo);
+    return out;
+}
+const char kBrought[] = "w_plasma200_gun|w_avenger_gun|w_stonedog_gun 37 5 3";
+
+// A camera scene, played up to a tick of it, four a step.
+struct Watched {
+    Watched(const std::string& game_dir, const std::string& level, uint32_t number)
+        : mission(game_dir, level), player(at_start(mission)) {
+        if (number)
+            mission.skip_opening(player);
+        else
+            ticks = 4, step({});  // m07_a has ammunition at the start, taken in this step
+        mission.battle.carry(brought(mission));
+        if (number) {
+            mission.battle.send(number);
+            while (!mission.battle.fma().running() && waited++ < 10) step({});
+        }
+    }
+    void step(const sz::Keys& keys) {
+        player.step(mission.world, {});
+        mission.battle.step(mission.world, player, keys);
+        for (const sz::Shot& shot : mission.battle.shots()) {
+            if (shot.age > 1) continue;  // 1: fired in this step
+            ++(shot.model == "w_ironroar_bullet" ? slugs : shot.model == "w_shrieker_bullet" ? rockets : others);
+        }
+    }
+    std::string at(int tick) {
+        for (; ticks < tick; ticks += 4) step({});
+        return held(mission.battle.arms());
+    }
+    std::string end() {
+        for (int i = 0; i < 2000 && mission.battle.fma().running(); ++i) step({});
+        check(!mission.battle.fma().running(), "the scene ends");
+        return held(mission.battle.arms());
+    }
+    std::string skip() {
+        sz::Keys fire;
+        fire.fire = true;
+        step(fire);
+        check(!mission.battle.fma().running(), "the scene is cut short");
+        return held(mission.battle.arms());
+    }
+
+    Mission mission;
+    sz::Player player;
+    int ticks = 0, waited = 0, slugs = 0, rockets = 0, others = 0;
+};
+
+void same_arms(const std::string& is, const std::string& want, const std::string& when) {
+    check(is == want, when + ": " + is);
+}
+
+// m02_a starts with the fall into the city: without weapons, then with the Iron Roar and the Shrieker, which fire
+// without ammunition. Afterwards, or skipped, the player has what they came with.
+RE_TEST_DATA(battle_scene_arms_of_m02_a) {
+    Watched scene(game_dir, "m02_a", 0);
+    same_arms(scene.at(8), kBrought, "before");
+    same_arms(scene.at(60), "|| 0 0 0", "taken away");
+    same_arms(scene.at(120), "w_ironroar_gun|| 0 0 0", "the Iron Roar");
+    same_arms(scene.at(1000), "w_ironroar_gun||w_shrieker_gun 0 0 0", "and the Shrieker");
+    check(scene.slugs == 0 && scene.rockets == 0, "no shot yet");
+    scene.at(1160);
+    check(scene.slugs > 0 && scene.rockets == 0, "the Iron Roar fires " + std::to_string(scene.slugs));
+    scene.at(1400);
+    check(scene.rockets > 0 && scene.others == 0, "then rockets " + std::to_string(scene.rockets));
+    same_arms(scene.end(), kBrought, "after");
+    check(scene.mission.battle.arms().health == 60, "and the health");
+
+    Watched cut(game_dir, "m02_a", 0);
+    same_arms(cut.at(400), "w_ironroar_gun||w_shrieker_gun 0 0 0", "in the middle");
+    same_arms(cut.skip(), kBrought, "skipped");
+}
+
+// m07_a: the Iron Roar goes on the back at once and comes into the hand for the shots.
+RE_TEST_DATA(battle_scene_arms_of_m07_a) {
+    Watched scene(game_dir, "M07_A", 0);
+    same_arms(scene.at(8), kBrought, "before");
+    same_arms(scene.at(28), "w_ironroar_gun|| 0 0 0", "the Iron Roar instead");
+    check(scene.player.swapping(), "on its way to the back");
+    same_arms(scene.at(300), "|w_ironroar_gun| 0 0 0", "on the back, the hand empty");
+    check(!scene.player.swapping(), "there");
+    same_arms(scene.at(3040), "|w_ironroar_gun| 0 0 0", "still");
+    same_arms(scene.at(3196), "w_ironroar_gun|| 0 0 0", "in the hand");
+    check(scene.slugs == 0, "no shot yet");
+    scene.at(3420);
+    check(scene.slugs > 0 && scene.others == 0, "it fires " + std::to_string(scene.slugs));
+    same_arms(scene.end(), kBrought, "after");
+
+    Watched cut(game_dir, "M07_A", 0);
+    cut.at(300);
+    same_arms(cut.skip(), kBrought, "skipped");
+}
+
+// m08_a: only a change of guns, and the player takes it along into the next section.
+RE_TEST_DATA(battle_scene_arms_of_m08_a) {
+    const std::string changed = "w_avenger_gun|w_plasma200_gun|w_stonedog_gun 37 5 3";
+    Watched scene(game_dir, "M08_A", 1190);
+    check(scene.mission.battle.fma().running(), "the scene runs");
+    same_arms(scene.at(590), kBrought, "before");
+    same_arms(scene.at(640), kBrought, "on its way to the back");
+    check(scene.player.swapping() && scene.player.overlay().swap_weight > 0, "to be seen");
+    same_arms(scene.at(740), changed, "the other gun");
+    same_arms(scene.end(), changed, "after");
 }
 
 // The events of the Titan's scene (number 6010 of m01_b) on the objects its actors move: a part taken away is not
