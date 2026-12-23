@@ -14,6 +14,7 @@ public:
     void receive(uint32_t number);
     void step(float ticks);
     bool blocks() const { return !open_ || time_ < length(); }
+    bool moving() const { return time_ < length(); }
     // What to draw: the place of the model and how far into which animation.
     Matrix place() const;
     const char* animation() const { return open_ ? "door_open" : "door_close"; }

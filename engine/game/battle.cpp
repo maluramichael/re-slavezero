@@ -40,7 +40,14 @@ constexpr int kSquad = 5;
 constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
 constexpr const char* kNextPath = "path_next_";
 // Numbers of the lasting noises; an enemy's engine is kEngineLoop and its index.
-constexpr int kGunLoop = 1, kStrafeLoop = 2, kEngineLoop = 100;
+// Each thing that has many gets its number plus its index; 3 is the rain's.
+constexpr int kGunLoop = 1, kStrafeLoop = 2, kWarnLoop = 4, kLockLoop = 5, kEngineLoop = 1000, kDoorLoop = 2000,
+              kHumLoop = 3000, kIdleLoop = 4000, kShotLoop = 10000;
+// Noise::channel: a new sound on it cuts off the last one.
+constexpr int kLeftFoot = 1, kRightFoot = 2, kHit = 3, kWhiff = 4, kShotChannel = 5;
+constexpr int kLockSteps = 15;    // zHud: 60 ticks on one target until the reticule locks
+constexpr float kLowArmour = 20;  // and it warns from here down
+constexpr float kHornReach = 60;  // zTraffic
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -213,7 +220,8 @@ constexpr size_t kMostMarks = 64;   // assumed
 constexpr float kPlayedEyes = 40;   // above the feet, from where a camera scene has the mech aim
 constexpr float kPlayedSpread = 6;  // how far a shot of a camera scene goes past its target, each way
 constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
-constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43;  // words of its values
+constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43,
+                 kDestructibleHum = 4;  // words of its values
 
 // The place of the part a weapon's script calls "emitter", in the weapon's own space, and in `end` how far the weapon
 // reaches along -z, where the barrel of a held gun lies. The flashes reach further than the barrel and do not count.
@@ -260,6 +268,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                const std::function<const Model*(const std::string&)>& model,
                const std::function<float(const std::string&)>& seconds) {
     dat_ = dat;
+    find_model_ = model;
     if (model) messages_ = Messages(placed, model, seconds);
     if (model) mech_ = model("a_slave0_live");
     if (model) {
@@ -320,6 +329,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         const Instance& instance = moving[i];
         if (instance.script == "zdoor") {
             doors_.push_back({i, ZDoor(instance, model ? model(instance.name) : nullptr), {}, -1});
+            doors_.back().aperture = word(instance, 4) == 1;
             continue;
         }
         if (instance.script == "zdestructible" || instance.script == "zbuilding" || instance.script == "zanimplayer") {
@@ -338,6 +348,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.blast_step = blast.step;
                 prop.at = {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
                 prop.sound = ZBuilding::text(instance, kDestructibleSound);
+                prop.hum = ZBuilding::text(instance, kDestructibleHum);
                 // The carcass of a dead piranha (mode 1) only lies down.
                 if (word(instance, kDestructibleMode) != 1)
                     prop.explosion = ZBuilding::text(instance, kDestructibleBlast);
@@ -374,6 +385,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             Mover mover;
             mover.model = instance.name;
             mover.walker = instance.script == "zwalker";
+            mover.horn = chance(0, 1);
             if (!mover.walker) {
                 const Box size = box(instance.name);
                 mover.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 14.0f);
@@ -716,7 +728,7 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     if (enemy.tumbles()) {
         enemy.away = true;
         explode("e_explosion_aircar", enemy.middle(), -1e9f);
-        noise(named(mind.section, "Explosion Sound"), enemy.middle());
+        blast_noise(random_explosion(mind.section), "e_explosion_aircar", enemy.middle());
     }
     if (!enemy.there() || (boss && mind.titan.shelled())) return;
     enemy.awake = true;
@@ -724,10 +736,11 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     if (enemy.health > 0) {
         if (boss && !enemy.coming) mind.titan.hit(true);
         const std::string hit = named(mind.section, "Hit Sound");
-        noise(hit.empty() ? named(mind.section, "Hit1 Sound") : hit, enemy.middle());
+        noise({hit.empty() ? named(mind.section, "Hit1 Sound") : hit, enemy.middle(), false, 0,
+               pitched(mind.section, "Hit Pitch Min", "Hit Pitch Max")});
         return;
     }
-    for (const char* key : {"Death Sound", "Explosion Sound", "Bomb Explosion Sound"}) {
+    for (const char* key : {"Death Sound", "Explosion Sound"}) {
         const std::string last = named(mind.section, key);
         if (last.empty()) continue;
         noise(last, enemy.middle());
@@ -756,16 +769,52 @@ void Battle::damage(size_t index, float amount, const Player& player) {
 
 // What a script shows when its enemy dies; zSentinel1 shows nothing.
 void Battle::blow_up(const Enemy& enemy) {
-    if (enemy.script == "zpiranha" || enemy.script == "ztitan")
-        explode("e_explosion_core", enemy.middle(), enemy.position.z);
-    else if (enemy.script == "ztank" || enemy.script == "zapc")
-        explode("e_explosion_corew", enemy.middle(), enemy.position.z);
-    else if (enemy.script == "zfirefly" || enemy.script == "zhyena")
-        explode("e_explosion_aircar", enemy.middle(), -1e9f);
-    else if (enemy.script == "zcommando")
-        explode("a_commando_blood", enemy.middle(), enemy.position.z);
+    const char* blast = nullptr;
+    float floor = enemy.position.z;
+    if (enemy.script == "zpiranha" || enemy.script == "ztitan") {
+        blast = "e_explosion_core";
+    } else if (enemy.script == "ztank" || enemy.script == "zapc") {
+        blast = "e_explosion_corew";
+    } else if (enemy.script == "zfirefly" || enemy.script == "zhyena") {
+        blast = "e_explosion_aircar";
+        floor = -1e9f;
+    } else if (enemy.script == "zcommando") {
+        blast = "a_commando_blood";
+    }
+    if (blast) {
+        explode(blast, enemy.middle(), floor);
+        const size_t index = static_cast<size_t>(&enemy - enemies_.data());
+        blast_noise(random_explosion(minds_[index].section), blast, enemy.middle());
+    }
     if (enemy.script == "zapc")
         explode("e_slavestomp_wave", {enemy.position.x, enemy.position.y, enemy.position.z + 0.5f}, -1e9f, {0, 0, 1});
+}
+
+// The event "punch" of the animation: the sound and the sparks of a punch that counted.
+// ponytail: its damage is done at the press, not here as in the original; moving it shifts every fight.
+void Battle::punch_lands(const Player& player) {
+    if (punching_ < 0) return;
+    const Enemy& enemy = enemies_[static_cast<size_t>(punching_)];
+    punching_ = -1;
+    const float radians = player.yaw() * kRadians;
+    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0};
+    noise({named("zPlayer", "Punch " + std::to_string(chance(1, 4)) + " Hit"), player.position(), true, 0,
+           pitched("zPlayer", "PunchPitchMin", "PunchPitchMax"), kHit});
+    explode("w_slave_punchsparks", plus(enemy.middle(), ahead, -enemy.radius), -1e9f, {-ahead.x, -ahead.y, 0});
+}
+
+// The event "stomp": one of the fist's hit sounds and nothing else, zPlayer (0x10009170) places its landing sound
+// there without playing it.
+void Battle::stomp_lands(const Player& player) {
+    if (!stomping_) return;
+    stomping_ = false;
+    const Vec3 feet = player.position();
+    noise({named("zPlayer", "Punch " + std::to_string(chance(1, 4)) + " Hit"), feet, true, 0, 0, kHit});
+    explode("e_slavestomp_wave", {feet.x, feet.y, feet.z + 0.5f}, -1e9f, {0, 0, 1});
+    for (size_t i = 0; i < enemies_.size(); ++i)
+        if (flat(enemies_[i].position, feet) < stomp_radius_ + enemies_[i].radius &&
+            std::fabs(enemies_[i].position.z - feet.z) < kEnemyStepUp)
+            damage(i, stomp_damage_, player);
 }
 
 // The player's weapons, melee and stomp.
@@ -791,12 +840,8 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     if (keys.stomp && stomp_wait_ == 0 && player.state() != Player::State::Air) {
         player.act("slave0_stomp", 120);
         stomp_wait_ = 45;
-        noise(named("zPlayer", "LandSound"), feet, true);  // the script has no sound of its own for it (assumed)
-        explode("e_slavestomp_wave", {feet.x, feet.y, feet.z + 0.5f}, -1e9f, {0, 0, 1});
-        for (size_t i = 0; i < enemies_.size(); ++i)
-            if (flat(enemies_[i].position, feet) < stomp_radius_ + enemies_[i].radius &&
-                std::fabs(enemies_[i].position.z - feet.z) < kEnemyStepUp)
-                damage(i, stomp_damage_, player);
+        stomping_ = true;
+        if (!mech_) stomp_lands(player);  // without the animations there is no event to wait for
     }
     if (keys.fire && hand_wait_ == 0 && ready) {
         // Something right in front: the fist, without ammunition.
@@ -809,11 +854,13 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
                 continue;
             static const char* const kPunches[] = {"slave0_hand_to_hand_1", "slave0_hand_to_hand_2",
                                                    "slave0_hand_to_hand_3", "slave0_hand_to_hand_4"};
-            player.act(kPunches[punches_++ % 4], 68);
+            player.act(kPunches[chance(0, 3)], 68);
             hand_wait_ = 17;
             punched_ = 17;
-            noise("w_slave0_punch_hit", feet, true);
-            explode("w_slave_punchsparks", plus(enemy.middle(), ahead, -enemy.radius), -1e9f, {-ahead.x, -ahead.y, 0});
+            noise({named("zPlayer", "Punch 1 Whiff"), feet, true, 0,
+                   pitched("zPlayer", "PunchPitchMin", "PunchPitchMax"), kWhiff});
+            punching_ = static_cast<int>(i);
+            if (!mech_) punch_lands(player);
             damage(i, punch_damage_, player);
             break;
         }
@@ -863,13 +910,13 @@ const char* Battle::gun_pose() const {
     return two_handed() ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle";
 }
 
-// The slug guns sound as long as they fire, the others once a shot.
+// The Iron Roar sounds as long as it fires, the others once a shot.
 void Battle::hum(bool firing, const Vec3& at) {
-    firing = firing && !arms_.energy_in_hand;
+    firing = firing && !arms_.energy_in_hand && arms_.iron_roar;
     if (firing)
-        noise(named(in_hand(), "FireSoundLoop"), at, true, kGunLoop);
+        noise(named("zIronRoar", "FireSoundLoop"), at, true, kGunLoop);
     else if (firing_)
-        noise(named(in_hand(), "FireSoundOutro"), at, true);
+        noise(named("zIronRoar", "FireSoundOutro"), at, true);
     firing_ = firing;
 }
 
@@ -881,7 +928,13 @@ void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
         player.shoot("slave0_fireweap_type2_fire_s");
     else
         player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2");
-    if (arms_.energy_in_hand) noise(named("zPlasma200", "FireSound"), hand, true);
+    if (arms_.energy_in_hand) {
+        noise({named("zPlasma200", "FireSound"), hand, true, 0,
+               pitched("zPlasma200", "FireSoundPitchMin", "FireSoundPitchMax")});
+    } else if (!arms_.iron_roar) {
+        // What the Avenger's table calls a loop is one burst a shot, cut off by the next (zAvenger).
+        noise({named("zAvenger", "FireSoundLoop"), hand, true, 0, 0, kShotChannel});
+    }
     shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
           : arms_.iron_roar    ? "w_ironroar_bullet"
                                : "w_avenger_bullet01",
@@ -891,7 +944,8 @@ void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
 }
 
 void Battle::fire_rocket(const Vec3& shoulder, const Vec3& to) {
-    noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "FireSound"), shoulder, true);
+    const char* section = arms_.stone_dog ? "zStoneDog" : "zShrieker";
+    noise({named(section, "FireSound"), shoulder, true, 0, pitched(section, "FireSoundPitchMin", "FireSoundPitchMax")});
     const Gun& launcher = arms_.stone_dog ? stone_dog_ : shrieker_;
     shoot(arms_.stone_dog ? "w_stonedog_bullet" : "w_shrieker_bullet", shoulder, to, launcher, true);
     rocket_wait_ = steps_in(launcher.delay);
@@ -1179,7 +1233,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
             if (over) enemy.position.z = std::max(enemy.position.z, below);
             enemy.away = true;
             explode("e_explosion_aircar", enemy.position, over ? below : -1e9f);
-            noise(named(mind.section, "Explosion Sound"), enemy.position);
+            blast_noise(random_explosion(mind.section), "e_explosion_aircar", enemy.position);
         }
         return;
     }
@@ -1268,7 +1322,8 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         shoot(mind.shot, eye, target, mind.gun, false);
     }
     const std::string bang = named(mind.section, "Fire Sound");
-    noise(bang.empty() ? named(mind.section, "Fire Sound Outro") : bang, eye);
+    noise({bang.empty() ? named(mind.section, "Fire Sound Outro") : bang, eye, false, 0,
+           pitched(mind.section, "Fire Pitch Min", "Fire Pitch Max")});
     if (mind.burst > 1) {
         --mind.burst;
         mind.wait = static_cast<int>(between(mind.burst_delay_min, mind.burst_delay_max) * kStepsPerSecond);
@@ -1356,13 +1411,26 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
 // A walker goes to pieces; a car blows up, falls over and stays as its wreck.
 void Battle::destroy(Mover& mover) {
     mover.dead = 0;
-    if (mover.walker) {
-        explode("e_explosion_core", mover.middle(), mover.position.z);
-        return noise("e_explosion_small_02", mover.position);
-    }
-    noise("v_car_crash", mover.position);
-    noise("e_explosion_generic_01", mover.position);
-    explode(kCarBlast, mover.position, mover.position.z + mover.lift - mover.height / 2);
+    const char* blast = mover.walker ? "e_explosion_core" : kCarBlast;
+    blast_noise(random_explosion(mover.walker ? "zWalker" : "zTraffic"), blast, mover.position);
+    if (mover.walker)
+        explode(blast, mover.middle(), mover.position.z);
+    else
+        explode(blast, mover.position, mover.position.z + mover.lift - mover.height / 2);
+}
+
+// zTraffic: a car hoots once when an enemy, or the player ahead of it, comes close.
+void Battle::honk(Mover& mover, const Player& player) {
+    const auto close_by = [&](const Vec3& at) { return length(minus(at, mover.position)) < kHornReach; };
+    const Vec3 to = minus(player.position(), mover.position);
+    const float radians = mover.yaw * kRadians;
+    bool in_way = !dead() && close_by(player.position()) &&
+                  to.x * std::cos(radians) + to.y * std::sin(radians) > length(to) * 0.707f;
+    for (const Enemy& enemy : enemies_)
+        in_way |= enemy.there() && close_by(enemy.position) &&
+                  (enemy.script == "zsentinel1" || enemy.script == "ztank" || enemy.script == "zpiranha");
+    if (in_way && !mover.honked) noise(named("zTraffic", mover.horn ? "Horn Sound2" : "Horn Sound1"), mover.position);
+    mover.honked = in_way;
 }
 
 std::string Mover::wreck() const {
@@ -1398,6 +1466,7 @@ void Battle::drive(const World& world, const Player& player, size_t index) {
     const Vec3 step = minus(mover.position, before);
     // The jump back to the start of a round is no heading.
     if (flat(mover.position, before) > 0.05f && length(step) < 50) mover.yaw = std::atan2(step.y, step.x) / kRadians;
+    if (!mover.walker) honk(mover, player);
 }
 
 void Battle::fly_shots(const World& world, const Player& player, bool played) {
@@ -1473,8 +1542,11 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             noise(named("zPlasmaBullet", "ExplosionSound"), end);
         else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0)
             noise(named("zTitanCluster", "ExplosionSound"), end);
-        else if (hit < 0)
-            noise(named("zBullet", "Riccochet" + std::to_string(shot.age % 3 + 1) + "Sound"), end);
+        else if (hit < 0) {
+            const std::string one = "Riccochet" + std::to_string(chance(1, 3));
+            noise({named("zBullet", one + "Sound"), end, false, 0,
+                   pitched("zBullet", one + "PitchMin", one + "PitchMax")});
+        }
         if (sinks) {
             explode(impact->water, plus(end, face, 1), end.z - 1, face);
             shot.gone = true;
@@ -1558,7 +1630,8 @@ float Battle::muzzle() const {
 // As the script zBuilding, apart from its walls: it explodes, shakes the camera, may throw a girder out and hurts who
 // stands close.
 void Battle::fall(World& world, Player& player, Prop& prop) {
-    noise(prop.sound, prop.middle());
+    noise(prop.sound, prop.middle());  // zBuilding plays its own, then every explosion again
+    blast_noise(prop.sound, prop.explosion, prop.middle());
     explode(prop.explosion, prop.at, prop.low.z);
     const Vec3 to = minus(player.position(), prop.at);
     const float far = to.x * to.x + to.y * to.y + to.z * to.z, range = kShakeRange * kShakeRange;
@@ -1594,6 +1667,25 @@ void Battle::hurt_around(const Prop& prop, const Player& player) {
             other.health -= prop.blast_damage;
 }
 
+// As zDoor: an iris sounds once a move; a jaw gate has an intro, a loop as long as it moves and an outro.
+void Battle::door_noises(Door& door, size_t index) {
+    const bool opening = std::strcmp(door.door.animation(), "door_open") == 0;
+    const bool moving = door.door.moving();
+    const Vec3 at = door.walls.empty() ? Vec3{} : door.walls.front();
+    const std::string way = opening ? "Open" : "Close";
+    if (door.aperture) {
+        if (moving && (!door.moved || opening != door.opening)) noise(named("zDoor", "Aperture" + way + "Sound"), at);
+    } else if (moving) {
+        noise({named("zDoor", "Jaw" + way + "LoopSound"), at, false,
+               kDoorLoop + 2 * static_cast<int>(index) + (opening ? 1 : 0), 0, 0,
+               named("zDoor", "Jaw" + way + "IntroSound")});
+    } else if (door.moved) {
+        noise(named("zDoor", "Jaw" + way + "OutroSound"), at);
+    }
+    door.moved = moving;
+    door.opening = opening;
+}
+
 void Battle::shift(World& world, Player& player) {
     for (Prop& prop : props_) {
         if (prop.gone && ++prop.fallen == prop.blast_step) hurt_around(prop, player);
@@ -1607,7 +1699,9 @@ void Battle::shift(World& world, Player& player) {
         if (prop.building) {
             fall(world, player, prop);
         } else if (prop.shootable) {
-            noise(prop.sound, prop.middle());
+            // zDestructible hands its sound to its explosions and plays it itself only for a generator.
+            if (prop.sound == "e_explosion_generator") noise(prop.sound, prop.middle());
+            blast_noise(prop.sound, prop.explosion, prop.middle());
             explode(prop.explosion, prop.at, prop.low.z);
         }
         if (prop.sends) messages_.send(prop.sends);
@@ -1620,12 +1714,10 @@ void Battle::shift(World& world, Player& player) {
             world.floor(girder.position.x, girder.position.y, girder.position.z, 4, below))
             girder.position.z = std::max(below, girder.position.z - 4);
     }
-    for (Door& door : doors_) {
+    for (size_t i = 0; i < doors_.size(); ++i) {
+        Door& door = doors_[i];
         door.door.step(4);
-        const bool opening = std::strcmp(door.door.animation(), "door_open") == 0;
-        if (opening != door.opening && !door.walls.empty())
-            noise(named("zDoor", opening ? "JawOpenIntroSound" : "JawCloseIntroSound"), door.walls.front());
-        door.opening = opening;
+        door_noises(door, i);
         if (door.door.blocks() == (door.part >= 0)) continue;
         if (door.part >= 0) {
             world.remove(door.part);
@@ -1722,30 +1814,116 @@ std::string Battle::named(const char* section, const std::string& key) const {
 }
 
 void Battle::noise(std::string name, const Vec3& at, bool own, int loop) {
-    if (!name.empty()) noises_.push_back({std::move(name), at, own, loop});
+    noise({std::move(name), at, own, loop});
 }
 
-// The steps of the mech, where the events of its animation say so.
-void Battle::step_noises(const Vec3& feet, const std::string& animation, float time, bool loops) {
+void Battle::noise(Noise heard) {
+    if (!heard.name.empty()) noises_.push_back(std::move(heard));
+}
+
+int Battle::chance(int low, int high) {
+    chance_ = chance_ * 1664525u + 1013904223u;
+    return low + static_cast<int>((chance_ >> 16) % static_cast<uint32_t>(high - low + 1));
+}
+
+int Battle::pitched(const char* section, const std::string& low, const std::string& high) {
+    const int from = std::atoi(named(section, low).c_str()), to = std::atoi(named(section, high).c_str());
+    return to > from ? chance(from, to) : from;
+}
+
+// GetRandomExplosionName of the original's scripts.
+std::string Battle::random_explosion(const char* section) {
+    std::string type = named(section, "Explosion Type");
+    if (type.empty()) type = named(section, "Explosion Sound Type");
+    if (type.empty()) return {};
+    const int sort = std::atoi(type.c_str());
+    const std::string name = sort == 1   ? "e_explosion_glass_0"
+                             : sort == 2 ? "e_explosion_big_0"
+                                         : "e_explosion_small_0";
+    return name + std::to_string(chance(1, sort == 1 ? 3 : 5));
+}
+
+void Battle::blast_noise(const std::string& sound, const std::string& blast, const Vec3& at) {
+    if (sound.empty() || blast.empty()) return;
+    for (const float ticks : find_model_ ? explosion_times(blast, find_model_) : std::vector<float>{0}) {
+        const Noise one{sound, at, false, 0, pitched("zExplosion", "ExplosionSoundPitchMin", "ExplosionSoundPitchMax")};
+        const int steps = static_cast<int>(ticks) / 4;
+        if (steps == 0)
+            noise(one);
+        else
+            later_.emplace_back(steps, one);
+    }
+}
+
+// The reticule clicks when it takes or loses an enemy, tracks the one it has and locks on it after a while (zPlayer,
+// wHud).
+void Battle::visor(const World& world, const Player& player) {
+    const int enemy = aim(world, player).enemy;
+    if ((enemy >= 0) != (aimed_ >= 0)) noise(named("zPlayer", "ReticuleChangeSound"), {}, true);
+    if (enemy >= 0 && enemy != aimed_) {
+        noise(named("wHud", "Reticule Track Sound"), {}, true);
+        aimed_for_ = 0;
+    }
+    aimed_ = enemy;
+    if (enemy >= 0 && ++aimed_for_ > kLockSteps) noise(named("wHud", "Reticule Lock Sound"), {}, true, kLockLoop);
+}
+
+// What goes on sounding: rockets and plasma in flight, health orbs, machines, the warning of a mech near its end.
+void Battle::lasting_noises() {
+    for (Shot& shot : shots_) {
+        const bool plasma = shot.model == "w_plasma200_bullet", guided = shot.model == "w_stonedog_bullet";
+        if (shot.as || (!plasma && !guided && shot.model != "w_shrieker_bullet")) continue;
+        const char* section = plasma ? "zPlasmaBullet" : guided ? "zGuidedRocket" : "zRocket";
+        if (!shot.serial) {
+            shot.serial = ++serials_;
+            shot.pitch = guided ? pitched(section, "Fly Pitch Min", "Fly Pitch Max")
+                                : pitched(section, "FlyPitchMin", "FlyPitchMax");
+        }
+        // zRocket and zGuidedRocket name their sound themselves.
+        noise({plasma ? named(section, "FlySound") : std::string("w_shrieker_bullet_loop"), shot.position, false,
+               kShotLoop + shot.serial, shot.pitch});
+    }
+    for (size_t i = 0; i < pickups_.size(); ++i) {
+        const Pickup& pickup = pickups_[i];
+        if (!pickup.taken && !pickup.girder && pickup.model.rfind("p_health", 0) == 0)
+            noise(named("zPickup", "IdleSound"), pickup.position, false, kIdleLoop + static_cast<int>(i));
+    }
+    for (size_t i = 0; i < props_.size(); ++i)
+        if (!props_[i].gone) noise(props_[i].hum, props_[i].at, false, kHumLoop + static_cast<int>(i));
+    if (!dead() && !fma().running() && arms_.health <= kLowArmour)
+        noise("i_hud_health_warn", {}, true, kWarnLoop);  // wHud names it itself
+}
+
+// What the animation of the mech says: its steps, in water other ones, and where a punch or a stomp hits.
+void Battle::step_noises(const Player& player, const std::string& animation, float time, bool loops) {
+    const Vec3 feet = player.position();
     for (const std::string& event : passed(mech_, animation, time, loops, heard_, heard_at_)) {
-        if (event == "left_step") noise(named("zPlayer", "StepSoundLeft"), feet, true);
-        if (event == "right_step") noise(named("zPlayer", "StepSoundRight"), feet, true);
+        if (event == "punch") punch_lands(player);
+        if (event == "stomp") stomp_lands(player);
+        const bool left = event == "left_step";
+        if (!left && event != "right_step") continue;
+        float surface = 0;
+        const bool wet =
+            water_.floor(feet.x, feet.y, feet.z + kPlayerHeight, kPlayerRadius, surface) && surface > feet.z;
+        const std::string side = left ? "StepSoundLeft" : "StepSoundRight";
+        noise({named("zPlayer", wet ? "Water" + side : side), feet, true, 0,
+               pitched("zPlayer", side + "PitchMin", side + "PitchMax"), left ? kLeftFoot : kRightFoot});
     }
 }
 
 // The player's steps, jumps and strafing, as zPlayer sounds them.
 void Battle::move_noises(const Player& player) {
     const Vec3& feet = player.position();
-    const auto own = [&](const char* key, int loop = 0) { noise(named("zPlayer", key), feet, true, loop); };
-    step_noises(feet, player.animation(), player.animation_time(), player.animation_loops());
+    step_noises(player, player.animation(), player.animation_time(), player.animation_loops());
     const auto strafes = [](Player::State s) {
         return s == Player::State::StrafeLeft || s == Player::State::StrafeRight;
     };
     const Player::State now = player.state();
-    if (state_ == Player::State::Air && now != state_) own("LandSound");
-    if (strafes(now) && !strafes(state_)) own("StrafeIntroSound");
-    if (strafes(now)) own("StrafeLoopSound", kStrafeLoop);
-    if (strafes(state_) && !strafes(now)) own("StrafeOutroSound");
+    if (state_ == Player::State::Air && now != state_) noise(named("zPlayer", "LandSound"), feet, true);
+    // The loop follows its intro; zPlayer reads no outro.
+    if (strafes(now))
+        noise(
+            {named("zPlayer", "StrafeLoopSound"), feet, true, kStrafeLoop, 0, 0, named("zPlayer", "StrafeIntroSound")});
     state_ = now;
 }
 
@@ -1768,6 +1946,10 @@ void Battle::enemy_noises() {
 void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
     noises_.clear();
+    for (auto& waiting : later_)
+        if (--waiting.first == 0) noise(waiting.second);
+    later_.erase(std::remove_if(later_.begin(), later_.end(), [](const auto& one) { return one.first <= 0; }),
+                 later_.end());
     for (Blast& blast : blasts_) ++blast.steps;
     for (Streak& streak : streaks_) ++streak.steps;
     streaks_.erase(std::remove_if(streaks_.begin(), streaks_.end(), [](const Streak& s) { return s.opacity() <= 0; }),
@@ -1782,6 +1964,8 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (dead() && ++dead_ > kStayDead && keys.fire && outcome_ == Outcome::Playing) outcome_ = Outcome::Lost;
     const bool watching = fma().running();
     if (watching) {
+        punching_ = aimed_ = -1;
+        stomping_ = false;
         play_arms(world, player);
         if (keys.fire && !fire_held_) messages_.skip_scene();  // a fire held from before does not
         fire_held_ = keys.fire;
@@ -1796,11 +1980,14 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
-    if (!dead() && !watching) move_noises(player);
+    if (!dead() && !watching) {
+        move_noises(player);
+        visor(world, player);
+    }
     // In a scene an actor moves the mech, and zPlayer hears its animations as ever.
     if (watching)
         for (const FmaPose& pose : fma().actors())
-            if (pose.target == kFmaPlayer) step_noises(player.position(), pose.animation, pose.time, pose.loop);
+            if (pose.target == kFmaPlayer) step_noises(player, pose.animation, pose.time, pose.loop);
     if (!watching) enemy_noises();
     place_balls(world);
     if (!watching || played_) fly_shots(world, player, watching);
@@ -1812,9 +1999,11 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         noise(named("zPlayer", "DeathSound"), player.position(), true);
         messages_.send(kPlayerDied);  // as zPlayer::StartDeath: counters and timers end, the radio has a last word
     } else if (!dead() && arms_.health < health && ouch_wait_ == 0) {
-        noise(named("zPlayer", "Ouch Sound " + std::to_string(steps_ % 4 + 1)), player.position(), true);
+        noise({named("zPlayer", "Ouch Sound " + std::to_string(chance(1, 4))), player.position(), true, 0,
+               pitched("zPlayer", "OuchPitchMin", "OuchPitchMax")});
         ouch_wait_ = kStepsPerSecond;
     }
+    lasting_noises();
 }
 
 std::set<uint32_t> Battle::can_send() const {

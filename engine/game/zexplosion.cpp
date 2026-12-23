@@ -99,6 +99,24 @@ struct ZExplosion::Scope {
     }
 };
 
+std::vector<float> explosion_times(const std::string& blast,
+                                   const std::function<const Model*(const std::string&)>& find) {
+    std::vector<float> out = {0};
+    const std::function<void(const Model&, const std::string&, float, int)> collect =
+        [&](const Model& part, const std::string& animation, float start, int depth) {
+            if (const Track* track = track_of(part, animation))
+                for (const Event& event : track->events) {
+                    if (event.name.rfind("explosion_", 0) != 0 || depth >= 3) continue;
+                    out.push_back(start + event.time);
+                    if (const Model* other = find(event.name.substr(10)))
+                        collect(*other, other->first_animation, start + event.time, depth + 1);
+                }
+            for (const Model& child : part.children) collect(child, animation, start, depth);
+        };
+    if (const Model* model = find(blast)) collect(*model, model->first_animation, 0, 0);
+    return out;
+}
+
 ZExplosion::ZExplosion(const std::string& game) {
     ZipArchive tables(game + "/Data/dat.zip");
     for (const auto& section : read_dat(tables.read("Emitters.dat"))) {

@@ -39,6 +39,11 @@ struct Streak {
     }
 };
 
+// When each explosion that a blast of this template sets off begins, in ticks: its own at 0 and one for every event
+// "explosion_<name>" below it. Each of them sounds (zExplosion hands its sound on).
+std::vector<float> explosion_times(const std::string& blast,
+                                   const std::function<const Model*(const std::string&)>& find);
+
 class ZExplosion {
 public:
     static constexpr int kSteps = 240;  // after eight seconds nothing of any blast is left

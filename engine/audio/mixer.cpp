@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace sz {
 namespace {
@@ -33,13 +34,17 @@ void Mixer::report(const char* what, const Voice& voice, bool values, const Vec3
     if (values && length > 0 && length < static_cast<int>(sizeof(text)))
         length += std::snprintf(text + length, sizeof(text) - static_cast<size_t>(length), " loop=%d vol=%d pan=%d",
                                 voice.loop ? 1 : 0, voice.volume, voice.pan);
+    // As the original only when it is not the file's own.
+    if (values && voice.rate != voice.sound->rate && length > 0 && length < static_cast<int>(sizeof(text)) &&
+        std::strcmp(what, "play") == 0)
+        length += std::snprintf(text + length, sizeof(text) - static_cast<size_t>(length), " rate=%d", voice.rate);
     if (at && length > 0 && length < static_cast<int>(sizeof(text)))
         std::snprintf(text + length, sizeof(text) - static_cast<size_t>(length), " at=%.0f,%.0f,%.0f", at->x, at->y,
                       at->z);
     watch_(text);
 }
 
-int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool loop, const Vec3* at) {
+int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool loop, const Vec3* at, int rate) {
     if (!sound || sound->samples.empty()) return 0;
     const std::lock_guard<std::mutex> held(lock_);
     if (voices_.size() >= kMostVoices) return 0;
@@ -47,6 +52,7 @@ int Mixer::play(std::shared_ptr<const Sound> sound, float gain, float pan, bool 
     voice.id = ++ids_;
     voice.sound = std::move(sound);
     voice.loop = loop;
+    voice.rate = std::max(voice.sound->rate + rate, 100);
     volumes(gain, pan, voice.left, voice.right);
     voice.volume = millibels(std::max(voice.left, voice.right));
     voice.pan = millibels(voice.right) - millibels(voice.left);
@@ -118,7 +124,7 @@ void Mixer::mix(int16_t* out, size_t frames) {
         if (paused_ && !voice.carries) continue;
         const Sound& sound = *voice.sound;
         const size_t length = sound.frames(), channels = static_cast<size_t>(sound.channels);
-        const double step = static_cast<double>(sound.rate) / kRate;
+        const double step = static_cast<double>(voice.rate) / kRate;
         for (size_t i = 0; i < frames; ++i) {
             if (voice.at >= static_cast<double>(length)) {
                 if (!voice.loop) break;

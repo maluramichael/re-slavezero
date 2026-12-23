@@ -66,7 +66,7 @@ Soundscape::~Soundscape() {
     for (const Track& track : tracks_) audio_.mixer().stop(track.voice);
     audio_.mixer().stop(speech_voice_);
     for (const Spot& spot : spots_) audio_.mixer().stop(spot.voice);
-    for (const auto& loop : loops_) audio_.mixer().stop(loop.second);
+    for (const auto& loop : loops_) audio_.mixer().stop(loop.second.voice);
 }
 
 // The player's own sounds come from nowhere, the others fall off with the distance and lean to their side.
@@ -77,13 +77,42 @@ float Soundscape::placed_gain(const SoundSetting& setting, const Vec3& at, float
     return setting.gain * distance_gain(away, setting.full, setting.reach);
 }
 
-int Soundscape::start(const std::string& name, const Vec3& at, bool own, bool loop) {
+int Soundscape::start(const std::string& name, const Vec3& at, bool own, bool loop, int rate) {
     const SoundSetting setting = audio_.setting(name, own);
     float pan = 0;
-    float gain = own ? setting.gain : placed_gain(setting, at, pan);
+    const float gain = own ? setting.gain : placed_gain(setting, at, pan);
     // A loop that is out of earshot now may come near.
     if (gain <= 0 && !loop) return 0;
-    return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop, own ? nullptr : &at);
+    return audio_.mixer().play(audio_.sound(name), gain * audio_.effects(), pan, loop, own ? nullptr : &at, rate);
+}
+
+// Keeps a lasting noise going: its intro first, then the loop, which stops out of earshot and starts again near.
+void Soundscape::lasting(const Noise& noise, std::map<int, Lasting>& kept) {
+    Lasting one;
+    const auto found = loops_.find(noise.loop);
+    const bool fresh = found == loops_.end();
+    if (!fresh) {
+        one = found->second;
+        loops_.erase(found);
+    }
+    if (one.intro && !audio_.mixer().playing(one.voice)) one = {};
+    if (fresh && !noise.intro.empty()) {
+        one.voice = start(noise.intro, noise.at, noise.own, false, noise.rate);
+        one.intro = one.voice != 0;
+    }
+    const SoundSetting setting = audio_.setting(one.intro ? noise.intro : noise.name, noise.own);
+    float pan = 0;
+    const float gain = noise.own ? setting.gain : placed_gain(setting, noise.at, pan);
+    if (one.voice) {
+        audio_.mixer().set(one.voice, gain * audio_.effects(), pan);
+        if (gain <= 0 && !one.intro) {
+            audio_.mixer().stop(one.voice);
+            one.voice = 0;
+        }
+    } else if (gain > 0) {
+        one.voice = start(noise.name, noise.at, noise.own, true, noise.rate);
+    }
+    kept[noise.loop] = one;
 }
 
 // Every zJukeBox for itself, as in the original: its start number reaches it only while it has not played, its stop
@@ -193,27 +222,19 @@ void Soundscape::step(const Vec3& ear, const Vec3& right, const std::vector<uint
         }
         if (spot.voice) audio_.mixer().set(spot.voice, gain * audio_.effects(), pan);
     }
-    std::map<int, int> loops;
+    std::map<int, Lasting> kept;
     for (const Noise& noise : noises) {
         if (noise.name.empty()) continue;
-        if (noise.loop == 0) {
-            start(noise.name, noise.at, noise.own, false);
+        if (noise.loop != 0) {
+            lasting(noise, kept);
             continue;
         }
-        const auto running = loops_.find(noise.loop);
-        if (running == loops_.end()) {
-            loops[noise.loop] = start(noise.name, noise.at, noise.own, true);
-            continue;
-        }
-        const SoundSetting setting = audio_.setting(noise.name, noise.own);
-        float pan = 0;
-        const float gain = noise.own ? setting.gain : placed_gain(setting, noise.at, pan);
-        audio_.mixer().set(running->second, gain * audio_.effects(), pan);
-        loops.insert(*running);
-        loops_.erase(running);
+        if (noise.channel) audio_.mixer().stop(channels_[noise.channel]);
+        const int voice = start(noise.name, noise.at, noise.own, false, noise.rate);
+        if (noise.channel) channels_[noise.channel] = voice;
     }
-    for (const auto& gone : loops_) audio_.mixer().stop(gone.second);
-    loops_ = std::move(loops);
+    for (const auto& gone : loops_) audio_.mixer().stop(gone.second.voice);
+    loops_ = std::move(kept);
 }
 
 }  // namespace sz

@@ -19,9 +19,9 @@ public:
     static constexpr size_t kMostVoices = 64;
 
     // `gain` 0 to 1, `pan` -1 (left) to 1. Returns a number for the voice, 0: too many are playing already. `at` is
-    // where in the level it comes from, only for the log.
-    int play(std::shared_ptr<const Sound> sound, float gain, float pan = 0, bool loop = false,
-             const Vec3* at = nullptr);
+    // where in the level it comes from, only for the log. `rate` Hz come on top of the rate of the sound.
+    int play(std::shared_ptr<const Sound> sound, float gain, float pan = 0, bool loop = false, const Vec3* at = nullptr,
+             int rate = 0);
     // Told of every start, change and end of a voice, one line each, as the oracle writes them of the original
     // (docs/oracle.md, "Sound log"). Volume and balance are in millibels, as DirectSound takes them.
     void watch(std::function<void(const std::string&)> watch);
@@ -46,6 +46,7 @@ private:
         float left = 0, right = 0;
         bool loop = false, carries = false;  // carries: plays through a pause
         int volume = 0, pan = 0;             // millibels, as last reported
+        int rate = 0;                        // Hz it plays at
     };
     void report(const char* what, const Voice& voice, bool values, const Vec3* at = nullptr) const;
     std::function<void(const std::string&)> watch_;

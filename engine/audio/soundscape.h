@@ -65,15 +65,24 @@ private:
         int voice = 0;
     };
 
+    // A Noise that lasts: its voice, 0 while out of earshot, and whether that is still its intro.
+    struct Lasting {
+        int voice = 0;
+        bool intro = false;
+    };
+
     void number(uint32_t number);
     void jukebox(uint32_t number);
     float placed_gain(const SoundSetting& setting, const Vec3& at, float& pan) const;
-    int start(const std::string& name, const Vec3& at, bool own, bool loop);
+    // 0: nothing plays, for want of the sound or, if it is not a loop, because it is out of earshot.
+    int start(const std::string& name, const Vec3& at, bool own, bool loop, int rate = 0);
+    void lasting(const Noise& noise, std::map<int, Lasting>& kept);
 
     Audio& audio_;
     std::vector<Track> tracks_;
     std::vector<Spot> spots_;
-    std::map<int, int> loops_;  // Noise::loop to voice
+    std::map<int, Lasting> loops_;  // by Noise::loop
+    std::map<int, int> channels_;   // Noise::channel to voice
     std::string speech_name_;
     int speech_voice_ = 0;
     uint32_t spoken_ = 0;  // Voice::starts heard last

@@ -1,5 +1,6 @@
 // Sound: the decoder and the mixer on made-up data, and with the game every sound and what a level plays.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -294,6 +295,59 @@ RE_TEST(audio_mixer) {
     mixer.pause(true);
     mixer.mix(out, 1);
     check(out[0] == 9, "a voice told to carry on plays through the pause, alone");
+}
+
+// A script's offset in Hz on top of the file's rate (AudioSetFrequency).
+RE_TEST(audio_mixer_rate) {
+    sz::Mixer mixer;
+    std::vector<std::string> lines;
+    mixer.watch([&](const std::string& line) { lines.push_back(line); });
+    mixer.play(tone({1, 2, 3, 4}), 1, 0, false, nullptr, sz::Mixer::kRate);
+    int16_t out[8] = {};
+    mixer.mix(out, 4);
+    check(out[0] == 1 && out[2] == 3 && out[4] == 0, "twice as fast");
+    check(!lines.empty() && lines[0] == "play #1  loop=0 vol=0 pan=0 rate=44100", lines.empty() ? "" : lines[0]);
+}
+
+// What Soundscape does with a lasting noise, its intro, its channel and its distance.
+RE_TEST_DATA(audio_intros_channels_and_placed_loops) {
+    sz::Audio audio(game_dir);
+    std::vector<std::string> lines;
+    audio.mixer().watch([&](const std::string& line) { lines.push_back(line); });
+    sz::Soundscape level(audio, {}, [](const std::string&) -> const sz::Instance* { return nullptr; });
+    std::vector<int16_t> mixed(2 * sz::Mixer::kRate / 30);
+    const auto run = [&](int steps, const std::vector<sz::Noise>& noises) {
+        for (int i = 0; i < steps; ++i) {
+            level.step({}, {1, 0, 0}, {}, noises);
+            audio.mixer().mix(mixed.data(), mixed.size() / 2);
+        }
+    };
+    const auto started = [&](const std::string& name) {
+        return std::count_if(lines.begin(), lines.end(), [&](std::string line) {
+            for (char& c : line) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return line.rfind("play", 0) == 0 && line.find(name) != std::string::npos;
+        });
+    };
+    const sz::Noise strafe{"a_slave0_strafe_loop", {}, true, 2, 0, 0, "a_slave0_strafe_intro"};
+    run(1, {strafe});
+    check(started("strafe_intro") == 1 && started("strafe_loop") == 0, "the intro first");
+    run(150, {strafe});
+    check(started("strafe_intro") == 1 && started("strafe_loop") == 1 && audio.mixer().voices() == 1, "then the loop");
+    run(1, {});
+    check(audio.mixer().voices() == 0, "it stops with the noise");
+
+    const sz::Noise step{"a_slave0_step_left", {}, true, 0, 1000, 1};
+    run(1, {step});
+    run(1, {step});
+    check(audio.mixer().voices() == 1, "a channel holds one");
+    run(150, {});
+
+    sz::Noise hum{"m_m1_generator3_hum", {100000, 0, 0}, false, 3000};
+    run(3, {hum});
+    check(audio.mixer().voices() == 0, "out of earshot it takes no voice");
+    hum.at = {};
+    run(3, {hum});
+    check(audio.mixer().voices() == 1 && started("generator3_hum") == 1, "near, it starts");
 }
 
 RE_TEST_DATA(audio_all_sounds) {

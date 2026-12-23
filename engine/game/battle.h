@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "assets/level.h"
@@ -106,6 +107,8 @@ struct Mover {
     Vec3 position;
     float yaw = 0;
     float driven = 0;                // ticks
+    int horn = 0;                    // which of a car's two
+    bool honked = false;             // whoever made it hoot is still in its way
     size_t number = 0, of_path = 1;  // of the cars of one path
     int dead = -1;                   // steps since it was hit, -1: whole
     // The body a shot has to meet, from its model; lift: its middle above the feet.
@@ -137,6 +140,7 @@ struct Prop {
     // out (index in Battle::pickups(), -1: none).
     Vec3 at;
     std::string sound, explosion;
+    std::string hum{};  // a machine's, as long as it stands
     float blast_radius = 0, blast_damage = 0;
     int blast_step = 0;        // of a destructible: steps after its end until it hurts who stands around it, 0: never
     bool takes_splash = true;  // explosions near it hurt it too
@@ -158,7 +162,8 @@ struct Door {
     ZDoor door;
     std::vector<Vec3> walls;
     int part = -1;  // in the World, -1: open
-    bool opening = false;
+    bool opening = false, moved = false;
+    bool aperture = false;  // zDoor word 4: an iris, else a jaw gate
 };
 
 struct Shot {
@@ -168,9 +173,10 @@ struct Shot {
     float damage = 0, splash = 0, splash_radius = 0;
     int age = 0;
     bool mine = false, gone = false;
-    bool played = false;       // in a camera scene, and gone with it
-    const char* as = nullptr;  // what it does where it ends is not what its model says (the titan's weapons)
-    Vec3 tail = {};            // up to where its smoke trail lies
+    bool played = false;        // in a camera scene, and gone with it
+    const char* as = nullptr;   // what it does where it ends is not what its model says (the titan's weapons)
+    Vec3 tail = {};             // up to where its smoke trail lies
+    int serial = 0, pitch = 0;  // of the noise it makes in flight
 };
 
 // Where the middle of the picture points: at an enemy (its index) or at the level.
@@ -300,7 +306,22 @@ private:
     // The name of a sound in the tables, empty: none.
     std::string named(const char* section, const std::string& key) const;
     void noise(std::string name, const Vec3& at, bool own = false, int loop = 0);
-    void step_noises(const Vec3& feet, const std::string& animation, float time, bool loops);
+    void noise(Noise heard);
+    // Every explosion that a blast sets off sounds by itself, each at its own pitch (zExplosion).
+    void blast_noise(const std::string& sound, const std::string& blast, const Vec3& at);
+    // The sound of a vehicle's explosion, drawn by the "Explosion Type" of its section; empty: it names none.
+    std::string random_explosion(const char* section);
+    // The draws for sounds have their own numbers and leave those of the fighting as they were.
+    int chance(int low, int high);
+    // Hz a script adds to the rate of a sound, between two values of its section; without them none.
+    int pitched(const char* section, const std::string& low, const std::string& high);
+    void punch_lands(const Player& player);
+    void stomp_lands(const Player& player);
+    void step_noises(const Player& player, const std::string& animation, float time, bool loops);
+    void door_noises(Door& door, size_t index);
+    void honk(Mover& mover, const Player& player);
+    void visor(const World& world, const Player& player);
+    void lasting_noises();
     void move_noises(const Player& player);
     void enemy_noises();
     void place_balls(World& world) const;
@@ -361,7 +382,7 @@ private:
     Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
-    int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, punches_ = 0, recoils_ = 0;
+    int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, recoils_ = 0;
     int dead_ = -1, steps_ = 0, message_steps_ = 0;
     ZLevel level_;
     Outcome outcome_ = Outcome::Playing;
@@ -379,6 +400,13 @@ private:
     Player::State state_ = Player::State::Idle;
     bool firing_ = false, fire_held_ = false, rocket_held_ = false;
     int punched_ = 0, ouch_wait_ = 0;
+    int punching_ = -1;  // the enemy the fist was thrown at, until the animation says it is there
+    bool stomping_ = false;
+    int aimed_ = -1, aimed_for_ = 0;  // the enemy in the reticule, for how many steps
+    int serials_ = 0;
+    uint32_t chance_ = 1;
+    std::vector<std::pair<int, Noise>> later_;  // and the steps still to wait
+    std::function<const Model*(const std::string&)> find_model_;
 };
 
 }  // namespace sz
