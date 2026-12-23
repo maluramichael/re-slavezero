@@ -1,6 +1,6 @@
 # macOS build
 
-The engine builds natively on macOS with clang and SDL2 (checked on Apple Silicon, macOS 26), without Wine. It is meant for work on missions, gameplay, menu and sound without a Windows machine. Release, launcher and the comparison with the original program stay on Windows.
+The engine builds natively on macOS with clang and SDL2 (checked on Apple Silicon, macOS 26), without Wine. It is meant for work on missions, gameplay, menu and sound without a Windows machine. Release and the comparison with the original program stay on Windows.
 
 ## Build, test, run
 
@@ -54,7 +54,7 @@ Measured on 2026-12-22, the same commit on both (Windows: 32 bit, `v141_xp`):
 ## Known gaps
 
 - No Direct3D: the comparisons of both renderers are skipped, and changes to `d3d9_renderer.cpp` need Windows. The software renderer draws the "auto" resolution in 640x480 and SDL scales it up; a frame of a large level takes 11 to 13 ms on an M-series Mac.
-- The launcher program is built on Windows only. Its controls (`launcher/slavezero.cpp`) are built and tested on macOS too, the box window not yet.
+- The launcher (`re-slavezero-launcher`) is built on macOS too, its window comes from SDL.
 - The comparisons with pictures of the original are skipped without `.local/oracle/runs` in the main work tree. Taking new ones needs Windows (`docs/oracle.md`).
 - `tools/build.py`, `setup.py`, `shots.ps1`, `check.ps1` and recording the progress (`tools/progress.py --record`) are for Windows.
 - A visible window, fullscreen, mouse look and audible sound were only run with SDL's dummy drivers, nobody has played it by hand yet.

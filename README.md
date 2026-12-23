@@ -82,7 +82,7 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
 
 `-autopilot` plays the first mission by itself, with the same key and mouse input a player has.
 
-On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, no launcher yet): [docs/macos.md](docs/macos.md).
+On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, with the launcher): [docs/macos.md](docs/macos.md).
 
 ### Launcher
 
