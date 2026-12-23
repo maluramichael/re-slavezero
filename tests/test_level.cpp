@@ -461,6 +461,43 @@ RE_TEST_DATA(level_weather_objects_switch_the_rain) {
     check(!scene.rain().on(), "rain after it was switched off");
 }
 
+// A mission starts without its sky; word 18 of a weather object switches it on (0), off (1) or leaves it. 4300 of m03_c
+// reaches one that switches it on and one that switches it off: it shows.
+RE_TEST_DATA(level_weather_objects_switch_the_sky) {
+    sz::Scene scene(game_dir, "m01_a");
+    check(scene.sky(), "no sky in a level that is only looked at");
+    Recorder empty;
+    scene.upload(empty);
+    const auto drawn = [&] {
+        Recorder recorder = empty;
+        for (int quarter = 0; quarter < 4; ++quarter)
+            scene.draw(recorder, sz::camera_at(scene.middle(), 90.0f * static_cast<float>(quarter), 30), 640, 480);
+        return recorder.alphas.size();
+    };
+    const size_t with = drawn();
+    scene.sky(false);
+    const size_t without = drawn();
+    check(without < with, std::to_string(without) + " polygons without the sky, " + std::to_string(with) + " with it");
+    for (const uint32_t number : numbers_at(scene, "player_start_1")) scene.hear(number, 0);
+    check(scene.sky() && drawn() == with, "no sky at the start of m01_a");
+
+    sz::Scene train(game_dir, "M07_C");
+    train.sky(false);
+    train.hear(4110, 0);
+    check(train.sky(), "no sky after 4110 of M07_C");
+    train.hear(5107, 0);
+    check(!train.sky(), "still a sky after 5107 of M07_C");
+
+    sz::Scene lab(game_dir, "m03_c");
+    lab.sky(false);
+    lab.hear(4267, 0);
+    check(!lab.sky(), "a sky from an object that leaves it");
+    lab.hear(4300, 0);
+    check(lab.sky(), "no sky after 4300 of m03_c");
+    lab.hear(4267, 0);
+    check(lab.sky(), "the sky gone by an object that leaves it");
+}
+
 // The textures bring their smaller levels along: windows seen at a flat angle stop flickering.
 RE_TEST_DATA(level_textures_have_smaller_levels) {
     sz::Scene scene(game_dir, "m01_a");

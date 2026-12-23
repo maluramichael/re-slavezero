@@ -312,7 +312,8 @@ struct Scene::Loader {
 
     // A weather object acts when its own number (word 0) comes. Word 1 turns the rain on (0) or off (1), anything else
     // leaves it; words 2 to 6 say how it falls. Word 13 does the same for the lightning; then come its pattern and, in
-    // words 16 and 17, the least and most seconds between two flashes.
+    // words 16 and 17, the least and most seconds between two flashes. Word 18 switches the sky. Words 7 to 12 ask for
+    // fog (switch, colour, near, far), but the original hands them on to nothing and draws none: no fog here either.
     void add_weather(const Instance& instance) {
         Weather weather;
         weather.rains = word(instance, 1) <= 1;
@@ -331,6 +332,7 @@ struct Scene::Loader {
             weather.lightning.most = number(instance, 17);
             weather.lightning.pattern = static_cast<int>(std::min(word(instance, 14), 4u));
         }
+        if (instance.properties.size() >= 76) weather.sky = word(instance, 18);
         scene.weather_.emplace(word(instance, 0), weather);
     }
 
@@ -829,16 +831,19 @@ const char* Scene::thunder(double seconds) {
 
 void Scene::hear(uint32_t number, double seconds) {
     const auto found = weather_.equal_range(number);
-    for (auto it = found.first; it != found.second; ++it) {
-        const Weather& weather = it->second;
+    // The last one placed first, so that the first one placed has the last word: 4300 of m03_c switches the sky on and
+    // off at once, and footage of the original shows it on.
+    for (auto it = found.second; it != found.first;) {
+        const Weather& weather = (--it)->second;
         if (weather.rains) {
             if (weather.rain.drops > 0)
                 rain_.start(weather.rain);
             else
                 rain_.stop();
         }
+        if (weather.sky <= 1) sky_ = weather.sky == 0;
         if (!weather.storms) continue;
-        // ponytail: the last one wins; in the original an earlier storm would go on flashing beside it.
+        // ponytail: the last one heard wins; in the original an earlier storm would go on flashing beside it.
         lightning_ = weather.lightning;
         storm_since_ = seconds;
         thundered_ = 0;
@@ -1001,7 +1006,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     // Sky first without depth, then what is solid, then what shows through, the furthest first.
     std::vector<std::pair<float, const Face*>> seen_through;
     for (const Face& face : faces_)
-        if (face.sky) paint(face);
+        if (face.sky && sky_) paint(face);
     for (const Face& face : faces_) {
         if (face.sky) continue;
         if (face.surface.blend == Blend::Opaque && opacity(face) == 255)

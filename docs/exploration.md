@@ -188,7 +188,13 @@ Regen schalten Objekte in `m03_a`, `m03_c`, `m04_a`, `m05_a`, `m05_b`, `m06_a`, 
 
 Verglichen mit einem Video von `m14_a` (PC): einzelne dünne, helle Striche, oben spitz und dunkler, etwa gleich viele im Bild. Ihre Helligkeit ist dort nach Abzug des Gammas rund 0,4 der Textur, damit zeichnet sie die Engine (gemessen an wenigen Tropfen; das Original nimmt vermutlich das Licht des Bodens). Annahme der Engine: ein Takt ist 1/30 s. Das Original bewegt den Regen einmal je gezeichnetem Bild, er fällt also auf einem schnellen Rechner schneller. Ein Vergleich mit Bildern des Orakels steht aus.
 
-Die übrigen Wörter des Objekts: 7 bis 12 vermutlich Nebel (Schalter, Farbe, nah, fern), 15 ob der Blitz den Nebel aufhellt, 18 der Himmel (0 einen anderen ein, 1 aus). Die Engine beachtet sie nicht.
+### Himmel und Nebel
+
+Aus `zWeather.dll` (`0x10001370`, `0x100016b0`), dem Programm (`0x408ab0` `SetSky`, `0x43b300`, `0x43d340`, `0x43dd20`) und `d3d.dll` gelesen.
+
+**Himmel:** Wort 18 des Wetterobjekts schaltet das Objekt `s_sky` des Levels (aus `r_00_sky.reg`): 0 ein, 1 aus, sonst bleibt es wie es ist. Beim Laden eines Levels ist er aus, bis ein Wetterobjekt ihn einschaltet, meist mit dem Auslöser am Spielerstart. Ohne Himmel bleibt der Hintergrund schwarz. Aus geht er in `m03_c`, `m07_c`, `m13_c`, `m15_a` und `m15_b`, soweit dort jemand die Nummer sendet. Auf 4300 in `m03_c` hören zwei Objekte, eines schaltet ein, eines aus: im Video des Originals ist der Himmel zu sehen, also gilt das zuerst platzierte. Vermutet: Neue Objekte kommen im Original vorn in die Liste, das zuerst platzierte hört die Nachricht zuletzt. Die Engine geht deshalb rückwärts durch Objekte mit gleicher Nummer. In der freien Kamera zeigt sie den Himmel immer.
+
+**Nebel:** Das Original zeichnet mit Direct3D keinen, die Engine darum auch nicht. Die Wörter 7 (0 ein, 1 aus), 8 bis 10 (Rot, Grün, Blau, 0 bis 255), 11 und 12 (nah, fern, `float`) füllen die Leveldaten zwar aus, das Skript reicht sie auch weiter (Wort 7 nicht), aber `SetWeatherState` liest sie nicht: Farbe und Entfernungen im Programm bleiben 0. In `d3d.dll` meldet `hwAPI_CanDoFogging` außerdem immer 0, und `hwAPI_BuildFogTable` schaltet den Nebel von Direct3D nur ab. Der Glide-Renderer `3dfx.dll` könnte Nebel zeichnen, bekommt vom Wetter aber dieselben Nullen (sein Bild ist nicht geprüft). Dazu passt der Vergleich mit dem Original in `m01_a`: Das Level verlangt Nebel von 100 bis 2000, die Bilder gleichen sich ohne Nebel zu über 99 %. Auch im Vorspann (Video, Nebel ab 300 bis 1200 verlangt) stehen ferne Hochhäuser klar im Bild. Wort 15 (Blitz hellt den Nebel auf) bleibt damit ohne Wirkung, es ist in allen Leveln 0.
 
 ### Gebäude
 
@@ -199,8 +205,6 @@ Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenig
 Eine `.tex`-Datei trägt im Kopf die Zahl ihrer Bilder, die Bilder folgen aufeinander, bei Flag `0x8` jedes mit seinen Verkleinerungsstufen. Das Original startet jede mit 15 Bildern je Sekunde (`0x4051da`, Wechsel in `0x403520`); Skripte können das Tempo ändern (vermutet).
 
 Verkleinerungsstufen: `d3d.dll` des Originals nimmt die gespeicherten Stufen und je Bildpunkt die nächste (`D3DTFP_POINT`, mit einer Option in den Einstellungen linear; gelesen ab `0x100065b6`). Die Engine tut das in beiden Renderern. Der Software-Renderer bestimmt die Stufe aus der längeren Achse der Ellipse, die ein Bildpunkt in der Textur abdeckt; das liegt am nächsten an Direct3D 9 auf der geprüften Grafikkarte. Damit gleichen die Bilder aus `m01_a` dem Original zu 99,8 % (Start) und 99,2 % (nach einem Lauf), ohne waren es 97,6 % und 97,7 %.
-
-Offen: Nebel.
 
 ### Kamera
 

@@ -18,6 +18,7 @@ Graphics | Jet flames on the mech's back when it strafes | player_jets_fire_when
 Graphics | Animated textures | menu_readers,level_menu_tank_like_original
 Graphics | Neon flicker, moving textures, lightning | level_m01_a_signs_flicker,level_menu_water_wanders,level_m14_a_lightning_lights_the_walls,level_triggers_switch_the_lightning_on
 Graphics | Rain | level_rain_falls_where_the_camera_looks,level_weather_objects_switch_the_rain,audio_rain_plays_until_it_is_switched_off
+Graphics | Sky switched by the weather | level_weather_objects_switch_the_sky
 Graphics | Lens flares of lamps | level_lens_flare_of_a_lamp,level_m01_b_street_lamps_glow,battle_titan_comes_down_in_a_lens_flare
 Graphics | Mipmaps for distant textures | gfx_mipmaps_d3d9_matches_soft,level_textures_have_smaller_levels
 Graphics | Effects: collapsing buildings and exploding gunships | zexplosion_shows_and_ends,battle_fallen_building_throws_out_its_girder

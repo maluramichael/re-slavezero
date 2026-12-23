@@ -125,7 +125,7 @@ public:
     const Instance* find(const std::string& name) const;
     size_t faces() const { return faces_.size(); }
     // A number of the level, at `seconds` on the clock of draw(): the weather object that waits for it switches the
-    // thunderstorm or the rain on or off.
+    // thunderstorm, the rain or the sky on or off.
     void hear(uint32_t number, double seconds);
     // The sound of the thunder, if a flash has begun since the last call. nullptr: none.
     const char* thunder(double seconds);
@@ -134,6 +134,10 @@ public:
     // Adds what the weather sounds like in this step: thunder() and, while it rains, the rain.
     void weather_noises(double seconds, std::vector<Noise>& out);
     const Rain& rain() const { return rain_; }
+    // Whether the sky is drawn. A scene that is only looked at has it; a mission starts without, as in the original,
+    // until a weather object switches it on.
+    bool sky() const { return sky_; }
+    void sky(bool shows) { sky_ = shows; }
     // The picture is that many times as wide as 4:3: the rain falls over all of it.
     void widen(float times) { rain_.widen(times); }
     // The drops fall for a step (1/30 s) through what the camera sees.
@@ -225,14 +229,16 @@ private:
     std::vector<Fixed> lights_;
     std::map<const Model*, size_t> loaded_;      // of load(): the actor that holds its faces
     size_t level_faces_ = 0, level_points_ = 0;  // without the puffs
-    // What a weather object makes of the storm and of the rain when its number comes.
+    // What a weather object makes of the storm, the rain and the sky when its number comes.
     struct Weather {
         bool storms = false, rains = false;  // false: leaves it as it is
         Lightning lightning;
         RainSetting rain;  // no drops: it stops
+        uint32_t sky = 2;  // 0: on, 1: off, else as it is
     };
     std::multimap<uint32_t, Weather> weather_;  // by number, several may wait for the same one
     Rain rain_;
+    bool sky_ = true;
     const Model* raindrop_ = nullptr;  // only where it may rain
     Lightning lightning_;
     double storm_since_ = 0;          // seconds on the clock of draw()

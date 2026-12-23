@@ -581,7 +581,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     };
     sz::Soundscape soundscape(audio, stage.scene.placed(),
                               [&](const std::string& name) { return stage.scene.find(name); });
-    size_t heard = 0;  // numbers of the battle the soundscape has had
+    stage.scene.sky(false);  // until a weather object of the level switches it on
+    size_t heard = 0;        // numbers of the battle the soundscape has had
     const auto new_numbers = [&] {
         const std::vector<uint32_t>& all = stage.battle.numbers();
         const std::vector<uint32_t> out(all.begin() + static_cast<std::ptrdiff_t>(heard), all.end());
