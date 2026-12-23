@@ -1,11 +1,13 @@
 // re-slavezero-setup.exe: installs the engine and the launcher for the signed-in user (docs/installer.md).
 //   re-slavezero-setup.exe                       window: choose the folders, Install, Uninstall
 //   re-slavezero-setup.exe /S [/game <folder>] [/dir <folder>] [/desktop]      install without a window
+//       /game may be the CD or its mounted image: the game is then copied to <install folder>\game, with the speech of
+//       /lang english|german|french|italian|spanish (else the language of Windows, else the first of the disc).
 //   re-slavezero-setup.exe /S /uninstall                                        uninstall without a window
 //   /testroot <folder>   everything goes below this folder and the Apps entry to HKCU\Software\re-slavezero-test
 //   /shot <file.bmp>     writes a picture of the window, shows nothing and ends
-// Exit codes: 0 ok, 1 failed, 3 no game data in the game folder. Log: %TEMP%\re-slavezero-setup.log.
-// Nothing needs admin rights. The folder of the game is only read, it may lie under Program Files.
+// Exit codes: 0 ok, 1 failed, 3 no game data in the game folder and no disc. Log: %TEMP%\re-slavezero-setup.log.
+// Nothing needs admin rights. The folder of the game (or the disc) is only read, it may lie under Program Files.
 #include <windows.h>
 
 #include <commctrl.h>
@@ -28,13 +30,16 @@ const wchar_t kExeName[] = L"slavezero.exe";
 const wchar_t kLauncherName[] = L"re-slavezero-launcher.exe";
 const wchar_t kSetupName[] = L"re-slavezero-setup.exe";
 const wchar_t kTitle[] = L"re-slavezero Setup";
+// Below the install folder: the copy of the disc's game.
+const wchar_t kCopyName[] = L"\\game";
 
 struct Options {
-    std::wstring game, dir, testroot, shot;
+    std::wstring game, dir, testroot, shot, lang;
     bool quiet = false, remove = false, desktop = false;
 };
 
 Options g;
+bool g_copying = false, g_cancelled = false;  // the window while it copies from a disc
 
 void note(const std::wstring& line) {
     wchar_t temp[MAX_PATH] = {};
@@ -116,8 +121,18 @@ std::wstring proposed_game() {
                              (installed_dir() + L"\\launcher.ini").c_str());
     if (missing_file(chosen).empty()) return chosen;
     for (const std::wstring& dir : likely_game_dirs())
-        if (missing_file(dir).empty()) return dir;
+        if (missing_file(dir).empty() || !disc_data(dir).empty()) return dir;
     return {};
+}
+
+// The language of `offered` (indexes of kLanguages) to start with: /lang, else that of Windows, else the first. -1:
+// what /lang names is not there.
+int preferred_language(const std::vector<int>& offered) {
+    const unsigned short windows = PRIMARYLANGID(GetUserDefaultUILanguage());
+    for (const int i : offered)
+        if (g.lang.empty() ? kLanguages[i].windows == windows : lstrcmpiW(g.lang.c_str(), kLanguages[i].key) == 0)
+            return i;
+    return g.lang.empty() && !offered.empty() ? offered.front() : -1;
 }
 
 bool write_resource(const std::wstring& path, int id) {
@@ -160,16 +175,34 @@ void set_number(HKEY key, const wchar_t* name, DWORD value) {
     RegSetValueExW(key, name, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&value), sizeof(value));
 }
 
-// Empty: installed. Else what stood in the way.
-std::wstring install(const std::wstring& game, const std::wstring& dir, bool desktop) {
-    note(L"install to " + dir + L", game " + game);
+// Empty: installed. Else what stood in the way. `language` and `progress` count for a disc only.
+std::wstring install(const std::wstring& source, const std::wstring& dir, bool desktop, int language,
+                     const Progress& progress) {
+    note(L"install to " + dir + L", game " + source);
     // Also here, not only in the window: Enter reaches a disabled button, and /game takes anything.
-    if (!is_full_path(game) || !missing_file(game).empty()) return L"Choose the folder of your game first.";
+    const std::wstring disc = is_full_path(source) ? disc_data(source) : std::wstring();
+    if (!is_full_path(source) || (disc.empty() && !missing_file(source).empty()))
+        return L"Choose the folder of your game first.";
     if (!is_full_path(dir)) return L"Choose a full folder path for the installation, such as C:\\Games\\re-slavezero.";
     if (holds_a_game(dir))
         return L"That folder holds the game itself: its SlaveZero.exe would be overwritten. Choose another folder.";
+    if (!disc.empty() && language < 0) return L"The disc has no speech in the language " + g.lang + L".";
     if (SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr) != ERROR_SUCCESS && !exists(dir))
         return L"Cannot create " + dir + L".";
+    std::wstring game = source;
+    if (!disc.empty()) {
+        game = dir + kCopyName;
+        if (!may_copy_to(game))
+            return game + L" holds a game this setup did not copy there. Choose another folder to install to.";
+        const bool fresh = !holds_a_game(game);
+        note(std::wstring(L"copy the disc, speech ") + kLanguages[language].key);
+        const std::wstring problem = copy_disc(disc, language, game, progress);
+        if (!problem.empty()) {
+            if (fresh) remove_disc_copy(game);
+            RemoveDirectoryW(dir.c_str());  // only if nothing else is in it
+            return problem;
+        }
+    }
     const std::pair<const wchar_t*, int> files[] = {{kExeName, IDR_ENGINE},
                                                     {kLauncherName, IDR_LAUNCHER},
                                                     {L"LICENSE.txt", IDR_LICENSE},
@@ -244,6 +277,7 @@ std::wstring uninstall() {
     }
     for (const wchar_t* name : {L"LICENSE.txt", L"NOTICE.txt", L"slavezero.log", L"launcher.ini"})
         DeleteFileW((dir + L"\\" + name).c_str());
+    remove_disc_copy(dir + kCopyName);
     DeleteFileW((start_menu_dir() + L"\\re-slavezero.lnk").c_str());
     RemoveDirectoryW(start_menu_dir().c_str());
     DeleteFileW(desktop_link().c_str());
@@ -269,19 +303,43 @@ int ask(HWND dialog, const std::wstring& text, UINT type) {
     return MessageBoxW(dialog, text.c_str(), kTitle, type);
 }
 
+// The language chosen in the window, as an index of kLanguages; -1: none.
+int chosen_language(HWND dialog) {
+    const HWND list = GetDlgItem(dialog, IDC_LANGUAGE);
+    const LRESULT at = SendMessageW(list, CB_GETCURSEL, 0, 0);
+    return at == CB_ERR ? -1 : static_cast<int>(SendMessageW(list, CB_GETITEMDATA, static_cast<WPARAM>(at), 0));
+}
+
+void offer_languages(HWND dialog, const std::vector<int>& offered) {
+    const HWND list = GetDlgItem(dialog, IDC_LANGUAGE);
+    int keep = chosen_language(dialog);
+    if (std::find(offered.begin(), offered.end(), keep) == offered.end()) keep = preferred_language(offered);
+    SendMessageW(list, CB_RESETCONTENT, 0, 0);
+    for (const int i : offered) {
+        const LRESULT at = SendMessageW(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(kLanguages[i].name));
+        SendMessageW(list, CB_SETITEMDATA, static_cast<WPARAM>(at), i);
+        if (i == keep) SendMessageW(list, CB_SETCURSEL, static_cast<WPARAM>(at), 0);
+    }
+    EnableWindow(list, !offered.empty());
+}
+
 void refresh(HWND dialog) {
     const std::wstring game = text_of(dialog, IDC_GAME);
-    const std::wstring missing = missing_file(game), silent = missing_sound(game);
+    const std::wstring missing = missing_file(game), silent = missing_sound(game), disc = disc_data(game);
+    offer_languages(dialog, disc.empty() ? std::vector<int>() : disc_languages(disc));
     std::wstring status = L"Found the game. Ready to install.";
     if (game.empty())
-        status = L"Choose the folder of your installed Slave Zero, the one with Data and Missions.";
+        status = L"Choose your installed Slave Zero (the folder with Data and Missions) or the drive of its CD.";
+    else if (!disc.empty())
+        status =
+            L"Found the disc. Install copies the game, about 250 MB, into the folder \"game\" of the installation.";
     else if (!missing.empty())
         status = L"No game in this folder: " + missing + L" is missing. Choose the folder with Data and Missions.";
     else if (!silent.empty())
         status = L"Found the game, but without " + silent +
                  L": no music or speech. A full installation of the game has them.";
     SetDlgItemTextW(dialog, IDC_STATUS, status.c_str());
-    EnableWindow(GetDlgItem(dialog, IDOK), missing.empty());
+    EnableWindow(GetDlgItem(dialog, IDOK), missing.empty() || !disc.empty());
     EnableWindow(GetDlgItem(dialog, IDC_UNINSTALL), exists(installed_dir() + L"\\" + kExeName));
 }
 
@@ -297,19 +355,51 @@ void browse(HWND dialog, int field, const wchar_t* title) {
     CoTaskMemFree(chosen);
 }
 
+// While the setup copies from a disc only "Cancel" answers; the window lives on between the pieces of the copy.
+void busy(HWND dialog, bool copying) {
+    g_copying = copying;
+    for (const int id : {IDC_GAME, IDC_BROWSE, IDC_LANGUAGE, IDC_DIR, IDC_DIRBROWSE, IDC_DESKTOP, IDC_UNINSTALL, IDOK})
+        EnableWindow(GetDlgItem(dialog, id), !copying);
+    SetDlgItemTextW(dialog, IDCANCEL, copying ? L"Cancel" : L"Close");
+    if (copying) SetFocus(GetDlgItem(dialog, IDCANCEL));
+}
+
 void on_install(HWND dialog) {
-    const std::wstring problem = install(text_of(dialog, IDC_GAME), text_of(dialog, IDC_DIR),
-                                         IsDlgButtonChecked(dialog, IDC_DESKTOP) == BST_CHECKED);
+    const std::wstring source = text_of(dialog, IDC_GAME), dir = text_of(dialog, IDC_DIR);
+    const bool desktop = IsDlgButtonChecked(dialog, IDC_DESKTOP) == BST_CHECKED;
+    const int language = chosen_language(dialog);
+    g_cancelled = false;
+    int shown = -1;
+    const Progress progress = [&](unsigned long long done, unsigned long long total) {
+        if (!g_copying) busy(dialog, true);
+        const int percent = total ? static_cast<int>(done * 100 / total) : 0;
+        if (percent != shown) {
+            shown = percent;
+            SetDlgItemTextW(dialog, IDC_STATUS,
+                            (L"Copying the game from the disc: " + std::to_wstring(percent) + L" %").c_str());
+        }
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+            if (!IsDialogMessageW(dialog, &message)) {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        return !g_cancelled;
+    };
+    const std::wstring problem = install(source, dir, desktop, language, progress);
+    if (g_copying) busy(dialog, false);
     if (!problem.empty()) {
         note(L"error: " + problem);
+        refresh(dialog);
         ask(dialog, problem, MB_OK | MB_ICONERROR);
         return;
     }
     refresh(dialog);
     if (ask(dialog, L"re-slavezero " SLAVEZERO_VERSION L" is installed and in the Start menu.\n\nStart it now?",
             MB_YESNO | MB_ICONINFORMATION) == IDYES) {
-        const std::wstring dir = installed_dir();
-        ShellExecuteW(dialog, nullptr, (dir + L"\\" + kLauncherName).c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL);
+        const std::wstring installed = installed_dir();
+        ShellExecuteW(dialog, nullptr, (installed + L"\\" + kLauncherName).c_str(), nullptr, installed.c_str(),
+                      SW_SHOWNORMAL);
         EndDialog(dialog, 0);
     }
 }
@@ -343,7 +433,7 @@ INT_PTR CALLBACK procedure(HWND dialog, UINT message, WPARAM wparam, LPARAM) {
             if (HIWORD(wparam) == EN_CHANGE) refresh(dialog);
             return TRUE;
         case IDC_BROWSE:
-            browse(dialog, IDC_GAME, L"The folder of Slave Zero (with Data and Missions)");
+            browse(dialog, IDC_GAME, L"The folder of Slave Zero (with Data and Missions) or the drive of its CD");
             return TRUE;
         case IDC_DIRBROWSE:
             browse(dialog, IDC_DIR, L"The folder to install re-slavezero to");
@@ -355,7 +445,10 @@ INT_PTR CALLBACK procedure(HWND dialog, UINT message, WPARAM wparam, LPARAM) {
             on_uninstall(dialog);
             return TRUE;
         case IDCANCEL:
-            EndDialog(dialog, 0);
+            if (g_copying)
+                g_cancelled = true;
+            else
+                EndDialog(dialog, 0);
             return TRUE;
         default:
             return FALSE;
@@ -380,13 +473,15 @@ int run_quiet() {
         return problem.empty() ? 0 : 1;
     }
     const std::wstring game = g.game.empty() ? proposed_game() : g.game;
-    const std::wstring missing = missing_file(game);
-    if (!missing.empty()) {
+    const std::wstring missing = missing_file(game), disc = disc_data(game);
+    if (disc.empty() && !missing.empty()) {
         note(L"no game in \"" + game + L"\": " + missing + L" is missing");
         return 3;
     }
-    if (!missing_sound(game).empty()) note(L"without " + missing_sound(game) + L": no music or speech");
-    const std::wstring problem = install(game, g.dir.empty() ? installed_dir() : g.dir, g.desktop);
+    if (disc.empty() && !missing_sound(game).empty()) note(L"without " + missing_sound(game) + L": no music or speech");
+    const int language = disc.empty() ? -1 : preferred_language(disc_languages(disc));
+    const std::wstring problem = install(game, g.dir.empty() ? installed_dir() : g.dir, g.desktop, language,
+                                         [](unsigned long long, unsigned long long) { return true; });
     if (!problem.empty()) note(L"error: " + problem);
     return problem.empty() ? 0 : 1;
 }
@@ -394,6 +489,7 @@ int run_quiet() {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
+    SetErrorMode(SEM_FAILCRITICALERRORS);  // an empty CD drive must not ask for a disc
     CoInitialize(nullptr);
     InitCommonControls();
     int count = 0;
@@ -406,6 +502,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         if (is(L"/uninstall")) g.remove = true;
         if (is(L"/desktop")) g.desktop = true;
         if (is(L"/game") && value) g.game = trimmed(argument[++i]);
+        if (is(L"/lang") && value) g.lang = argument[++i];
         if (is(L"/dir") && value) g.dir = trimmed(argument[++i]);
         if (is(L"/testroot") && value) g.testroot = trimmed(argument[++i]);
         if (is(L"/shot") && value) g.shot = argument[++i];

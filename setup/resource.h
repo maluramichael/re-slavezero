@@ -7,6 +7,7 @@
 #define IDC_DESKTOP 1005
 #define IDC_UNINSTALL 1006
 #define IDC_DIRBROWSE 1007
+#define IDC_LANGUAGE 1008
 // What it installs (payload-<config>.rc, written by setup/CMakeLists.txt).
 #define IDR_ENGINE 2000
 #define IDR_LAUNCHER 2001

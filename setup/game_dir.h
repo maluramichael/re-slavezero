@@ -1,5 +1,6 @@
 // What re-slavezero-setup knows about folders, without a window, so that tests have it.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -16,5 +17,32 @@ std::vector<std::wstring> likely_game_dirs();
 bool is_full_path(const std::wstring& path);
 // The setup never installs there: the original SlaveZero.exe would be overwritten, names ignore the case on Windows.
 bool holds_a_game(const std::wstring& dir);
+
+// The CD (or its mounted image) holds the game unpacked, but with music and speech in folders of their own. The
+// GameData folder of the disc `dir` is, or whose COMMON folder it is; empty: no disc.
+std::wstring disc_data(const std::wstring& dir);
+
+struct Language {
+    const wchar_t* key;       // of /lang
+    const wchar_t* name;      // in the window
+    const wchar_t* folder;    // below GameData
+    const wchar_t* speech;    // in <folder>\data
+    const wchar_t* prologue;  // in COMMON, the text of the intro
+    unsigned short windows;   // primary language id
+};
+extern const Language kLanguages[5];  // English first
+// Those whose speech lies in the GameData folder `data`, as indexes of kLanguages.
+std::vector<int> disc_languages(const std::wstring& data);
+
+// Told after each step how many of all bytes are there; false ends the copy.
+using Progress = std::function<bool(unsigned long long done, unsigned long long total)>;
+// Makes the folder `target` of the disc's GameData `data` as the game's installer would: Data, Missions, music, the
+// speech of `language` as Data\vo.zip, the prologue and szOptions.ini. A list of the copied files stays in `target`.
+// Empty: done. Else what stood in the way.
+std::wstring copy_disc(const std::wstring& data, int language, const std::wstring& target, const Progress& progress);
+// Takes away what copy_disc made, and the folders if nothing else lies in them.
+void remove_disc_copy(const std::wstring& target);
+// True if `target` is missing or ours, so that copy_disc may write into it.
+bool may_copy_to(const std::wstring& target);
 
 }  // namespace sz::setup

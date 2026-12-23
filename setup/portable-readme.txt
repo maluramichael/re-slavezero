@@ -8,7 +8,8 @@ copy of the game and does not change it.
    slavezero.exe would overwrite the original SlaveZero.exe. Not into Program Files.
    Windows XP SP3 or newer.
 2. Start re-slavezero-launcher.exe. On the Game tab press "Browse..." and choose the folder of
-   your game, the one with Data and Missions.
+   your game, the one with Data and Missions. If you only have the CD, use re-slavezero-setup.exe
+   instead: it copies the game from the disc, music and speech included.
 3. Press Play.
 
 Everything re-slavezero writes (slavezero.ini, launcher.ini, saves, slavezero.log) stays in

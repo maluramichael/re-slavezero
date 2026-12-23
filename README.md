@@ -17,7 +17,7 @@ What it does today, best first:
 - **Modern screens and controls**: higher resolutions than the original (up to 1920x1440 in the menu, any size on the command line), an optional widescreen view that shows more to the sides, windowed or fullscreen, mouse and keyboard controls, or the original bindings from your `szOptions.ini`.
 - **Saving**: named slots in the mission menu, quick save and quick load, and a save of its own at each new section.
 - **Sound**: effects, ambience, music and speech from your copy of the game.
-- **Setup and launcher**: installs per user without admin rights, or unpack the portable zip. The launcher has a control for every setting, key and command line switch.
+- **Setup and launcher**: installs per user without admin rights, straight from the CD if you like, or unpack the portable zip. The launcher has a control for every setting, key and command line switch.
 
 ## Status
 
@@ -48,13 +48,13 @@ The pictures are from the engine itself (`tools/shots.ps1`) and show data of the
 
 ## Install
 
-Get `re-slavezero-setup.exe` from the [latest release](https://github.com/maluramichael/re-slavezero/releases/latest) and run it. It looks for your game (the GOG or Steam release, or the default folder of the CD's installer) or asks for the folder with `Data` and `Missions`. It installs the engine and the launcher to `%LOCALAPPDATA%\Programs\re-slavezero` for your user, without admin rights, with a Start menu entry and, if you like, a desktop shortcut. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway".
+Get `re-slavezero-setup.exe` from the [latest release](https://github.com/maluramichael/re-slavezero/releases/latest) and run it. It looks for your game (the GOG or Steam release, the default folder of the CD's installer, or the CD itself) or asks for the folder with `Data` and `Missions`. With the CD in the drive, or its image mounted, you do not need the game's own installer: the setup copies the game data (about 250 MB) next to the engine, with speech and prologue in English, German, French, Italian or Spanish. It installs the engine and the launcher to `%LOCALAPPDATA%\Programs\re-slavezero` for your user, without admin rights, with a Start menu entry and, if you like, a desktop shortcut. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway".
 
 Uninstall it under "Apps and features" (or with the button in the setup). Your saves and `slavezero.ini` stay.
 
 Instead of the setup you can unpack `re-slavezero-<version>-portable.zip` anywhere you can write to, but not into the folder of the game (our `slavezero.exe` would overwrite the original), and start the launcher.
 
-The GOG and Steam releases are not tested, the engine is developed against the CD version. Details of the setup: [docs/installer.md](docs/installer.md).
+The GOG and Steam releases are not tested, the engine is developed against the CD version. The CD's own installer from 1999 is not needed: on Windows 11, run without admin rights, it stopped with "Error 101" (with them it was not tried). Details of the setup: [docs/installer.md](docs/installer.md).
 
 ## Requirements
 
