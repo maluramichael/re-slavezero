@@ -1553,8 +1553,8 @@ void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
 void Battle::burst(const Vec3& hand, const Vec3& to) {
     constexpr float kSpread = 3.5f * kRadians, kOff = 3;  // dat "Spread Angle", and the start off the muzzle
     const Vec3 way = minus(to, hand);
-    const float far = std::max(length(way), 1.0f);
-    const Vec3 ahead = {way.x / far, way.y / far, way.z / far};
+    const float span = std::max(length(way), 1.0f);
+    const Vec3 ahead = {way.x / span, way.y / span, way.z / span};
     const float flat_part = std::max(std::hypot(ahead.x, ahead.y), 0.001f);
     const Vec3 right = {ahead.y / flat_part, -ahead.x / flat_part, 0};
     const Vec3 up = {-ahead.z * ahead.x / flat_part, -ahead.z * ahead.y / flat_part, flat_part};
@@ -1566,7 +1566,7 @@ void Battle::burst(const Vec3& hand, const Vec3& to) {
         const Vec3 along = {right.x * -s + up.x * c, right.y * -s + up.y * c, right.z * -s + up.z * c};
         const Vec3 one = plus(plus({}, ahead, std::cos(kSpread)), aside, std::sin(kSpread));
         const Vec3 from = plus(plus(hand, one, kOff), along, static_cast<float>(chance(0, 16)));
-        shoot("w_plasmaburst_bullet", from, plus(from, one, far), burst_, true);
+        shoot("w_plasmaburst_bullet", from, plus(from, one, span), burst_, true);
     }
     shoot("w_plasmaburst_cbullet", hand, to, burst_, true);
 }
@@ -2155,14 +2155,14 @@ void Battle::crawl(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     const Mind& mind = minds_[index];
     const Vec3 to = player.position();
-    const float far = flat(enemy.position, to);
-    if (!dead() && far < kPlayerRadius + enemy.radius + 4 && std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
+    const float gap = flat(enemy.position, to);
+    if (!dead() && gap < kPlayerRadius + enemy.radius + 4 && std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
         damage(index, enemy.health, player);
         enemy.away = true;
         return;
     }
     const Vec3 before = enemy.position;
-    const float reach = std::max(far, 1.0f);
+    const float reach = std::max(gap, 1.0f);
     const Vec3 move = {(to.x - before.x) / reach * mind.speed, (to.y - before.y) / reach * mind.speed, 0};
     const Vec3 next = world.slide(before, move, {enemy.radius + 2}, enemy.radius);
     float height = 0;
