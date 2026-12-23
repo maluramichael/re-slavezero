@@ -27,6 +27,7 @@
 // wider than 4:3 turns widescreen on for this start. A new game starts with the intro m00_intro when the option "Skip
 // Movies" is off (it is on unless turned off; -skipintro turns it on); fire or Esc skip the intro.
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -71,7 +72,7 @@ constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
 // ponytail: the last mission that plays through; each mission card raises it.
-constexpr char kLastMission[] = "m04";
+constexpr char kLastMission[] = "m05";
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;
@@ -336,7 +337,7 @@ struct Stage {
         player = scene.spawn(kActor);
         jets = scene.spawn("a_slave0_jets");
         for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun", "w_plasmaburst_gun",
-                                "w_shrieker_gun", "w_stonedog_gun"})
+                                "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
             guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) {
             // The titan's glows are tiny until the scale keys of its animations blow them up.
@@ -355,6 +356,15 @@ struct Stage {
             const bool drawn = instance.script == "zdestructible" || instance.script == "zsds";
             props.push_back(drawn ? scene.spawn(instance.name) : -1);
         }
+        // A boat of the convoy and what it leaves on the water, and the alarm lamps.
+        for (const sz::Boat& boat : battle.boats()) {
+            const char* const sort = boat.type == 2 ? "transport" : boat.type == 1 ? "gunship" : "escort";
+            const std::string wake = std::string("e_") + (boat.type == 1 ? "gunboat" : sort) + "_wake_";
+            boats.push_back({scene.spawn(boat.model), scene.spawn(std::string("v_boat_") + sort + "_wakepatch"),
+                             scene.spawn(wake + "left", true), scene.spawn(wake + "right", true)});
+        }
+        for (const sz::ZWarningLights& light : battle.warning_lights())
+            lamps.push_back(scene.spawn(scene.moving()[light.moving].name));
         // Argilus fires its beam and its ring; both are things of their own, as the charge it wears for the ring.
         if (!battle.bosses().empty())
             for (const char* model : {"a_boss1_beam", "e_boss1_wavecharge", "w_boss1_waveattack"})
@@ -440,6 +450,12 @@ struct Stage {
                 scene.pose(props[i], prop.place, "", 0, true);  // the Nemesis flies
         }
         for (const sz::Boss& boss : battle.bosses()) argilus(boss);
+        for (size_t i = 0; i < boats.size(); ++i) sail(battle.boats()[i], boats[i]);
+        for (size_t i = 0; i < lamps.size(); ++i) {
+            const sz::ZWarningLights& light = battle.warning_lights()[i];
+            scene.pose(lamps[i], scene.moving()[light.moving].matrix, light.animation(),
+                       static_cast<float>(light.steps * 4), true);
+        }
         for (const sz::Door& door : battle.doors())
             scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);
         for (const sz::Lift& lift : battle.lifts())
@@ -467,6 +483,28 @@ struct Stage {
         }
         for (const auto& pool : shots)
             for (size_t i = used[pool.first]; i < pool.second.size(); ++i) scene.hide(pool.second[i]);
+    }
+
+    // The boat with its animation, and while it moves its wake.
+    void sail(const sz::Boat& boat, const std::array<int, 4>& actors) {
+        if (boat.sunk) {
+            for (const int actor : actors) scene.hide(actor);
+            return;
+        }
+        const sz::Matrix place = sz::standing(boat.position, boat.yaw);
+        const float time = static_cast<float>(boat.driven * 4);
+        const sz::Model* model = scene.model(boat.model);
+        scene.pose(actors[0], place, model ? model->first_animation : std::string(), time, true);
+        for (size_t i = 1; i < actors.size(); ++i) {
+            if (!boat.moves()) {
+                scene.hide(actors[i]);
+                continue;
+            }
+            const char* const side = i == 2 ? "left" : "right";
+            const char* const sort = boat.type == 2 ? "transport" : boat.type == 1 ? "gunboat" : "escort";
+            const sz::Model* wake = i == 1 ? nullptr : scene.model(std::string("e_") + sort + "_wake_" + side);
+            scene.pose(actors[i], place, wake ? wake->first_animation : std::string(), time, true);
+        }
     }
 
     // Argilus out of its scenes, where the battle has it, without its chains and lift and the armour it lost.
@@ -568,7 +606,9 @@ struct Stage {
     std::map<std::string, int> guns;  // by model, the one in the hand is shown
     std::vector<int> things;          // one for each Visual of the battle
     std::vector<int> props;
-    std::vector<int> boss_effects;  // the beam, the charge and the ring of Argilus
+    std::vector<int> boss_effects;          // the beam, the charge and the ring of Argilus
+    std::vector<std::array<int, 4>> boats;  // the boat, its wake patch and its two sprays
+    std::vector<int> lamps;                 // one for each zWarningLights
     std::map<std::string, std::vector<int>> shots;
     sz::ZExplosion explosions;
     struct Floor {

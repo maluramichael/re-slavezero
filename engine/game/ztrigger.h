@@ -15,6 +15,8 @@ public:
     ZTrigger(const Instance& instance, const Vec3& low, const Vec3& high);
     // Whether a player with these feet is in the ball or in the line.
     bool holds(const Vec3& feet) const;
+    // A number has switched it on and no one has stood on it since: the way on the script waits for.
+    bool called() const { return on_ != 0 && enabled_ && unused(); }
     // Whether it has still to fire once: switched on and not one that fires for ever.
     bool unused() const { return enabled_ && !forever_ && left_ > 0; }
     // Every step with the player's feet; true: it fires now, with sends().

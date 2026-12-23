@@ -80,7 +80,8 @@ Missions | Spawn hatches that let enemies out until shot shut | battle_hatch_let
 Missions | Mission 2: Lower City | battle_autopilot_plays_the_second_mission
 Missions | Mission 3: Lab Attack | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Missions | Mission 4: Sewer War | battle_autopilot_plays_the_fourth_mission
-Missions | Mission 5: Escort Run | -
+Missions | Mission 5: Escort Run | battle_autopilot_plays_the_fifth_mission
+Combat | Valhalla launcher with its splitting missile | battle_the_valhalla_missile_splits
 Missions | Mission 7: Trainwreck | -
 Missions | Mission 8: Embryos | -
 Missions | Mission 9: High Climb | -

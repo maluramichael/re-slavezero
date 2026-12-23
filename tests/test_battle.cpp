@@ -834,7 +834,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     sz::Battle& battle = mission.battle;
     // 39 placed ones and five commandos for each of the three deploy_troops of the APCs' paths.
     size_t pickups = 0;  // without the girders its buildings hold
-    for (const sz::Pickup& pickup : battle.pickups()) pickups += !pickup.girder;
+    for (const sz::Pickup& pickup : battle.pickups()) pickups += !pickup.girder && !pickup.held;
     check(battle.enemies().size() == 54 && pickups == 51,
           "enemies and pickups of the mission: " + std::to_string(battle.enemies().size()) + " " +
               std::to_string(pickups));
@@ -983,6 +983,36 @@ RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
 // The wolf spider of m04_a and the defence of the base in m04_b.
 RE_TEST_DATA(battle_autopilot_plays_the_fourth_mission) {
     pilot_mission(game_dir, "m04_a", {"m04_b", "m05_a"}, true);
+}
+
+RE_TEST_DATA(battle_autopilot_plays_the_fifth_mission) {
+    pilot_mission(game_dir, "m05_a", {"m05_b", "m06_a"}, true);
+}
+
+// The gun of the spider room of m05_b: its missile comes apart into six, at its distance or on the trigger again.
+RE_TEST_DATA(battle_the_valhalla_missile_splits) {
+    for (const bool again : {false, true}) {
+        Mission mission(game_dir, "m05_b");
+        sz::Battle& battle = mission.battle;
+        sz::Player player({-1289, -876, -747}, 90);
+        mission.skip_opening(player);
+        battle.step(mission.world, player, {});
+        check(battle.arms().valhalla, "walking over it takes it");
+        sz::Keys keys;
+        keys.rockets = true;
+        battle.step(mission.world, player, keys);
+        const auto count = [&](const char* model) {
+            return std::count_if(battle.shots().begin(), battle.shots().end(),
+                                 [&](const sz::Shot& shot) { return shot.model == model; });
+        };
+        check(count("w_valhalla_bullet") == 1, "one missile");
+        battle.step(mission.world, player, {});
+        if (again) battle.step(mission.world, player, keys);
+        for (int i = 0; i < 12 && !again && count("w_valhalla_submunition") == 0; ++i)
+            battle.step(mission.world, player, {});
+        check(count("w_valhalla_bullet") == 0 && count("w_valhalla_submunition") > 0,
+              again ? "the trigger takes it apart" : "it comes apart on its way");
+    }
 }
 
 // The rockets of m04_a's opening scene are zRocket objects its actors fly: all three go off.

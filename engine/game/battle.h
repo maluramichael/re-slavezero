@@ -21,6 +21,7 @@
 #include "game/wgamescript.h"
 #include "game/zanimplayer.h"
 #include "game/zboss1.h"
+#include "game/zconvoy.h"
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
 #include "game/zdoor.h"
@@ -32,6 +33,7 @@
 #include "game/zsds.h"
 #include "game/ztank.h"
 #include "game/ztitan.h"
+#include "game/zwarninglights.h"
 #include "scene/scene.h"
 
 namespace sz {
@@ -55,6 +57,7 @@ struct Arms {
     int ammo_max[kAmmoKinds] = {};
     bool iron_roar = false;       // in place of the Avenger
     bool stone_dog = false;       // its missiles in place of the Shrieker's
+    bool valhalla = false;        // the splitting missile of zValhalla, in place of both
     bool plasma = false;          // has an energy gun
     bool burst = false;           // that one is the PS(7) in place of the Plasma 200
     bool energy_in_hand = false;  // without an energy gun: the hand is empty, the other gun on the back
@@ -69,7 +72,11 @@ struct Arms {
     // What a shot of the gun in hand takes: the PS(7) lets go of seven bolts.
     int round() const { return energy_in_hand && burst ? 7 : 1; }
     // The model of the rocket launcher on the left shoulder.
-    const char* launcher() const { return stone_dog ? "w_stonedog_gun" : "w_shrieker_gun"; }
+    const char* launcher() const {
+        return valhalla ? "w_valhalla_gun" : stone_dog ? "w_stonedog_gun" : "w_shrieker_gun";
+    }
+    // The launcher's section in SlaveZero.dat.
+    const char* missiles() const { return valhalla ? "zValhalla" : stone_dog ? "zStoneDog" : "zShrieker"; }
 };
 
 struct Enemy {
@@ -101,6 +108,8 @@ struct Pickup {
     float yaw = 0;
     bool taken = false;
     bool girder = false;  // thrown out by a falling building, lies there and is nobody's to take yet
+    bool held = false;    // still in the crate or the enemy that gives it up when it is destroyed
+    bool falls = false;   // given up: drops to the floor
 };
 
 // The ambient light a script gives its object when the original asks for it (message 0x40a), and whether its setup
@@ -185,6 +194,7 @@ struct Prop {
     int blast_step = 0;        // of a destructible: steps after its end until it hurts who stands around it, 0: never
     bool takes_splash = true;  // explosions near it hurt it too
     int girder = -1;
+    int item = -1;  // of a destructible: what it gives up (index in Battle::pickups())
 
     Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
     // How far a point is from the box around its walls, 0: inside.
@@ -245,6 +255,7 @@ struct Shot {
     float speed = 0, gravity = 0;
     float damage = 0, splash = 0, splash_radius = 0;
     int age = 0;
+    float split = 0;  // how far a Valhalla missile still flies before it splits; 0: it does not
     bool mine = false, gone = false;
     bool played = false;        // in a camera scene, and gone with it
     const char* as = nullptr;   // what it does where it ends is not what its model says (the titan's weapons)
@@ -358,6 +369,8 @@ public:
     float share(const Base& base) const;
     const std::vector<Door>& doors() const { return doors_; }
     const std::vector<Lift>& lifts() const { return lifts_; }
+    const std::vector<Boat>& boats() const { return convoy_.boats; }
+    const std::vector<ZWarningLights>& warning_lights() const { return warning_lights_; }
     // Whether the player stands on a lift that is about to move them or does: stay on.
     bool carried() const { return carried_; }
     const std::vector<Hatch>& hatches() const { return hatches_; }
@@ -542,7 +555,17 @@ private:
     Vec3 emitter(size_t index, const char* name, float height) const;
     void rail(const World& world, const Player& player, const Vec3& from, const Vec3& way, float damage,
               const char* model);
+    // A pickup for what the exe's DispenseItem (slavezero.exe 0x004092e0) makes of this number, held until its
+    // carrier is destroyed: its index in pickups_; -1: nothing this engine has.
+    int carried_item(uint32_t number);
+    void give_up(int pickup, const Vec3& at);
     void collect(const Player& player);
+    // zValhallaMissile: the missile comes apart into six (at its distance, or on the trigger again).
+    void split(Shot& shot, std::vector<Shot>& pieces);
+    void sail(const Player& player);
+    // The boat a shot from -> to meets before `first` (share of the way, moved up to where it does); -1: none.
+    int boat_met(const Vec3& from, const Vec3& to, float& first) const;
+    void hurt_boats(const Vec3& at, float damage, float radius, int not_this = -1);
     void open_hatches();
     void board(const Dat& dat, const std::vector<Instance>& moving,
                const std::function<const Instance*(const std::string&)>& find);
@@ -572,6 +595,15 @@ private:
     std::map<std::string, Vec3> rockets_;
     std::vector<Door> doors_;
     std::vector<Lift> lifts_;
+    Convoy convoy_;
+    std::vector<ZWarningLights> warning_lights_;
+    // zMessage: on its number it shows a text of strings.dat, once unless it repeats.
+    struct Text {
+        std::string key;
+        uint32_t number = 0;
+        bool repeats = false, shown = false;
+    };
+    std::vector<Text> texts_;
     bool carried_ = false;
     std::vector<Hatch> hatches_;
     // What a hatch copies, and the places in enemies_ for its copies.
@@ -592,10 +624,11 @@ private:
     std::vector<Streak> streaks_;
     int fired_ = -100;  // step of the last shot of the gun in hand
     Messages messages_;
-    Arms arms_, own_;       // own_: what it had when a camera scene took its weapons
-    bool played_ = false;   // a camera scene has the guns
-    bool removed_ = false;  // and took the player's away
-    Gun avenger_, iron_roar_, plasma_, burst_, shrieker_, stone_dog_;
+    Arms arms_, own_;                               // own_: what it had when a camera scene took its weapons
+    bool played_ = false;                           // a camera scene has the guns
+    bool removed_ = false;                          // and took the player's away
+    std::vector<std::pair<size_t, float>> struck_;  // enemies a splitting missile hurts, once the shots have flown
+    Gun avenger_, iron_roar_, plasma_, burst_, shrieker_, stone_dog_, valhalla_, pieces_;
     const Gun& held_gun() const {
         if (arms_.energy_in_hand) return arms_.burst ? burst_ : plasma_;
         return arms_.iron_roar ? iron_roar_ : avenger_;
@@ -616,7 +649,7 @@ private:
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;  // the player's template
     Vec3 tips_[4];                 // the end of each gun's barrel in its own space, in the order of Arms::gun()
-    Vec3 mouths_[2];               // the emitter of each launcher in its own space: Shrieker, Stone Dog
+    Vec3 mouths_[3];               // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla
     std::string heard_;            // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;

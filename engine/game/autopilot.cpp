@@ -34,6 +34,7 @@ bool is_low(const Arms& arms) {
 }
 // Out of the fight and off to the next health: against the titan, which takes 12 a hit, staying on is death.
 constexpr float kFlee = 40;
+constexpr float kWolfNear = 500;  // a wolf spider this close is fought with the energy gun
 // With little left it takes on with the fist whom the fist fells, and keeps the rounds for what only they break: the
 // generators, 64 of the Avenger's each.
 bool spares(const Battle& battle, const Enemy& enemy) {
@@ -260,7 +261,15 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
     // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
     // trigger that may bring more enemies, then a lift to another floor (8), and last an enemy even down a pit.
-    for (const int wish : {0, 6, 1, 2, 4, 8, 3, 10}) {
+    // With a convoy to bring through, the trigger beside its boats and the one their number switched on go before
+    // anything else there is to do (12).
+    const auto by_convoy = [&](const ZTrigger& trigger) {
+        return trigger.called() ||
+               (trigger.unused() && std::any_of(battle.boats().begin(), battle.boats().end(),
+                                                [&](const Boat& b) { return trigger.holds(b.position); }));
+    };
+    for (const int wish : {0, 6, 12, 1, 2, 4, 8, 3, 10}) {
+        if (wish == 12 && battle.boats().empty()) continue;
         if (wish == 0 && !hurt && !dry) continue;
         if (wish == 6 && !hurt && !is_low(arms)) continue;
         if ((wish == 2 || wish == 6) && !armed(arms)) continue;  // nothing to break it with
@@ -290,7 +299,9 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     can_break(world, feet, prop, battle) && leads_on(world, at))
                     found = at;
             for (const ZTrigger& trigger : battle.triggers())
-                if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
+                if (found < 0 && at != path_from_ && trigger.holds(feet) &&
+                    ((wish == 4 && trigger.unused()) || (wish == 12 && by_convoy(trigger))))
+                    found = at;
             // Onto the trigger that opens a shut door: it may be one that fires every time.
             for (const ZTrigger& trigger : battle.triggers())
                 for (const Door& door : battle.doors())
@@ -379,8 +390,13 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const Arms& arms = battle.arms();
     const bool energy = arms.plasma && arms.ammo[kEnergy] >= (arms.burst ? 7 : 1);
     // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
-    const bool boss = std::any_of(battle.bosses().begin(), battle.bosses().end(),
-                                  [&](const Boss& b) { return battle.enemies()[b.enemy].there(); });
+    // So it does against a wolf spider at hand: it lets ghost spiders out as long as it lives.
+    const bool boss =
+        std::any_of(battle.bosses().begin(), battle.bosses().end(),
+                    [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
+        std::any_of(battle.enemies().begin(), battle.enemies().end(), [&](const Enemy& e) {
+            return e.script == "zwolfspider" && e.there() && e.awake && flat(e.position, feet) < kWolfNear;
+        });
     if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || arms.ammo[kSlug] == 0)) &&
         steps_ % 2)
         pad.held.insert('C');
