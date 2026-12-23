@@ -166,6 +166,13 @@ struct Door {
     bool aperture = false;  // zDoor word 4: an iris, else a jaw gate
 };
 
+// How a rocket speeds up, as zRocket.dll (0x100019c0) and zGuidedRocket.dll (0x10001880): with the square of the time,
+// slowly at first. Speeds in units a step.
+struct Climb {
+    float from = 0, to = 0, ticks = 0;  // no ticks: the speed stays as it is
+    float at(int steps) const;
+};
+
 struct Shot {
     std::string model;
     Vec3 position, velocity;  // per step
@@ -177,6 +184,7 @@ struct Shot {
     const char* as = nullptr;   // what it does where it ends is not what its model says (the titan's weapons)
     Vec3 tail = {};             // up to where its smoke trail lies
     int serial = 0, pitch = 0;  // of the noise it makes in flight
+    Climb climb = {};
 };
 
 // Where the middle of the picture points: at an enemy (its index) or at the level.
@@ -268,6 +276,9 @@ private:
     struct Gun {
         float damage = 0, speed = 0, gravity = 0, splash = 0, splash_radius = 0, top_speed = 0, acceleration = 0;
         float delay = 1;  // seconds
+        Climb climb = {};
+        void rocket(float start, float top, float ticks);  // speeds in units a tick, as in the file
+        float steps_to(float distance) const;              // how long a shot takes
     };
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
     struct Mind {

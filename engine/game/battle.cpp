@@ -296,7 +296,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     plasma_.delay = number(dat, "zPlasma200", "FireDelay");
     plasma_.top_speed = number(dat, "zPlasma200", "ShotMaxSpeed");
     plasma_.acceleration = 0.2f;
-    shrieker_ = {number(dat, "zShrieker", "MissileDamage"), number(dat, "zShrieker", "MissileSpeed")};
+    // Both launchers' scripts hold the start and the time themselves (zShrieker.dll 0x10001600, zStoneDog.dll
+    // 0x100021d0).
+    shrieker_.damage = number(dat, "zShrieker", "MissileDamage");
+    shrieker_.rocket(2, number(dat, "zShrieker", "MissileSpeed"), 80);
     shrieker_.delay = number(dat, "zShrieker", "FireDelay");
     shrieker_.splash = number(dat, "zShrieker", "MissileSplatterDamage");
     shrieker_.splash_radius = number(dat, "zShrieker", "MissileSplatterRadius");
@@ -304,7 +307,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     // Only a level that has the gun needs its values.
     for (const Instance& instance : moving) {
         if (instance.script != "zstonedog") continue;
-        stone_dog_ = {number(dat, "zStoneDog", "MissileDamageDumb"), number(dat, "zStoneDog", "missilespeed")};
+        stone_dog_.damage = number(dat, "zStoneDog", "MissileDamageDumb");
+        stone_dog_.rocket(2, number(dat, "zStoneDog", "missilespeed"), 70);
         stone_dog_.delay = number(dat, "zStoneDog", "FireDelay");
         stone_dog_.splash = number(dat, "zStoneDog", "MissileSplatterDamage");
         stone_dog_.splash_radius = number(dat, "zStoneDog", "MissileSplatterRadius");
@@ -449,11 +453,12 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             const char* s = "zSentinel1 (Industrial)";
             mind.section = s;
             enemy.health = read(s, "Health");
-            mind.gun = {read(s, "Missile Damage"), read(s, "Missile Start Speed")};
+            mind.gun.damage = read(s, "Missile Damage");
+            // "Acceleration" is the time to the top speed, in seconds (zSentinel1.dll 0x1000158a).
+            mind.gun.rocket(read(s, "Missile Start Speed"), read(s, "Missile Max Speed"),
+                            read(s, "Missile Acceleration") * Player::kTicks * kStepsPerSecond);
             mind.gun.splash = read(s, "Missile Splatter Damage");
             mind.gun.splash_radius = read(s, "Missile Splatter Radius");
-            mind.gun.top_speed = read(s, "Missile Max Speed");
-            mind.gun.acceleration = read(s, "Missile Acceleration");
             mind.shot = "w_shrieker_bullet";
             mind.delay_min = read(s, "Shot Delay2 Min");
             mind.delay_max = read(s, "Shot Delay2 Max");
@@ -699,6 +704,27 @@ Vec3 Battle::barrel(const World& world, const FmaPose& body, const Overlay& over
     return share < 1 ? plus(core, minus(out, core), share * 0.9f) : out;
 }
 
+float Climb::at(int steps) const {
+    const float part = ticks > 0 ? std::min(static_cast<float>(steps * Player::kTicks) / ticks, 1.0f) : 1;
+    return from + (to - from) * part * part;
+}
+
+void Battle::Gun::rocket(float start, float top, float ticks) {
+    climb = {start * Player::kTicks, top * Player::kTicks, ticks};
+    speed = climb.at(0);
+}
+
+float Battle::Gun::steps_to(float distance) const {
+    if (climb.ticks <= 0) return distance / std::max(speed, 1.0f);
+    float gone = 0;
+    for (int step = 0; step < kShotLife; ++step) {
+        const float next = std::max(climb.at(step), 0.0f);
+        if (gone + next >= distance) return static_cast<float>(step) + (distance - gone) / next;
+        gone += next;
+    }
+    return kShotLife;
+}
+
 void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine) {
     const Vec3 way = minus(to, from);
     const float distance = std::max(length(way), 1.0f);
@@ -709,6 +735,7 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     shot.top_speed = gun.top_speed;
     shot.acceleration = gun.acceleration;
     shot.gravity = gun.gravity;
+    shot.climb = gun.climb;
     shot.velocity = {way.x / distance * gun.speed, way.y / distance * gun.speed, way.z / distance * gun.speed};
     // A lobbed shell starts upwards by what it will fall on the way.
     if (gun.gravity < 0) shot.velocity.z -= gun.gravity * distance / gun.speed / 2;
@@ -884,7 +911,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     const auto lead = [&](const Vec3& from, const Gun& gun) {
         if (target.enemy < 0) return target.point;
         const Enemy& enemy = enemies_[static_cast<size_t>(target.enemy)];
-        return plus(target.point, enemy.velocity, length(minus(target.point, from)) / std::max(gun.speed, 1.0f));
+        return plus(target.point, enemy.velocity, gun.steps_to(length(minus(target.point, from))));
     };
     if (fire) {
         --arms_.ammo[kind];
@@ -1476,8 +1503,10 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
     const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     for (Shot& shot : shots_) {
         if (shot.played != played) continue;
-        if (shot.acceleration > 0 && shot.speed < shot.top_speed) {
-            const float faster = std::min(shot.speed + shot.acceleration, shot.top_speed);
+        const bool climbs = shot.climb.ticks > 0;
+        if (climbs || (shot.acceleration > 0 && shot.speed < shot.top_speed)) {
+            const float faster =
+                climbs ? shot.climb.at(shot.age) : std::min(shot.speed + shot.acceleration, shot.top_speed);
             const float share = faster / shot.speed;
             shot.velocity = {shot.velocity.x * share, shot.velocity.y * share, shot.velocity.z * share};
             shot.speed = faster;

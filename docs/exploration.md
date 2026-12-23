@@ -670,6 +670,16 @@ Beide sind Effektobjekte aus einem Streifen von einer Einheit Länge, von einem 
 - Der Turm läuft nach (`GetLagYaw`, `0x409110`): Höchsttempo, Anfahren und Bremsen stehen in den Wörtern 18 bis 20 des Panzers (360, 360 und 2800 Grad je Sekunde). Er schwingt über das Ziel hinaus und kommt zurück.
 - Hinter den Raketen von Shrieker und Sentinel (`w_rockettrail_medium`), StoneDog (`w_rockettrail_large`) und der Titansalve (`w_rockettrail_medium`) entsteht jeden zweiten Schritt ein Stück Rauch vom letzten Punkt bis zur Rakete, 3 Einheiten länger als der Weg. Es steht 36 Takte voll und verliert dann je Takt 0,005 (Shrieker, Sentinel) bzw. 1/350 (die anderen). Das Objektflag `0x100000` dreht den Streifen um seine Länge zur Kamera, der Panzerstrahl hat es nicht.
 
+- Eine Rakete wird mit dem Quadrat der Zeit schneller (`zRocket.dll` `0x100019c0`, `zGuidedRocket.dll` `0x10001880`, ebenso `zFirestreak.dll` `0x10001670`): Tempo = Start + (Ende - Start) * (t / T)², ab T das Endtempo, bei T = 0 sofort. t zählt Ticks. Nach der halben Zeit hat sie erst ein Viertel des Zuwachses.
+
+| Rakete | Start | Ende | T in Ticks |
+|---|---|---|---|
+| Sentinel (`zSentinel1.dll` `0x1000158a`, `0x10005af0`) | `Missile Start Speed` | `Missile Max Speed` | `Missile Acceleration` mal 120, der Wert ist also eine Zeit in Sekunden |
+| Shrieker (`zShrieker.dll` `0x10001600`) | 2 | `MissileSpeed` | 80 |
+| StoneDog (`zStoneDog.dll` `0x100021d0`) | 2 | `missilespeed` | 70 |
+
+- Die Titansalve (`zTitanCluster.dll` `0x10001e30`) wird nicht schneller: sie zieht mit festem Tempo zum Ziel, die Höhe kommt aus einem Sinus. Das Plasmageschoss (`zPlasmaBullet.dll` `0x10001880`) wird gleichmäßig schneller, um 1 / `Acceleration` je Tick (Vorgabe 60). Beides macht die Engine noch anders.
+
 Vereinfacht: Der ganze Panzer dreht sich mit dem Turm, das Rohr neigt sich nicht sichtbar (der Strahl schon). Ohne Sicht bleibt der Turm stehen, im Original dreht er zurück. Ob die Wartezeit auch ohne Sicht läuft, ist nicht gelesen: in der Engine läuft sie nur mit Sicht.
 
 ## Düsen des Mechs
@@ -787,7 +797,7 @@ Die Dateien des Originals liest die Engine nicht.
 
 ## Kampf
 
-Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). Die Werte für Schaden, Tempo, Munition, Leben der Gegner und die Plätze der Anzeige liest die Engine zur Laufzeit aus `SlaveZero.dat` (`[zPlayer]`, `[zAvenger]`, `[zIronRoar]`, `[zPlasma200]`, `[zShrieker]`, `[zPiranha (...)]`, `[zSentinel1 (...)]`, `[zTank]`, `[zAPC]`, `[zFireFly]`, `[zTitan (...)]`, `[zStoneDog]`, `[wHud]`). Fehlt ein Wert, bricht sie mit Meldung ab. Die Tempowerte in der Datei sind Einheiten je Bild (30 je Sekunde), die Verzögerungen Sekunden.
+Stand 18.12.2026, umgesetzt in `engine/game/` (`battle`, `whud`, `autopilot`). Die Werte für Schaden, Tempo, Munition, Leben der Gegner und die Plätze der Anzeige liest die Engine zur Laufzeit aus `SlaveZero.dat` (`[zPlayer]`, `[zAvenger]`, `[zIronRoar]`, `[zPlasma200]`, `[zShrieker]`, `[zPiranha (...)]`, `[zSentinel1 (...)]`, `[zTank]`, `[zAPC]`, `[zFireFly]`, `[zTitan (...)]`, `[zStoneDog]`, `[wHud]`). Fehlt ein Wert, bricht sie mit Meldung ab. Die Tempowerte in der Datei sind im Original Einheiten je Tick (120 je Sekunde): `zRocket`, `zGuidedRocket`, `zBullet`, `zPlasmaBullet` und `zFirestreak` nehmen sie mal `GetDeltaFrameCount`. Die Engine rechnet Raketen und Hyena-Geschosse so, die übrigen Geschosse noch als Einheiten je Bild (30 je Sekunde), also viermal zu langsam. Die Verzögerungen sind Sekunden.
 
 Aus den Daten gelesen (belegt):
 

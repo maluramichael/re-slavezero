@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1447,7 +1448,9 @@ struct Duel {
     sz::Player player{{0, 0, 0}, 0};
     std::unique_ptr<sz::Battle> battle;
 
-    Duel(const char* script, const char* section, const std::vector<sz::Vec3>& water = {}) {
+    // `values` are the section's own, the others stay 1.
+    Duel(const char* script, const char* section, const std::vector<sz::Vec3>& water = {},
+         const std::map<std::string, std::string>& values = {}) {
         sz::Instance placed;
         placed.name = script;
         placed.script = script;
@@ -1485,6 +1488,7 @@ struct Duel {
                       "Hand Attack Range",
                       "Punch Damage",
                       "Pursuit Speed Min"});
+        for (const auto& [key, value] : values) dat[section][key] = value;
         battle = std::make_unique<sz::Battle>(
             dat, std::vector<sz::Instance>{placed},
             [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
@@ -1531,6 +1535,30 @@ RE_TEST(battle_enemy_shot_models) {
         check(first.model == std::string("w_rockettrail_medium") && first.turns, "the rocket's smoke");
         check(std::fabs(second.from.x - first.to.x - 3) < 1 && second.to.x < second.from.x,
               "the next piece goes on, 3 over");
+    }
+}
+
+// A sentinel's rocket gains speed with the square of the time: after half of the time that the file calls acceleration
+// it is a quarter of the way up. Speeds in the file are units a tick, four ticks a step.
+RE_TEST(battle_rockets_speed_up_as_in_the_original) {
+    Duel duel("zsentinel1", "zSentinel1 (Industrial)", {},
+              {{"Missile Start Speed", "1"}, {"Missile Max Speed", "3"}, {"Missile Acceleration", "0.4"}});
+    const auto& shots = duel.battle->shots();
+    for (int step = 0; step < 300 && shots.empty(); ++step) duel.step();
+    check(!shots.empty(), "the sentinel fires");
+    const auto speed = [&] {
+        const sz::Vec3& v = shots[0].velocity;
+        return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    };
+    // 0.4 seconds are twelve steps. A shot of age n has made its n-th step at the speed of n - 1.
+    const float kWant[] = {4, 6, 12};
+    const int kAges[] = {1, 7, 13};
+    for (int i = 0; i < 3; ++i) {
+        while (!shots.empty() && shots[0].age < kAges[i]) duel.step();
+        check(!shots.empty(), "still on its way");
+        if (shots.empty()) return;
+        check(std::fabs(speed() - kWant[i]) < 0.01f,
+              "speed at age " + std::to_string(kAges[i]) + ": " + std::to_string(speed()));
     }
 }
 
