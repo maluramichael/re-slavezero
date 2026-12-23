@@ -878,8 +878,8 @@ RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
     std::set<std::string> heard;
     pilot_mission(game_dir, "m03_a", {"m03_b", "m03_c", "m04_a"}, true, &heard);
 #if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
-    for (const char* sound : {"v_nemesis_move_idle", "v_nemesis_move_loop", "v_nemesis_die",
-                              "a_turret_plasma200_turn", "w_shrieker_gun_fire", "b_boss1_hit_armor", "b_boss1_hit_meat", "b_boss1_phase2_roar"})
+    for (const char* sound : {"v_nemesis_move_idle", "v_nemesis_move_loop", "v_nemesis_die", "a_turret_plasma200_turn",
+                              "w_shrieker_gun_fire", "b_boss1_hit_armor", "b_boss1_hit_meat", "b_boss1_phase2_roar"})
         check(heard.count(sound) == 1, std::string("heard: ") + sound);
 #endif
 }
