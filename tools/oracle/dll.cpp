@@ -310,6 +310,26 @@ void fixed_random_seeds() {
     VirtualProtect(code, sizeof(expected), old, &old);
 }
 
+// `eye x y z` holds the camera at a place, where it looks stays the game's: UpdateCameraRegion (0x40bd60) asks for the
+// camera (0x40cac0) before it looks up the region there, and the picture is drawn from the same numbers.
+float g_eye[3];
+bool g_eye_set = false;
+float* __cdecl held_camera() {
+    float* camera = reinterpret_cast<float*(__cdecl*)()>(0x40CAC0)();
+    if (g_eye_set) memcpy(camera + 12, g_eye, sizeof(g_eye));
+    return camera;
+}
+
+void hold_camera() {
+    BYTE* call = reinterpret_cast<BYTE*>(0x40BD61);
+    const BYTE expected[] = {0xE8, 0x5A, 0x0D, 0x00, 0x00};
+    DWORD old = 0;
+    if (memcmp(call, expected, sizeof(expected)) != 0) fatal("unknown SlaveZero.exe");
+    if (!VirtualProtect(call, sizeof(expected), PAGE_EXECUTE_READWRITE, &old)) fatal("cannot change the code");
+    *reinterpret_cast<INT32*>(call + 1) = static_cast<INT32>(reinterpret_cast<BYTE*>(held_camera) - (call + 5));
+    VirtualProtect(call, sizeof(expected), old, &old);
+}
+
 // ---- Input from the scenario only ----
 // The game only uses the distance the mouse moved. The offset keeps the pointer away from the screen edge, where the
 // input library would wrap it around.
@@ -426,7 +446,10 @@ void run_scenario(IDirectDrawSurface4* back) {
         const std::string command = step.command;
         const int key = atoi(step.argument) & 255;
         if (command != "shot") logf("frame %ld: %s %s", g_frame, step.command, step.argument);
-        if (command == "track") {
+        if (command == "eye") {
+            if (sscanf(step.argument, "%f,%f,%f", &g_eye[0], &g_eye[1], &g_eye[2]) != 3) fatal("eye x,y,z");
+            g_eye_set = true;
+        } else if (command == "track") {
             g_track = step.argument;
         } else if (command == "shot") {
             take_picture(back, step.argument);
@@ -500,6 +523,7 @@ void setup() {
     AddVectoredExceptionHandler(1, on_crash);
     skip_speed_measurement();
     fixed_random_seeds();
+    hold_camera();
 
     replace("d3d.dll", "hwAPI_ShowViewSurface", show_frame);
     replace("user32.dll", "MessageBoxA", no_MessageBoxA);

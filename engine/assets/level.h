@@ -140,7 +140,30 @@ struct Shadow {
 struct Region {
     std::vector<Instance> instances;
     std::vector<Shadow> shadows;
-    std::vector<uint16_t> texels;  // ARGB1555
+    std::vector<uint16_t> texels;   // ARGB1555
+    std::vector<std::string> sees;  // the regions drawn with this one while the camera is in it, lower case
+};
+
+// The mission's blueprint.bp: the boxes that say which region a point is in (slavezero.exe 0x0043b660, 0x0043b3e0).
+class Blueprint {
+public:
+    Blueprint() = default;  // no region anywhere
+    explicit Blueprint(const std::vector<uint8_t>& bp);
+    // The name of the region (lower case), empty: the point is in none.
+    std::string region_at(const Vec3& point) const;
+
+private:
+    struct Node {
+        int child, sibling, shapes, first, region;  // -1: none
+    };
+    struct Shape {
+        uint32_t axis;
+        float low, high;
+    };
+    bool holds(const Node& node, const Vec3& point) const;
+    std::vector<Node> nodes_;
+    std::vector<Shape> shapes_;
+    std::vector<std::string> regions_;
 };
 
 std::string lower(std::string text);

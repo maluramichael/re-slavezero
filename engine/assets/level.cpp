@@ -491,13 +491,14 @@ Region read_region(const std::vector<uint8_t>& reg) {
     if (reg.size() < 8 || std::memcmp(reg.data(), "CHCH", 4) != 0 || u32(&reg[4]) != reg.size())
         throw std::runtime_error("not a .reg file");
     Region out;
-    Record statics, dynamics, conrefs, headers, texels, scripts, objects, values;
+    Record statics, dynamics, conrefs, headers, texels, scripts, objects, values, sees;
     for (const Record& record : records(reg.data() + 8, reg.size() - 8)) {
         if (record.type == 200) statics = record;
         if (record.type == 201) dynamics = record;
         if (record.type == 202) conrefs = record;
         if (record.type == 203) scripts = record;
         if (record.type == 204) objects = record;
+        if (record.type == 205) sees = record;
         if (record.type == 209) headers = record;
         if (record.type == 210) texels = record;
         if (record.type == 212) values = record;
@@ -507,6 +508,7 @@ Region read_region(const std::vector<uint8_t>& reg) {
     for (size_t i = 0; i + kInstanceSize <= dynamics.size; i += kInstanceSize)
         starts.push_back(u32(dynamics.data + i + 120));
     std::sort(starts.begin(), starts.end());
+    for (size_t i = 0; i + kName <= sees.size; i += kName) out.sees.push_back(lower(name(sees.data + i, kName)));
     for (size_t i = 0; i + 2 <= texels.size; i += 2) out.texels.push_back(u16(texels.data + i));
     for (size_t i = 0; i + kShadowSize <= headers.size; i += kShadowSize) {
         const uint8_t* at = headers.data + i;
@@ -549,6 +551,69 @@ Region read_region(const std::vector<uint8_t>& reg) {
         }
     }
     return out;
+}
+
+Blueprint::Blueprint(const std::vector<uint8_t>& bp) {
+    constexpr size_t kNode = 24, kShape = 12, kLeaf = 36;
+    if (bp.size() < 8 || std::memcmp(bp.data(), "CHCH", 4) != 0 || u32(&bp[4]) != bp.size())
+        throw std::runtime_error("not a blueprint");
+    for (const Record& record : records(bp.data() + 8, bp.size() - 8)) {
+        const uint8_t* at = record.data;
+        const auto number = [&](size_t offset) { return static_cast<int>(u32(at + offset)); };
+        if (record.type == 300)
+            for (size_t i = 0; i + kNode <= record.size; i += kNode, at += kNode)
+                nodes_.push_back({number(4), number(8), number(12), number(16), number(20)});
+        if (record.type == 301)
+            for (size_t i = 0; i + kShape <= record.size; i += kShape, at += kShape)
+                shapes_.push_back({u32(at), f32(at + 4), f32(at + 8)});
+        if (record.type == 302)
+            for (size_t i = 0; i + kLeaf <= record.size; i += kLeaf, at += kLeaf)
+                regions_.push_back(lower(name(at, kName)));
+    }
+}
+
+bool Blueprint::holds(const Node& node, const Vec3& point) const {
+    // A box: its x, y and z one after another. Else so many ranges, each along one of nine directions.
+    constexpr int kBox = 999999;
+    constexpr float kHalfRoot = 0.70710678f;
+    const float x = point.x, y = point.y, z = point.z;
+    const float along[] = {x,
+                           y,
+                           z,
+                           (x - y) * kHalfRoot,
+                           (y + x) * kHalfRoot,
+                           (y - z) * kHalfRoot,
+                           (z + y) * kHalfRoot,
+                           (x - z) * kHalfRoot,
+                           (z + x) * kHalfRoot};
+    const int count = node.shapes == kBox ? 3 : node.shapes;
+    for (int i = 0; i < count; ++i) {
+        const size_t at = static_cast<size_t>(node.first) + static_cast<size_t>(i);
+        if (at >= shapes_.size()) return false;
+        const Shape& shape = shapes_[at];
+        const uint32_t axis = node.shapes == kBox ? static_cast<uint32_t>(i) : shape.axis;
+        if (axis < 9 && (along[axis] < shape.low || along[axis] >= shape.high)) return false;
+    }
+    return true;
+}
+
+std::string Blueprint::region_at(const Vec3& point) const {
+    if (nodes_.empty()) return {};
+    const Node* node = &nodes_[0];
+    // Down the tree: the first child that holds the point; none of them does: nowhere.
+    for (size_t depth = 0; node->child >= 0 && depth < nodes_.size(); ++depth) {
+        int next = node->child;
+        for (size_t seen = 0; next >= 0 && seen < nodes_.size(); ++seen) {
+            const Node& child = nodes_.at(static_cast<size_t>(next));
+            if (holds(child, point)) break;
+            next = child.sibling;
+        }
+        if (next < 0) return {};
+        node = &nodes_.at(static_cast<size_t>(next));
+    }
+    return node->region >= 0 && static_cast<size_t>(node->region) < regions_.size()
+               ? regions_[static_cast<size_t>(node->region)]
+               : std::string();
 }
 
 }  // namespace sz

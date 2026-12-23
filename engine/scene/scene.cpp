@@ -106,8 +106,9 @@ struct Scene::Loader {
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
-    bool posed = false;                                    // what is being added is posed later
-    std::set<std::string> cast = {};                       // objects a camera scene moves
+    bool posed = false;               // what is being added is posed later
+    std::set<std::string> cast = {};  // objects a camera scene moves
+    uint16_t here = 0, area = 0;      // the region being added, and what its faces get (see Face::area)
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
 
     int image(const std::string& name) {
@@ -184,6 +185,7 @@ struct Scene::Loader {
             face.two_sided = (polygon.flags & kPolygonTwoSided) != 0;
             face.sky = sky;
             face.hidden = false;
+            face.area = area;
             face.lx = face.ly = face.width = face.height = 0;
             const uint32_t texture = scene.images_[face.texture].flags;
             if (texture & (kTexAlpha | kTexAdditive)) face.surface.blend = Blend::Alpha;
@@ -233,7 +235,7 @@ struct Scene::Loader {
         }
         if (model.lamp.flags & (kLampGlow | kLampGhosts)) {
             if (scene.flare_image_ < 0) scene.flare_image_ = image("e_lensflare");
-            scene.lamps_.push_back({model.lamp, place});
+            scene.lamps_.push_back({model.lamp, place, false, area});
         }
         for (const Model& child : model.children) add(child, multiply(child.matrix, place), region, shadow, sky, unlit);
     }
@@ -351,6 +353,26 @@ struct Scene::Loader {
                            [&](const Model& child) { return changes(child, animation); });
     }
 
+    // The names of a zVisibility object: at byte 4 the region, from 36 ten to add to its list, from 356 ten to take
+    // out of it, at 676 whether it works again and again.
+    void add_visibility(const Instance& instance) {
+        const std::vector<uint8_t>& values = instance.properties;
+        constexpr size_t kName = 32, kNames = 10;
+        const auto area_of = [&](size_t at) -> uint16_t {
+            std::string text(values.begin() + static_cast<std::ptrdiff_t>(at),
+                             values.begin() + static_cast<std::ptrdiff_t>(at + kName));
+            text.resize(std::strlen(text.c_str()));
+            const auto found = scene.area_ids_.find(lower(text));
+            return found == scene.area_ids_.end() ? 0 : found->second;
+        };
+        Visibility out{area_of(4), {}, {}, values[676] == 0};
+        for (size_t i = 0; i < kNames; ++i) {
+            if (const uint16_t id = area_of(36 + i * kName)) out.add.push_back(id);
+            if (const uint16_t id = area_of(356 + i * kName)) out.remove.push_back(id);
+        }
+        if (out.of) scene.visibility_.emplace(word(instance, 0), std::move(out));
+    }
+
     void add(const Region& region, bool sky) {
         // What stands for a building is not placed by itself.
         std::map<const Instance*, Twins> buildings;
@@ -365,10 +387,15 @@ struct Scene::Loader {
         }
         for (const Instance& instance : region.instances) {
             if (instance.script == "zweather" && instance.properties.size() >= 72) add_weather(instance);
+            if (instance.script == "zvisibility" && instance.properties.size() >= 680) add_visibility(instance);
             scene.instances_.push_back(instance);
+            area = here;
             if (taken.count(&instance)) continue;
             // What a camera scene moves is an actor, at its own place until then.
             const bool played = moves && cast.count(lower(instance.object));
+            // ponytail: what moves about is drawn from everywhere; the original files it under the region it is in just
+            // then (slavezero.exe 0x0041ce00).
+            area = played ? 0 : here;
             // Some lamps have the script of things to be shot to pieces, but there is nothing of them to hit.
             const auto is_lamp = [&] {
                 const Model* model = find(instance.name);
@@ -437,6 +464,7 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
     std::vector<uint8_t> data;
     if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
     std::vector<std::pair<Region, bool>> regions;
+    std::vector<std::string> names;
     for (const auto& entry : level.entries()) {
         const std::string& name = entry.first;  // lower case
         if (!ends_with(name, ".reg")) continue;
@@ -447,12 +475,29 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
         // The sky and the skylines beside it ("r_00dave_skystuff") are a backdrop: drawn behind all and no wall, or a
         // tower of the skyline shuts a street of m01_b.
         regions.emplace_back(read_region(data), name == "r_00_sky.reg" || name.find("skystuff") != std::string::npos);
+        names.push_back(name.substr(0, name.size() - 4));
+    }
+    if (region.empty() && level.read("blueprint.bp", data)) {
+        blueprint_ = Blueprint(data);
+        for (const std::string& name : names) area_ids_.emplace(name, static_cast<uint16_t>(area_ids_.size() + 1));
+        sees_.resize(area_ids_.size());
+        for (size_t i = 0; i < regions.size(); ++i)
+            for (const std::string& seen : regions[i].first.sees) {
+                const auto found = area_ids_.find(seen);
+                if (found != area_ids_.end()) sees_[area_ids_[names[i]] - 1u].insert(found->second);
+            }
     }
     // First the names of what the camera scenes move: the object may lie in another region than the scene.
     for (const auto& region_read : regions)
         for (const Instance& instance : region_read.first.instances) loader.cast.insert(fma_target(instance));
     loader.cast.erase("");
-    for (const auto& region_read : regions) loader.add(region_read.first, region_read.second);
+    for (size_t i = 0; i < regions.size(); ++i) {
+        // The sky goes by its switch, not by the lists (slavezero.exe 0x0043b300).
+        const auto found = area_ids_.find(names[i]);
+        loader.here = found == area_ids_.end() || names[i] == "r_00_sky" ? 0 : found->second;
+        loader.add(regions[i].first, regions[i].second);
+    }
+    loader.here = loader.area = 0;  // what is spawned from here on is drawn from everywhere
     if (regions.empty()) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
     if (raindrop_) load(*raindrop_);
     play(0);
@@ -873,7 +918,22 @@ const char* Scene::thunder(double seconds) {
     return kThunder[dice >> 30];
 }
 
+bool Scene::sees(const std::string& from, const std::string& region) const {
+    const auto at = area_ids_.find(from), other = area_ids_.find(region);
+    if (at == area_ids_.end() || other == area_ids_.end()) return false;
+    return at == other || sees_[at->second - 1u].count(other->second) != 0;
+}
+
 void Scene::hear(uint32_t number, double seconds) {
+    const auto lists = visibility_.equal_range(number);
+    for (auto it = lists.first; it != lists.second; ++it) {
+        Visibility& change = it->second;
+        if (change.spent) continue;
+        std::set<uint16_t>& list = sees_[change.of - 1u];
+        list.insert(change.add.begin(), change.add.end());
+        for (const uint16_t id : change.remove) list.erase(id);
+        change.spent = change.once;
+    }
     const auto found = weather_.equal_range(number);
     // The last one placed first, so that the first one placed has the last word: 4300 of m03_c switches the sky on and
     // off at once, and footage of the original shows it on.
@@ -1047,12 +1107,22 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
     };
 
+    // Where the camera is in no region the original keeps the last one.
+    const auto in = area_ids_.find(blueprint_.region_at(camera.position));
+    if (in != area_ids_.end()) eye_area_ = in->second;
+    std::vector<char> shown(area_ids_.size() + 1, eye_area_ == 0);
+    shown[0] = 1;
+    if (eye_area_) {
+        shown[eye_area_] = 1;
+        for (const uint16_t id : sees_[eye_area_ - 1u]) shown[id] = 1;
+    }
+
     // Sky first without depth, then what is solid, then what shows through, the furthest first.
     std::vector<std::pair<float, const Face*>> seen_through;
     for (const Face& face : faces_)
-        if (face.sky && sky_) paint(face);
+        if (face.sky && sky_ && shown[face.area]) paint(face);
     for (const Face& face : faces_) {
-        if (face.sky) continue;
+        if (face.sky || !shown[face.area]) continue;
         if (face.surface.blend == Blend::Opaque && opacity(face) == 255)
             paint(face);
         else
@@ -1068,6 +1138,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     const float wide = focal * 2, high = static_cast<float>(height), edge = middle_x - focal;
     for (const Shining& it : shining_) {
         const Placed& lamp = lamps_[it.lamp];
+        if (!shown[lamp.area]) continue;
         const Vec3 to = minus({lamp.place.m[12], lamp.place.m[13], lamp.place.m[14]}, camera.position);
         const float ahead = std::max(dot(to, camera.forward), kNear);
         const float x = (middle_x + dot(to, camera.right) / ahead * focal - edge) / wide,

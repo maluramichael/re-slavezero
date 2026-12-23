@@ -1,0 +1,8 @@
+# What the original draws from a place where the player cannot stand still: the camera is held there (eye).
+level m01_a
+900 shot start
+910 eye 720.7,-2225.6,318.5
+920 shot behind_the_gap
+930 eye 720.7,-2146.5,318.5
+940 shot past_the_gap
+941 quit

@@ -62,8 +62,9 @@ textured polygon with depth, a light map, a shade, and alpha or additive blendin
 The Direct3D renderer collects polygons that share texture, light map and blending into one call, and `Scene` packs
 the light maps of a level into 512x512 textures so that they often do: a level has over 20 000 faces, too many for one
 call each. It asks for hardware vertex processing although the corners arrive transformed: with software processing a
-large level took about 35 ms a frame, with hardware about 9. That is enough for 60 frames per second without culling by
-the level's visibility data (`level_frame_times` prints the times).
+large level took about 35 ms a frame, with hardware about 9. `Scene` leaves out what the
+level's visibility lists leave out, as the original does (`exploration.md`, "Level"; `level_frame_times` prints the
+times).
 
 `gfx_textured_d3d9_matches_soft` compares textured polygons. Exact equality is not required there, because a graphics
 chip interpolates and filters with its own precision: at most 1 % of the pixels may differ by more than 3 of 255, at
