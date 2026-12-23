@@ -403,7 +403,7 @@ struct Stage {
             if (prop.gone)
                 scene.hide(props[i]);
             else
-                scene.pose(props[i], scene.moving()[prop.moving].matrix, "", 0, true);
+                scene.pose(props[i], prop.place, "", 0, true);  // the Nemesis flies
         }
         for (const sz::Door& door : battle.doors())
             scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);

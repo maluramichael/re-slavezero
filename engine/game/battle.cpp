@@ -43,6 +43,10 @@ constexpr float kPlasmaClimb = 60;
 constexpr int kSquad = 5;
 constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
 constexpr const char* kNextPath = "path_next_";
+constexpr const char *kTurretUp = "a_plasmaturret_pop up", *kTurretDown = "a_plasmaturret_go down",
+                     *kTurretFires = "a_plasmaturret_fire", *kTurretEmitter = "a_turret_plasma200_live_emitter";
+// The speeds zTurret.dll (0x10002940) hands its plasma, units a tick.
+constexpr float kTurretStart = 13, kTurretTop = 30;
 // Numbers of the lasting noises; an enemy's engine is kEngineLoop and its index.
 // Each thing that has many gets its number plus its index; 3 is the rain's.
 constexpr int kGunLoop = 1, kStrafeLoop = 2, kWarnLoop = 4, kLockLoop = 5, kEngineLoop = 1000, kDoorLoop = 2000,
@@ -139,7 +143,8 @@ std::vector<std::string> passed(const Model* model, const std::string& animation
 
 bool is_enemy(const std::string& script) {
     return script == "zjammer" || script == "zblackwidow" || script == "zpiranha" || script == "zsentinel1" ||
-           script == "ztank" || script == "zapc" || script == "zfirefly" || script == "zhyena" || script == "ztitan";
+           script == "ztank" || script == "zapc" || script == "zfirefly" || script == "zhyena" || script == "ztitan" ||
+           script == "zturret";
 }
 
 bool is_pickup(const std::string& script) {
@@ -299,9 +304,13 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         for (int i = 0; i < 2; ++i)
             if (const Model* launcher = model(launchers[i])) mouths_[i] = emitter_of(*launcher, end);
     }
-    for (const Instance& instance : placed)
-        // A second object of the script lies in every level and waits for no number.
-        if (instance.script == "zlevel" && zlevel(instance).ends != 0) level_ = zlevel(instance);
+    for (const Instance& instance : placed) {
+        if (instance.script != "zlevel") continue;
+        // Others of the script lie about: one waits for no number, one of the third mission names no section
+        // ("Mission04"), so that only "m..." counts.
+        const ZLevel level = zlevel(instance);
+        if (level.ends != 0 && level.next.size() > 1 && level.next[0] == 'm') level_ = level;
+    }
     if (level_.starts) messages_.send(level_.starts);
     avenger_.damage = number(dat, "zAvenger", "BulletDamage");
     avenger_.bullet(number(dat, "zAvenger", "BulletSpeed"));
@@ -533,7 +542,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         } else if (instance.script == "zjammer") {
             // ponytail: it follows its path, then stands where that ends and shoots; no dodging and no flying up.
             wakes = 6, dies = 7;
-            const char* s = "zJammer (Industrial)";  // word 0 picks the military one: none in these missions
+            // Word 0 picks the military one: those the Nemesis lets out.
+            const char* s = word(instance, 0) == 1 ? "zJammer (Military)" : "zJammer (Industrial)";
             mind.section = s;
             enemy.health = read(s, "Health");
             mind.gun.damage = read(s, "Shot Damage");
@@ -623,6 +633,28 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.idle = "a_titan_idle";
             mind.forward = "a_titan_walkforward";
             mind.death = "a_titan_death";
+        } else if (instance.script == "zturret") {
+            // Only the plasma turrets of the Nemesis: a flak or one that is part of another thing does not occur yet.
+            mind.section = "zTurret";
+            enemy.health = read("zTurret", "Plasma Turret Health");
+            mind.gun.damage = read("zTurret", "Plasma Shot Damage");
+            mind.gun.plasma(kTurretStart, kTurretTop, kPlasmaClimb);
+            mind.gun.splash = read("zTurret", "Plasma Splatter Damage");
+            mind.gun.splash_radius = read("zTurret", "Plasma Splatter Radius");
+            mind.shot = "w_plasma200_bullet";
+            mind.delay_min = mind.delay_max = read("zTurret", "Plasma Shot Delay");
+            mind.burst_delay_min = mind.burst_delay_max = read("zTurret", "Plasma Shot Delay2");
+            mind.burst_min = mind.burst_max = static_cast<int>(read("zTurret", "Plasma Num Shots"));
+            mind.tank = ZTank(field(instance, 1, 360), field(instance, 2, 120), field(instance, 3, 360));
+            mind.sight = field(instance, 4, 550);
+            mind.range = word(instance, 17) ? 0 : field(instance, 5, 500);
+            mind.toggles = word(instance, 15);
+            mind.up = word(instance, 14) == 0;
+            enemy.shielded = !mind.up;
+            mind.idle = mind.forward = mind.backward = mind.fire = mind.up ? kTurretUp : kTurretDown;
+            mind.death = "a_plasmaturret_dead";
+            mind.corpse = true;
+            mind.loop = false;
         } else if (instance.script == "zhyena") {
             wakes = 17;
             mind.section = "zHyena";
@@ -663,7 +695,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "firefly_idle";
         }
         const bool boss = instance.script == "ztitan";
-        enemy.waits = boss ? mind.titan.wakes : word(instance, wakes);
+        enemy.waits = boss ? mind.titan.wakes : wakes ? word(instance, wakes) : 0;
         mind.last_words = boss ? mind.titan.dies : dies ? word(instance, dies) : 0;
         enemy.full = enemy.health;
         const Instance* path = path_of(instance, find);
@@ -696,6 +728,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         }
         broods_.push_back(brood);
     }
+    for (Prop& prop : props_) prop.place = moving[prop.moving].matrix;
+    board(dat, moving, find);
     for (size_t i = 0; i < movers_.size(); ++i) {
         size_t before = 0, all = 0;
         for (size_t j = 0; j < movers_.size(); ++j) {
@@ -777,6 +811,155 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     }
 }
 
+namespace {
+
+// A point of the world in the coordinates of a thing placed like this, without a stretch: turned back and moved back.
+Vec3 local(const Vec3& point, const Matrix& place) {
+    const Vec3 d = {point.x - place.m[12], point.y - place.m[13], point.z - place.m[14]};
+    const float* m = place.m;
+    return {d.x * m[0] + d.y * m[1] + d.z * m[2], d.x * m[4] + d.y * m[5] + d.z * m[6],
+            d.x * m[8] + d.y * m[9] + d.z * m[10]};
+}
+
+}  // namespace
+
+// zCruiser.dll (0x10001890): the parts it names, all of [zCruiser].
+void Battle::board(const Dat& dat, const std::vector<Instance>& moving,
+                   const std::function<const Instance*(const std::string&)>& find) {
+    const auto section = dat.find("zCruiser");
+    if (section == dat.end() || !find_model_) return;
+    const auto text = [&](const std::string& key) {
+        const auto found = section->second.find(key);
+        return found == section->second.end() ? std::string() : lower(found->second);
+    };
+    const Instance* path = find(text("Path"));
+    const Model* route = path ? find_model_(path->name) : nullptr;
+    if (!route || !animated_part(*route)) return;
+    for (size_t i = 0; i < props_.size(); ++i) {
+        const Instance& ship = moving[props_[i].moving];
+        if (lower(ship.object) != text("Base")) continue;
+        Cruiser cruiser{ZCruiser(*path, *route, static_cast<uint32_t>(number(dat, "zCruiser", "Path Trigger")),
+                                 static_cast<uint32_t>(number(dat, "zCruiser", "Death Trigger"))),
+                        i};
+        cruiser.body = find_model_(ship.name);
+        cruiser.parked = ship.matrix;
+        props_[i].moves = true;
+        for (int n = 1; n <= 3; ++n) {
+            const std::string at = std::to_string(n);
+            for (size_t d = 0; d < doors_.size(); ++d)
+                if (lower(moving[doors_[d].moving].object) == text("Door" + at))
+                    cruiser.doors.push_back(d), doors_[d].moves = true;
+            const size_t placed = enemies_.size();
+            for (size_t e = 0; e < placed; ++e) {
+                const std::string name = lower(enemies_[e].name);
+                if (name == text("Gun" + at)) cruiser.turrets.push_back({e, name});
+                if (name != text("Jammer" + at)) continue;
+                // The jammer of the level is only the pattern of those it lets out, along the path it names here.
+                Brood brood{enemies_[e], minds_[e], {e}};
+                const Instance* way = find(text("Jammer" + at + " Path 1"));
+                const Model* line = way ? find_model_(way->name) : nullptr;
+                if (line) brood.mind.path = ZPath(*way, *line);
+                enemies_[e].away = true;
+                enemies_[e].waits = 0;
+                brood.slots.push_back(enemies_.size());
+                enemies_.push_back(enemies_[e]);
+                minds_.push_back(brood.mind);
+                cruiser.bays.push_back({static_cast<uint32_t>(number(dat, "zCruiser", ("Jammer" + at + " ID").c_str())),
+                                        brood.enemy.waits, brood.slots, cruiser_broods_.size()});
+                cruiser_broods_.push_back(brood);
+            }
+        }
+        cruisers_.push_back(cruiser);
+        return;
+    }
+}
+
+// Puts the ship and all that is fixed to it where its path has it.
+void Battle::steer() {
+    for (Cruiser& cruiser : cruisers_) {
+        std::vector<std::string> events;
+        cruiser.script.step(4, events);
+        for (const std::string& event : events)
+            if (const uint32_t heard = event_number(event)) messages_.send(heard);
+        const Matrix place = cruiser.script.place();
+        Prop& ship = props_[cruiser.prop];
+        ship.place = place;
+        ship.at = {place.m[12], place.m[13], place.m[14]};
+        ship.low = {1e9f, 1e9f, 1e9f};
+        ship.high = {-1e9f, -1e9f, -1e9f};
+        for (int corner = 0; corner < 8; ++corner) {
+            const Vec3 v =
+                transform({corner & 1 ? cruiser.most.x : cruiser.least.x, corner & 2 ? cruiser.most.y : cruiser.least.y,
+                           corner & 4 ? cruiser.most.z : cruiser.least.z},
+                          place);
+            ship.low = {std::min(ship.low.x, v.x), std::min(ship.low.y, v.y), std::min(ship.low.z, v.z)};
+            ship.high = {std::max(ship.high.x, v.x), std::max(ship.high.y, v.y), std::max(ship.high.z, v.z)};
+        }
+        for (const size_t door : cruiser.doors) doors_[door].door.move(place);
+        for (const Cruiser::Mount& mount : cruiser.turrets) {
+            Enemy& turret = enemies_[mount.enemy];
+            Matrix part;
+            const Vec3 before = turret.position;
+            if (cruiser.body && part_world(*cruiser.body, place, mount.part, "", 0, false, {}, {}, part))
+                turret.position = transform({}, part);
+            turret.velocity = cruiser.script.flying() ? minus(turret.position, before) : Vec3{};
+            if (!cruiser.script.gone()) continue;
+            turret.away = true;  // shut down with the ship
+            turret.waits = 0;
+        }
+    }
+}
+
+const Prop* Battle::ship() const {
+    for (const Cruiser& cruiser : cruisers_) {
+        const Prop& prop = props_[cruiser.prop];
+        if (!prop.gone && prop.meter.shown) return &prop;
+    }
+    return nullptr;
+}
+
+float Battle::hull(const Vec3& from, const Vec3& to, Vec3* normal) const {
+    for (const Cruiser& cruiser : cruisers_) {
+        const Prop& prop = props_[cruiser.prop];
+        if (prop.gone) continue;
+        Vec3 face;
+        const float share = hull_.ray(local(from, prop.place), local(to, prop.place), &face);
+        if (share < 1 && normal) *normal = rotate(face, prop.place);
+        return share;
+    }
+    return 1;
+}
+
+// zTurret.dll (0x10001fa0): let down it waits for its number; up it turns to the player and fires bursts while it sees
+// them.
+void Battle::turret(const World& world, const Player& player, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    enemy.shielded = !mind.up;
+    if (mind.turning > 0) {
+        mind.turning -= 4;
+        return;
+    }
+    if (!mind.up || dead()) return;
+    if (mind.animation == kTurretFires && mind.time >= 30) mind.animation = kTurretUp, mind.time = 1e4f;
+    const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    const Vec3 muzzle = emitter(index, kTurretEmitter, enemy.height * 0.8f);
+    const Vec3 way = minus(target, muzzle);
+    const float far = length(way);
+    if (far > mind.sight && mind.range > 0) return;
+    const float wanted = std::atan2(way.y, way.x) / kRadians;
+    mind.tank.yaw.turn(enemy.yaw, wanted, mind.tank.most, mind.tank.gain, mind.tank.brake);
+    if (--mind.wait > 0 || std::fabs(turn_of(wanted - enemy.yaw)) > 15) return;
+    if ((mind.range > 0 && far > mind.range) || world.ray(muzzle, target) < 1 || hull(muzzle, target) < 0.95f) return;
+    shoot(mind.shot, muzzle, target, mind.gun, false);
+    noise(named("zTurret", "Plasma Fire Sound"), muzzle);
+    mind.animation = kTurretFires;
+    mind.time = 0;
+    mind.burst = mind.burst > 1 ? mind.burst - 1 : mind.burst_max;
+    mind.wait =
+        static_cast<int>((mind.burst == mind.burst_max ? mind.delay_min : mind.burst_delay_min) * kStepsPerSecond);
+}
+
 // The same numbers in every run: a fight can be repeated.
 float Battle::between(float low, float high) {
     random_ = random_ * 1664525u + 1013904223u;
@@ -792,7 +975,7 @@ size_t Battle::alive() const {
 Aim Battle::aim(const World& world, const Player& player) const {
     const Camera camera = player_camera(world, player, player.position());
     const Vec3 from = camera.position, end = plus(from, camera.forward, kReach);
-    float nearest = world.ray(from, end) * kReach;
+    float nearest = std::min(world.ray(from, end), hull(from, end)) * kReach;
     Aim aim;
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& enemy = enemies_[i];
@@ -904,7 +1087,7 @@ void Battle::damage(size_t index, float amount, const Player& player) {
         explode("e_explosion_aircar", enemy.middle(), -1e9f);
         blast_noise(explosion_sound(mind), "e_explosion_aircar", enemy.middle());
     }
-    if (!enemy.there() || (boss && mind.titan.shelled())) return;
+    if (!enemy.there() || (boss && mind.titan.shelled()) || (enemy.script == "zturret" && !mind.up)) return;
     enemy.awake = true;
     enemy.health -= amount;
     if (enemy.health > 0) {
@@ -955,6 +1138,8 @@ void Battle::blow_up(const Enemy& enemy) {
         floor = -1e9f;
     } else if (enemy.script == "zcommando") {
         blast = "a_commando_blood";
+    } else if (enemy.script == "zturret") {
+        blast = "e_explosion_default";
     }
     if (blast) {
         explode(blast, enemy.middle(), floor);
@@ -1272,6 +1457,32 @@ void Battle::hear(const Player& player) {
             if (enemy.meter.off == number) enemy.meter.shown = false;
         }
         for (Door& door : doors_) door.door.receive(number);
+        for (Cruiser& cruiser : cruisers_) {
+            cruiser.script.receive(number);
+            for (const Cruiser::Bay& bay : cruiser.bays) {
+                if (number != bay.number || !cruiser.script.alive()) continue;
+                const Brood& brood = cruiser_broods_[bay.brood];
+                for (const size_t slot : bay.slots) {
+                    // ponytail: two of one bay at most, as of a hatch.
+                    if (!enemies_[slot].away && enemies_[slot].dead < 0) continue;
+                    enemies_[slot] = brood.enemy;
+                    enemies_[slot].away = true;
+                    minds_[slot] = brood.mind;
+                    if (brood.mind.path) enemies_[slot].position = brood.mind.path.at(0);
+                    messages_.send(bay.wake);
+                    break;
+                }
+            }
+        }
+        for (const Cruiser& cruiser : cruisers_)
+            for (const Cruiser::Mount& mount : cruiser.turrets) {
+                Mind& mind = minds_[mount.enemy];
+                if (number != mind.toggles || enemies_[mount.enemy].dead >= 0) continue;
+                mind.up = !mind.up;
+                mind.animation = mind.up ? kTurretUp : kTurretDown;
+                mind.time = 0;
+                mind.turning = mind.body ? length_of(*mind.body, mind.animation.c_str()) : 0;
+            }
         for (Lift& lift : lifts_) lift.play.receive(number);
         for (Hatch& hatch : hatches_) {
             if (number == hatch.script.stops) hatch.stopped = true;
@@ -1487,6 +1698,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         return;
     }
     if (enemy.away || mind.held) return;
+    if (enemy.script == "zturret") return turret(world, player, index);
     if (enemy.script == "zhyena") return fly(world, player, index);
     if (enemy.script == "ztitan") return titan(world, player, index);
     unload(world, index);
@@ -1858,6 +2070,11 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
         Vec3 face;           // normal of the wall in the way
         bool fixed = false;  // and whether it is there to stay
         float wall = world.ray(shot.position, next, &face, &fixed);
+        if (shot.mine) {
+            Vec3 side;
+            const float ship = hull(shot.position, next, &side);
+            if (ship < wall) wall = ship, face = side, fixed = false;
+        }
         // Water counts from above only, and only if it comes before the wall.
         const Impact* impact = impact_of(shot);
         Vec3 surface;
@@ -2047,7 +2264,8 @@ void Battle::hurt_around(const Prop& prop, const Player& player) {
 void Battle::door_noises(Door& door, size_t index) {
     const bool opening = std::strcmp(door.door.animation(), "door_open") == 0;
     const bool moving = door.door.moving();  // not while it is stuck: then the intro comes again when it goes on
-    const Vec3 at = door.walls.empty() ? Vec3{} : door.walls.front();
+    const Matrix place = door.door.place();
+    const Vec3 at = door.walls.empty() ? Vec3{place.m[12], place.m[13], place.m[14]} : door.walls.front();
     const std::string way = opening ? "Open" : "Close";
     if (door.aperture) {
         if (moving && (!door.moved || opening != door.opening)) noise(named("zDoor", "Aperture" + way + "Sound"), at);
@@ -2184,7 +2402,7 @@ void Battle::shift(World& world, Player& player) {
         } else {
             door.part = world.add(door.walls);
         }
-        ++changes_;
+        if (!door.moves) ++changes_;
     }
 }
 
@@ -2208,8 +2426,25 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
         prop.part = world.add(corners);
         if (ruin) prop.ruin = ruin(prop.moving);
     }
+    for (Cruiser& cruiser : cruisers_) {
+        const Prop& prop = props_[cruiser.prop];
+        world.remove(prop.part);  // nobody stands on a ship
+        std::vector<Vec3> walls;
+        Vec3 least = {1e9f, 1e9f, 1e9f}, most = {-1e9f, -1e9f, -1e9f};
+        // The level holds it parked; what the path makes of that place is where it stands now.
+        for (const Vec3& corner : solid(prop.moving)) {
+            const Vec3 v = local(corner, cruiser.parked);
+            least = {std::min(least.x, v.x), std::min(least.y, v.y), std::min(least.z, v.z)};
+            most = {std::max(most.x, v.x), std::max(most.y, v.y), std::max(most.z, v.z)};
+            walls.push_back(v);
+        }
+        hull_ = World(walls);
+        cruiser.least = least;
+        cruiser.most = most;
+    }
+    steer();
     for (Door& door : doors_) {
-        door.walls = solid(door.moving);
+        if (!door.moves) door.walls = solid(door.moving);
         door.part = world.add(door.walls);
     }
     for (Lift& lift : lifts_) {
@@ -2464,6 +2699,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         player.put({left.m[12], left.m[13], left.m[14]}, std::atan2(left.m[1], left.m[0]) / kRadians);
     if (fma().shake_ticks() > 0) player.quake(fma().shake(), fma().shake_ticks());
     for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
+    if (!watching) steer();
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
     if (!dead() && !watching) trample(player);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);

@@ -1,8 +1,9 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
-// zapc, zcommando, zfirefly, zhyena, ztitan, zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer,
-// zlevel, wgamescript, zwalker, ztraffic, zhover and zsds; values from SlaveZero.dat and the level, behaviour
-// simplified (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
+// zapc, zcommando, zfirefly, zhyena, ztitan, zturret, zexplosion and zdestructible, and drives zdoor, zbuilding,
+// zanimplayer, zlevel, wgamescript, zwalker, ztraffic, zhover, zsds and zcruiser; values from SlaveZero.dat and the
+// level, behaviour simplified (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it
+// comes.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -19,6 +20,7 @@
 #include "game/messages.h"
 #include "game/wgamescript.h"
 #include "game/zanimplayer.h"
+#include "game/zcruiser.h"
 #include "game/zdestructible.h"
 #include "game/zdoor.h"
 #include "game/zexplosion.h"
@@ -132,8 +134,10 @@ struct Mover {
 // A thing that stands in the way until it is shot to pieces or its number comes: zDestructible, zBuilding and, without
 // ever being shot, the blockers of zAnimPlayer.
 struct Prop {
-    size_t moving = 0;  // index in Scene::moving()
-    Vec3 low, high;     // around its walls
+    size_t moving = 0;   // index in Scene::moving()
+    Matrix place;        // where to draw it
+    bool moves = false;  // the Nemesis: its walls only stop shots
+    Vec3 low, high;      // around its walls
     float health = 1;
     int part = -1;  // in the World
     bool gone = false;
@@ -172,6 +176,7 @@ struct Door {
     int part = -1;  // in the World, -1: open
     bool opening = false, moved = false;
     bool aperture = false;  // zDoor word 4: an iris, else a jaw gate
+    bool moves = false;     // part of the Nemesis: no walls
 };
 
 // How a shot speeds up. Rockets, as zRocket.dll (0x100019c0) and zGuidedRocket.dll (0x10001880): with the square of the
@@ -227,6 +232,29 @@ struct Hatch {
     int out = -1;  // the enemy on its way out, index in Battle::enemies()
 };
 
+// The Nemesis of m03_b and what flies with it: the ship is a zDestructible, its doors are zDoors, its turrets are
+// zTurrets, all moved by zCruiser.
+struct Cruiser {
+    ZCruiser script;
+    size_t prop = 0;  // the ship, index in Battle::props()
+    std::vector<size_t> doors;
+    struct Mount {
+        size_t enemy;
+        std::string part;  // of the ship, where it sits
+    };
+    std::vector<Mount> turrets;
+    // The jammers it lets out for a number each, as a hatch copies its enemy.
+    struct Bay {
+        uint32_t number = 0, wake = 0;
+        std::vector<size_t> slots;
+        size_t brood = 0;  // index in Battle::cruiser_broods_
+    };
+    std::vector<Bay> bays;
+    const Model* body = nullptr;  // of the ship
+    Matrix parked;                // where the level holds it
+    Vec3 least, most;             // around its hull, in its own coordinates
+};
+
 // Where the middle of the picture points: at an enemy (its index) or at the level.
 struct Aim {
     Vec3 point;
@@ -276,6 +304,12 @@ public:
     // Whether the player stands on a lift that is about to move them or does: stay on.
     bool carried() const { return carried_; }
     const std::vector<Hatch>& hatches() const { return hatches_; }
+    // The Nemesis, if the level has one: empty or one.
+    const std::vector<Cruiser>& cruisers() const { return cruisers_; }
+    // The ship as a thing to shoot at, from when its health shows until it is gone; else nullptr.
+    const Prop* ship() const;
+    // How far along from -> to its hull lies, 0 to 1; 1: not in the way. `normal` of the face met.
+    float hull(const Vec3& from, const Vec3& to, Vec3* normal = nullptr) const;
     // The number of the mission that follows as zLevel names it, loaded or not; empty: none.
     const std::string& level_after() const { return level_.next; }
     // Counts up whenever walls of the level go or come.
@@ -359,6 +393,10 @@ private:
         Vec3 spin;          // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
         ZTank tank;
+        // A zTurret: the number that lets it up and down, how long it still moves (ticks), how far it fires (0: any).
+        uint32_t toggles = 0;
+        bool up = false;
+        float turning = 0;
         Vec3 muzzle, aimed;        // where the titan's rail gun will shoot from and which way
         const char* section = "";  // of SlaveZero.dat, for its sounds
         const Model* body = nullptr;
@@ -436,6 +474,10 @@ private:
               const char* model);
     void collect(const Player& player);
     void open_hatches();
+    void board(const Dat& dat, const std::vector<Instance>& moving,
+               const std::function<const Instance*(const std::string&)>& find);
+    void steer();
+    void turret(const World& world, const Player& player, size_t index);
     void ride(World& world, Player& player);
     void damage(size_t enemy, float amount, const Player& player);
     void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);
@@ -459,6 +501,9 @@ private:
         std::vector<size_t> slots;
     };
     std::vector<Brood> broods_;  // by hatches_
+    std::vector<Cruiser> cruisers_;
+    std::vector<Brood> cruiser_broods_;  // by the bays
+    World hull_{{}};                     // the ship's walls in its own coordinates, only shots meet them
     size_t changes_ = 0;
     std::vector<Shot> shots_;
     std::vector<Blast> blasts_, marks_;

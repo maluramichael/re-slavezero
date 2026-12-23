@@ -35,6 +35,8 @@ void ZDoor::receive(uint32_t number) {
     }
     // While it opens it does not listen; while it closes it turns round where it is.
     if (open_ && time_ < length()) return;
+    // One without a closing animation stays open: s_miltekdoorgen02 of m03_b hears the death of the Nemesis twice.
+    if (open_ && !track("door_close")) return;
     const float done = length() > 0 ? time_ / length() : 1;
     open_ = !open_;
     time_ = open_ ? (1 - done) * length() : 0;

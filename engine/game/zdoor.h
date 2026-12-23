@@ -15,6 +15,7 @@ public:
     // `model` of the door; it has to outlive it. nullptr: the door only switches.
     ZDoor(const Instance& instance, const Model* model);
     void receive(uint32_t number);
+    uint32_t hears() const { return number_; }
     // `ticks` later; the numbers of the events passed are added to `out`.
     void step(float ticks, std::vector<uint32_t>& out);
     // Every number its animations send.
@@ -24,6 +25,8 @@ public:
     bool stuck() const { return stuck_; }
     // What to draw: the place of the model and how far into which animation.
     Matrix place() const;
+    // A door that is part of a thing that moves (zCruiser).
+    void move(const Matrix& place) { place_ = place; }
     const char* animation() const { return open_ ? "door_open" : "door_close"; }
     float time() const { return time_; }
 
