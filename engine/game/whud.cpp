@@ -18,6 +18,7 @@ namespace {
 // As wHud.dll draws its numbers: green or red at three quarters, the ammunition half as big as the health.
 constexpr float kAmmoScale = 0.5f, kHealthScale = 1.0f, kOpacity = 0.75f;
 constexpr uint32_t kColor = 0x00FF00, kLow = 0xFF0000, kWhite = 0xFFFFFF, kHalf = 0xFFFF00;
+constexpr uint32_t kFullBar = 0x00FFFF;  // of a boss: cyan above two thirds (slavezero.exe 0x00409970)
 // Where the picture of a camera scene stands, in rows of 480: taken from recordings of the original.
 constexpr int kBarTop = 96, kBarBottom = 409;
 // The text of the prologue, as wHud.dll draws it; its scroll is twice what the file says (recordings).
@@ -137,7 +138,7 @@ void Hud::draw_events(Image& out, const Battle& battle) {
                      12 + static_cast<float>(label->second.height), width * share, static_cast<float>(bar_.height),
                      share < 0.333f   ? kLow
                      : share < 0.667f ? kHalf
-                                      : kColor);
+                                      : kFullBar);
     };
     for (const Prop& prop : battle.props())
         if (prop.meter.shown && !prop.gone) bar(prop.meter, prop.health / prop.full);
