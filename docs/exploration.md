@@ -681,11 +681,13 @@ Vermutet: `zFirestreak` kennt die Trefferart `0x200` nicht, seine Geschosse (Hye
 
 ### Strahl und Rauchspur
 
-Beide sind Effektobjekte aus einem Streifen von einer Einheit Länge, von einem Punkt zum anderen gestreckt. Belegt aus `zTank.dll`, `zRocket.dll`, `zGuidedRocket.dll`, `zTitanCluster.dll` und der Zeichenschleife der Engine (`0x4347f0`):
+Beide sind Effektobjekte aus einem Streifen von einer Einheit Länge, von einem Punkt zum anderen gestreckt. Belegt aus `zTank.dll`, `zTitan.dll`, `zRocket.dll`, `zGuidedRocket.dll`, `zTitanCluster.dll` und der Zeichenschleife der Engine (`0x4347f0`):
 
 - Der Panzer schießt keinen Körper. Sein Schuss ist ein Strahl `w_m99_rail` ab `v_m99_gun_emitter` entlang des Turms, höchstens 1000 weit, der sofort trifft. Am Ende zündet `w_m99_hitfx`. Er steht 5 Takte voll und verliert dann 0,05 Deckung je Takt. `Shot Speed` und `Shot Gravity` liest das Skript und benutzt sie nicht.
 - Vor dem Schuss prüft das Skript nur Sichtweite und Wartezeit, keinen Winkel. Die erste Wartezeit würfelt es wie die späteren.
 - Der Turm läuft nach (`GetLagYaw`, `0x409110`): Höchsttempo, Anfahren und Bremsen stehen in den Wörtern 18 bis 20 des Panzers (360, 360 und 2800 Grad je Sekunde). Er schwingt über das Ziel hinaus und kommt zurück.
+- Auch der Schienenschuss des Titan ist ein Strahl (`0x10005ab0`): 1000 weit, sofort, 5 Takte voll, dann 0,05 je Takt, am Ende `w_titanrail_hitfx`. Ursprung und Richtung stehen seit `stop_tracking` fest (`0x10002b80`, `0x10003320`): ab `a_titan_gun_emitter` auf den Spieler, um bis zu Wort 4 daneben (in x) und bis zu Wort 5 zu hoch oder tief, höchstens `Max Rail Yaw` und `Max Rail Pitch` (Voreinstellung 55 Grad) vom Titan aus.
+- Die Vorlage des Strahls steht bei so vielen Ticks ihrer Animation, wie der Strahl lang ist (`0x10004240`, beim Panzer ebenso). Bei `w_titan_railcore` streckt das den Balken (12 breit, flach liegend) und trägt den Glanz `titanbeam_contact_glare` ans Ziel; zwei weitere Glanzflächen stehen am Lauf.
 - Hinter den Raketen von Shrieker und Sentinel (`w_rockettrail_medium`), StoneDog (`w_rockettrail_large`) und der Titansalve (`w_rockettrail_medium`) entsteht jeden zweiten Schritt ein Stück Rauch vom letzten Punkt bis zur Rakete, 3 Einheiten länger als der Weg. Es steht 36 Takte voll und verliert dann je Takt 0,005 (Shrieker, Sentinel) bzw. 1/350 (die anderen). Das Objektflag `0x100000` dreht den Streifen um seine Länge zur Kamera, der Panzerstrahl hat es nicht.
 
 - Eine Rakete wird mit dem Quadrat der Zeit schneller (`zRocket.dll` `0x100019c0`, `zGuidedRocket.dll` `0x10001880`, ebenso `zFirestreak.dll` `0x10001670`): Tempo = Start + (Ende - Start) * (t / T)², ab T das Endtempo, bei T = 0 sofort. t zählt Ticks. Nach der halben Zeit hat sie erst ein Viertel des Zuwachses.
@@ -866,7 +868,7 @@ Stand 19.12.2026, umgesetzt in `ztitan`, `zwalker.h`, `ztraffic.h` und `battle`.
 Aus den Skript-DLLs, der Leveldatei und `SlaveZero.dat` gelesen (belegt):
 
 - `zTitan`, Wörter: 0 Sorte (0 Polizei, sonst Militär), 1 Sichtweite der Kanone, 7 ab diesem Abstand läuft er hinterher, 8 so nah bleibt er stehen, 9 Zahl, auf die er wartet, 10 Zahl beim Tod (in `m01_b` die 6005 der Tür `h_door`), 22 und 23 Zahlen, die den Lebensbalken `i_hud_boss0` ein- und ausschalten. Mit Balken gilt `Mini Boss Health` statt `Health`.
-- Er wartet unter der Straße am Anfang seines Wegs und kommt auf seine Zahl herauf. Der Schienenschuss folgt dem Spieler bis zum Ereignis `stop_tracking` der Animation `a_titan_fireweap_antic`, danach steht die Richtung fest. Näher als `Hand Attack Range` schlägt er mit dem Säbel (Ereignis `hand_attack_hit`).
+- Er wartet unter der Straße am Anfang seines Wegs und kommt auf seine Zahl herauf. Der Schienenschuss folgt dem Spieler bis zum Ereignis `stop_tracking` der Animation `a_titan_fireweap_antic`, danach steht die Richtung fest; der Schuss am Ende der Animation ist ein Strahl (siehe "Strahl und Rauchspur"). Näher als `Hand Attack Range` schlägt er mit dem Säbel (Ereignis `hand_attack_hit`).
 - Ein Treffer lässt ihn zucken (höchstens alle 240 Takte). Ist er dann nicht schussbereit, schließt er seinen Schild (`a_titan_shellup`): darin ist er unverwundbar und wirft nach `Cluster Shot Delay` fünf Feuerstreifen im Bogen (Scheitelhöhe 150, `[zTitanCluster]`).
 - Stirbt er, spielt er `a_titan_death`, schickt seine Zahl und schadet allem im `Death Radius`.
 - `zWalker` läuft seinen Weg, rennt mit doppeltem Tempo, wenn der Spieler näher als 80 ist und gesehen wird, und geht an jedem Treffer zugrunde.
@@ -875,7 +877,7 @@ Aus den Skript-DLLs, der Leveldatei und `SlaveZero.dat` gelesen (belegt):
 Vereinfacht oder angenommen:
 
 - Schrittweite des Titan 2 und Drehung 3 Grad je Schritt: die Animation trägt keine Bewegung.
-- Der Schienenschuss ist ein sehr schnelles Geschoss statt eines Strahls. Die fünf Feuerstreifen fallen im Kreuz um den Spieler; im Original (`zTitan.dll` `0x10005c90`) liegen ihre Ziele auf einem Kreis vom Radius 80, je 72 Grad auseinander.
+- Der Strahl des Titan trifft wie der des Panzers nur Spieler und Wände, keine anderen Figuren, und stößt nicht zurück (im Original mit Stärke 100). Die fünf Feuerstreifen fallen im Kreuz um den Spieler; im Original (`zTitan.dll` `0x10005c90`) liegen ihre Ziele auf einem Kreis vom Radius 80, je 72 Grad auseinander.
 - Schaden der Feuerstreifen: im Original fest 2 (`zFirestreak.dll` `0x100014b0`), `Shot Damage` von FireFly und APC zählt dort nicht. Die Engine nimmt noch `Shot Damage`.
 - Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus. Jeder Treffer des Spielers (Schuss oder Splitter) lässt ein Auto in `e_explosion_car` aufgehen (Ton `v_car_crash`); an seine Stelle tritt das Wrack `v_car_*_dead`, das eine seiner drei Animationen (`endover`, `nosestub`, `roll`) einmal abspielt und liegen bleibt (die Namen stehen im Modell und in `zTraffic.dll`, belegt; dass jeder Treffer genügt und die Wahl der Animation nach der Nummer des Autos, ist angenommen: `zTraffic` liest kein `Health` aus `SlaveZero.dat`, und was bei Faust, Wurf oder Tritt geschieht, ist nicht nachgebaut). Der Lader geht seinen Weg hin und zurück.
 

@@ -322,7 +322,7 @@ private:
         Vec3 spin;  // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
         ZTank tank;
-        Vec3 locked;               // where the titan's rail gun points
+        Vec3 muzzle, aimed;        // where the titan's rail gun will shoot from and which way
         const char* section = "";  // of SlaveZero.dat, for its sounds
         const Model* body = nullptr;
         std::string heard;  // the animation whose events were last looked at, and how far
@@ -389,7 +389,9 @@ private:
     void hear(const Player& player);
     void fly_shots(const World& world, const Player& player, bool played);
     void smoke(Shot& shot);
-    void rail(const World& world, const Player& player, size_t index);
+    Vec3 emitter(size_t index, const char* name, float height) const;
+    void rail(const World& world, const Player& player, const Vec3& from, const Vec3& way, float damage,
+              const char* model);
     void collect(const Player& player);
     void damage(size_t enemy, float amount, const Player& player);
     void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);

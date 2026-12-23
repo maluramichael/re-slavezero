@@ -24,10 +24,11 @@ struct Blast {
     Vec3 normal;        // of the surface it lies on: its x axis points there; zero: as the template lies
 };
 
-// A beam or a piece of rocket smoke: a zEffect of a strip one unit long, stretched from one point to another. It
-// shows in full for `hold` ticks and then loses `fade` of its opacity every tick.
+// A beam or a piece of rocket smoke: a zEffect of a strip one unit long, stretched from one point to another, with
+// the glares of its template at both ends. It shows in full for `hold` ticks and then loses `fade` of its opacity
+// every tick.
 struct Streak {
-    const char* model;  // w_m99_rail, w_rockettrail_medium
+    const char* model;  // w_m99_rail, w_titan_railcore, w_rockettrail_medium
     Vec3 from, to;
     bool turns;  // its flat side round its length to the viewer: the object flag 0x100000 (0x428d50)
     float hold, fade;

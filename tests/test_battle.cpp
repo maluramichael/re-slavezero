@@ -595,6 +595,72 @@ RE_TEST_DATA(battle_titan_comes_down_in_a_lens_flare) {
     check(flaring(340) == 2, "both after it has landed");
 }
 
+// The titan's rail shot is a beam: it hurts as it fires, nothing flies, and the beam fades. What is drawn of it reaches
+// from the gun to where it ends, also for the tank's rail and a piece of rocket smoke.
+RE_TEST_DATA(battle_titan_rail) {
+    Mission mission(game_dir, "m01_b");
+    sz::Battle& battle = mission.battle;
+    const sz::Enemy& titan = mission.enemy("h_miniboss_titan");
+    sz::Player away = at_start(mission);
+    mission.skip_opening(away);
+    battle.send(titan.waits);
+    sz::Keys fire;
+    fire.fire = true;
+    for (int step = 0; step < 900 && (titan.coming || titan.waits || battle.fma().running()); ++step)
+        battle.step(mission.world, away, battle.fma().running() && step % 2 ? fire : sz::Keys{});
+    const float yaw = titan.yaw * 0.0174532925f;
+    const sz::Vec3 feet = {titan.position.x + 200 * std::cos(yaw), titan.position.y + 200 * std::sin(yaw),
+                           titan.position.z};
+    sz::Player player(feet, 0);
+    const auto rail = [&]() -> const sz::Streak* {
+        for (const sz::Streak& streak : battle.streaks())
+            if (streak.model == std::string("w_titan_railcore")) return &streak;
+        return nullptr;
+    };
+    float health = battle.arms().health;
+    for (int step = 0; step < 900 && !rail(); ++step) {
+        health = battle.arms().health;
+        battle.step(mission.world, player, {});
+    }
+    if (!rail()) return check(false, "the titan fires");
+    const sz::Streak beam = *rail();
+    check(battle.arms().health < health && beam.steps == 0, "it hurts in the step it fires");
+    for (const sz::Shot& shot : battle.shots()) check(shot.mine, "nothing flies: " + shot.model);
+    check(beam.opacity() == 1 && !beam.turns, "in full, lying flat");
+    const auto apart = [](const sz::Vec3& a, const sz::Vec3& b) {
+        return std::hypot(std::hypot(a.x - b.x, a.y - b.y), a.z - b.z);
+    };
+    check(apart(beam.from, titan.middle()) < 80 && std::hypot(beam.to.x - feet.x, beam.to.y - feet.y) < 30,
+          "from its gun to the player");
+
+    const sz::ZExplosion explosions(game_dir);
+    const sz::ZExplosion::Find find = [&](const std::string& name) { return mission.scene.model(name); };
+    const sz::Camera camera = battle.view(mission.world, player, feet);
+    const sz::Vec3 from{0, 0, 0}, to{300, 0, 0};
+    for (const char* name : {"w_titan_railcore", "w_m99_rail", "w_rockettrail_medium"}) {
+        std::vector<sz::Puff> drawn;
+        explosions.puffs(sz::Streak{name, from, to, false, 5, 0.05f}, camera, find, drawn);
+        float furthest = 0;
+        bool far_glare = false;
+        for (const sz::Puff& puff : drawn) {
+            const bool strip = puff.model->name.find("glare") == std::string::npos;
+            for (const sz::Vec3& vertex : puff.model->vertices) {
+                const sz::Vec3 at = sz::transform(vertex, puff.place);
+                if (strip) furthest = std::max(furthest, at.x);
+            }
+            far_glare =
+                far_glare || (puff.model->name == "titanbeam_contact_glare" && std::fabs(puff.place.m[12] - 300) < 5);
+        }
+        check(std::fabs(furthest - 300) < 5, std::string(name) + " reaches to " + std::to_string(furthest));
+        if (name == std::string("w_titan_railcore"))
+            check(drawn.size() == 4 && far_glare, "beam, two glares at the gun and one where it ends");
+    }
+
+    int shown = 0;
+    while (rail() && rail()->from.x == beam.from.x && shown < 20) battle.step(mission.world, player, {}), ++shown;
+    check(shown == 7, "gone after 25 ticks, at step " + std::to_string(shown));
+}
+
 RE_TEST_DATA(battle_noises) {
     Mission mission(game_dir);
     const sz::Instance* start = mission.scene.find("player_start_1");
