@@ -1,6 +1,6 @@
 // The level's scripts talk in numbers: one sends one, and everyone who waits for it acts (docs/exploration.md,
-// "Auslöser"). This hands them round among zTrigger, zCounter, zTimer, zVoiceOver and the directors of zFMA; the
-// enemies take theirs from step().
+// "Auslöser"). This hands them round among zTrigger, zCounter, zTimer, zAnimPlayer, zVoiceOver and the directors of
+// zFMA; the enemies take theirs from step().
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "assets/level.h"
+#include "game/zanimplayer.h"
 #include "game/zcounter.h"
 #include "game/zfma.h"
 #include "game/ztimer.h"
@@ -24,6 +25,10 @@ constexpr bool ends_scripts(uint32_t number) {
 }
 // The number of an animation event "trigger_<number>", 0: another event.
 uint32_t event_number(const std::string& event);
+// The original starts an animation at its tick 1 (StartAnimation, slavezero.exe 0x004016e0): an event at 0 never comes.
+constexpr float kFirstTick = 1;
+// Adds the numbers of a track's events from `from` to before `to`.
+void send_between(const Track& track, float from, float to, std::vector<uint32_t>& out);
 
 class Messages {
 public:
@@ -49,6 +54,7 @@ private:
     std::vector<ZTrigger> triggers_;
     std::vector<ZCounter> counters_;
     std::vector<ZTimer> timers_;
+    std::vector<ZAnimPlayer> players_;
     ZFma fma_;
     ZVoiceOvers voices_;
     std::vector<uint32_t> sent_;

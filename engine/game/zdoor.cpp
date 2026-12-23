@@ -1,6 +1,9 @@
 #include "game/zdoor.h"
 
 #include <algorithm>
+#include <string>
+
+#include "game/messages.h"
 
 namespace sz {
 
@@ -11,14 +14,20 @@ ZDoor::ZDoor(const Instance& instance, const Model* model)
     time_ = length();  // shut: at the end of closing
 }
 
-float ZDoor::length() const {
+const Track* ZDoor::track(const char* animation) const {
     const Model* part = model_ ? animated_part(*model_) : nullptr;
-    if (!part) return 0;
-    const auto track = part->tracks.find(animation());
-    return track == part->tracks.end() ? 0 : track->second.length;
+    if (!part) return nullptr;
+    const auto found = part->tracks.find(animation);
+    return found == part->tracks.end() ? nullptr : &found->second;
+}
+
+float ZDoor::length() const {
+    const Track* playing = track(animation());
+    return playing ? playing->length : 0;
 }
 
 void ZDoor::receive(uint32_t number) {
+    if (ends_scripts(number)) silent_ = true;
     if (number == 0 || number != number_) return;
     // While it opens it does not listen; while it closes it turns round where it is.
     if (open_ && time_ < length()) return;
@@ -27,8 +36,22 @@ void ZDoor::receive(uint32_t number) {
     time_ = open_ ? (1 - done) * length() : 0;
 }
 
-void ZDoor::step(float ticks) {
-    time_ = std::min(time_ + ticks, length());
+void ZDoor::step(float ticks, std::vector<uint32_t>& out) {
+    if (!moving()) return;
+    const float end = length();
+    if (!silent_)
+        send_between(*track(animation()), kFirstTick + time_, time_ + ticks < end ? kFirstTick + time_ + ticks : 1e9f,
+                     out);
+    time_ = std::min(time_ + ticks, end);
+}
+
+void ZDoor::can_send(std::set<uint32_t>& out) const {
+    if (number_ == 0) return;  // opens only on a touch, see above
+    for (const char* animation : {"door_open", "door_close"}) {
+        std::vector<uint32_t> sent;
+        if (const Track* played = track(animation)) send_between(*played, kFirstTick, 1e9f, sent);
+        out.insert(sent.begin(), sent.end());
+    }
 }
 
 // The animation of the model's own part, which Scene::pose() leaves to the caller.

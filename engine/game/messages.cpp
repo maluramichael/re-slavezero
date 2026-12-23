@@ -17,6 +17,13 @@ uint32_t event_number(const std::string& event) {
     return static_cast<uint32_t>(std::strtoul(event.c_str() + 8, nullptr, 10));
 }
 
+void send_between(const Track& track, float from, float to, std::vector<uint32_t>& out) {
+    std::vector<std::string> events;
+    events_between(track, from, to, events);
+    for (const std::string& event : events)
+        if (const uint32_t number = event_number(event)) out.push_back(number);
+}
+
 namespace {
 
 // Widens low .. high by every corner of the model's mesh.
@@ -36,6 +43,10 @@ Messages::Messages(const std::vector<Instance>& placed, const std::function<cons
     : fma_(placed, model), voices_(placed, seconds) {
     for (const Instance& instance : placed) {
         if (instance.script == "zcounter") counters_.emplace_back(instance);
+        if (instance.script == "zanimplayer") {
+            if (const Model* found = model(instance.name)) players_.emplace_back(instance, *found);
+            continue;
+        }
         if (instance.script != "ztrigger" && instance.script != "ztimer") continue;
         const Model* found = model(instance.name);
         if (!found) continue;
@@ -58,6 +69,7 @@ std::vector<uint32_t> Messages::step(const Vec3* feet) {
     for (ZTrigger& trigger : triggers_)
         if (feet && trigger.touch(*feet)) send(trigger.sends());
     for (ZTimer& timer : timers_) timer.step(kTicks, sent_);
+    for (ZAnimPlayer& player : players_) player.step(kTicks, sent_);
     voices_.step(kTicks, sent_);
     fma_.step(sent_);
     for (size_t i = 0; i < sent_.size() && i < kMostNumbers; ++i) {
@@ -65,6 +77,7 @@ std::vector<uint32_t> Messages::step(const Vec3* feet) {
         for (ZTrigger& trigger : triggers_) trigger.receive(number);
         for (ZCounter& counter : counters_) counter.receive(number, sent_);
         for (ZTimer& timer : timers_) timer.receive(number);
+        for (ZAnimPlayer& player : players_) player.receive(number);
         fma_.receive(number);
         voices_.receive(number);
     }
@@ -77,6 +90,7 @@ void Messages::can_send(std::set<uint32_t>& out) const {
     for (const ZTrigger& trigger : triggers_) out.insert(trigger.sends());
     for (const ZCounter& counter : counters_) out.insert(counter.sends());
     for (const ZTimer& timer : timers_) timer.can_send(out);
+    for (const ZAnimPlayer& player : players_) player.can_send(out);
     fma_.can_send(out);
     std::vector<uint32_t> starts, sends;
     voices_.numbers(starts, sends);

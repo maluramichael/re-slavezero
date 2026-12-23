@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -1004,6 +1005,115 @@ RE_TEST_DATA(battle_door_opens_on_its_trigger) {
     mission.walk_in("trigger_door_chunk", 40);
     check(!mission.battle.doors()[0].door.blocks(), "it stands open");
     check(walk() > at.y + 20, "and lets the player through");
+}
+
+namespace {
+
+// A model that plays `tracks`, and an object with these words.
+sz::Model playing(std::map<std::string, sz::Track> tracks) {
+    sz::Model out;
+    for (auto& track : tracks) out.tracks.emplace(track.first, std::move(track.second));
+    return out;
+}
+
+sz::Track track(float length, std::vector<sz::Event> events) {
+    sz::Track out;
+    out.length = length;
+    out.events = std::move(events);
+    return out;
+}
+
+sz::Instance with_words(std::vector<uint32_t> words, const std::string& animation = {}) {
+    sz::Instance out;
+    out.properties.assign(48, 0);
+    std::memcpy(out.properties.data(), words.data(), words.size() * 4);
+    std::memcpy(&out.properties[12], animation.data(), animation.size());
+    return out;
+}
+
+// What it sends in that many steps, as "step:number", steps counted from 1.
+template <class Script>
+std::string sent_in(Script& script, int steps) {
+    std::string out;
+    for (int step = 1; step <= steps; ++step) {
+        std::vector<uint32_t> sent;
+        script.step(4, sent);
+        for (const uint32_t number : sent)
+            out += (out.empty() ? "" : " ") + std::to_string(step) + ":" + std::to_string(number);
+    }
+    return out;
+}
+
+void check_sent(const std::string& got, const std::string& expected, const std::string& what) {
+    check(got == expected, what + ": " + got + " instead of " + expected);
+}
+
+}  // namespace
+
+RE_TEST(battle_door_sends_the_numbers_of_its_animations) {
+    // An event at 0 never comes, one at the very end does.
+    const sz::Model model = playing({{"door_open", track(20, {{0, "trigger_1"}, {6, "trigger_2"}, {20, "trigger_3"}})},
+                                     {"door_close", track(20, {{10, "trigger_4"}, {11, "door_halt"}})}});
+    sz::ZDoor door(with_words({0, 7}), &model);
+    std::set<uint32_t> can;
+    door.can_send(can);
+    check(can == std::set<uint32_t>({2, 3, 4}), "what it can send");
+    check_sent(sent_in(door, 10), "", "shut and still");
+    door.receive(7);
+    check_sent(sent_in(door, 10), "2:2 5:3", "opening, once");
+    door.receive(7);
+    check_sent(sent_in(door, 3), "3:4", "closing");
+    door.receive(7);  // turns round 12 of 20 ticks into closing, so 8 into opening: past the first event
+    check_sent(sent_in(door, 10), "3:3", "opening again from there");
+    door.receive(sz::kPlayerDied);
+    door.receive(7);
+    check_sent(sent_in(door, 10), "", "silent after the player's death");
+    check(door.blocks() && !door.moving(), "but it shut");
+}
+
+RE_TEST(battle_animation_player_sends_halts_and_loops) {
+    const sz::Model model =
+        playing({{"lift", track(41, {{5, "trigger_1"}, {16, "anim_halt"}, {17, "trigger_2"}, {30, "trigger_3"}})}});
+    const auto player = [&](uint32_t mode) { return sz::ZAnimPlayer(with_words({7, mode, 0}, "Lift"), model); };
+    sz::ZAnimPlayer once = player(1);
+    std::set<uint32_t> can;
+    once.can_send(can);
+    check(can == std::set<uint32_t>({1, 2, 3}), "what it can send");
+    check_sent(sent_in(once, 20), "", "waits");
+    once.receive(7);
+    check_sent(sent_in(once, 1), "", "sets out");
+    once.receive(7);  // not heard while it plays
+    check_sent(sent_in(once, 20), "1:1", "stands at the halt");
+    once.receive(7);
+    check_sent(sent_in(once, 20), "1:2 4:3", "goes on from there");
+    once.receive(7);
+    check_sent(sent_in(once, 20), "", "only once");
+
+    sz::ZAnimPlayer loop = player(2);
+    loop.receive(7);
+    sent_in(loop, 20);
+    loop.receive(7);
+    check_sent(sent_in(loop, 20), "1:2 4:3 7:1", "over the end and up to the halt again");
+
+    sz::ZAnimPlayer mute = player(0);
+    mute.receive(sz::kPlayerFell);
+    mute.receive(7);
+    check_sent(sent_in(mute, 20), "", "silent after the player's death");
+}
+
+// The numbers go round in the level: a door starts a line of the radio, a lift opens the door at its top.
+RE_TEST_DATA(battle_doors_and_lifts_send_in_their_levels) {
+    const auto times = [&](const std::string& level, uint32_t start, uint32_t number, int steps) {
+        Mission mission(game_dir, level);
+        sz::Player player({0, 0, 5000}, 0);
+        mission.battle.send(start);
+        for (int i = 0; i < steps; ++i) mission.battle.step(mission.world, player, {});
+        const std::vector<uint32_t>& numbers = mission.battle.numbers();  // all since the start
+        return std::count(numbers.begin(), numbers.end(), number);
+    };
+    check(times("M04_B", 63, 2991, 90) == 1, "h_door_jaw_05 of m04_b sends 2991 once");
+    check(times("m02_b", 4499, 555, 90) == 1, "h_finallift_01 of m02_b sends 555 once");
+    check(times("m11_a", 4500, 5150, 300) == 1, "h_elevator_01 of m11_a sends 5150 once");
 }
 
 // Puts the player where the camera can be aimed at this prop.

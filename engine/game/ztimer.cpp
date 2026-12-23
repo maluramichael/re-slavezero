@@ -1,7 +1,5 @@
 #include "game/ztimer.h"
 
-#include <string>
-
 #include "game/messages.h"
 
 namespace sz {
@@ -25,10 +23,7 @@ void ZTimer::receive(uint32_t number) {
 void ZTimer::step(float ticks, std::vector<uint32_t>& out) {
     if (!running_) return;
     const bool ends = time_ + ticks >= track_->length;
-    std::vector<std::string> events;
-    events_between(*track_, time_, ends ? 1e9f : time_ + ticks, events);
-    for (const std::string& event : events)
-        if (const uint32_t number = event_number(event)) out.push_back(number);
+    send_between(*track_, time_, ends ? 1e9f : time_ + ticks, out);
     time_ += ticks;
     if (!ends) return;
     running_ = false;

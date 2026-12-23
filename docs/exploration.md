@@ -274,8 +274,6 @@ Sprache (`zVoiceOver`):
 | Level | Absender, der in der Engine fehlt |
 |---|---|
 | `m05_a`, `m05_b`, `m09_b`, `m09_c`, `m11_a` bis `m13_b`, `m03_b` | Ereignisse auf Wegen (`zPath`) von Fahrzeugen und Gegnern, die es noch nicht gibt (Konvoi, Manta, Shiva, UmberKnight, Landeschiff, Nemesis) |
-| `m04_b`, `m06_a` | Ereignisse der Animationen von Türen (`zDoor`) |
-| `m07_c`, `m11_a`, `m13_c` | Ereignisse der Animationen von `zAnimPlayer` |
 | `m08_c` | Tod der Shiva (`zShiva`) |
 | `m15_c` | Phasen des Endgegners (`zBoss5`) |
 
@@ -564,6 +562,9 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Ein Auslöser feuert beim Hineingehen (Berührung `0x3ff`, im Bild davor keine) und versteckt sein Objekt. Sein Raum ist die Kugel seines Modells (Satz 116). Manche haben keine, sondern sind eine flache Fläche quer über den Weg (`s_invisimeshline02` vor der Arena in `m01_b`): dort nimmt die Engine den Quader um die Ecken der Fläche.
 - Zähler und Zeitgeber enden bei den Zahlen 17001 und 17004.
 - Ein Zeitgeber spielt die Animation seines Modells. Bei jedem Ereignis `trigger_<Zahl>` darin schickt er diese Zahl.
+- Türen (`zDoor.dll` `0x10001e80`) und `zAnimPlayer` (`0x10001740`) schicken ebenso die Zahlen ihrer Animationen, bei Türen von `door_open` und `door_close`. Nach 17001 oder 17004 bleiben beide stumm, laufen aber weiter.
+- `zAnimPlayer` hört seine Zahl nur, solange er steht. Bei `anim_halt` bleibt er stehen und spielt bei der nächsten Zahl von dort weiter. Wort 1: 0 weg nach der Animation, 1 danach für immer still, 2 von vorn (`0x100019d0`, `0x10001670`).
+- Jede Animation beginnt bei Tick 1 (`StartAnimation`, `slavezero.exe` `0x004016e0`): Ein Ereignis bei 0 kommt nie, etwa `trigger_4643` beim Schließen von `h_door_60` in `m11_b`. Eines genau am Ende kommt noch (`nemesis_door_01` in `m03_b`, `AdvanceAnimation` `0x004037c0`).
 - Ein Weg ist die Animation des Modells des Wegobjekts: Verschiebungen ab null und Ereignisse (`path_halt`, `path_weapon_ready`, `trigger_<Zahl>`, `deploy_troops` und weitere). Er beginnt am Ort des Wegobjekts: beim Levelstart setzt `InitPathFollowing` einen Gegner ohne Elternobjekt an den Anfang seines Wegs, und kommt seine Zahl, legt das Skript das Wegobjekt an die Stelle des Gegners und folgt ihm.
 - Die Lage eines Gegners mit Weg in der Leveldatei ist ein Parkplatz außerhalb des Levels (in `m01_a` ohne Boden darunter), die Lage seines Wegobjekts liegt auf dem Boden oder, für die Gegner, die von unten auftauchen, so tief darunter, dass der Weg sie hinaufbringt.
 - Jedes Gegnerskript wartet auf eine Zahl und schickt beim Tod eine:

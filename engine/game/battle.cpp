@@ -374,7 +374,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                     {kGirders[buildings++ % 4], {prop.at.x, prop.at.y, prop.at.z + 35}, yaw, true, true});
             } else {
                 prop.shootable = false;
-                prop.falls_to = ZAnimPlayer(instance).hears;
+                prop.falls_to = word(instance, ZAnimPlayer::kHears);
                 if (const Model* wall = model ? model(instance.name) : nullptr)
                     prop.wait = static_cast<int>(std::ceil(length_of(*wall, "up") / 4));
             }
@@ -1804,7 +1804,9 @@ void Battle::shift(World& world, Player& player) {
     }
     for (size_t i = 0; i < doors_.size(); ++i) {
         Door& door = doors_[i];
-        door.door.step(4);
+        std::vector<uint32_t> sent;
+        door.door.step(4, sent);
+        for (const uint32_t number : sent) messages_.send(number);
         door_noises(door, i);
         if (door.door.blocks() == (door.part >= 0)) continue;
         if (door.part >= 0) {
@@ -2100,6 +2102,7 @@ std::set<uint32_t> Battle::can_send() const {
     std::set<uint32_t> out = {level_.starts, kPlayerDied};
     messages_.can_send(out);
     for (const Prop& prop : props_) out.insert(prop.sends);
+    for (const Door& door : doors_) door.door.can_send(out);
     std::vector<std::string> events;
     for (const Mind& mind : minds_) {
         out.insert(mind.last_words);
