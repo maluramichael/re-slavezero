@@ -171,7 +171,7 @@ RE_TEST_DATA(setup_installs_from_a_disc) {
     const std::string disc = root + "\\disc";
     CreateDirectoryA(disc.c_str(), nullptr);
     // The CD's layout with the files of the game data, as links: the setup only reads them.
-    const std::string game = game_dir;
+    const std::string& game = game_dir;
     make_disc(disc, [&](const std::string& path, const std::string& name) {
         std::string from = game + "\\" + name;
         if (name == "GermanPrologue.txt" || name == "Data\\vo_gr.zip") return;
