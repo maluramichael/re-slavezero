@@ -11,8 +11,21 @@
 namespace sz {
 
 // Mission: the menu is gone, the game is on.
-// The three pages of the options follow the lists: audio, video and controls.
-enum class Screen { Main, Difficulty, Options, Confirm, Mission, Pause, SaveList, LoadList, Audio, Video, Controls };
+// The pages of the options follow the lists: audio, video, controls and the keys behind those.
+enum class Screen {
+    Main,
+    Difficulty,
+    Options,
+    Confirm,
+    Mission,
+    Pause,
+    SaveList,
+    LoadList,
+    Audio,
+    Video,
+    Controls,
+    Keys
+};
 
 // What the player asked for; the program does it (take_pick).
 enum class Pick { None, NewGame, Load, Save, Delete, Resume, Restart };
@@ -39,6 +52,9 @@ public:
     void activate();      // the selected entry; on an options page the next value
     void adjust(int by);  // left and right: the value of an options page, else tab()
     void back();
+    // A key or mouse button going down while the keys page waits for one (escape: it keeps the old one). False: it
+    // does not wait, the key means what it always does. The left button comes as click().
+    bool capture(int code);
     void step();    // one frame of the colour fade
     void settle();  // ends all fades
     // `background` fills what the menu leaves free: black, or backdrop() to let a scene below show. `wide` above
@@ -64,8 +80,9 @@ public:
     int row() const { return row_; }  // of a list
 
 private:
-    // What an entry of an options page sets: nothing (a button), a switch or a number between `low` and `high`.
-    enum class Kind { Button, Toggle, Slider };
+    // What an entry of an options page sets: nothing (a button), a switch or a choice, a number between `low` and
+    // `high`, or the key of an action.
+    enum class Kind { Button, Toggle, Slider, Binding };
     struct Entry {
         std::string label;  // key of the text, without prefix
         std::string help;
@@ -83,7 +100,12 @@ private:
     void ask(const std::string& question, Screen from);
     void leave(Pick pick);
     void start(Screen list);
-    bool paging() const { return screen_ == Screen::Audio || screen_ == Screen::Video || screen_ == Screen::Controls; }
+    bool paging() const {
+        return screen_ == Screen::Audio || screen_ == Screen::Video || screen_ == Screen::Controls ||
+               screen_ == Screen::Keys;
+    }
+    // The action of the selected entry of the keys page gets this key, every other one loses it.
+    void bind(const std::string& key);
     // Where the setting of an options entry lies; nullptr: it has none of that kind.
     const float* number_at(const Entry& entry) const;
     const bool* flag_at(const Entry& entry) const;
@@ -107,7 +129,7 @@ private:
     Font font_;
     Texture glyphs_, logo_, legal_, panel_;
     std::vector<Entry> main_, difficulty_, options_, confirm_, pause_, save_list_, load_list_, audio_, video_,
-        controls_;
+        controls_, keys_;
     Settings settings_;
     std::vector<std::string> saves_;
     std::string quick_, new_save_, question_, sure_, overwrite_;
@@ -117,7 +139,8 @@ private:
     int mouse_x_ = kWidth / 2, mouse_y_ = kHeight / 2;
     bool quit_ = false, paused_ = false, on_rows_ = false, can_save_ = true;
     bool changed_ = false;
-    bool saving_ = false;  // the list is the one to save into
+    bool waiting_ = false;  // the keys page waits for a key
+    bool saving_ = false;   // the list is the one to save into
 };
 
 }  // namespace sz

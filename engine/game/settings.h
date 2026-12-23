@@ -32,9 +32,13 @@ struct Settings {
     int resolution = 0;
     // [Video] "Widescreen", the engine's own: a wider window shows more to the sides instead of black bars.
     bool widescreen = false;
-    // [Video] "Gamma", the original's: see Renderer::gamma(). The options menu has no slider for it yet.
+    // [Video] "Gamma", the original's: see Renderer::gamma().
     float gamma = 1.866667f;
     bool skip_movies = true;
+    // [Video] "Renderer", the engine's own: "auto" (Direct3D 9 where there is one), "d3d9" or "gdi".
+    std::string renderer = "auto";
+    // The key lines the file has, FIRE1_1 and so on; see key_bindings().
+    IniValues keys;
 
     // The values of every `key=value` line of the text; what it lacks stays as it is, a later line wins.
     static Settings read(const std::string& text);

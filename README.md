@@ -86,7 +86,7 @@ On macOS `tools/build-mac.sh` makes a native build for development (clang and SD
 
 ### Launcher
 
-`re-slavezero-launcher.exe` shows every setting, key and command line switch on four pages (Game, Video, Controls, Developer), shows its version and starts the game with what was chosen. The game folder is the one with `Data` and `Missions`; `-data` or "Browse..." names it. "Play" and "Save" write what was changed to `slavezero.ini` next to the program, where the game's own options menu keeps its settings too. The launcher remembers the game folder and the renderer; every other switch is for one start. Keys changed here win over those of `szOptions.ini`, which stays as it is.
+`re-slavezero-launcher.exe` shows every setting, key and command line switch on four pages (Game, Video, Controls, Developer), shows its version and starts the game with what was chosen. The game folder is the one with `Data` and `Missions`; `-data` or "Browse..." names it. "Play" and "Save" write what was changed to `slavezero.ini` next to the program, where the game's own options menu keeps its settings too. The launcher remembers the game folder; every other switch is for one start. Keys changed here win over those of `szOptions.ini`, which stays as it is.
 
 It can be driven without a mouse: `-data <folder>`, `-set <id>=<value>` (the key or switch a control stands for, such as `-set "Music On=0"` or `-set -res=1600x1200`), `-save`, `-play`, `-tab <0..3>`, `-shot <bmp>` (a picture of the window), `-background`, `-quit`.
 
@@ -95,6 +95,8 @@ In the menu the mouse or the arrow keys select (left and right change a value on
 In the mission the keys are those of the `[Controls]` section of your `szOptions.ini`, by default: W and S walk, A and D strafe, E jumps, arrows turn and look, End looks ahead again. The mouse turns and looks. Left mouse fires (or punches what is right in front), right mouse fires rockets, F stomps, C changes to the energy weapon. Esc opens the menu of the mission, where the game can be saved into named slots and loaded again. Ctrl+6 quick saves and Ctrl+7 loads that, with modern controls also F5 and F9. The quick save is also written when a new section starts, and the load list shows it first. Saves lie next to the program: `slavezero.sav` and `savegame01.sav` to `savegame99.sav`.
 
 The options menu sets the resolution under Video: "auto" draws the picture as large as it is shown and starts in a window of the largest whole multiple of 640x480 that fits the screen; a fixed size (640x480, the original's default, up to 1920x1440) gives the window that size. `-res` does the same for one start and takes any size, also off screen for `-shot`. "Widescreen" (off unless turned on) fills a wider window with more of the mission to the left and right, with the HUD at the edges; menus stay in the middle and the start screen keeps its black bars. A `-res` wider than 4:3 turns it on for that start.
+
+Everything the launcher sets can also be changed while the game runs, from the main menu and from the menu of a mission, and counts at once: Video has Gamma and Renderer (Direct3D 9 or software) next to the settings above, and Controls > Configure Controls binds the keys (select an action, then press the new key; a key does one thing only, Esc keeps the old one). `-renderer` and `-controls` win over the menu's settings for one start.
 
 `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
 

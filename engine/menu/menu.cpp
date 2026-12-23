@@ -5,19 +5,20 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <stdexcept>
 
 #include "assets/level.h"
 #include "assets/zip.h"
+#include "game/controls.h"
 #include "gfx/canvas.h"
+#include "platform/keys.h"
 
 namespace sz {
 namespace {
 
 // The camera looks along +x at 90 degrees: 32 pixels per unit at the distance of the entries.
 constexpr float kPixelsPerUnit = 32.0f;
-// The heights the video page offers, 4:3 each; 0: as large as the picture is shown.
-
 constexpr float kMiddleX = Menu::kWidth / 2.0f, kMiddleY = Menu::kHeight / 2.0f;
 // Screen pixels per texel of an entry.
 constexpr float kEntryX = 0.625f, kEntryY = 0.625f * 4 / 3;
@@ -38,6 +39,10 @@ constexpr uint32_t kDisabledColor = 0x3C0000, kHeadColor = 0x0C1E0C;
 // kPageValue, a slider is a bar of kBarWidth pixels with its number after it.
 constexpr float kPageTop = 150, kPagePitch = 38, kPageLabel = 300, kPageValue = 322, kPageReach = 230;
 constexpr int kBarWidth = 120, kBarHeight = 10;
+// The keys page has a row for every action, closer together.
+constexpr float kKeysTop = 62, kKeysPitch = 22;
+constexpr const char* kRenderers[] = {"auto", "d3d9", "gdi"};
+constexpr const char* kRendererNames[] = {"auto", "direct3d 9", "software"};
 constexpr uint32_t kBarEmpty = 0x0C1E0C, kBarFull = 0x2E8A00;
 // How far the frozen mission shows through its menu, of 255.
 constexpr uint32_t kPauseShows = 64;
@@ -53,8 +58,8 @@ uint32_t mix(float glow) {
 }  // namespace
 
 const char* screen_name(Screen screen) {
-    constexpr const char* kNames[] = {"main",      "difficulty", "options", "confirm", "mission", "pause",
-                                      "save list", "load list",  "audio",   "video",   "controls"};
+    constexpr const char* kNames[] = {"main",      "difficulty", "options", "confirm", "mission",  "pause",
+                                      "save list", "load list",  "audio",   "video",   "controls", "keys"};
     return kNames[static_cast<int>(screen)];
 }
 
@@ -117,8 +122,8 @@ Menu::Menu(const std::string& game) {
         float low, high, step;
         bool percent;
     };
-    const auto page = [&](std::vector<Entry>& into, const std::vector<Row>& rows) {
-        float y = kPageTop;
+    const auto page = [&](std::vector<Entry>& into, const std::vector<Row>& rows, float y = kPageTop,
+                          float pitch = kPagePitch) {
         for (const Row& row : rows) {
             Entry entry;
             entry.label = row.label;
@@ -134,7 +139,7 @@ Menu::Menu(const std::string& game) {
             entry.step = row.step;
             entry.percent = row.percent;
             into.push_back(entry);
-            y += kPagePitch;
+            y += pitch;
         }
         into.push_back(options_.back());  // Back stands where it does on the page before
     };
@@ -151,6 +156,9 @@ Menu::Menu(const std::string& game) {
           {"Resolution", nullptr, nullptr, kSwitch, 0, 1, 1, true},
           {"Widescreen", "widescreen", "a wider screen shows more to the sides instead of black bars", kSwitch, 0, 1, 1,
            true},
+          // In steps of a fifteenth, so that the original's 1.866667 is one of them.
+          {"Gamma", nullptr, nullptr, kSlide, 1, 3, 1.0f / 15, false},
+          {"Renderer", "renderer", "direct3d 9 or the software renderer", kSwitch, 0, 1, 1, true},
           {"Skip Movies", "skip movies", "a new game starts in the first mission, without the intro", kSwitch, 0, 1, 1,
            true}});
     page(controls_, {{"Mouse Speed", nullptr, nullptr, kSlide, 0.25f, 3, 0.25f, false},
@@ -158,7 +166,27 @@ Menu::Menu(const std::string& game) {
                      {"First Person View", nullptr, nullptr, kSwitch, 0, 1, 1, true},
                      {"Modern Controls", "modern controls",
                       "space jumps, v changes the view, f5 and f9 save and load, the mouse moves as in other games",
-                      kSwitch, 0, 1, 1, true}});
+                      kSwitch, 0, 1, 1, true},
+                     {"Configure Controls", nullptr, nullptr, Kind::Button, 0, 1, 1, true}});
+    std::vector<Row> keys;
+    constexpr const char* kActions[][2] = {{"FORWARD", "forward"},
+                                           {"BACKWARD", "backward"},
+                                           {"STRAFE_LEFT", "strafe left"},
+                                           {"STRAFE_RIGHT", "strafe right"},
+                                           {"TURN_LEFT", "turn left"},
+                                           {"TURN_RIGHT", "turn right"},
+                                           {"LOOK_UP", "look up"},
+                                           {"LOOK_DOWN", "look down"},
+                                           {"CENTER_LOOK", "look ahead"},
+                                           {"JUMP", "jump"},
+                                           {"FIRE1", "fire"},
+                                           {"FIRE2", "rockets"},
+                                           {"STOMP", "stomp"},
+                                           {"SWITCH_WEAPON", "change weapon"},
+                                           {"VIEW", "change view"}};
+    for (const auto& action : kActions)
+        keys.push_back({action[0], action[1], "enter or click, then press the new key", Kind::Binding, 0, 1, 1, true});
+    page(keys_, keys, kKeysTop, kKeysPitch);
     pause_ = {
         in_game("main_resume_game", "Resume Game"), in_game("main_restart_level", "Restart Level", "restart level"),
         in_game("main_new_game", "New Game"),       in_game("main_load_game", "Load Game"),
@@ -208,6 +236,8 @@ const std::vector<Menu::Entry>& Menu::entries() const {
             return video_;
         case Screen::Controls:
             return controls_;
+        case Screen::Keys:
+            return keys_;
         case Screen::Pause:
             return pause_;
         case Screen::SaveList:
@@ -226,6 +256,7 @@ const std::string& Menu::selected_label() const {
 
 void Menu::show(Screen screen) {
     screen_ = screen;
+    waiting_ = false;
     selected_ = screen == Screen::Confirm ? 1 : 0;  // a question starts on "no"
     for (Entry& entry : entries()) entry.glow = 0;
 }
@@ -342,7 +373,7 @@ void Menu::move(int x, int y) {
     mouse_x_ = x;
     mouse_y_ = y;
     const int at = hit(x, y);
-    if (at >= 0) {
+    if (at >= 0 && !waiting_) {
         selected_ = at;
         on_rows_ = false;
     }
@@ -350,6 +381,7 @@ void Menu::move(int x, int y) {
 
 void Menu::click(int x, int y) {
     move(x, y);
+    if (waiting_) return bind("LEFT_MOUSE");
     const int row = hit_row(x, y);
     if (row >= 0) {
         row_ = row;
@@ -420,8 +452,13 @@ void Menu::activate() {
         case Screen::Audio:
         case Screen::Video:
         case Screen::Controls:
+        case Screen::Keys:
             if (label == "Back")
                 back();
+            else if (label == "Configure Controls")
+                show(Screen::Keys);
+            else if (screen_ == Screen::Keys)
+                waiting_ = true;
             else
                 change(1, true);
             break;
@@ -463,6 +500,7 @@ void Menu::adjust(int by) {
 const float* Menu::number_at(const Entry& entry) const {
     if (entry.label == "Music Volume") return &settings_.music_volume;
     if (entry.label == "SFX Volume") return &settings_.sfx_volume;
+    if (entry.label == "Gamma") return &settings_.gamma;
     if (entry.label == "Mouse Speed") return &settings_.mouse_speed;
     return nullptr;
 }
@@ -496,6 +534,12 @@ void Menu::change(int by, bool wrap) {
             if (below != std::begin(kResolutions)) next = below[-1];
         }
         settings_.resolution = next;
+    } else if (entry.label == "Renderer") {
+        const int count = static_cast<int>(std::size(kRenderers));
+        const int now = static_cast<int>(std::find(std::begin(kRenderers), std::end(kRenderers), settings_.renderer) -
+                                         std::begin(kRenderers));
+        const int next = wrap ? (now + by + count) % count : std::max(0, std::min(count - 1, now + by));
+        settings_.renderer = kRenderers[next];
     } else if (bool* flag = flag_of(entry)) {
         *flag = !*flag;
     } else if (float* number = number_of(entry)) {
@@ -508,6 +552,35 @@ void Menu::change(int by, bool wrap) {
     changed_ = true;
 }
 
+bool Menu::capture(int code) {
+    if (!waiting_) return false;
+    if (code == VK_ESCAPE) {
+        waiting_ = false;
+    } else if (code != VK_LBUTTON) {
+        const std::string key = key_name(code);
+        if (!key.empty()) bind(key);  // a key without a name in the file: it goes on waiting
+    }
+    return true;
+}
+
+void Menu::bind(const std::string& key) {
+    const std::string action = selected_label();
+    for (Binding binding : key_bindings(settings_.text())) {
+        const auto same = [&](const std::string& other) { return key_code(other) == key_code(key); };
+        if (binding.action == action)
+            binding.keys = {key};
+        else if (std::any_of(binding.keys.begin(), binding.keys.end(), same))
+            binding.keys.erase(std::remove_if(binding.keys.begin(), binding.keys.end(), same), binding.keys.end());
+        else
+            continue;
+        for (size_t i = 0; i < 3; ++i)
+            settings_.keys[binding.action + "_" + std::to_string(i + 1)] =
+                i < binding.keys.size() ? binding.keys[i] : "NONE";
+    }
+    waiting_ = false;
+    changed_ = true;
+}
+
 bool Menu::take_changed() {
     const bool changed = changed_;
     changed_ = false;
@@ -516,6 +589,28 @@ bool Menu::take_changed() {
 
 std::string Menu::value_text(const Entry& entry) const {
     if (const bool* flag = flag_at(entry)) return *flag ? "on" : "off";
+    if (entry.label == "Renderer") {
+        for (size_t i = 0; i < std::size(kRenderers); ++i)
+            if (settings_.renderer == kRenderers[i]) return kRendererNames[i];
+    }
+    if (entry.kind == Kind::Binding) {
+        if (waiting_ && &entry == &keys_[selected_]) return "press a key";
+        const std::vector<Binding> bindings = key_bindings(settings_.text());
+        std::vector<std::string> names;
+        std::set<int> taken;
+        for (const Binding& binding : bindings)
+            for (const std::string& key : binding.keys) {
+                taken.insert(key_code(key));
+                if (binding.action == entry.label) names.push_back(key);
+            }
+        // What modern controls add, see Controls.
+        if (settings_.modern && entry.label == "JUMP" && !taken.count(VK_SPACE)) names.emplace_back("SPACE");
+        if (settings_.modern && entry.label == "VIEW" && !taken.count('V')) names.emplace_back("V");
+        std::string shown;
+        for (const std::string& name : names) shown += (shown.empty() ? "" : ", ") + lower(name);
+        std::replace(shown.begin(), shown.end(), '_', ' ');
+        return shown.empty() ? "-" : shown;
+    }
     char out[16] = {};
     if (entry.label == "Resolution") {
         if (settings_.resolution == 0) return "auto";
@@ -542,6 +637,11 @@ void Menu::back() {
         selected_ = 0;
         for (Entry& entry : entries()) entry.glow = 0;
         return tab(0);
+    }
+    if (screen_ == Screen::Keys) {
+        show(Screen::Controls);
+        selected_ = static_cast<int>(controls_.size()) - 2;  // where it was opened from
+        return;
     }
     if (paging()) return show(Screen::Options);
     if (screen_ != root) show(root);
@@ -625,8 +725,8 @@ void Menu::render(Image& out, bool cursor, uint32_t background, int wide) const 
             float after = kPageValue;
             if (entry.kind == Kind::Slider) {
                 const float number = number_at(entry) ? *number_at(entry) : 0;
-                const int filled =
-                    static_cast<int>(std::lround((number - entry.low) / (entry.high - entry.low) * kBarWidth));
+                const float share = std::max(0.0f, std::min(1.0f, (number - entry.low) / (entry.high - entry.low)));
+                const int filled = static_cast<int>(std::lround(share * kBarWidth));
                 const int top = static_cast<int>(entry.y) - kBarHeight / 2;
                 fill_rect(out, static_cast<int>(kPageValue), top, kBarWidth, kBarHeight, kBarEmpty);
                 fill_rect(out, static_cast<int>(kPageValue), top, filled, kBarHeight, kBarFull);

@@ -49,7 +49,7 @@ const std::vector<Row>& rows() {
         {S, Tab::Video, L, "Resolution", "Resolution", nullptr},
         {S, Tab::Video, C, "Widescreen", "Widescreen (more to the sides)", nullptr},
         {S, Tab::Video, T, "Gamma", "Gamma (1 off, original 1.866667)", nullptr},
-        {W, Tab::Video, L, "-renderer", "Renderer", "=Automatic|d3d9=Direct3D 9|gdi=Software (GDI)"},
+        {S, Tab::Video, L, "Renderer", "Renderer", "auto=Automatic|d3d9=Direct3D 9|gdi=Software (GDI)"},
 
         {S, Tab::Controls, C, "Modern Controls", "Modern controls", nullptr},
         {S, Tab::Controls, C, "Invert Mouse", "Invert mouse", nullptr},
@@ -75,6 +75,8 @@ const std::vector<Row>& rows() {
         {W, Tab::Developer, T, "-camera", "Free camera (x,y,z,yaw,pitch)", nullptr},
         {W, Tab::Developer, T, "-autopilot", "Autopilot (seconds unseen)", nullptr},
         {W, Tab::Developer, L, "-controls", "Controls for this start", "=As set|modern=Modern|classic=Classic"},
+        {W, Tab::Developer, L, "-renderer", "Renderer for this start",
+         "=As set|auto=Automatic|d3d9=Direct3D 9|gdi=GDI"},
         {W, Tab::Developer, T, "-res", "Window size (1600x1200)", nullptr},
         {W, Tab::Developer, C, "-skipintro", "Skip movies this time", nullptr},
         {W, Tab::Developer, C, "-background", "Run invisibly", nullptr},

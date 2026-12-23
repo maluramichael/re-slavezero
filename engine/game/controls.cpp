@@ -1,5 +1,6 @@
 #include "game/controls.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <map>
@@ -11,7 +12,7 @@ namespace sz {
 namespace {
 
 // The names the file uses; letters and digits stand for themselves.
-int code_of(const std::string& name) {
+const std::map<std::string, int>& named_keys() {
     static const std::map<std::string, int> kNames = {{"LEFT", VK_LEFT},
                                                       {"RIGHT", VK_RIGHT},
                                                       {"UP", VK_UP},
@@ -30,10 +31,7 @@ int code_of(const std::string& name) {
                                                       {"LEFT_MOUSE", VK_LBUTTON},
                                                       {"RIGHT_MOUSE", VK_RBUTTON},
                                                       {"MIDDLE_MOUSE", VK_MBUTTON}};
-    if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0])))
-        return std::toupper(static_cast<unsigned char>(name[0]));
-    const auto found = kNames.find(name);
-    return found == kNames.end() ? 0 : found->second;
+    return kNames;
 }
 
 struct Known {
@@ -59,8 +57,22 @@ constexpr Known kActions[] = {{"FORWARD", &Keys::forward, "W"},
 
 }  // namespace
 
+int key_code(const std::string& name) {
+    if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0])))
+        return std::toupper(static_cast<unsigned char>(name[0]));
+    const auto found = named_keys().find(name);
+    return found == named_keys().end() ? 0 : found->second;
+}
+
+std::string key_name(int code) {
+    if ((code >= 'A' && code <= 'Z') || (code >= '0' && code <= '9')) return std::string(1, static_cast<char>(code));
+    for (const auto& [name, value] : named_keys())
+        if (value == code) return name;
+    return {};
+}
+
 bool is_key_name(const std::string& name) {
-    return code_of(name) != 0;
+    return key_code(name) != 0;
 }
 
 std::vector<Binding> key_bindings(const std::string& ini) {
@@ -92,15 +104,22 @@ Controls::Controls(const std::string& ini, bool modern) {
     const std::vector<Binding> bindings = key_bindings(ini);
     for (size_t i = 0; i < bindings.size(); ++i) {
         Action action = {kActions[i].held, {}};
-        for (const std::string& key : bindings[i].keys) action.codes.push_back(code_of(key));
+        for (const std::string& key : bindings[i].keys) action.codes.push_back(key_code(key));
         actions_.push_back(std::move(action));
     }
     up_ = modern != inverted;
     modern_ = modern;
     if (modern) {
-        actions_.back().codes.push_back(VK_SPACE);  // jump
+        // Not a key the player has given to something else.
+        const auto add = [&](Action& action, int code) {
+            const auto has = [code](const Action& other) {
+                return std::find(other.codes.begin(), other.codes.end(), code) != other.codes.end();
+            };
+            if (std::none_of(actions_.begin(), actions_.end(), has)) action.codes.push_back(code);
+        };
+        add(actions_.back(), VK_SPACE);  // jump
         // The original changes the view only in its options menu; this stands in for that page.
-        actions_[actions_.size() - 2].codes.push_back('V');
+        add(actions_[actions_.size() - 2], 'V');
     }
 }
 

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "assets/menu_data.h"
 #include "game/controls.h"
 #include "menu/menu.h"
+#include "model.h"
 #include "platform/keys.h"
 #include "re/test.h"
 
@@ -284,6 +286,23 @@ RE_TEST_DATA(menu_options_pages) {
                wide.pixels[static_cast<size_t>(y) * 854] == 0;
     check(same, "as in 4:3, black beside the start screen");
     menu.select(1);
+    at(sz::Screen::Video, "Gamma");
+    const auto line = [&](const char* name) { return sz::ini_values(menu.settings().text())[name]; };
+    menu.adjust(-1);
+    check(line("Gamma") == "1.800000", "gamma a step down: " + line("Gamma"));
+    menu.adjust(1);
+    check(line("Gamma") == "1.866667", "and back to the original's: " + line("Gamma"));
+    menu.select(1);
+    at(sz::Screen::Video, "Renderer");
+    menu.adjust(-1);
+    check(menu.settings().renderer == "auto", "auto is the first renderer");
+    menu.adjust(1);
+    menu.adjust(1);
+    menu.adjust(1);
+    check(menu.settings().renderer == "gdi", "the arrows stop at the last");
+    menu.activate();
+    check(menu.settings().renderer == "auto", "enter goes round");
+    menu.select(1);
     at(sz::Screen::Video, "Skip Movies");
     menu.adjust(1);
     check(!menu.settings().skip_movies, "skip movies off");
@@ -306,6 +325,83 @@ RE_TEST_DATA(menu_options_pages) {
     at(sz::Screen::Controls, "Invert Mouse");
     menu.activate();
     check(!menu.settings().invert_mouse, "the page works on the given settings");
+
+    // The keys page behind the controls page.
+    menu.select(3);
+    at(sz::Screen::Controls, "Configure Controls");
+    menu.activate();
+    at(sz::Screen::Keys, "FORWARD");
+    menu.take_changed();
+    check(!menu.capture('G'), "waits for no key yet");
+    menu.activate();
+    check(menu.capture(VK_ESCAPE) && !menu.take_changed() && menu.screen() == sz::Screen::Keys, "escape keeps the key");
+    menu.activate();
+    check(menu.capture(VK_F5) && !menu.take_changed(), "a key the file has no name for");
+    check(menu.capture('G') && menu.take_changed() && line("FORWARD_1") == "G" && line("FORWARD_2") == "NONE",
+          "forward on G");
+    menu.select(1);
+    at(sz::Screen::Keys, "BACKWARD");
+    menu.activate();
+    menu.capture('G');
+    check(line("BACKWARD_1") == "G" && line("FORWARD_1") == "NONE", "a key does one thing");
+    // By the mouse: the click that starts the wait is not the key, the next one is.
+    menu.take_changed();
+    menu.click(290, 62 + 11 * 22);
+    at(sz::Screen::Keys, "FIRE2");
+    check(menu.capture(VK_LBUTTON) && !menu.take_changed(), "the button of that click");
+    menu.move(290, 62);
+    at(sz::Screen::Keys, "FIRE2");
+    menu.click(290, 62);
+    check(line("FIRE2_1") == "LEFT_MOUSE" && line("FIRE1_1") == "NONE", "rockets on the left button");
+    menu.select(-1);
+    menu.activate();
+    menu.capture(VK_SPACE);
+    const sz::Controls chosen(menu.settings().text(), true);
+    check(chosen.keys({VK_SPACE}).fire && !chosen.keys({VK_SPACE}).jump, "space fires and no longer jumps");
+    check(chosen.keys({'G'}).back && !chosen.keys({'G'}).forward && chosen.keys({VK_LBUTTON}).rockets,
+          "the chosen keys");
+    const sz::Settings again = sz::Settings::read(menu.settings().text());
+    check(again.keys == menu.settings().keys && !again.keys.empty(), "the keys are read back");
+    menu.back();
+    at(sz::Screen::Controls, "Configure Controls");
+}
+
+// Whatever the launcher offers can be changed in the game as well.
+RE_TEST_DATA(menu_changes_every_setting) {
+    sz::Menu menu(game_dir);
+    std::set<std::string> changed;
+    // What `change` turned in the lines of the settings.
+    const auto note = [&](const auto& change) {
+        sz::IniValues before = sz::ini_values(menu.settings().text());
+        change();
+        for (const auto& [name, value] : sz::ini_values(menu.settings().text()))
+            if (before[name] != value) changed.insert(name);
+    };
+    menu.move(320, 285);
+    menu.activate();  // Options
+    for (int page = 0; page < 3; ++page) {
+        for (int i = 0; i < page; ++i) menu.select(1);
+        menu.activate();
+        for (; menu.selected_label() != "Back"; menu.select(1)) {
+            if (menu.selected_label() != "Configure Controls") {
+                note([&] { menu.activate(); });
+                continue;
+            }
+            menu.activate();
+            for (; menu.selected_label() != "Back"; menu.select(1))
+                note([&] {
+                    menu.activate();
+                    menu.capture('G');
+                });
+            menu.back();
+        }
+        menu.back();
+    }
+    for (const sz::launcher::Row& row : sz::launcher::rows()) {
+        if (row.store == sz::launcher::Store::Switch) continue;
+        const std::string name = row.id + std::string(row.store == sz::launcher::Store::Binding ? "_1" : "");
+        check(changed.count(name) == 1, name + " can be changed in the menu");
+    }
 }
 
 RE_TEST_DATA(menu_pause_and_lists) {

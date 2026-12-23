@@ -1,7 +1,7 @@
 // re-slavezero-launcher.exe [-data <game folder>] [-set <id>=<value>]... [-save] [-play] [-tab <0..3>]
 //                           [-shot <file.bmp>] [-background] [-quit]
 // A window with every setting and start switch of slavezero.exe as a control (model.h). Play writes what was changed
-// to slavezero.ini next to the program and starts it. The launcher remembers the game folder and the renderer in
+// to slavezero.ini next to the program and starts it. The launcher remembers the game folder in
 // launcher.ini. -set (the id of a control: "Music On=0", "-res=800x600"), -save, -play, -tab, -shot (a picture of the
 // window) and -quit drive it without a mouse; in background mode -play waits for the game and ends with its code.
 #include <windows.h>
@@ -32,7 +32,7 @@ constexpr int kRows = kTop + kColumnRows * kRow;
 constexpr int kHeight = kRows + 96;
 constexpr int kPlay = IDOK, kQuit = IDCANCEL, kSave = 3, kBrowse = 4, kTabsId = 5, kFirstRow = 100;
 // Kept in launcher.ini; every other switch is for one start.
-constexpr const char* kRemembered[] = {"-data", "-renderer"};
+constexpr const char* kRemembered[] = {"-data"};
 
 struct Launcher {
     std::string folder;                  // of the launcher, with its backslash

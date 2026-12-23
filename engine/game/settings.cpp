@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <sstream>
+
+#include "game/controls.h"
 
 namespace sz {
 namespace {
@@ -18,6 +21,17 @@ bool split(std::string line, std::string& key, std::string& value) {
     key = line.substr(0, equals);
     value = line.substr(equals + 1);
     return true;
+}
+
+// FIRE1_1 to FIRE1_3 and so on for every action.
+bool binds_a_key(const std::string& name) {
+    static const std::set<std::string> kNames = [] {
+        std::set<std::string> names;
+        for (const Binding& binding : key_bindings(""))
+            for (const char* number : {"_1", "_2", "_3"}) names.insert(binding.action + number);
+        return names;
+    }();
+    return kNames.count(name) != 0;
 }
 
 }  // namespace
@@ -76,6 +90,8 @@ Settings Settings::read(const std::string& text, Settings out) {
         if (key == "Widescreen") out.widescreen = on;
         if (key == "Gamma") out.gamma = std::clamp(number, 0.1f, 20.0f);  // the original takes 0 to 20
         if (key == "Skip Movies") out.skip_movies = on;
+        if (key == "Renderer") out.renderer = value == "d3d9" || value == "gdi" ? value : "auto";
+        if (binds_a_key(key)) out.keys[key] = value;
     }
     return out;
 }
@@ -97,7 +113,12 @@ std::string Settings::text() const {
                   "[Video]\r\nFullscreen=%d\r\nResolution=%d\r\nWidescreen=%d\r\nSkip Movies=%d\r\nGamma=%f\r\n",
                   audio, music, ambient, music_volume, sfx_volume, reverb, mouse_speed, invert_mouse,
                   first_person ? 3 : 0, modern, fullscreen, resolution, widescreen, skip_movies, gamma);
-    return out;
+    // Behind the fixed lines: the renderer is a word, the keys are as many as the file has.
+    std::string all = out;
+    all += "Renderer=" + renderer + "\r\n";
+    if (!keys.empty()) all += "[Controls]\r\n";
+    for (const auto& [name, key] : keys) all.append(name).append("=").append(key).append("\r\n");
+    return all;
 }
 
 bool Settings::save(const std::string& own) const {

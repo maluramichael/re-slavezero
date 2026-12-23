@@ -15,8 +15,9 @@
 // -scenario plays a scenario of the oracle without drawing and writes what is heard to -soundlog (docs/oracle.md).
 // -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change
 // the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
-// Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls) keeps its settings in
-// slavezero.ini next to the program, which is read after szOptions.ini.
+// Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls with the keys) keeps its
+// settings in slavezero.ini next to the program, which is read after szOptions.ini; all of them count at once.
+// -renderer and -controls win over it for one start.
 // The picture is 4:3, shown with black bars where the window is not; with "Widescreen" on the video page (off unless
 // turned on) a wider window shows more of a mission to the sides instead: HUD at its edges, menus in the middle (the
 // start screen keeps its bars). "Resolution" on the
@@ -84,7 +85,7 @@ struct View {
 };
 
 struct Options {
-    sz::RendererKind renderer = sz::RendererKind::Auto;
+    std::string renderer;  // -renderer, empty: as the settings say
     bool background = false;
     std::wstring shot, scenario, sound_log;
     std::string data;
@@ -138,12 +139,9 @@ Options parse(const std::vector<std::wstring>& argv) {
             options.sound_log = argv[++i];
         } else if (arg == L"-renderer" && i + 1 < argc) {
             const std::wstring& kind = argv[++i];
-            if (kind == L"d3d9")
-                options.renderer = sz::RendererKind::D3d9;
-            else if (kind == L"gdi")
-                options.renderer = sz::RendererKind::Gdi;
-            else if (kind != L"auto")
+            if (kind != L"d3d9" && kind != L"gdi" && kind != L"auto")
                 throw std::runtime_error("-renderer needs d3d9, gdi or auto");
+            options.renderer = sz::narrow(kind, "-renderer");
         } else {
             throw std::runtime_error("unknown argument");
         }
@@ -275,9 +273,27 @@ int res_lines(const Options& options) {
     return sz::fit_rect(options.width, options.height, sz::Menu::kWidth, sz::Menu::kHeight).height;
 }
 
-// Keeps what the options menu changed and puts it to work; true: something changed. `sounds` is what plays now.
-bool settings_changed(sz::Menu& menu, sz::Window& window, sz::Renderer& renderer, sz::Audio& audio,
-                      sz::Soundscape* sounds) {
+// The window's renderer: it changes with the option of its name.
+using Gfx = std::unique_ptr<sz::Renderer>;
+
+// Pictures laid out in 640x480, at the chosen resolution and through the Gamma setting.
+Gfx make_gfx(sz::Window& window, const sz::Settings& settings) {
+    const sz::RendererKind kind = settings.renderer == "gdi"    ? sz::RendererKind::Gdi
+                                  : settings.renderer == "d3d9" ? sz::RendererKind::D3d9
+                                                                : sz::RendererKind::Auto;
+    Gfx renderer = sz::make_renderer(window.handle(), kind);
+    re::log_line("renderer: %s", renderer->name());
+    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
+    renderer->gamma(settings.gamma);
+    renderer->resolution(settings.resolution);
+    renderer->widescreen(settings.widescreen);
+    return renderer;
+}
+
+// Keeps what the options menu changed and puts it to work; true: something changed. `before` are the settings it
+// had, `shown` is the scene the renderer holds the textures of, `sounds` is what plays now.
+bool settings_changed(sz::Menu& menu, const sz::Settings& before, sz::Window& window, Gfx& renderer, sz::Scene& shown,
+                      sz::Audio& audio, sz::Soundscape* sounds) {
     if (!menu.take_changed()) return false;
     const sz::Settings& now = menu.settings();
     if (!now.save(settings_path())) re::log_line("cannot write %s", settings_path().c_str());
@@ -285,11 +301,17 @@ bool settings_changed(sz::Menu& menu, sz::Window& window, sz::Renderer& renderer
     if (sounds) sounds->levels();
     const bool left_fullscreen = window.fullscreen() && !now.fullscreen;
     window.set_fullscreen(now.fullscreen);
+    if (now.renderer != before.renderer) {
+        renderer.reset();  // first: a window takes one at a time
+        renderer = make_gfx(window, now);
+        shown.upload(*renderer);
+    }
+    renderer->gamma(now.gamma);
     // Only when it changed (or the window comes back from fullscreen): one the player has sized keeps its size.
-    if (now.resolution != renderer.lines() || now.widescreen != renderer.widescreen() ||
+    if (now.resolution != before.resolution || now.widescreen != before.widescreen ||
         (left_fullscreen && now.resolution)) {
-        renderer.resolution(now.resolution);
-        renderer.widescreen(now.widescreen);
+        renderer->resolution(now.resolution);
+        renderer->widescreen(now.widescreen);
         size_window(window, now.resolution, now.widescreen);
     }
     re::log_line("options changed");
@@ -510,7 +532,7 @@ void steer(sz::Menu& menu, const sz::Input& input) {
         menu.move(input.x, input.y);
     else if (input.kind == sz::Input::Kind::Click)
         menu.click(input.x, input.y);
-    else if (input.kind == sz::Input::Kind::KeyUp)
+    else if (input.kind == sz::Input::Kind::KeyUp || menu.capture(input.key))
         return;
     else if (input.key == VK_RETURN)
         menu.activate();
@@ -560,7 +582,7 @@ struct SceneSound {
 // of a thirtieth of a second; between two of them the mech and the camera are drawn on the way. `level` is the name of
 // the mission, `autopilot` the seconds the autopilot still plays unseen. A saved game in `session` is played again
 // first; quick load puts one there. Returns the mission that follows or is to be loaded, empty: none.
-std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, Stage& stage, const std::string& level,
+std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& stage, const std::string& level,
                  const Options& options, float& autopilot, const std::string& game, Session& session) {
     std::unique_ptr<sz::Save>& load = session.load;
     const sz::Instance* start = stage.scene.find(kStart);
@@ -592,7 +614,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     }
     sz::Vec3 before = player.position();
     const auto rainfall = [&](const sz::Camera& camera) {
-        stage.scene.widen(static_cast<float>(picture_width(window, renderer)) / sz::Menu::kWidth);
+        stage.scene.widen(static_cast<float>(picture_width(window, *renderer)) / sz::Menu::kWidth);
         stage.scene.rainfall(camera);
     };
     sz::Soundscape soundscape(audio, stage.scene.placed(),
@@ -627,7 +649,8 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
     const auto left = [&] {
         return !stage.battle.next_level().empty() || (stage.battle.outcome() == sz::Outcome::Lost && !over());
     };
-    const auto advance = [&](const sz::Keys& held) {
+    bool turn_view = false;  // the options asked for the other view
+    const auto advance = [&](sz::Keys held) {
         before = player.position();
         if (over()) {
             // The world stands still. Fire after a second, or ten seconds, lead on.
@@ -636,7 +659,14 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
             if (ended > 300 || (ended > 30 && held.fire)) ended = 1 << 20;
             return;
         }
+        // As the key for it, so that a saved game plays it again.
+        if (turn_view && stage.battle.takes_keys()) {
+            held.view = true;
+            turn_view = false;
+        }
+        const bool seen_from = player.first_person();
         save.step(world, player, stage.battle, held);
+        if (player.first_person() != seen_from) re::log_line("view: %s", seen_from ? "behind" : "first person");
         if (stage.battle.alive() != alive) re::log_line("enemies left: %zu", alive = stage.battle.alive());
         if (stage.battle.dead() && !dead) re::log_line("player died");
         dead = stage.battle.dead();
@@ -703,7 +733,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at, share);
         const bool watching = stage.battle.fma().running();
-        const int width = picture_width(window, renderer);
+        const int width = picture_width(window, *renderer);
         if (menu_over) {
         } else if (watching || intro) {
             stage.hud.draw_scene(overlay, stage.battle.fma().prologue(), width);
@@ -718,7 +748,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         stage.scene.flares(camera,
                            [&](const sz::Vec3& eye, const sz::Vec3& lamp) { return world.ray(eye, lamp) >= 1; });
         // Between two scenes of the intro there is nothing to see.
-        return draw_frame(renderer, intro && !watching ? nullptr : &stage.scene, camera,
+        return draw_frame(*renderer, intro && !watching ? nullptr : &stage.scene, camera,
                           menu_over ? menu_over : &overlay, capture);
     };
     if (!options.shot.empty()) {
@@ -755,10 +785,13 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
                     return onward("skipped");
             } else if (paused) {
                 sz::Menu& menu = *session.menu;
+                const sz::Settings was = menu.settings();
                 steer(menu, input);
-                // First person is read when a mission starts, the rest counts from now on.
-                if (settings_changed(menu, window, renderer, audio, &soundscape))
+                if (settings_changed(menu, was, window, renderer, stage.scene, audio, &soundscape)) {
                     controls = read_controls(game, options);
+                    if (menu.settings().first_person != was.first_person)
+                        turn_view = menu.settings().first_person != player.first_person();
+                }
                 report(menu, reported);
                 if (menu.quit()) return go({});
                 switch (menu.take_pick()) {
@@ -824,7 +857,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
         if (paused) {
             // The mission stands behind its menu; no time passes for it.
             session.menu->step();
-            session.menu->render(menu_picture, true, session.menu->backdrop(), picture_width(window, renderer));
+            session.menu->render(menu_picture, true, session.menu->backdrop(), picture_width(window, *renderer));
             draw(owed / sz::Player::kStepSeconds, nullptr, &menu_picture);
             last = std::chrono::steady_clock::now();
             sz::sleep_ms(15);
@@ -863,7 +896,7 @@ std::string play(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, S
 
 // The mission `level` and those that follow it, with what the player carries, until one is over or left. A saved game
 // in `session` is the one it goes on from.
-void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std::string level, const Options& options,
+void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string level, const Options& options,
               const std::string& game, Session& session) {
     std::unique_ptr<sz::Save>& load = session.load;
     float autopilot = options.autopilot;
@@ -879,7 +912,7 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
             bare.shoulder = false;
             stage.battle.carry(bare);
         }
-        scene.upload(renderer);
+        scene.upload(*renderer);
         re::log_line("level %s: %zu faces", level.c_str(), scene.faces());
         for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
         // Reached by playing: saved, so that death or Esc do not lead back to the first section.
@@ -894,24 +927,19 @@ void campaign(sz::Window& window, sz::Renderer& renderer, sz::Audio& audio, std:
     }
 }
 
-// The window's renderer: pictures laid out in 640x480, at the chosen resolution and through the Gamma setting.
-std::unique_ptr<sz::Renderer> open_renderer(sz::Window& window, const Options& options, const std::string& game) {
-    auto renderer = sz::make_renderer(window.handle(), options.renderer);
-    re::log_line("renderer: %s", renderer->name());
-    renderer->fit(sz::Menu::kWidth, sz::Menu::kHeight);
+// The first renderer of a window, sized for what the command line and the settings say.
+Gfx open_renderer(sz::Window& window, const Options& options, const std::string& game) {
     window.fit(sz::Menu::kWidth, sz::Menu::kHeight);
-    const sz::Settings settings = sz::Settings::load(game, settings_path());
-    renderer->gamma(settings.gamma);
+    sz::Settings settings = sz::Settings::load(game, settings_path());
+    if (!options.renderer.empty()) settings.renderer = options.renderer;
     if (options.height) {
         window.resize(options.width, options.height);
-        renderer->resolution(res_lines(options));
-        renderer->widescreen(settings.widescreen || res_wide(options));
+        settings.resolution = res_lines(options);
+        settings.widescreen = settings.widescreen || res_wide(options);
     } else {
-        renderer->resolution(settings.resolution);
-        renderer->widescreen(settings.widescreen);
         size_window(window, settings.resolution, settings.widescreen);
     }
-    return renderer;
+    return make_gfx(window, settings);
 }
 
 void view_level(const Options& options, const std::string& game) {
@@ -919,16 +947,16 @@ void view_level(const Options& options, const std::string& game) {
     sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves);
     if (!options.placed && scene.find(kStart)) {
         sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
-        const auto renderer = open_renderer(window, options, game);
+        Gfx renderer = open_renderer(window, options, game);
         sz::Audio audio(game, settings_path());
         Session session;
-        campaign(window, *renderer, audio, options.level, options, game, session);
+        campaign(window, renderer, audio, options.level, options, game, session);
         return;
     }
     re::log_line("level %s: %zu faces", options.level.c_str(), scene.faces());
     for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
-    const auto renderer = open_renderer(window, options, game);
+    Gfx renderer = open_renderer(window, options, game);
     scene.upload(*renderer);
     View view = options.view;
     if (!options.placed) view.position = scene.middle();  // no player here: look at the middle of the level
@@ -948,6 +976,7 @@ int run(const Options& options) {
     sz::Menu menu(game);
     sz::Settings settings = sz::Settings::load(game, settings_path());
     if (options.modern_forced) settings.modern = options.modern;
+    if (!options.renderer.empty()) settings.renderer = options.renderer;
     if (options.skip_intro) settings.skip_movies = true;
     if (options.height) settings.resolution = res_lines(options);
     if (res_wide(options)) settings.widescreen = true;
@@ -965,7 +994,7 @@ int run(const Options& options) {
     };
     animate(0);
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
-    const auto renderer = open_renderer(window, options, game);
+    Gfx renderer = open_renderer(window, options, game);
     scene.upload(*renderer);
     if (!options.shot.empty()) {
         sz::Image over;
@@ -985,8 +1014,9 @@ int run(const Options& options) {
     uint32_t built = sz::ticks();
     while (!menu.quit() && window.pump()) {
         for (const sz::Input& input : window.take_input()) {
+            const sz::Settings was = menu.settings();
             steer(menu, input);
-            settings_changed(menu, window, *renderer, audio, behind.get());
+            settings_changed(menu, was, window, renderer, scene, audio, behind.get());
             report(menu, last);
         }
         const sz::Pick pick = menu.take_pick();
@@ -1004,7 +1034,7 @@ int run(const Options& options) {
                 // ponytail: every new game is the first mission; the campaign and the difficulty come later.
                 const std::string level = session.load ? session.load->level() : new_game(menu.settings());
                 behind.reset();
-                campaign(window, *renderer, audio, level, options, game, session);
+                campaign(window, renderer, audio, level, options, game, session);
                 re::log_line("mission left");
                 behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
                 behind->play_first();

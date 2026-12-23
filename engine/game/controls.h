@@ -18,6 +18,9 @@ struct Binding {
 std::vector<Binding> key_bindings(const std::string& ini);
 // The file knows a key of this name.
 bool is_key_name(const std::string& name);
+// The virtual key code of a name, 0: none; and the name of a code, empty: the file has none for it.
+int key_code(const std::string& name);
+std::string key_name(int code);
 
 class Controls {
 public:

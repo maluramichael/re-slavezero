@@ -363,6 +363,86 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
     finish();
 }
 
+// Options changed while the game runs, in the main menu and in a mission: the renderer is made anew, a key bound and
+// the view turned.
+RE_TEST_DATA_WINDOWS(app_options_change_while_it_runs) {
+    const std::string ini = sz::exe_folder() + "slavezero.ini";
+    sz::delete_file(ini);
+    sz::delete_file(sz::exe_folder() + "slavezero.log");
+    Program process("-data \"" + game_dir + "\" -background");
+    check(logged("screen: main New Game"), "starts in the main menu");
+    check(process.find_window(), "game window found");
+    const auto key = [&](int code, int times = 1) {
+        for (int i = 0; i < times; ++i) process.key(code);
+    };
+    // The entry under the selection, or the program stops being steered: every later key would do something else.
+    const auto reached = [&](const std::string& line, int times = 1) {
+        const bool there = logged(line, times);
+        check(there, line);
+        return there;
+    };
+    const auto steer = [&] {
+        process.move(320, 285);
+        if (!reached("screen: main Options")) return;
+        key(VK_RETURN);
+        key(VK_DOWN);
+        key(VK_RETURN);
+        if (!reached("screen: video Fullscreen")) return;
+        key(VK_DOWN, 4);
+        if (!reached("screen: video Renderer")) return;
+        key(VK_RIGHT, 2);
+        if (!reached("renderer: gdi")) return;  // at once, behind the menu
+        key(VK_UP);                             // gamma, a step down
+        key(VK_LEFT);
+        key(VK_ESCAPE);
+        key(VK_DOWN, 2);
+        key(VK_RETURN);
+        if (!reached("screen: controls Mouse Speed")) return;
+        key(VK_UP, 2);
+        if (!reached("screen: controls Configure Controls")) return;
+        key(VK_RETURN);
+        if (!reached("screen: keys FORWARD")) return;
+        key(VK_RETURN);
+        key('G');
+        key(VK_ESCAPE, 3);
+        if (!reached("screen: main New Game", 2)) return;
+        key(VK_RETURN, 2);
+        if (!reached("level m01_a: ")) return;
+        key(VK_ESCAPE);
+        if (!reached("screen: pause Resume Game")) return;
+        key(VK_DOWN, 6);
+        key(VK_RETURN);
+        key(VK_DOWN);
+        key(VK_RETURN);
+        if (!reached("screen: video Fullscreen", 2)) return;
+        key(VK_DOWN, 4);
+        key(VK_LEFT, 2);
+        if (!reached("renderer: d3d9", 4)) return;  // in the mission, with its textures again
+        key(VK_ESCAPE);
+        key(VK_DOWN, 2);
+        key(VK_RETURN);
+        if (!reached("screen: controls Mouse Speed", 2)) return;
+        key(VK_DOWN, 2);
+        key(VK_RETURN);
+        key(VK_ESCAPE, 3);
+        if (!reached("view: first person")) return;  // the view turns at once
+        key(VK_ESCAPE);
+        key(VK_UP);
+        key(VK_RETURN);
+        key(VK_LEFT);
+        key(VK_RETURN);
+    };
+    if (process.has_window()) steer();
+    int foreground = 0;
+    const int code = process.finish(foreground);
+    check(code == 0, "exit code " + std::to_string(code));
+    check(foreground == 0, "never in the foreground");
+    const std::string kept = content(ini);
+    for (const char* line : {"Renderer=auto", "Gamma=1.800000", "FORWARD_1=G", "Fly Mode=3"})
+        check(kept.find(line) != std::string::npos, std::string(line) + " is kept");
+    sz::delete_file(ini);
+}
+
 // The seconds with something to hear in the `nth` camera scene the log has reported.
 double scene_sound(int nth) {
     const std::string log = content(sz::exe_folder() + "slavezero.log"), line = "scene sound: ";
