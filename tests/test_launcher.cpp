@@ -154,7 +154,7 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
     const std::string data = "-data " + quoted(game_dir) + " -background ";
     DWORD code = run_launcher(folder, data +
                                           "-set \"Music On=0\" -set Resolution=600 -set \"FIRE1=G\" "
-                                          "-set -renderer=gdi -set -controls=classic -set -skipintro=1 "
+                                          "-set Renderer=gdi -set -controls=classic -set -skipintro=1 "
                                           "-set -res=800x600 -set -level=m01_a -set -autopilot=0 "
                                           "-set -camera=1247.3,-2975,298,90,0 -set -background=1 " +
                                           quoted("-set") + " " + quoted("-shot=" + folder + "shot.bmp") + " -play");
@@ -163,7 +163,8 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
     check(content(folder + "slavezero.log").find("renderer: gdi") != std::string::npos, "the chosen renderer");
     const std::string ini = content(folder + "slavezero.ini");
     check(ini.find("Music On=0") != std::string::npos && ini.find("Resolution=600") != std::string::npos &&
-              ini.find("FIRE1_1=G") != std::string::npos && ini.find("Gamma") == std::string::npos,
+              ini.find("FIRE1_1=G") != std::string::npos && ini.find("Renderer=gdi") != std::string::npos &&
+              ini.find("Gamma") == std::string::npos,
           "the changed settings and no others: " + ini);
     // The scenario switches, which -shot and -camera do not go with.
     std::ofstream(folder + "scenario.txt") << "level m01_a\nengine 100\n110 quit\n";
@@ -172,10 +173,9 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
                                     quoted("-soundlog=" + folder + "sounds.log") + " -play");
     check(code == 0, "scenario: exit code " + std::to_string(code));
     check(GetFileAttributesA((folder + "sounds.log").c_str()) != INVALID_FILE_ATTRIBUTES, "the sound log");
-    // The renderer and the game folder are remembered, switches for one start are not.
+    // The game folder is remembered, switches for one start are not.
     const std::string remembered = content(folder + "launcher.ini");
-    check(remembered.find("renderer=gdi") != std::string::npos && remembered.find("data=") != std::string::npos &&
-              remembered.find("level") == std::string::npos,
+    check(remembered.find("data=") != std::string::npos && remembered.find("level") == std::string::npos,
           "launcher.ini: " + remembered);
     check(run_launcher(folder, data + "-set nothing=1 -quit") == 1, "an unknown control is an error");
 }
