@@ -79,8 +79,10 @@ private:
     int age_ = 0;    // of the path, in steps
     int steps_ = 0;
     bool jumping_ = false, given_up_ = false, breaking_ = false, fresh_ = false, rode_ = false;
-    static constexpr int kHops = 16;
+    static constexpr int kHops = 16;  // without anything killed in between, then it gives up
     int stuck_ = 0, hop_ = 0;
+    int hops_ = 0;  // of stuck_, since an enemy fell
+    size_t alive_ = 0;
     Vec3 goal_said_;
     Vec3 start_;  // where the level began
     size_t target_ = 0;

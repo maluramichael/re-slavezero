@@ -343,9 +343,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             level_ = level;
     }
     // [Main Options] of SlaveZero.dat names the level behind a name, as the original looks it up: M05_B goes on to
-    // an M05_C that does not exist, which stands for m06_a there.
+    // an M05_C that does not exist, which stands for m06_a there. Only section names: the app knows "m00" itself.
     for (const auto& entry : dat_["Main Options"])
-        if (lower(entry.first) == level_.next) level_.next = lower(entry.second);
+        if (level_.next.find('_') != std::string::npos && lower(entry.first) == level_.next)
+            level_.next = lower(entry.second);
     for (const Instance& instance : placed) {
         if (instance.script != "zmessage") continue;
         texts_.push_back({ZBuilding::text(instance, 0), word(instance, 8), word(instance, 9) != 0});

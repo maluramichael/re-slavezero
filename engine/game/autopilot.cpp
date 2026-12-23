@@ -386,6 +386,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         path_.clear();
         return pad;
     }
+    if (battle.alive() < alive_) hops_ = 0;  // it gets on
+    alive_ = battle.alive();
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     const bool energy = arms.plasma && arms.ammo[kEnergy] >= (arms.burst ? 7 : 1);
@@ -538,7 +540,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             // Ways it dropped as not working may have worked after all: once more with a new net.
             if (fresh_) {
                 hop_ = 30;
-                given_up_ = ++stuck_ > kHops && battle.alive() > 0;
+                ++stuck_;  // turns the next hop another way
+                given_up_ = ++hops_ > kHops && battle.alive() > 0;
             }
             fresh_ = true;
             forget_net();
