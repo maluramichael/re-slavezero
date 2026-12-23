@@ -31,6 +31,7 @@ Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Mis
 | `click` | linke Maustaste drei Bilder lang |
 | `move <x> <y>` | Maus bewegen; das Spiel folgt der zurückgelegten Strecke, der Start ist 320 240 |
 | `track <Name>` | ab hier je Bild die Kamera als `camera <Name>-<Bild>` ins Protokoll, damit misst man Tempo und Sprung |
+| `eye <x>,<y>,<z>` | die Kamera ab hier an diesem Ort halten, wohin sie blickt, bleibt beim Spiel (Szenario `m01_a_sight`) |
 | `pointers <Adresse> <Bytes>` | jeden Zeiger in diesem Speicherbereich als Modul und Versatz ins Protokoll, Adresse in Hex, Länge dezimal (Szenario `script_api`) |
 | `quit` | Lauf beenden |
 
@@ -59,6 +60,7 @@ Die Dateien bleiben unverändert. Im Speicher, jeweils erst nach Prüfung der er
 |---|---|
 | `0x41d840` | misst den Prozessortakt zwischen `cli` und `sti`; Windows NT beendet den Prozess dabei |
 | `0x4048c0` | Startwert des Zufalls, siehe oben |
+| `0x40bd61` | der Aufruf, mit dem die Regionssuche die Kamera holt: dort greift `eye` |
 
 Außerdem meldet `GetModuleFileNameA` dem Spiel als seinen Ordner `.`: Es baut Pfade wie `<Ordner>\prologue.txt` in Puffern von 64 Byte zusammen und stürzt bei einem tiefen Ordner in `wHud.dll` ab (belegt).
 

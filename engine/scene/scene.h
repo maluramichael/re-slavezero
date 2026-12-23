@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -117,6 +118,9 @@ public:
     // How many lamps that were.
     size_t flaring() const { return shining_.size(); }
 
+    // Whether draw() shows the second region while the camera is in the first (names without ".reg", lower case).
+    bool sees(const std::string& from, const std::string& region) const;
+
     // Gives the textures to the renderer; once, before draw() with the same renderer.
     void upload(Renderer& renderer);
     // `seconds` since the start picks the frame of animated textures.
@@ -176,6 +180,7 @@ private:
         int texture, light;  // index in images_, -1: no light map
         Surface surface;
         bool two_sided, sky, hidden;
+        uint16_t area = 0;               // the region it stands in, 0: drawn from everywhere
         bool shaded;                     // without light map and not full bright
         bool camera_lit = false;         // the player's figure: a white light that stays left of the camera
         bool lamp_lit = false;           // by the lamps of the level: what a camera scene moves
@@ -227,8 +232,22 @@ private:
         Lamp lamp;
         Matrix place;
         bool hidden = false;
+        uint16_t area = 0;  // as Face::area
     };
     std::vector<Placed> lamps_;  // that flare
+    // What the original draws: the region of the camera and those this one's list names (slavezero.exe 0x00431140).
+    // Regions count from 1, by their names in area_ids_; only a whole level has them.
+    Blueprint blueprint_;
+    std::map<std::string, uint16_t> area_ids_;
+    std::vector<std::set<uint16_t>> sees_;  // by region - 1
+    mutable uint16_t eye_area_ = 0;         // the last region the camera was in, 0: none yet, all is drawn
+    // A zVisibility object: on its number the list of one region changes (zVisibility.dll 0x100015c0).
+    struct Visibility {
+        uint16_t of;
+        std::vector<uint16_t> add, remove;
+        bool once, spent = false;
+    };
+    std::multimap<uint32_t, Visibility> visibility_;  // by number
     struct Shining {
         size_t lamp;  // in lamps_
         float strength;

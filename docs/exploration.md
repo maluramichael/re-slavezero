@@ -93,6 +93,18 @@ Kopf einer Lichtkarte: `u32` Lage der Bildpunkte in `u16`-Schritten, ab Byte 4 v
 
 `r_00_sky.reg` ist der Himmel, er wird zuerst und ohne Tiefe gezeichnet (vermutet). Ebenso behandelt die Engine die Kulissen daneben (`r_00dave_skystuff.reg` in `m01_b`) und lässt durch sie hindurchgehen: eines ihrer Hochhäuser steht sonst quer über einer Straße des Levels (vermutet, nicht am Original verglichen). Regionen mit `MenuIncludeRegion` im Namen sind die Menütafeln, sie liegen abseits des Levels.
 
+#### Was gezeichnet wird (belegt, am Original verglichen)
+
+Das Original zeichnet nur die Region, in der die Kamera steht, und die Regionen aus deren Sichtliste (`RenderRegionTree` `0x00431140`). Die Liste ist Satz 205: Namen zu je 32 Bytes, eine Ergänzung oder Gegenrichtung gibt es nicht (`LoadLevel` `0x00423f10` verknüpft sie nur). Auch Kulissen wie `r_00dave_skystuff` erscheinen nur, wo eine Liste sie nennt: aus der Arena des Titan nicht, dort ist die Lücke links dunkler Nachthimmel. Der Himmel `s_sky` geht nach seinem Schalter, nicht nach den Listen.
+
+Die Region eines Punkts steht in `blueprint.bp` der Mission (Kopf wie `.reg`): Satz 300 Knoten eines Baums zu 24 Bytes (Vater, Kind, Geschwister, Anzahl der Grenzen, erste Grenze, Region, je `i32`, -1 ohne), Satz 301 Grenzen zu 12 Bytes (`u32` Richtung 0 bis 8, `float` von, bis), Satz 302 Namen der Regionen zu 36 Bytes. Anzahl 999999 heißt Quader: die drei folgenden Grenzen sind x, y, z. Sonst zählen die Richtungen x, y, z, (x-y), (y+x), (y-z), (z+y), (x-z), (z+x), die schrägen mal 0,7071. Der Baum wird von der Wurzel ins erste Kind, das den Punkt enthält, abgestiegen (`0x0043b660`, `0x0043b3e0`). Liegt die Kamera in keiner Region, gilt die letzte weiter (`0x0040bd60`).
+
+Das Original zeigt dadurch an engen Stellen selbst leere Stadt, wenn die Kamera noch in der alten Region hängt, etwa in `m01_a` bei 720.7, -2225.6, 318.5 nach Norden (`tools/oracle.py m01_a_sight`, Test `level_draws_only_the_regions_the_original_draws`). Die Engine macht es genauso, auch in der freien Kamera.
+
+`zVisibility` (`zVisibility.dll` `0x100015c0`, in `m03` bis `m15`) ändert die Liste einer Region, sobald seine Nummer kommt. Werte: Wort 0 die Nummer, ab Byte 4 die Region, ab 36 zehn Namen dazu, ab 356 zehn Namen weg, Byte 676 0 heißt nur einmal.
+
+Offen: Was sich bewegt (Figuren, Geschosse, Effekte, was eine Kameraszene führt), zeichnet die Engine überall, das Original nur in sichtbaren Regionen.
+
 ### Modelle (`.con`)
 
 Blöcke `"CHCH" | u32 Länge des Blocks`, je ein Vorlagensatz (Typ 100 fest, 101 beweglich). Ein Modell kommt nach Namen aus `_uberchunk.con` der Mission, sonst aus `Data/Gallery.zip` als `<Name>.con` (Fahrzeuge, Aufsammelbares, Fußvolk). Sätze im Modell:

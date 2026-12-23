@@ -815,6 +815,49 @@ RE_TEST_CASE_(level_m01_a_like_original, true, SLAVEZERO_ORACLE) {
     }
 }
 
+// From a place in a gap between two regions of m01_a the original draws neither the next street nor the tower in it,
+// its list does not name them; a step further on, in the region of that street, both are there.
+RE_TEST_CASE_(level_draws_only_the_regions_the_original_draws, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/m01_a_sight-1";
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m01_a");
+    scene.upload(*renderer);
+    const std::vector<Area> hud = {{0, 355, 140, 480}, {520, 405, 640, 480}, {310, 230, 332, 250}};
+    for (const char* name : {"behind_the_gap", "past_the_gap"}) {
+        const sz::Image original = read_bmp(run + "/" + name + ".bmp");
+        sz::Camera camera;
+        check(!original.pixels.empty() && logged_camera(run, name, camera),
+              std::string(name) + ": picture and camera of the original (tools/oracle.py m01_a_sight)");
+        if (original.pixels.empty()) return;
+        sz::Image engine;
+        if (renderer->begin_frame(0)) {
+            scene.draw(*renderer, camera, 640, 480);
+            renderer->end_frame(&engine);
+        }
+        if (engine.width != 640) return check(false, "no picture");
+        // Left out: the foot soldier of the running game and the animated neon sign.
+        std::vector<Area> left_out = hud;
+        left_out.push_back({90, 290, 140, 355});
+        left_out.push_back({550, 20, 620, 195});
+        const double share = same(engine, original, left_out);
+        std::printf("  m01_a %s: %.1f %% like the original\n", name, share);
+        check(share >= 98, std::string(name) + ": " + std::to_string(share));
+    }
+}
+
+// The lists of regions that are drawn together, as the level has them and as a zVisibility object changes them.
+RE_TEST_DATA(level_region_lists_say_what_is_drawn) {
+    const sz::Scene titan(game_dir, "m01_b");
+    check(titan.sees("r_13a_minibossarena", "r_14a"), "the arena sees its own street");
+    check(!titan.sees("r_13a_minibossarena", "r_00dave_skystuff"), "but not the skyline beside it");
+    sz::Scene scene(game_dir, "m03_a");
+    check(scene.sees("r_regionn02", "r_regionn01"), "listed at the start");
+    scene.hear(779, 0);
+    check(!scene.sees("r_regionn02", "r_regionn01"), "taken out on its number");
+}
+
 // The cars of the main menu have no script and pass by their animations, their lamps flaring into the lens; the five
 // lamps of the antenna flare one after the other as their reach swells. Counted at pictures of the original: at frame
 // 210 only one lamp of the antenna, at 90 also a passing car, and the same again one loop of 27 s later.
