@@ -8,6 +8,7 @@
   "app_level_shot_widescreen",
   "app_new_game_plays_the_intro",
   "app_player_walks",
+  "app_radio_like_original",
   "app_scenario_writes_sound_log",
   "app_shot_same_picture_from_both_renderers",
   "assets_chunks",
@@ -123,6 +124,9 @@
   "settings_files",
   "setup_accepts_only_a_game_folder",
   "setup_installs_starts_and_uninstalls",
+  "voice_chain_keeps_its_time",
+  "voice_lines_of_every_level",
+  "voice_priority_chain_and_cut",
   "zexplosion_every_effect_draws",
   "zexplosion_shows_and_ends",
   "zexplosion_water_ring_lies_and_grows"
