@@ -12,6 +12,7 @@
 #include "game/wcamera.h"
 #include "game/zanimplayer.h"
 #include "game/zbuilding.h"
+#include "game/zhover.h"
 #include "game/ztraffic.h"
 #include "game/zwalker.h"
 
@@ -46,7 +47,7 @@ constexpr const char* kNextPath = "path_next_";
 // Numbers of the lasting noises; an enemy's engine is kEngineLoop and its index.
 // Each thing that has many gets its number plus its index; 3 is the rain's.
 constexpr int kGunLoop = 1, kStrafeLoop = 2, kWarnLoop = 4, kLockLoop = 5, kEngineLoop = 1000, kDoorLoop = 2000,
-              kHumLoop = 3000, kIdleLoop = 4000, kShotLoop = 10000;
+              kHumLoop = 3000, kIdleLoop = 4000, kHoverLoop = 5000, kShotLoop = 10000;
 // Noise::channel: a new sound on it cuts off the last one.
 constexpr int kLeftFoot = 1, kRightFoot = 2, kHit = 3, kWhiff = 4, kShotChannel = 5;
 constexpr int kLockSteps = 15;    // zHud: 60 ticks on one target until the reticule locks
@@ -142,7 +143,8 @@ bool is_enemy(const std::string& script) {
 }
 
 bool is_pickup(const std::string& script) {
-    return script == "zpickup" || script == "zironroar" || script == "zplasma200" || script == "zstonedog";
+    return script == "zpickup" || script == "zironroar" || script == "zplasma200" || script == "zshrieker" ||
+           script == "zstonedog";
 }
 
 // How far along from -> to the standing cylinder of `radius` and `height` with its middle at `middle` is met, 0 to 1;
@@ -171,7 +173,8 @@ bool battle_moves(const Instance& instance) {
     // Triggers are never drawn: their script hides them. Of the animation players only the unseen ones are walls that
     // go away, the others stay part of the picture.
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
-           s == "zwalker" || s == "ztraffic" || (s == "zanimplayer" && (instance.flags & kInstanceHidden) != 0);
+           s == "zwalker" || s == "ztraffic" || s == "zhover" ||
+           (s == "zanimplayer" && (instance.flags & kInstanceHidden) != 0);
 }
 
 namespace {
@@ -249,9 +252,9 @@ int steps_in(float seconds) {
 }  // namespace
 
 std::vector<std::string> Battle::effect_models() {
-    std::vector<std::string> out = {"e_explosion_aircar", "e_explosion_core", "e_explosion_corew",   kCarBlast,
-                                    "e_slavestomp_wave",  "a_commando_blood", "w_slave_punchsparks", "w_m99_rail",
-                                    "w_titan_railcore"};
+    std::vector<std::string> out = {
+        "e_explosion_aircar", "e_explosion_aircar_01", "e_explosion_core",    "e_explosion_corew", kCarBlast,
+        "e_slavestomp_wave",  "a_commando_blood",      "w_slave_punchsparks", "w_m99_rail",        "w_titan_railcore"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
@@ -391,11 +394,12 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         const Matrix& m = instance.matrix;
         const Vec3 position = {m.m[12], m.m[13], m.m[14]};
         const float yaw = std::atan2(m.m[1], m.m[0]) / kRadians;
-        if (instance.script == "zwalker" || instance.script == "ztraffic") {
+        if (instance.script == "zwalker" || instance.script == "ztraffic" || instance.script == "zhover") {
             Mover mover;
             mover.model = instance.name;
             mover.walker = instance.script == "zwalker";
-            mover.horn = chance(0, 1);
+            mover.hover = instance.script == "zhover";
+            if (!mover.hover) mover.horn = chance(0, 1);
             if (!mover.walker) {
                 const Box size = box(instance.name);
                 mover.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 14.0f);
@@ -409,8 +413,16 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             const Model* way = path && model ? model(path->name) : nullptr;
             if (way) route = ZPath(*path, *way);
             if (route) mover.position = route.at(0);
-            movers_.push_back(mover);
-            routes_.push_back(route);
+            int more = 0;
+            if (mover.hover) {
+                const ZHover car(instance);
+                mover.backward = car.backward;
+                more = car.copies;
+            }
+            for (int copy = 0; copy <= more; ++copy) {
+                movers_.push_back(mover);
+                routes_.push_back(route);
+            }
             continue;
         }
         if (is_pickup(instance.script)) pickups_.push_back({instance.name, position, yaw, false});
@@ -595,6 +607,11 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         }
         movers_[i].number = before;
         movers_[i].of_path = std::max<size_t>(all, 1);
+        if (!movers_[i].hover || !routes_[i]) continue;
+        // The original draws where on its path each one starts; here they are spread over it.
+        const float round = routes_[i].length();
+        movers_[i].driven = round * static_cast<float>(before) / static_cast<float>(movers_[i].of_path);
+        movers_[i].position = routes_[i].at(ZHover::along(movers_[i].driven, round, movers_[i].backward));
     }
 
     // The paths the first ones lead on to, and who sits in the APCs that deploy troops on the way.
@@ -786,7 +803,7 @@ void Battle::damage(size_t index, float amount, const Player& player) {
     if (enemy.tumbles()) {
         enemy.away = true;
         explode("e_explosion_aircar", enemy.middle(), -1e9f);
-        blast_noise(random_explosion(mind.section), "e_explosion_aircar", enemy.middle());
+        blast_noise(explosion_sound(mind), "e_explosion_aircar", enemy.middle());
     }
     if (!enemy.there() || (boss && mind.titan.shelled())) return;
     enemy.awake = true;
@@ -798,7 +815,7 @@ void Battle::damage(size_t index, float amount, const Player& player) {
                pitched(mind.section, "Hit Pitch Min", "Hit Pitch Max")});
         return;
     }
-    for (const char* key : {"Death Sound", "Explosion Sound"}) {
+    for (const char* key : {"Death Sound", "Explosion Sound", "Squish Sound"}) {
         const std::string last = named(mind.section, key);
         if (last.empty()) continue;
         noise(last, enemy.middle());
@@ -842,23 +859,30 @@ void Battle::blow_up(const Enemy& enemy) {
     if (blast) {
         explode(blast, enemy.middle(), floor);
         const size_t index = static_cast<size_t>(&enemy - enemies_.data());
-        blast_noise(random_explosion(minds_[index].section), blast, enemy.middle());
+        blast_noise(explosion_sound(minds_[index]), blast, enemy.middle());
     }
     if (enemy.script == "zapc")
         explode("e_slavestomp_wave", {enemy.position.x, enemy.position.y, enemy.position.z + 0.5f}, -1e9f, {0, 0, 1});
 }
 
-// The event "punch" of the animation: the sound and the sparks of a punch that counted.
-// ponytail: its damage is done at the press, not here as in the original; moving it shifts every fight.
+// The event "punch" of the animation (zPlayer.dll 0x10008a70, 0x100049a0): whom the fist was thrown at is hurt, if it
+// is still there and still in reach, whichever way the mech has turned. Otherwise there are only the sparks.
 void Battle::punch_lands(const Player& player) {
     if (punching_ < 0) return;
-    const Enemy& enemy = enemies_[static_cast<size_t>(punching_)];
+    const size_t index = static_cast<size_t>(punching_);
+    const Enemy& enemy = enemies_[index];
     punching_ = -1;
     const float radians = player.yaw() * kRadians;
-    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0};
-    noise({named("zPlayer", "Punch " + std::to_string(chance(1, 4)) + " Hit"), player.position(), true, 0,
+    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0}, feet = player.position();
+    if (!enemy.there() || flat(enemy.position, feet) > punch_range_ + enemy.radius) {
+        const Vec3 fist = plus({feet.x, feet.y, feet.z + kMuzzle}, ahead, punch_range_);
+        explode("w_slave_punchsparks", fist, -1e9f, {-ahead.x, -ahead.y, 0});
+        return;
+    }
+    noise({named("zPlayer", "Punch " + std::to_string(chance(1, 4)) + " Hit"), feet, true, 0,
            pitched("zPlayer", "PunchPitchMin", "PunchPitchMax"), kHit});
     explode("w_slave_punchsparks", plus(enemy.middle(), ahead, -enemy.radius), -1e9f, {-ahead.x, -ahead.y, 0});
+    damage(index, punch_damage_, player);
 }
 
 // The event "stomp": one of the fist's hit sounds and nothing else, zPlayer (0x10009170) places its landing sound
@@ -921,8 +945,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
             noise({named("zPlayer", "Punch 1 Whiff"), feet, true, 0,
                    pitched("zPlayer", "PunchPitchMin", "PunchPitchMax"), kWhiff});
             punching_ = static_cast<int>(i);
-            if (!mech_) punch_lands(player);
-            damage(i, punch_damage_, player);
+            if (!mech_) punch_lands(player);  // without the animations there is no event to wait for
             break;
         }
     }
@@ -934,8 +957,8 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     hum(up, feet);
     if (keys.fire && !fire_held_ && punched_ == 0 && ready && !arms_.empty_handed() && arms_.ammo[kind] == 0)
         noise(named(in_hand(), "DrySound"), feet, true);
-    if (keys.rockets && !rocket_held_ && ready && arms_.ammo[kMissile] == 0)
-        noise(named("zShrieker", "DrySound"), feet, true);
+    if (keys.rockets && !rocket_held_ && ready && arms_.shoulder && arms_.ammo[kMissile] == 0)
+        noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "DrySound"), feet, true);
     fire_held_ = keys.fire;
     rocket_held_ = keys.rockets;
     const bool fire = up && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0 && ready;
@@ -1026,7 +1049,8 @@ Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
 }
 
 // As zPlayer.dll (0x1000ace0, 0x1000ae80): a gun takes the place of the one of its kind, in the hand or on the back.
-// The first of its kind goes on the back, into the hand only with nothing there.
+// The first of its kind goes on the back, into the hand only with nothing there. In a scene none of them sounds (word
+// +0x98 of the player is 0 meanwhile).
 void Battle::give(const std::string& gun) {
     if (gun == "w_shrieker_gun" || gun == "w_stonedog_gun") {
         arms_.stone_dog = gun == "w_stonedog_gun";
@@ -1347,7 +1371,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
             if (over) enemy.position.z = std::max(enemy.position.z, below);
             enemy.away = true;
             explode("e_explosion_aircar", enemy.position, over ? below : -1e9f);
-            blast_noise(random_explosion(mind.section), "e_explosion_aircar", enemy.position);
+            blast_noise(explosion_sound(mind), "e_explosion_aircar", enemy.position);
         }
         return;
     }
@@ -1451,6 +1475,25 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     }
 }
 
+// As zTitan.dll (0x10005ed0): a titan above the floor falls, one that waited in the air when its number comes.
+// Whether it is in the air. Over nothing at all it stays where it is.
+bool Battle::drop(const World& world, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    float floor = 0;
+    if (!world.floor(enemy.position.x, enemy.position.y, enemy.position.z + kEnemyStepUp, 4, floor)) return false;
+    if (!mind.titan.falls() && enemy.position.z - floor <= mind.titan.fall_height) return false;
+    mind.titan.fall();
+    mind.falling = std::min(mind.falling + mind.titan.fall_faster, mind.titan.fall_most);
+    enemy.position.z = std::max(enemy.position.z - mind.falling, floor);
+    if (enemy.position.z - floor > mind.titan.fall_height) return true;
+    enemy.position.z = floor;
+    mind.falling = 0;
+    mind.titan.land();
+    noise(named(mind.section, "Land Sound"), enemy.position);
+    return false;
+}
+
 // The titan's mind is ZTitan; here it moves, and its weapons fly.
 void Battle::titan(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
@@ -1460,6 +1503,8 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
         enemy.velocity = {};
         return;
     }
+    const Vec3 before = enemy.position;
+    drop(world, index);
     const Vec3 feet = player.position();
     const Vec3 target = {feet.x, feet.y, feet.z + kPlayerHeight / 2};
     const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.6f};
@@ -1471,7 +1516,6 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     const ZTitan::Deed deed = mind.titan.step(sight, between(0, 1));
 
     if (deed.turn) enemy.yaw += std::max(-kTitanTurn, std::min(kTitanTurn, turn_of(wanted - enemy.yaw)));
-    const Vec3 before = enemy.position;
     if (deed.walk) {
         const Vec3 move = {std::cos(wanted * kRadians) * kTitanSpeed, std::sin(wanted * kRadians) * kTitanSpeed, 0};
         const Vec3 to = world.slide(enemy.position, move, {18}, 16);
@@ -1533,6 +1577,17 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
 // A walker goes to pieces; a car blows up, falls over and stays as its wreck.
 void Battle::destroy(Mover& mover) {
     mover.dead = 0;
+    if (mover.hover) {
+        if (chance(1, 100) <= ZHover::kAtOnce) return burst(mover);
+        const int most = 2 * mover.radius > ZHover::kLong || chance(0, 1) ? 2 : 12;
+        const auto turn = [&] {
+            const float fast = static_cast<float>(most == 2 ? chance(0, 2) : chance(6, most));
+            return chance(0, 1) ? fast : -fast;
+        };
+        mover.spin = {static_cast<float>(most == 2 ? chance(-2, 2) : chance(-4, 4)), turn(), turn()};
+        mover.flash = 0;
+        return;
+    }
     const char* blast = mover.walker ? "e_explosion_core" : kCarBlast;
     blast_noise(random_explosion(mover.walker ? "zWalker" : "zTraffic"), blast, mover.position);
     if (mover.walker)
@@ -1558,9 +1613,77 @@ void Battle::honk(const World& world, Mover& mover, const Player& player) {
     mover.honked = in_way;
 }
 
+// A hovercar's end. ponytail: the original also throws the pieces of its "_dead" model about.
+void Battle::burst(Mover& mover) {
+    explode("e_explosion_aircar", mover.position, -1e9f);
+    blast_noise(named("zHover", "ExplosionSound"), "e_explosion_aircar", mover.position);
+    mover.away = chance(ZHover::kReturnMin, ZHover::kReturnMax) / Player::kTicks;
+}
+
+// As zHover.dll (0x10001b70).
+void Battle::hover(const World& world, const Player& player, size_t index) {
+    Mover& mover = movers_[index];
+    const ZPath& route = routes_[index];
+    if (mover.away > 0) {
+        if (--mover.away > 0 || !route) return;
+        mover.dead = -1;
+        mover.roll = mover.driven = 0;
+        mover.position = route.at(ZHover::along(0, route.length(), mover.backward));
+    }
+    if (mover.dead < 0) {
+        if (!route) return;
+        const Vec3 before = mover.position;
+        mover.driven += Player::kTicks;
+        mover.position = route.at(ZHover::along(mover.driven, route.length(), mover.backward));
+        const Vec3 step = minus(mover.position, before);
+        if (length(step) > 0.05f && length(step) < 100) {  // the jump back to the start of a round is no heading
+            mover.velocity = step;
+            mover.yaw = std::atan2(step.y, step.x) / kRadians;
+            mover.pitch = std::atan2(step.z, std::hypot(step.x, step.y)) / kRadians;
+        }
+        // ponytail: as a loop; the original starts the sound anew whenever it is over and lets the last one ring out.
+        if (length(minus(player.position(), mover.position)) <= ZHover::kHeard)
+            noise(named("zHover", "DopplerSound"), mover.position, false, kHoverLoop + static_cast<int>(index));
+        return;
+    }
+    if (--mover.flash <= 0) {
+        explode("e_explosion_aircar_01", mover.position, -1e9f);
+        blast_noise(named("zHover", "ExplosionSound"), "e_explosion_aircar_01", mover.position);
+        mover.flash = chance(ZHover::kFlashMin, ZHover::kFlashMax) / Player::kTicks;
+    }
+    ++mover.dead;
+    Vec3& way = mover.velocity;
+    way.z = std::max(way.z - ZHover::kGravity, -ZHover::kFastest);
+    Vec3 face;
+    if (world.ray(mover.position, plus(mover.position, way), &face) < 1) {
+        if (chance(1, 100) <= ZHover::kAtWall) return burst(mover);
+        mover.spin = {-mover.spin.x, -mover.spin.y, -mover.spin.z};
+        way = plus(way, face, -dot(way, face));  // along the wall, and slower: assumed
+        way = {way.x * 0.7f, way.y * 0.7f, way.z * 0.7f};
+        if (world.ray(mover.position, plus(mover.position, way)) < 1) way = {};
+    }
+    if (std::max({std::fabs(way.x), std::fabs(way.y), std::fabs(way.z)}) <= ZHover::kStill ||
+        static_cast<float>(mover.dead * Player::kTicks) > ZHover::kBurns)
+        return burst(mover);
+    mover.position = plus(mover.position, way);
+    mover.yaw += mover.spin.x;
+    mover.pitch += mover.spin.y;
+    mover.roll += mover.spin.z;
+}
+
+// zCommando.dll (0x10001960): one that is run into is down.
+// ponytail: by the player only; the original counts every object, vehicles too.
+void Battle::trample(const Player& player) {
+    for (size_t i = 0; i < enemies_.size(); ++i)
+        if (enemies_[i].script == "zcommando" && enemies_[i].there() &&
+            flat(enemies_[i].position, player.position()) < enemies_[i].radius + kPlayerRadius &&
+            std::fabs(enemies_[i].position.z - player.position().z) < kEnemyStepUp)
+            damage(i, enemies_[i].health, player);
+}
+
 std::string Mover::wreck() const {
     const size_t live = model.rfind("_live");
-    return walker || live == std::string::npos ? "" : model.substr(0, live) + "_dead";
+    return walker || hover || live == std::string::npos ? "" : model.substr(0, live) + "_dead";
 }
 
 const char* Mover::fall() const {
@@ -1572,6 +1695,7 @@ const char* Mover::fall() const {
 void Battle::drive(const World& world, const Player& player, size_t index) {
     Mover& mover = movers_[index];
     const ZPath& route = routes_[index];
+    if (mover.hover) return hover(world, player, index);
     if (mover.dead >= 0) {
         ++mover.dead;
         return;
@@ -1804,7 +1928,7 @@ void Battle::hurt_around(const Prop& prop, const Player& player) {
 // As zDoor: an iris sounds once a move; a jaw gate has an intro, a loop as long as it moves and an outro.
 void Battle::door_noises(Door& door, size_t index) {
     const bool opening = std::strcmp(door.door.animation(), "door_open") == 0;
-    const bool moving = door.door.moving();
+    const bool moving = door.door.moving();  // not while it is stuck: then the intro comes again when it goes on
     const Vec3 at = door.walls.empty() ? Vec3{} : door.walls.front();
     const std::string way = opening ? "Open" : "Close";
     if (door.aperture) {
@@ -1814,7 +1938,7 @@ void Battle::door_noises(Door& door, size_t index) {
                kDoorLoop + 2 * static_cast<int>(index) + (opening ? 1 : 0), 0, 0,
                named("zDoor", "Jaw" + way + "IntroSound")});
     } else if (door.moved) {
-        noise(named("zDoor", "Jaw" + way + "OutroSound"), at);
+        noise(named("zDoor", door.door.stuck() ? "JawOpenStuckSound" : "Jaw" + way + "OutroSound"), at);
     }
     door.moved = moving;
     door.opening = opening;
@@ -1936,9 +2060,16 @@ void Battle::collect(const Player& player) {
         if (pickup.model == "p_ammo_slug") more(kSlug);
         if (pickup.model == "p_ammo_energy") more(kEnergy);
         if (pickup.model == "p_ammo_missile") more(kMissile);
+        // What comes into the hand or onto the shoulder is loaded to be heard (message 0x5dc of the weapons' scripts),
+        // what goes on the back is not. Neither launcher ever plays its StowSound: their scripts do not know 0x5dd.
+        const std::string held = arms_.gun();
         if (pickup.model == "w_ironroar_gun") arms_.iron_roar = true;
-        if (pickup.model == "w_stonedog_gun") arms_.stone_dog = true;
         if (pickup.model == "w_plasma200_gun") arms_.plasma = true;
+        if (arms_.gun() != held) noise(named(in_hand(), "ReadySound"), feet, true);
+        if (pickup.model == "w_shrieker_gun" || pickup.model == "w_stonedog_gun") {
+            give(pickup.model);
+            noise(named(arms_.stone_dog ? "zStoneDog" : "zShrieker", "ReadySound"), feet, true);
+        }
     }
 }
 
@@ -1977,6 +2108,15 @@ std::string Battle::random_explosion(const char* section) {
                              : sort == 2 ? "e_explosion_big_0"
                                          : "e_explosion_small_0";
     return name + std::to_string(chance(1, sort == 1 ? 3 : 5));
+}
+
+// A gunship with torpedoes or bombs takes the sound of those for its own explosions too (zHyena.dll 0x10001520,
+// 0x10001920), and its bombs sound as any bullet does.
+std::string Battle::explosion_sound(const Mind& mind) {
+    if (mind.hyena.arms == ZHyena::Weapon::Streaks) return random_explosion(mind.section);
+    const bool bombs = mind.hyena.arms == ZHyena::Weapon::Bombs;
+    const std::string sound = named("zHyena", bombs ? "Bomb Explosion Sound" : "Torpedo Explosion Sound");
+    return sound.empty() ? "e_explosion_generic_01" : sound;  // the script's own, the file names none for torpedoes
 }
 
 void Battle::blast_noise(const std::string& sound, const std::string& blast, const Vec3& at) {
@@ -2115,6 +2255,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (fma().shake_ticks() > 0) player.quake(fma().shake(), fma().shake_ticks());
     for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
+    if (!dead() && !watching) trample(player);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
     if (!dead() && !watching) {
         move_noises(player);
@@ -2182,6 +2323,10 @@ std::vector<Visual> Battle::visuals() const {
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     for (const Mover& mover : movers_) {
+        if (mover.hover) {
+            out.push_back({mover.position, mover.yaw, "", 0, true, mover.away == 0, mover.pitch, mover.roll});
+            continue;
+        }
         const float time = 4.0f * static_cast<float>(mover.dead >= 0 ? mover.dead : steps_);
         const bool wrecked = mover.dead >= 0 && !mover.walker;
         out.push_back({mover.position, mover.yaw,

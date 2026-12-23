@@ -1,6 +1,6 @@
 // The script zDoor: a door that opens when its number comes and closes when it comes again. It is in the way until it
-// stands open. Its animations send the numbers of their "trigger_<number>" events. At "door_halt" it jams while it opens,
-// and goes on when its number comes again.
+// stands open. Its animations send the numbers of their "trigger_<number>" events. At "door_halt" it jams while it
+// opens, and goes on when its number comes again.
 #pragma once
 #include <cstdint>
 #include <set>

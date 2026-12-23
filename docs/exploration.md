@@ -285,7 +285,7 @@ Töne der Spielskripte:
 
 | Skript | Ton und Auslöser |
 |---|---|
-| `zDoor` (`0x100013d0`, `0x100016d0`, `0x100020d0`) | Wort 4: 0 Tor (Auftakt, danach Schleife, am Ende der Animation Abschluss, je für Öffnen und Schließen), 1 Irisblende (ein Ton je Richtung). Beim Ereignis `door_halt` der Klemmton |
+| `zDoor` (`0x100013d0`, `0x100016d0`, `0x100020d0`) | Wort 4: 0 Tor (Auftakt, danach Schleife, am Ende der Animation Abschluss, je für Öffnen und Schließen), 1 Irisblende (ein Ton je Richtung). Beim Ereignis `door_halt` in `door_open` hört die Schleife auf, der Klemmton spielt und das Tor steht, bis seine Zahl noch einmal kommt; dann geht es mit dem Auftakt von dort weiter. In `door_close` tut das Ereignis nichts. Kein Level hat ein Tor mit `door_halt` |
 | `zPlayer` Schritte (`0x100049a0`) | Ereignisse `left_step` und `right_step`, Abspielrate zufällig um −4000 bis +3000 Hz versetzt; steht der Fuß im Wasser, `WaterStepSoundLeft` und `Right` |
 | `zPlayer` Boden (`0x10005b90`) | `LandSound` bei jeder Bodenberührung |
 | `zPlayer` Strafe (`0x1000e770`, `0x10002080`) | `StrafeIntroSound`, nach der Animation `StrafeLoopSound` bis zum Ende; derselbe Auftakt beim Hochziehen (`0x10006f90`) |
@@ -295,7 +295,7 @@ Töne der Spielskripte:
 | `wHud` (`0x10003fb0`, `0x100043a0`, `0x10002d90`) | alles ohne Ort: `i_hud_reticule_track` einmal je neuem Ziel, `i_hud_reticule_lock` in Schleife, sobald die Marke nach 60 Ticks sitzt; `i_hud_display` je Meldung; `i_hud_health_warn` immer wieder, solange die Panzerung bei höchstens 20 liegt. In Kameraszenen still |
 | `zPlayer` Visier (`0x10009b00`) | `ReticuleChangeSound`, wenn sich die Art des Ziels ändert |
 | `zTraffic` (`0x10002100`) | Hupe: eine von zweien, beim Laden je zur Hälfte gelost; hupt im Fahren, wenn ein Objekt näher als 60 Einheiten ist oder die Figur nah vor ihm steht, und nur, wo die Kamera hinsieht |
-| `zHover` (`0x10001b70`) | `v_hovercar_A_doppler` einmal, wenn die Figur auf 500 Einheiten heran ist, folgt dem Wagen |
+| `zHover` (`0x10001b70`) | `v_hovercar_A_doppler`, solange die Figur auf 500 Einheiten heran ist: Das Skript ruft das Abspielen jedes Bild ohne Schleife auf, der Ton (0,93 s) beginnt also nach seinem Ende neu und klingt nach dem Entfernen aus. Er folgt dem Wagen. Abgeschossen `e_explosion_small_01` bei jeder Explosion |
 | `zPickup` (`0x100013b0`, `0x10001730`) | Heilkugeln: `p_health_idle_loop` dauernd; beim Aufnehmen `PickupHealthSound` oder `PickupSound` |
 | `zDestructible` (`0x10001640`, `0x10001d20`) | ab Byte 16 ein Dauerton ab Levelstart (so brummen die Generatoren); den Ton ab Byte 48 gibt es an seine Explosionen weiter und spielt ihn beim Ereignis `play_death_audio` selbst, nur wenn er `e_explosion_generator` heißt |
 | `zAnimPlayer` (`0x100019d0`, `0x10001670`) | ab Byte 48 Schleife während der Animation, ab Byte 80 Ton am Ende oder bei `anim_halt` |
@@ -322,7 +322,7 @@ Gegner: Die Namen stehen im Abschnitt des Gegners in `SlaveZero.dat`, je Bezirk 
 | `zTitan` | Aufladen, Schuss, Raketen, Armhieb und Landung (`0x10003ac0`, `0x10005ab0`, `0x10005c90`, `0x10003db0`, `0x10005ed0`) |
 | `zShiva` | Aufladen in Schleife, Schuss, Raketen |
 | `zTank`, `zHyena`, `zAPC`, `zFireFly`, `zManta`, `zCruiser` | Motor in Schleife ab der Startzahl; `zAPC` außerdem Türen auf und zu und das Absetzen |
-| `zCommando` | Schuss und Zertreten |
+| `zCommando` | Schuss; `a_ped_squish` bei jedem Tod, ob Schuss, Stampfen oder Explosion, und wenn etwas in ihn hineinläuft (`0x10001830`, `0x10001960`) |
 | `zTurret`, `zSDS` | Schuss; Schleife der Bewegung und Abschluss |
 | `zBoss1` bis `zBoss5` | eigene Sätze je Angriff und Phase, die Zahlen stehen in `SlaveZero.dat` |
 
@@ -357,10 +357,13 @@ Lautstärke und Ort (`wDSound.dll`):
 
 Fahrzeuge (belegt, `GetRandomExplosionName`): `Explosion Type` (bei `zFireFly` `Explosion Sound Type`) im Abschnitt von `SlaveZero.dat` wählt den Topf, 0 `e_explosion_small_01` bis `05`, 1 `e_explosion_glass_01` bis `03`, 2 `e_explosion_big_01` bis `05`; das Original lost je Objekt beim Laden. Das gilt für Autos, Läufer, `zAPC`, `zHyena`, `zFireFly`; `zPiranha` und `zTank` nennen keinen Typ. `v_car_crash` nennt kein Programm und kein Level.
 
-In der Engine (belegt, Tests `battle_noises`, `battle_steps_sound_and_splash`, `battle_punch_and_stomp_sound_where_they_land`, `battle_visor_sounds_on_an_enemy`, `battle_doors_orbs_and_machines_sound`, `battle_a_car_hoots_at_who_is_in_its_way`, `battle_a_shot_car_blows_up_and_falls_over`, `battle_fallen_building_throws_out_its_girder`, `audio_intros_channels_and_placed_loops`): alle Zeilen der Tabellen oben für Figur, Visier, Tore, Verkehr, Heilkugeln, Zerstörbares, Gebäude, Explosionen und die gebauten Waffen. Abweichungen:
+In der Engine (belegt, Tests `battle_noises`, `battle_steps_sound_and_splash`, `battle_punch_and_stomp_sound_where_they_land`, `battle_visor_sounds_on_an_enemy`, `battle_doors_orbs_and_machines_sound`, `battle_a_car_hoots_at_who_is_in_its_way`, `battle_a_shot_car_blows_up_and_falls_over`, `battle_fallen_building_throws_out_its_girder`, `battle_stuck_gate_sounds`, `battle_launchers_sound_when_taken_and_when_empty`, `battle_commandos_squish`, `battle_titan_drops_and_lands`, `battle_bomber_blows_up_with_the_sound_of_its_bombs`, `battle_hovercars_rush_by`, `audio_intros_channels_and_placed_loops`): alle Zeilen der Tabellen oben für Figur, Visier, Tore, Verkehr, Heilkugeln, Zerstörbares, Gebäude, Explosionen und die gebauten Waffen. Abweichungen:
 
-- Der Faustschlag macht seinen Schaden beim Ausholen, nicht beim Ereignis `punch`: Ton und Funken kommen beim Ereignis. Den Schaden zu verschieben, ändert jeden Kampf (der Autopilot gewinnt dann `m01_b` nicht mehr).
+- Schwebeautos: Der Ton läuft als Schleife und hört bei 500 Einheiten auf, statt auszuklingen.
+- Kommandos: Nur die Figur läuft einen um. Im Original zählt jedes Objekt, auch ein Fahrzeug.
 - Hupe: "gesehen" ist freie Sicht vom Kopf der Figur zum Wagen, das Original fragt die sichtbare Menge der Kamera. Der Fahrer, der danach aussteigt, fehlt.
+- Raketenwerfer: Der Bereit-Ton kommt beim Aufnehmen (ein Shrieker liegt in `m05_a`, `m07_b`, `m09_a` und `m15_b`), in Szenen nicht (Wort `+0x98` der Figur ist dann 0). Ihren `StowSound` laden `zShrieker` und `zStoneDog` und spielen ihn nie, die Nachricht 0x5dd kennt keins der beiden Skripte (`0x10001600`, `0x10001650`).
+- `zHyena` mit Torpedos oder Bomben (Wort 9 ist 1 oder 2, sieben in `m07_a`, drei in `m07_b`): `Bomb Explosion Sound` ist der Ton ihrer eigenen Explosion, nicht der ihrer Bomben. Die bekommen von `zHyena` keinen Ton mit und klingen wie jedes Geschoss (`0x10001520`, `0x10001920`, `0x10002a70`). Die Engine lässt auch diese Hyenas noch Feuerstreifen schießen.
 - Ohne die Animationen (Tests auf gemachten Daten) treffen Faust und Stampfen sofort.
 - Gegner: Die Werte `Fire Pitch Min` und `Max` und `Hit Pitch Min` und `Max` versetzen die Rate (vermutet; `zPiranha.dll` und `zSentinel1.dll` nennen die Schlüssel). `zPiranha` spielt je Schuss den Abschluss statt Schleife und Abschluss.
 - Das Ziel des Visiers ist der Gegner unter dem Fadenkreuz, Autos und Läufer zählen nicht (vermutet).
@@ -373,8 +376,9 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
 | `b_boss1_*` bis `b_boss5_*`, `a_arbiter_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_wolf_*`, `a_ghost_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
 | `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmaburst_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
-| `a_ped_*`, `v_hovercar_A_doppler`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*`, `e_lift_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zHover`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`, `zAnimPlayer`). In `m01_a` fehlen damit die vier `zHover` |
-| `e_swr_door_jaw_open_stuck`, `a_ped_squish`, `a_sentinel_land_heavy`, `w_shrieker_clip_load`, `w_stonedog_*` | Lücken an Gebautem: klemmendes Tor (`door_halt`), zertretene Kommandos, Aufsetzen des Titans (`zTitan` `0x10005ed0`, die Engine hat keinen eigenen Fall), Ziehen der Raketenwerfer, eigene Töne des StoneDog. Die Bomben der `zHyena` platzen ohne ihren `Bomb Explosion Sound` |
+| `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*`, `e_lift_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`, `zAnimPlayer`) |
+| `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
+| `w_stonedog_dry`, `w_stonedog_ready`, `w_stonedog_stow`, `w_stonedog_reload`, `w_stonedog_gun_dry`, `_fire`, `_ready`, `_stow` | `SlaveZero.dat` nennt für den StoneDog andere: Leerklicken und Schuss des Shrieker, zum Laden `w_stonedog_gun_reload` |
 | `v_car_a_loop`, `v_car_b_loop`, `a_slave0_strafe_outro`, `w_avenger_gun_fire_loop`, `_outro` | in einer Tabelle oder nur im Archiv, kein Programm liest sie |
 | `v_car_crash`, `v_car_crushed`, `e_building_*_death_*`, `e_crate_death_*`, `claxon`, `e_claxon_loop`, `e_fire_*`, `e_flavor_glass_shatter`, `m_m1_comm_signal_*`, `m_m1_comm_thrum`, `a_slave0_hit_slug`, `a_slave0_land_water`, `a_enemy_*`, `i_hud_pickup_*`, `i_splashscreen_intro`, `e_explosion_*_w`, `w_firestreak_bullet_hit*`, `w_ironroar_shell_land`, `w_weapon_stow` (`zAvenger` und `zPlasma200` laden `StowSound` und spielen ihn nie), `w_avenger_gun_reload` und die übrigen `_reload`, `_stow`, `_ready` ohne Tabelleneintrag | im Original vermutlich ungenutzt |
 
@@ -863,13 +867,16 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 
 ### Zweiter Abschnitt: Titan, Lader, Verkehr
 
-Stand 19.12.2026, umgesetzt in `ztitan`, `zwalker.h`, `ztraffic.h` und `battle`.
+Stand 19.12.2026, umgesetzt in `ztitan`, `zwalker.h`, `ztraffic.h`, `zhover.h` und `battle`.
 
 Aus den Skript-DLLs, der Leveldatei und `SlaveZero.dat` gelesen (belegt):
 
 - `zTitan`, Wörter: 0 Sorte (0 Polizei, sonst Militär), 1 Sichtweite der Kanone, 7 ab diesem Abstand läuft er hinterher, 8 so nah bleibt er stehen, 9 Zahl, auf die er wartet, 10 Zahl beim Tod (in `m01_b` die 6005 der Tür `h_door`), 22 und 23 Zahlen, die den Lebensbalken `i_hud_boss0` ein- und ausschalten. Mit Balken gilt `Mini Boss Health` statt `Health`.
 - Er wartet unter der Straße am Anfang seines Wegs und kommt auf seine Zahl herauf. Der Schienenschuss folgt dem Spieler bis zum Ereignis `stop_tracking` der Animation `a_titan_fireweap_antic`, danach steht die Richtung fest; der Schuss am Ende der Animation ist ein Strahl (siehe "Strahl und Rauchspur"). Näher als `Hand Attack Range` schlägt er mit dem Säbel (Ereignis `hand_attack_hit`).
 - Ein Treffer lässt ihn zucken (höchstens alle 240 Takte). Ist er dann nicht schussbereit, schließt er seinen Schild (`a_titan_shellup`): darin ist er unverwundbar und wirft nach `Cluster Shot Delay` fünf Feuerstreifen im Bogen (Scheitelhöhe 150, `[zTitanCluster]`).
+- Steht er mehr als `Fall Height` über dem Boden, fällt er (`0x10005ed0`): `a_titan_fall`, je Sekunde um `Fall Acceleration` schneller, höchstens `Max Fall Speed` je Bild. Unten spielt er `a_titan_land` und den `Land Sound` `a_sentinel_land_heavy`. Wort 11 ist 3 bei denen, die in der Luft auf ihre Zahl warten und dann abspringen, etwa `h_city_titan_02` in `m07_a` (Zahl 137).
+- `zPlayer` Faust (`0x10008810`, `0x10008a70`, `0x100049a0`): Beim Druck wählt sie ihr Ziel, der Schaden kommt beim Ereignis `punch`, und nur, wenn das Ziel dann noch da und in Reichweite ist. Sonst gibt es bloß Funken.
+- `zHover` (`0x100012b0`, `0x10001b70`): Bytes 0 bis 31 Weg, Wort 8 Richtung (0 vorwärts, sonst rückwärts), Wort 9 weitere Wagen auf demselben Weg. Jeder Treffer lässt ihn trudeln, mit 0,5 je Bild schneller bis 10, und alle 120 bis 300 Takte in `e_explosion_aircar_01` aufgehen; mit 30 % platzt er gleich, an einer Wand mit 10 %, spätestens nach 1200 Takten oder wenn er liegt (`e_explosion_aircar`). Nach 30 bis 600 Takten fliegt er wieder am Anfang seines Wegs los.
 - Stirbt er, spielt er `a_titan_death`, schickt seine Zahl und schadet allem im `Death Radius`.
 - `zWalker` läuft seinen Weg, rennt mit doppeltem Tempo, wenn der Spieler näher als 80 ist und gesehen wird, und geht an jedem Treffer zugrunde.
 - `zStoneDog` ersetzt die Raketen durch seine ungelenkten (`MissileDamageDumb`, `missilespeed`, Splitter aus `[zStoneDog]`).
@@ -879,6 +886,8 @@ Vereinfacht oder angenommen:
 - Schrittweite des Titan 2 und Drehung 3 Grad je Schritt: die Animation trägt keine Bewegung.
 - Der Strahl des Titan trifft wie der des Panzers nur Spieler und Wände, keine anderen Figuren, und stößt nicht zurück (im Original mit Stärke 100). Die fünf Feuerstreifen fallen im Kreuz um den Spieler; im Original (`zTitan.dll` `0x10005c90`) liegen ihre Ziele auf einem Kreis vom Radius 80, je 72 Grad auseinander.
 - Schaden der Feuerstreifen: im Original fest 2 (`zFirestreak.dll` `0x100014b0`), `Shot Damage` von FireFly und APC zählt dort nicht. Die Engine nimmt noch `Shot Damage`.
+- Schwebeautos: Die eines Wegs sind gleichmäßig verteilt, im Original lost jeder seinen Anfang. Die Trümmer (`_dead`) fehlen, und wie sehr eine Wand bremst, ist angenommen.
+- Der Titan zuckt im Fall und beim Aufsetzen nicht (angenommen). Über dem Nichts bleibt er stehen.
 - Autos (`ztraffic`, 17 in `m01_b`) fahren auf ihrem Weg Runde um Runde, die eines Wegs gleichmäßig verteilt. Sie weichen nicht aus. Jeder Treffer des Spielers (Schuss oder Splitter) lässt ein Auto in `e_explosion_car` aufgehen (Ton `v_car_crash`); an seine Stelle tritt das Wrack `v_car_*_dead`, das eine seiner drei Animationen (`endover`, `nosestub`, `roll`) einmal abspielt und liegen bleibt (die Namen stehen im Modell und in `zTraffic.dll`, belegt; dass jeder Treffer genügt und die Wahl der Animation nach der Nummer des Autos, ist angenommen: `zTraffic` liest kein `Health` aus `SlaveZero.dat`, und was bei Faust, Wurf oder Tritt geschieht, ist nicht nachgebaut). Der Lader geht seinen Weg hin und zurück.
 
 Der Autopilot (`-autopilot <Sekunden>`) spielt mit denselben Eingaben wie ein Mensch (Tasten, Maustasten, Mausbewegung). Seine Wege findet er, indem er die Schritte und Sprünge des Spielers im Level ausprobiert. Findet er keinen Gegner, den er treffen kann, läuft er in einen noch ungenutzten Auslöser. Der Test `battle_autopilot_plays_the_first_mission` spielt die ganze Mission am Stück und verlangt, dass er alle erreichbaren Gegner besiegt (jeden abgesetzten Commando eingeschlossen; Hyenas, die am Ende ihres Wegs davongeflogen sind, zählen nicht, aber mindestens eine muss abgeschossen und explodiert sein) und von dort aus `m01_b` lädt, mit Leben, Waffen und Munition. In `m01_b` besiegt er den Titan, geht durch das Tor und zerstört den letzten Generator bis zum Sieg, mit den Waffen, die er aus `m01_a` mitbringt. Danach lädt er beide Abschnitte aus einem Spielstand und vergleicht Figur, Vorrat und jeden Gegner. In den Prüf-Builds (AddressSanitizer, Debug-Heap der Leckprüfung) spielt derselbe Test nur die ersten zehn Sekunden jedes Abschnitts, speichert und lädt sie: dort braucht ein Schritt ein Vielfaches, und die ganze Mission läuft in die Zeitgrenze von 30 Minuten je Testfall. In den Schild des Titan schießt er nicht. Ohne Munition schlägt er mit der Faust, und Gebäude lässt er stehen, außer sie schließen Munition oder Leben ein, die er gerade braucht. Solche Gebäude öffnet er schon unter 60 Schuss, und die letzten Schüsse hebt er dafür auf. Piranha und Sentinel schlägt er unter 80 Schuss mit der Faust, solange noch ein Generator steht und kein Titan lebt. Trifft er ein Ziel anderthalb Sekunden lang nicht, geht er näher heran. Den Arm hebt er, sobald er ein Ziel hat, noch während er zielt. Führt von einer Stelle kein Weg weiter, springt er in eine neue Richtung und sucht von dort, erst nach 16 Sprüngen gibt er auf.

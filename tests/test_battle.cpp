@@ -213,6 +213,19 @@ sz::Player armed(const sz::Vec3& feet, float yaw) {
     return player;
 }
 
+// One step with a player under something that flies, who shoots at it from out of the fist's reach.
+void shoot_at(Mission& mission, const sz::Vec3& target) {
+    sz::Arms arms = mission.battle.arms();
+    arms.health = 100;
+    arms.ammo[sz::kSlug] = 100;
+    mission.battle.carry(arms);
+    sz::Player player = armed({target.x - 100, target.y, target.z - 50}, 0);
+    aim_at(mission.world, player, target);
+    sz::Keys fire;
+    fire.fire = true;
+    mission.battle.step(mission.world, player, fire);
+}
+
 }  // namespace
 
 // The scene m01_a starts with (director fmadirector): its cameras take the picture, the player takes no keys, and
@@ -1138,6 +1151,24 @@ RE_TEST(battle_door_sends_the_numbers_of_its_animations) {
     check(door.blocks() && !door.moving(), "but it shut");
 }
 
+// "door_halt" jams a door that opens, until its number comes again; one that closes takes no notice.
+RE_TEST(battle_door_jams_at_its_halt) {
+    const sz::Model model = playing({{"door_open", track(20, {{6, "trigger_2"}, {8, "door_halt"}, {16, "trigger_3"}})},
+                                     {"door_close", track(20, {{10, "door_halt"}})}});
+    sz::ZDoor door(with_words({0, 7}), &model);
+    door.receive(7);
+    check_sent(sent_in(door, 30), "2:2", "it stops on the way");
+    check(door.stuck() && door.blocks() && !door.moving(), "stuck, and still in the way");
+    const float stood = door.time();
+    door.receive(7);
+    check(door.moving() && door.time() == stood, "its number sends it on from there");
+    check_sent(sent_in(door, 10), "2:3", "to the end");
+    check(!door.blocks() && !door.stuck(), "it stands open");
+    door.receive(7);
+    sent_in(door, 10);
+    check(door.blocks() && !door.moving() && !door.stuck(), "and shuts without a halt");
+}
+
 RE_TEST(battle_animation_player_sends_halts_and_loops) {
     const sz::Model model =
         playing({{"lift", track(41, {{5, "trigger_1"}, {16, "anim_halt"}, {17, "trigger_2"}, {30, "trigger_3"}})}});
@@ -1816,7 +1847,8 @@ struct Duel {
 
     // `values` are the section's own, `plasma` those of [zPlasma200], the others stay 1.
     Duel(const char* script, const char* section, const std::vector<sz::Vec3>& water = {},
-         const std::map<std::string, std::string>& values = {}, const std::map<std::string, std::string>& plasma = {}) {
+         const std::map<std::string, std::string>& values = {}, const std::map<std::string, std::string>& plasma = {},
+         const sz::Model* gate = nullptr) {
         sz::Instance placed;
         placed.name = script;
         placed.script = script;
@@ -1857,10 +1889,20 @@ struct Duel {
                       "Pursuit Speed Min"});
         for (const auto& [key, value] : values) dat[section][key] = value;
         for (const auto& [key, value] : plasma) dat["zPlasma200"][key] = value;
+        std::vector<sz::Instance> moving = {placed};
+        if (gate) {  // a jaw gate that waits for number 7
+            moving.push_back(with_words({0, 7, 0, 0, 0}));
+            moving.back().name = "gate";
+            moving.back().script = "zdoor";
+            dat["zDoor"] = {{"JawOpenIntroSound", "jaw_intro"},
+                            {"JawOpenLoopSound", "jaw_loop"},
+                            {"JawOpenOutroSound", "jaw_outro"},
+                            {"JawOpenStuckSound", "jaw_stuck"}};
+        }
         battle = std::make_unique<sz::Battle>(
-            dat, std::vector<sz::Instance>{placed},
-            [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
-            [](const std::string&) -> const sz::Instance* { return nullptr; });
+            dat, moving, [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
+            [](const std::string&) -> const sz::Instance* { return nullptr; }, std::vector<sz::Instance>{},
+            [gate](const std::string& name) { return name == "gate" ? gate : nullptr; });
         battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); }, {}, {}, water);
     }
 
@@ -1869,6 +1911,30 @@ struct Duel {
         battle->step(world, player, keys);
     }
 };
+
+// No level has a door that jams: a gate made up for it, with its sounds.
+RE_TEST(battle_stuck_gate_sounds) {
+    const sz::Model model = playing({{"door_open", track(40, {{16, "door_halt"}})}, {"door_close", track(20, {})}});
+    Duel duel("zpiranha", "zPiranha (Industrial)", {}, {}, {}, &model);
+    sz::Battle& battle = *duel.battle;
+    const auto heard = [&](int steps) {
+        std::string out;
+        for (int i = 0; i < steps; ++i) {
+            duel.step();
+            for (const sz::Noise& noise : battle.noises())
+                if (noise.name.rfind("jaw", 0) == 0 && (noise.loop == 0 || out.find(noise.name) == std::string::npos))
+                    out += noise.name + (noise.intro.empty() ? "" : "(" + noise.intro + ")") + " ";
+        }
+        return out;
+    };
+    battle.send(7);
+    std::string sounds = heard(30);
+    check(sounds == "jaw_loop(jaw_intro) jaw_stuck ", "it jams: " + sounds);
+    battle.send(7);
+    sounds = heard(30);
+    check(sounds == "jaw_loop(jaw_intro) jaw_outro ", "and goes on: " + sounds);
+    check(!battle.doors()[0].door.blocks(), "until it is open");
+}
 
 // What flies at the player is what the original's script of each enemy creates: tracers, small rockets and streaks,
 // never the flat disc of w_dmat_bullet. Behind a rocket lies a trail, one piece every other step.
@@ -2373,8 +2439,7 @@ RE_TEST_DATA(battle_punch_and_stomp_sound_where_they_land) {
         int step = 1;
         std::vector<sz::Noise> all;
         for (; step < 40 && times(all, "w_slave0_punch_hit") == 0; ++step) {
-            // The fist's damage is done as it is thrown, the stomp's where its animation says so.
-            check(!stomp || mission.battle.enemies()[enemy].health == health, "unhurt until the stomp lands");
+            check(mission.battle.enemies()[enemy].health == health, "unhurt until it lands");
             const std::vector<sz::Noise> now = listen(mission, player, {}, 1);
             all.insert(all.end(), now.begin(), now.end());
         }
@@ -2382,6 +2447,200 @@ RE_TEST_DATA(battle_punch_and_stomp_sound_where_they_land) {
         check(stomp ? step > 18 : step > 3, "after " + std::to_string(step) + " steps");
         check(mission.battle.enemies()[enemy].health < health, "and it hurts");
     }
+}
+
+// zPlayer looks once more when the fist gets there: who is out of its reach by then is not hit.
+RE_TEST_DATA(battle_punch_misses_who_is_gone) {
+    Mission mission(game_dir);
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    const size_t enemy = beside(mission, 28, player);
+    const float health = mission.battle.enemies()[enemy].health;
+    sz::Keys punch;
+    punch.fire = true;
+    check(times(listen(mission, player, punch, 1), "w_slave0_punch_whiff") == 1, "it is thrown");
+    sz::Keys away;
+    away.back = true;
+    bool sparks = false;
+    for (int step = 0; step < 30; ++step) {
+        check(times(listen(mission, player, away, 1), "w_slave0_punch_hit") == 0, "nothing to hit");
+        for (const sz::Blast& blast : mission.battle.blasts()) sparks |= blast.model == "w_slave_punchsparks";
+    }
+    check(sparks && mission.battle.enemies()[enemy].health == health, "only sparks");
+}
+
+// zShrieker and zStoneDog: each clicks with its own sound when it is empty and is loaded as it is taken.
+RE_TEST_DATA(battle_launchers_sound_when_taken_and_when_empty) {
+    Mission mission(game_dir, "m01_b");
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    sz::Keys launch;
+    launch.rockets = true;
+    sz::Arms empty = mission.battle.arms();
+    empty.ammo[sz::kMissile] = 0;
+    mission.battle.carry(empty);
+    check(times(listen(mission, player, launch, 5), "w_shrieker_gun_dry") == 1, "a click, once a press");
+    const auto& pickups = mission.battle.pickups();
+    const auto dog = std::find_if(pickups.begin(), pickups.end(),
+                                  [](const sz::Pickup& pickup) { return pickup.model == "w_stonedog_gun"; });
+    check(dog != pickups.end(), "a StoneDog lies in m01_b");
+    if (dog == pickups.end()) return;
+    sz::Player there(dog->position, 0);
+    const std::vector<sz::Noise> taken = listen(mission, there, {}, 3);
+    check(mission.battle.arms().stone_dog && times(taken, "w_stonedog_gun_reload") == 1, "taken and loaded");
+    listen(mission, there, {}, 1);
+    check(times(listen(mission, there, launch, 5), "W_SHRIEKER_GUN_DRY") == 1,
+          "its own click, spelled as in its table");
+
+    Mission later(game_dir, "M05_A");
+    const auto& lying = later.battle.pickups();
+    const auto shrieker = std::find_if(lying.begin(), lying.end(),
+                                       [](const sz::Pickup& pickup) { return pickup.model == "w_shrieker_gun"; });
+    check(shrieker != lying.end(), "a Shrieker lies in m05_a");
+    if (shrieker == lying.end()) return;
+    sz::Arms dogs = later.battle.arms();
+    dogs.stone_dog = true;
+    later.battle.carry(dogs);
+    sz::Player at(shrieker->position, 0);
+    check(times(listen(later, at, {}, 3), "w_shrieker_clip_load") == 1 && !later.battle.arms().stone_dog,
+          "taken in place of the StoneDog and loaded");
+}
+
+// zCommando: whatever kills one squishes it, and so does the mech that runs into it.
+RE_TEST_DATA(battle_commandos_squish) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    sz::Player player = at_start(mission);
+    battle.send(mission.enemy("h_apc_little_03").waits);
+    const auto out = [&] {
+        for (size_t i = 0; i < battle.enemies().size(); ++i)
+            if (battle.enemies()[i].script == "zcommando" && battle.enemies()[i].there()) return i;
+        return battle.enemies().size();
+    };
+    for (int step = 0; step < 30 * 120 && out() == battle.enemies().size(); ++step)
+        battle.step(mission.world, player, {});
+    for (const bool stomp : {false, true}) {
+        const size_t commando = out();
+        check(commando < battle.enemies().size(), "a commando is out");
+        if (commando >= battle.enemies().size()) return;
+        const sz::Vec3 at = battle.enemies()[commando].position;
+        sz::Player mech({at.x + (stomp ? 30.0f : 5.0f), at.y, at.z}, 0);
+        sz::Keys keys;
+        keys.stomp = stomp;
+        int squished = 0;
+        for (int step = 0; step < 40 && battle.enemies()[commando].there(); ++step) {
+            squished = times(listen(mission, mech, keys, 1), "a_ped_squish");
+            keys = {};
+        }
+        check(!battle.enemies()[commando].there() && squished >= 1, stomp ? "stomped" : "run into");
+        check(times(listen(mission, player, {}, 5), "a_ped_squish") == 0, "once");
+    }
+}
+
+// zTitan: one that waits in the air drops when its number comes and lands with a thud.
+RE_TEST_DATA(battle_titan_drops_and_lands) {
+    Mission mission(game_dir, "M07_A");
+    sz::Battle& battle = mission.battle;
+    sz::Player away({0, 0, 5000}, 0);
+    const char* const name = "h_city_titan_02";
+    const size_t index = static_cast<size_t>(&mission.enemy(name) - battle.enemies().data());
+    const float high = mission.enemy(name).position.z;
+    mission.skip_opening(away);
+    for (int i = 0; i < 30; ++i) battle.step(mission.world, away, {});
+    check(mission.enemy(name).position.z == high, "it hangs there until then");
+    battle.send(137);
+    int landed = -1, thuds = 0;
+    float last = high;
+    for (int step = 0; step < 300; ++step) {
+        battle.step(mission.world, away, {});
+        const float now = mission.enemy(name).position.z;
+        const std::string animation = battle.visuals()[index].animation;
+        if (now < last && landed < 0) check(animation == "a_titan_fall" || animation == "a_titan_land", animation);
+        last = now;
+        for (const sz::Noise& noise : battle.noises()) {
+            if (noise.name != "a_sentinel_land_heavy") continue;
+            ++thuds;
+            landed = step;
+            check(animation == "a_titan_land" && noise.at.z == now, "where it lands: " + animation);
+        }
+    }
+    check(thuds == 1, "one thud: " + std::to_string(thuds));
+    // Onto the roof 99.5 below, every step 20 / 120 * 4 units faster.
+    check(high - last > 99 && high - last < 100, "down by " + std::to_string(high - last));
+    check(landed >= 15 && landed <= 17, "after " + std::to_string(landed) + " steps");
+    check(battle.visuals()[index].animation != "a_titan_land", "and then it is up");
+}
+
+// zHyena: one that carries bombs blows up with the sound of the bombs.
+RE_TEST_DATA(battle_bomber_blows_up_with_the_sound_of_its_bombs) {
+    Mission mission(game_dir, "M07_B");
+    sz::Battle& battle = mission.battle;
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    battle.send(288);
+    listen(mission, player, {}, 30);
+    const sz::Enemy& bomber = mission.enemy("h_b2_hyena_01");
+    check(bomber.there(), "it is on its way");
+    std::vector<sz::Noise> heard;
+    for (int step = 0; step < 90 && bomber.dead < 0; ++step) {
+        shoot_at(mission, bomber.middle());
+        heard.insert(heard.end(), battle.noises().begin(), battle.noises().end());
+    }
+    check(bomber.dead >= 0, "shot");
+    check(times(heard, "e_explosion_generic_01") > 0 && times(heard, "e_explosion_small_0") == 0, "its sound");
+}
+
+// zHover: four of them fly over m01_a, heard within 500; one that is hit tumbles, burns, blows up and comes again.
+RE_TEST_DATA(battle_hovercars_rush_by) {
+    Mission mission(game_dir);
+    sz::Battle& battle = mission.battle;
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    std::vector<size_t> cars;
+    for (size_t i = 0; i < battle.movers().size(); ++i)
+        if (battle.movers()[i].hover) cars.push_back(i);
+    check(cars.size() == 4, "hovercars: " + std::to_string(cars.size()));
+    if (cars.empty()) return;
+    const size_t car = cars[0];
+    const auto rushes = [&] {
+        int out = 0;
+        for (const sz::Noise& noise : battle.noises())
+            out += noise.name == "v_hovercar_A_doppler" && noise.loop == 5000 + static_cast<int>(car);
+        return out;
+    };
+    const auto step_at = [&](float away) {
+        const sz::Vec3 at = battle.movers()[car].position;
+        sz::Player listener({at.x + away, at.y, at.z}, 0);
+        battle.step(mission.world, listener, {});
+    };
+    step_at(0);
+    const sz::Vec3 from = battle.movers()[car].position;
+    step_at(300);
+    const sz::Mover& flying = battle.movers()[car];
+    check(rushes() == 1, "heard close by");
+    const float gone = std::hypot(flying.position.x - from.x, flying.position.y - from.y);
+    check(gone > 0.1f && gone < 60, "it moves: " + std::to_string(gone));
+    check(std::fabs(std::remainder(
+              std::atan2(flying.position.y - from.y, flying.position.x - from.x) * 57.29578f - flying.yaw, 360.0f)) < 1,
+          "nose first");
+    step_at(700);
+    check(rushes() == 0, "not from far away");
+
+    for (int step = 0; step < 90 && flying.dead < 0; ++step) shoot_at(mission, flying.position);
+    check(flying.dead >= 0, "shot");
+    int burning = 0, blown = 0, back = -1;
+    for (int step = 0; step < 700 && back < 0; ++step) {
+        step_at(100);
+        for (const sz::Blast& blast : battle.blasts()) {
+            burning += blast.model == "e_explosion_aircar_01";
+            blown += blast.model == "e_explosion_aircar";
+        }
+        check(flying.dead < 0 || rushes() == 0, "a shot one does not rush by");
+        if (flying.dead < 0) back = step;
+    }
+    check(burning > 0 || back < 160, "it burns, unless it blew up at once");
+    check(blown > 0, "it blew up");
+    check(back > 0, "and flies again after " + std::to_string(back) + " steps");
 }
 
 // zPlayer and wHud: a click for a new kind of target, tracking, the lock after a while; hurt, the mech groans.

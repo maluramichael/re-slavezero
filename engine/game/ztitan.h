@@ -1,7 +1,7 @@
 // The script zTitan: the mini boss of the first mission. It waits below the street for its number, comes up along its
 // path and fights: a rail shot fixed a moment before it goes, a sabre at arm's length, and after a hit a shell nothing
-// gets through, from which it lobs fire streaks. Over the floor it falls and lands. This is its mind; battle.cpp moves it
-// and fires for it.
+// gets through, from which it lobs fire streaks. Over the floor it falls and lands. This is its mind; battle.cpp moves
+// it and fires for it.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -46,7 +46,7 @@ public:
     float time() const { return time_; }  // ticks into the animation
     bool loops() const { return state_ == State::Stand || state_ == State::Walk || state_ == State::Fall; }
 
-    // Falls from this height on, this much faster every tick, up to a speed in units a tick.
+    // Falls from this height on, this much faster every step, up to a speed in units a step.
     float fall_height = 0, fall_faster = 0, fall_most = 0;
     float health = 0, rail_damage = 0, sabre_damage = 0, sabre_range = 0;
     float streak_damage = 0, streak_splash = 0, streak_radius = 0, streak_height = 0, death_radius = 0,

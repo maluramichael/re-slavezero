@@ -53,9 +53,9 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
     streak_delay_ = read("Cluster Shot Delay");
     delay_min_ = read("Rail Shot Delay Min");
     delay_max_ = read("Rail Shot Delay Max");
-    // As zTitan.dll (0x10005ed0) uses them: the acceleration is for a second, the speed is not.
+    // zTitan.dll (0x10005ed0) takes the acceleration for a second and the speed for a frame.
     fall_height = read("Fall Height");
-    fall_faster = read("Fall Acceleration") / kTicksPerSecond;
+    fall_faster = read("Fall Acceleration") * kTicksPerStep / kTicksPerSecond;
     fall_most = read("Max Fall Speed");
     death_radius = read("Death Radius");
     death_damage = read("Death Radius Damage");

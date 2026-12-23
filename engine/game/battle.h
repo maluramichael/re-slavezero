@@ -1,7 +1,7 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
 // zapc, zcommando, zfirefly, zhyena, ztitan, zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer,
-// zlevel, wgamescript, zwalker and ztraffic; values from SlaveZero.dat and the level, behaviour simplified
+// zlevel, wgamescript, zwalker, ztraffic and zhover; values from SlaveZero.dat and the level, behaviour simplified
 // (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
@@ -101,12 +101,12 @@ struct Visual {
     float pitch = 0, roll = 0;
 };
 
-// What goes its way without fighting: a walker (zWalker) or a car (zTraffic).
+// What goes its way without fighting: a walker (zWalker), a car (zTraffic) or a hovercar (zHover).
 struct Mover {
     std::string model;
-    bool walker = false;
+    bool walker = false, hover = false;
     Vec3 position;
-    float yaw = 0;
+    float yaw = 0, pitch = 0, roll = 0;
     float driven = 0;                // ticks
     int horn = 0;                    // which of a car's two
     bool honked = false;             // whoever made it hoot is still in its way
@@ -114,9 +114,14 @@ struct Mover {
     int dead = -1;                   // steps since it was hit, -1: whole
     // The body a shot has to meet, from its model; lift: its middle above the feet.
     float radius = 14, height = 44, lift = 20;
+    // A hovercar: which way along its path, how it moved and tumbles after a hit (degrees a step about yaw, pitch and
+    // roll), steps until it burns again, and until it is back, 0: it is there.
+    bool backward = false;
+    Vec3 velocity, spin;
+    int flash = 0, away = 0;
 
     Vec3 middle() const { return {position.x, position.y, position.z + lift}; }
-    // The model a destroyed car turns into (v_car_a_live: v_car_a_dead), empty for a walker.
+    // The model a destroyed car turns into (v_car_a_live: v_car_a_dead), empty for a walker and a hovercar.
     std::string wreck() const;
     // Which of its three falls a car takes: endover, nosestub, roll.
     const char* fall() const;
@@ -319,7 +324,8 @@ private:
         const char* act = nullptr;  // an animation that goes before the ones for moving and firing
         uint32_t last_words = 0;    // the number it sends when it dies, 0: none
         ZHyena hyena;
-        Vec3 spin;  // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
+        float falling = 0;  // a titan in the air: units a step
+        Vec3 spin;          // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
         ZTank tank;
         Vec3 muzzle, aimed;        // where the titan's rail gun will shoot from and which way
@@ -337,6 +343,7 @@ private:
     void blast_noise(const std::string& sound, const std::string& blast, const Vec3& at);
     // The sound of a vehicle's explosion, drawn by the "Explosion Type" of its section; empty: it names none.
     std::string random_explosion(const char* section);
+    std::string explosion_sound(const Mind& mind);
     // The draws for sounds have their own numbers and leave those of the fighting as they were.
     int chance(int low, int high);
     // Hz a script adds to the rate of a sound, between two values of its section; without them none.
@@ -379,6 +386,10 @@ private:
     void titan(const World& world, const Player& player, size_t index);
     void drive(const World& world, const Player& player, size_t index);
     void destroy(Mover& mover);
+    void hover(const World& world, const Player& player, size_t index);
+    void burst(Mover& mover);
+    bool drop(const World& world, size_t index);
+    void trample(const Player& player);
     void shift(World& world, Player& player);
     void fall(World& world, Player& player, Prop& prop);
     void hurt_around(const Prop& prop, const Player& player);
