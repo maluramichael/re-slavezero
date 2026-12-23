@@ -27,6 +27,8 @@ bool is_hurt(const Arms& arms) {
 bool is_dry(const Arms& arms) {
     return arms.ammo[kSlug] < 25 && arms.ammo[kMissile] < 5;
 }
+// Out of the fight and off to the next health: against the titan, which takes 12 a hit, staying on is death.
+constexpr float kFlee = 40;
 float flat(const Vec3& a, const Vec3& b) {
     return std::hypot(a.x - b.x, a.y - b.y);
 }
@@ -160,6 +162,7 @@ bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop
 // The nearest node, by number of edges, from which to hit an enemy or to take what is needed.
 bool Autopilot::plan(const World& world, const Player& player, const Battle& battle) {
     path_.clear();
+    to_health_ = false;
     jumping_ = false;
     age_ = 0;
     const Arms& arms = battle.arms();
@@ -219,6 +222,9 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
         std::reverse(path_.begin(), path_.end());
         breaking_ = wish == 2 || wish == 6;
+        for (const Pickup& pickup : battle.pickups())
+            to_health_ |= wish == 0 && is_health(pickup) && battle.wanted(pickup) &&
+                          near_pickup(nodes_[static_cast<size_t>(found)].at, pickup);
         return true;
     }
     return false;
@@ -254,6 +260,14 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             (target < 0 || flat(feet, battle.enemies()[i].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
             target = static_cast<int>(i);
+
+    if (target >= 0 && arms.health < kFlee && arms.health != no_help_) {
+        if (!to_health_ || path_.empty()) plan(world, player, battle);
+        if (to_health_)
+            target = -1;
+        else
+            no_help_ = arms.health;
+    }
 
     if (target >= 0) {
         const size_t index = static_cast<size_t>(target);

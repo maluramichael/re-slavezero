@@ -1,6 +1,6 @@
 // Plays a fight by itself with what a person has: keys held down, mouse buttons and mouse moves. It finds its way by
 // trying the player's own steps and jumps in the level, goes where it can hit an enemy, fires and strafes, and fetches
-// health and ammunition when it runs low.
+// health and ammunition when it runs low, in the middle of a fight too when it is about to lose it.
 #pragma once
 #include <cstdint>
 #include <set>
@@ -71,6 +71,8 @@ private:
     int missed_ = 0;                    // steps with the crosshair beside what it wants to break
     std::set<const Prop*> left_alone_;  // what it could not get the crosshair onto
     float target_health_ = 0;
+    bool to_health_ = false;                   // the way leads to health
+    float no_help_ = -1;                       // the health at which it found no way to any
     std::unordered_map<size_t, float> range_;  // how close it has to get, by enemy; smaller after misses
 };
 
