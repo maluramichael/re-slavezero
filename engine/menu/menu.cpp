@@ -359,9 +359,10 @@ void Menu::click(int x, int y) {
     if (at < 0) return;
     selected_ = at;
     const Entry& entry = entries()[at];
-    if (paging() && entry.kind == Kind::Slider && x >= kPageValue && x <= kPageValue + kBarWidth) {
+    const auto along = static_cast<float>(x) - kPageValue;
+    if (paging() && entry.kind == Kind::Slider && along >= 0 && along <= kBarWidth) {
         // A click on the bar sets the number there.
-        const float share = static_cast<float>(x - kPageValue) / kBarWidth;
+        const float share = along / kBarWidth;
         const float steps = std::round((entry.high - entry.low) * share / entry.step);
         if (float* number = number_of(entry)) *number = std::min(entry.high, entry.low + steps * entry.step);
         changed_ = true;

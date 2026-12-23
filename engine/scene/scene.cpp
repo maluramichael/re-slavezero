@@ -665,7 +665,7 @@ void Scene::fell(size_t object, float ticks) {
                 const int column = std::min(static_cast<int>((v.x - low.x + 1) * 6 / wide), 5);
                 const int row = v.y - low.y + 1 < deep / 2 ? 0 : 1;
                 const float delay = 12 * chance({static_cast<float>(column), static_cast<float>(row), 0}, 1) -
-                                    ((column + 1) * 13.333f - 80);
+                                    (static_cast<float>(column + 1) * 13.333f - 80);
                 const float gravity = 0.001f + 0.0071f * chance(v, 2);
                 const float floor = footing + height / 10 * chance(v, 3);
                 const float lands = std::sqrt(2 * std::max(v.z - floor, 0.0f) / gravity);

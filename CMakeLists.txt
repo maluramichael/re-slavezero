@@ -14,8 +14,7 @@ if(APPLE)
   # No fused multiply-add: the steps of the game have to come out as on Windows.
   add_compile_options(-ffp-contract=off)
   set(ANVIL_SDL ON)
-  # -Wshadow: MSVC reports it with /W4 and stops there.
-  set(SLAVEZERO_WARNINGS -Wall -Wextra -Wshadow -Wno-missing-field-initializers -Werror)
+  set(SLAVEZERO_WARNINGS -Wall -Wextra -Wno-missing-field-initializers -Werror)
 else()
   enable_language(RC)
   set(SLAVEZERO_WARNINGS /W4 /WX)
@@ -39,6 +38,9 @@ FetchContent_MakeAvailable(anvil zlib)
 add_library(zinflate STATIC ${zlib_SOURCE_DIR}/adler32.c ${zlib_SOURCE_DIR}/crc32.c ${zlib_SOURCE_DIR}/inffast.c
   ${zlib_SOURCE_DIR}/inflate.c ${zlib_SOURCE_DIR}/inftrees.c ${zlib_SOURCE_DIR}/zutil.c)
 target_include_directories(zinflate SYSTEM PUBLIC ${zlib_SOURCE_DIR})
+
+# Errors of MSVC that clang reports only on request.
+include(cmake/ReWarnings.cmake)
 
 add_subdirectory(engine)
 add_subdirectory(app)

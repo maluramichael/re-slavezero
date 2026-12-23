@@ -8,8 +8,6 @@ target_compile_definitions(slavezero_test PRIVATE SLAVEZERO_ORACLE="${main_tree}
 target_compile_options(slavezero_test PRIVATE ${SLAVEZERO_WARNINGS})
 target_link_libraries(slavezero_test PRIVATE slavezero_launcher_model)
 if(APPLE)
-  # windows.h defines both as nothing: a name of ours that is one of them fails here too, not only in the CI.
-  target_compile_definitions(slavezero_test PRIVATE near= far=)
   target_sources(slavezero_test PRIVATE platform_mac.cpp)
   target_link_libraries(slavezero_test PRIVATE "-framework CoreGraphics" "-framework CoreFoundation")
 else()
@@ -24,3 +22,4 @@ endif()
 if(WIN32 AND NOT RE_CHECK)
   target_link_options(slavezero_test PRIVATE /SUBSYSTEM:CONSOLE,5.01)
 endif()
+re_reserve_windows_names(slavezero_test)
