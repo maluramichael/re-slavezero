@@ -156,6 +156,23 @@ RE_TEST(launcher_refuses_what_the_game_would_misread) {
     rig.launcher.model.reset("*");
     rig.launcher.set("Gamma", "much");
     check(!rig.launcher.save() && content(rig.ini) == before, "Save writes nothing while a value is wrong");
+    rig.launcher.model.reset("*");
+    rig.launcher.set("FIRE1", "MOUSE1");
+    check(!rig.launcher.save() && content(rig.ini) == before, "nor with a key the game does not know");
+    rig.launcher.model.reset("*");
+    rig.launcher.set("Music Volume", "0,5");
+    check(rig.launcher.save() && content(rig.ini).find("Music Volume=0.5") != std::string::npos,
+          "a comma is written as the point the game reads: " + content(rig.ini));
+
+    // A scenario runs unseen: only with what lets it end.
+    rig.launcher.model.reset("*");
+    rig.launcher.set("-scenario", "s.txt");
+    check(!rig.launcher.problems(false).empty(), "a scenario without a mission");
+    rig.launcher.set("-level", "m01_a");
+    rig.launcher.set("-soundlog", "s.log");
+    check(rig.launcher.problems(false).empty(), "a scenario with a mission and a sound log");
+    rig.launcher.set("-camera", "1,2,3,4,5");
+    check(!rig.launcher.problems(false).empty(), "a scenario with the free camera");
 
     Rig nothing;
     check(!nothing.launcher.set("game_dir", "") || !nothing.launcher.folder_state().ok, "no folder");

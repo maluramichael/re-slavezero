@@ -173,6 +173,19 @@ RE_TEST_DATA(app_scenario_writes_sound_log) {
           "the first music in the first frame: " + content(log).substr(0, 200));
 }
 
+// Nobody sees a scenario run: without a mission it ends with an error instead of standing in the menu for ever.
+RE_TEST_DATA(app_scenario_without_mission_ends) {
+    const std::string scenario = sz::exe_folder() + "scenario.txt", log = sz::exe_folder() + "sounds.log";
+    std::ofstream(scenario) << "level m01_a\nengine 100\n110 quit\n";
+    for (const char* level : {"", " -level m01_a -camera 1247.3,-2975,298,90,0"}) {
+        int foreground = 0;
+        const int code =
+            run_game("-data \"" + game_dir + "\"" + level + " -scenario \"" + scenario + "\" -soundlog \"" + log + "\"",
+                     foreground);
+        check(code == 1, "exit code " + std::to_string(code) + " with" + level);
+    }
+}
+
 // The lines of speech of a sound log (tools/sounds.py): when and which.
 std::vector<std::pair<int, std::string>> radio_of(const std::string& path) {
     std::vector<std::pair<int, std::string>> out;

@@ -218,7 +218,12 @@ void Launcher::declare() {
     shot.path_kind = PathKind::SaveFile;
     shot.filter = "Picture|*.bmp";
     Control& scenario = model.add("workshop", Kind::Path, "-scenario", "Play an oracle scenario");
-    scenario.in_group(files).as_switch("-scenario");
+    scenario.in_group(files).as_switch("-scenario").with_check([](const re::launcher::Model& m, const std::string& v) {
+        // The game plays it unseen: what would not let it end, or end it without a word, is refused here.
+        return v.empty() || (!m.value("-level").empty() && !m.value("-soundlog").empty() && m.value("-camera").empty())
+                   ? std::string()
+                   : "Scenario: needs a mission, a sound log and no free camera.";
+    });
     scenario.path_kind = PathKind::OpenFile;
     scenario.filter = "Scenario|*.txt";
     Control& log = model.add("workshop", Kind::Path, "-soundlog", "Sound log of the scenario");

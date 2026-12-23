@@ -146,6 +146,9 @@ Options parse(const std::vector<std::wstring>& argv) {
             throw std::runtime_error("unknown argument");
         }
     }
+    // A scenario runs unseen: the menu and the free camera would never end.
+    if (!options.scenario.empty() && (options.level.empty() || options.placed))
+        throw std::runtime_error("-scenario needs -level and no -camera");
     return options;
 }
 
@@ -1029,7 +1032,7 @@ Gfx open_renderer(sz::Window& window, const Options& options, const std::string&
 void view_level(const Options& options, const std::string& game) {
     // With a camera it is a still picture of the whole level, without one the player's mission.
     sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves);
-    if (!options.placed && scene.find(kStart)) {
+    if (!options.placed && (scene.find(kStart) || !options.scenario.empty())) {
         sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
         Gfx renderer = open_renderer(window, options, game);
         sz::Audio audio(game, settings_path());
@@ -1152,7 +1155,8 @@ int start(const std::vector<std::wstring>& arguments) {
         const auto given = [&](const wchar_t* name) {
             return std::find(arguments.begin(), arguments.end(), name) != arguments.end();
         };
-        if (!sz::background_mode() && !given(L"-shot") && !given(L"-background")) sz::show_error(error.what());
+        if (!sz::background_mode() && !given(L"-shot") && !given(L"-scenario") && !given(L"-background"))
+            sz::show_error(error.what());
         return 1;
     }
 }
