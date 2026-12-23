@@ -820,7 +820,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
 // The second mission with the keys and the mouse: each section from its start to the change of level.
 // Every section of a mission after the first, one after the other, with what it took along.
 void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
-                   bool plasma, std::set<std::string>* heard = nullptr) {
+                   bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr) {
     sz::Arms carried;
     bool first = true;
     for (const std::string& follows : following) {
