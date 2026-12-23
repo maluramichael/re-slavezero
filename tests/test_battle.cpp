@@ -829,6 +829,24 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     check(next.battle.level_after() == "m02_a", "and the second follows: " + next.battle.level_after());
     check_saved(game_dir, second, next, there);
 }
+
+// With other chances the fight runs another way. At this start the pilot once stood under fire, aiming at the open air
+// between the walls of a building, until it was dead.
+RE_TEST_DATA(battle_autopilot_wins_the_mini_boss_with_other_chances) {
+    Mission mission(game_dir, "m01_b");
+    sz::Arms carried = mission.battle.arms();
+    carried.health = 78;
+    carried.ammo[sz::kSlug] = 0, carried.ammo[sz::kMissile] = 11;
+    carried.iron_roar = true;
+    mission.battle.carry(carried);
+    mission.battle.seed(6);
+    sz::Player player = at_start(mission);
+    sz::Save save("m01_b", mission.battle.arms(), false);
+    pilot_through(
+        mission, player, save, 30 * 60 * 15, 30 * 120,
+        [&] { return mission.battle.outcome() != sz::Outcome::Playing || mission.battle.dead(); }, [] {});
+    check(mission.battle.outcome() == sz::Outcome::Won, "the mission is won");
+}
 #endif
 
 // The second mission with the keys and the mouse: each section from its start to the change of level.

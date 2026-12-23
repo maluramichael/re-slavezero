@@ -221,7 +221,18 @@ bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop
                         3))
             return false;
     }
-    return true;
+    // And the crosshair comes to rest on it. The middle of the walls' box may be open air, and the camera behind the
+    // mech looks past things the gun does not have in its way: there it would stand and never fire.
+    Camera camera = follow_camera(world, feet, heading(feet, middle), 0);
+    for (int i = 0; i < 2; ++i)
+        camera = follow_camera(world, feet, heading(camera.position, middle),
+                               std::atan2(middle.z - camera.position.z, flat(camera.position, middle)) * kDegrees);
+    const Vec3& eye = camera.position;
+    const Vec3 past = {2 * middle.x - eye.x, 2 * middle.y - eye.y, 2 * middle.z - eye.z};
+    const float share = std::min(world.ray(eye, past), battle.hull(eye, past));
+    const Vec3 point = {eye.x + (past.x - eye.x) * share, eye.y + (past.y - eye.y) * share,
+                        eye.z + (past.z - eye.z) * share};
+    return share < 1 && prop.holds(point, 3);
 }
 
 // The nearest node, by number of edges, from which to hit an enemy or to take what is needed.

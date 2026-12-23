@@ -380,6 +380,8 @@ public:
     const std::string& next_level() const { return next_level_; }
     // What the player carried out of the mission before.
     void carry(const Arms& arms) { arms_ = arms; }
+    // Where the chances of the fight start: another number, another fight. Saves replay the usual one.
+    void seed(uint32_t start) { random_ = start; }
     // What was to be heard in the last step, and every number of the level that has come so far, oldest first.
     const std::vector<Noise>& noises() const { return noises_; }
     const std::vector<uint32_t>& numbers() const { return numbers_; }
