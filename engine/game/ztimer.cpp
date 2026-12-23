@@ -5,8 +5,9 @@
 namespace sz {
 namespace {
 
-// Of the four modes only these two occur in the first mission: 0 runs once, 2 can be stopped and started again.
-constexpr uint32_t kAgain = 2;
+// The four modes: 0 runs once, 2 can be stopped and started again, 1 and 3 begin anew at their end for good. Their
+// stop number is only heard while they do not run (zTimer.dll 0x10001330), so it never ends a looping one.
+constexpr uint32_t kAgain = 2, kLoops = 1, kLoopsToo = 3;
 
 }  // namespace
 
@@ -26,6 +27,10 @@ void ZTimer::step(float ticks, std::vector<uint32_t>& out) {
     send_between(*track_, time_, ends ? 1e9f : time_ + ticks, out);
     time_ += ticks;
     if (!ends) return;
+    if (mode_ == kLoops || mode_ == kLoopsToo) {
+        time_ = 0;
+        return;
+    }
     running_ = false;
     gone_ = mode_ != kAgain;
 }

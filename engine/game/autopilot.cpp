@@ -13,10 +13,10 @@ namespace sz {
 namespace {
 
 constexpr float kDegrees = 180 / 3.14159265f;
-constexpr float kCell = 32, kBand = 24;  // nodes of the way net: one in such a box
-constexpr float kRange = 320, kMuzzle = 45;
-constexpr float kPunch = 40;                       // without ammunition only the fist is left
-constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;  // VK_LBUTTON, VK_RBUTTON
+constexpr float kCell = 32, kBand = 24;                        // nodes of the way net: one in such a box
+constexpr float kRange = 320, kMuzzle = 45, kArmsReach = 120;  // the last: of Argilus
+constexpr float kPunch = 40;                                   // without ammunition only the fist is left
+constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;              // VK_LBUTTON, VK_RBUTTON
 
 bool armed(const Arms& arms) {
     return arms.ammo[kSlug] > 0 || arms.ammo[kMissile] > 0 || (arms.plasma && arms.ammo[kEnergy] > 0);
@@ -179,7 +179,7 @@ Camera steady_camera(const World& world, const Player& player, const Vec3& feet)
 
 bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, const Battle& battle) const {
     const Enemy& enemy = battle.enemies()[index];
-    const Vec3 middle = enemy.middle();
+    const Vec3 middle = enemy.mark();
     const float distance = flat(feet, middle);
     const auto found = range_.find(index);
     // A hyena flies off at the end of its path: shot at from farther.
@@ -187,6 +187,8 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     const float usual = battle.ship() ? 6 * kRange : enemy.script == "zhyena" ? 2 * kRange : kRange;
     const float range = found == range_.end() ? usual : found->second;
     if (distance > (armed(battle.arms()) && !spares(battle, enemy) ? range : kPunch)) return false;
+    // Out of the reach of Argilus' hand, whose head is not to be looked up at from his feet either.
+    if (enemy.script == "zboss1" && distance < 1.5f * kArmsReach) return false;
     if (std::fabs(middle.z - feet.z - 60) > distance * 1.7f + 40) return false;  // too steep to look at
     const Vec3 hand = {feet.x, feet.y, feet.z + kMuzzle}, head = {feet.x, feet.y, feet.z + 68};
     // The gun is beside the body, on the right arm, and the launcher on the left shoulder: at a corner the eye sees
@@ -341,7 +343,11 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     const bool energy = arms.plasma && arms.ammo[kEnergy] > 0;
-    if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && arms.ammo[kSlug] == 0) && steps_ % 2)
+    // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
+    const bool boss = std::any_of(battle.bosses().begin(), battle.bosses().end(),
+                                  [&](const Boss& b) { return battle.enemies()[b.enemy].there(); });
+    if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || arms.ammo[kSlug] == 0)) &&
+        steps_ % 2)
         pad.held.insert('C');
 
     // The nearest enemy it can hit from here.
@@ -380,16 +386,16 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         const size_t index = static_cast<size_t>(target);
         const Enemy& enemy = battle.enemies()[index];
         path_.clear();
-        if (index != target_ || enemy.health < target_health_) firing_ = 0;
+        if (index != target_ || enemy.health + enemy.armour < target_health_) firing_ = 0;
         target_ = index;
-        target_health_ = enemy.health;
+        target_health_ = enemy.health + enemy.armour;
         // Four seconds without a hit: something is in the way, go closer.
         if (++firing_ > 120) {
             range_[index] = flat(feet, enemy.position) * 0.6f;
             firing_ = 0;
         }
         const Camera camera = steady_camera(world, player, feet);
-        const Vec3 to = enemy.middle();
+        const Vec3 to = enemy.mark();
         const float yaw = heading(camera.position, to);
         look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
         const float distance = flat(feet, enemy.position);

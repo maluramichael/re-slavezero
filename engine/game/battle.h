@@ -20,6 +20,7 @@
 #include "game/messages.h"
 #include "game/wgamescript.h"
 #include "game/zanimplayer.h"
+#include "game/zboss1.h"
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
 #include "game/zdoor.h"
@@ -80,10 +81,13 @@ struct Enemy {
     float full = 1;         // the health it starts with
     HealthMeter meter;      // the bar of a boss
     bool shielded = false;  // nothing hurts it: the titan in its shell
+    float aim_at = 0;       // where to shoot it over its feet, 0: at its middle
+    float armour = 0;       // what hits wear down before the health
     bool there() const { return dead < 0 && !away; }
     // A shot gunship still in the air: a second hit blows it up.
     bool tumbles() const { return script == "zhyena" && dead > 0 && !away; }
     Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
+    Vec3 mark() const { return aim_at > 0 ? Vec3{position.x, position.y, position.z + aim_at} : middle(); }
 };
 
 struct Pickup {
@@ -255,6 +259,17 @@ struct Cruiser {
     Vec3 least, most;             // around its hull, in its own coordinates
 };
 
+// Argilus of m03_c: the mind is zBoss1's, what is to be seen beside the body is here.
+struct Boss {
+    Argilus mind;
+    size_t enemy = 0, moving = 0;  // index in Battle::enemies() and Scene::moving()
+    const Model* body = nullptr;
+    Lag turn;
+    float yaw_wanted = 0, cooldown = 0;  // degrees, and ticks until the beam burns again
+    Vec3 emitter, end;                   // of the beam while it burns
+    bool beam = false;
+};
+
 // Where the middle of the picture points: at an enemy (its index) or at the level.
 struct Aim {
     Vec3 point;
@@ -304,6 +319,8 @@ public:
     // Whether the player stands on a lift that is about to move them or does: stay on.
     bool carried() const { return carried_; }
     const std::vector<Hatch>& hatches() const { return hatches_; }
+    // Argilus, if the level has one: empty or one.
+    const std::vector<Boss>& bosses() const { return bosses_; }
     // The Nemesis, if the level has one: empty or one.
     const std::vector<Cruiser>& cruisers() const { return cruisers_; }
     // The ship as a thing to shoot at, from when its health shows until it is gone; else nullptr.
@@ -477,9 +494,12 @@ private:
     void board(const Dat& dat, const std::vector<Instance>& moving,
                const std::function<const Instance*(const std::string&)>& find);
     void steer();
+    void argilus(const World& world, const Player& player, Boss& boss);
+    void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
     void turret(const World& world, const Player& player, size_t index);
     void ride(World& world, Player& player);
-    void damage(size_t enemy, float amount, const Player& player);
+    // `height` of the hit over the feet, for who is armoured in parts; below 0: unknown, on the body.
+    void damage(size_t enemy, float amount, const Player& player, float height = -1);
     void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);
     float between(float low, float high);
 
@@ -502,6 +522,7 @@ private:
     };
     std::vector<Brood> broods_;  // by hatches_
     std::vector<Cruiser> cruisers_;
+    std::vector<Boss> bosses_;
     std::vector<Brood> cruiser_broods_;  // by the bays
     World hull_{{}};                     // the ship's walls in its own coordinates, only shots meet them
     size_t changes_ = 0;

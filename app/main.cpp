@@ -348,6 +348,10 @@ struct Stage {
             const bool drawn = instance.script == "zdestructible" || instance.script == "zsds";
             props.push_back(drawn ? scene.spawn(instance.name) : -1);
         }
+        // Argilus fires its beam and its ring; both are things of their own, as the charge it wears for the ring.
+        if (!battle.bosses().empty())
+            for (const char* model : {"a_boss1_beam", "e_boss1_wavecharge", "w_boss1_waveattack"})
+                boss_effects.push_back(scene.spawn(model, true));
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
         std::set<std::string> blasts;
@@ -405,6 +409,7 @@ struct Stage {
             else
                 scene.pose(props[i], prop.place, "", 0, true);  // the Nemesis flies
         }
+        for (const sz::Boss& boss : battle.bosses()) argilus(boss);
         for (const sz::Door& door : battle.doors())
             scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);
         for (const sz::Lift& lift : battle.lifts())
@@ -432,6 +437,48 @@ struct Stage {
         }
         for (const auto& pool : shots)
             for (size_t i = used[pool.first]; i < pool.second.size(); ++i) scene.hide(pool.second[i]);
+    }
+
+    // Argilus out of its scenes, where the battle has it, without its chains and lift and the armour it lost.
+    void argilus(const sz::Boss& boss) {
+        const sz::Enemy& enemy = battle.enemies()[boss.enemy];
+        if (boss.mind.waits() || battle.fma().running()) {
+            for (const int effect : boss_effects) scene.hide(effect);
+            return;
+        }
+        std::vector<std::string> gone = {"a_boss1_live_lift", "a_boss1_chains_lf1_01", "a_boss1_chains_rt1_01",
+                                         "a_boss1_chains_lf2_01", "a_boss1_chains_rt2_01"};
+        const std::pair<sz::Argilus::Part, const char*> kArmour[] = {
+            {sz::Argilus::kHead, "head_skull_armr"},    {sz::Argilus::kBody, "arm_rt_bicep_armr"},
+            {sz::Argilus::kBody, "arm_lf_bicep_armr"},  {sz::Argilus::kBody, "arm_rt_tend_armr"},
+            {sz::Argilus::kBody, "arm_lf_tend_armr"},   {sz::Argilus::kBody, "torso_armr"},
+            {sz::Argilus::kLegs, "mid_armr"},           {sz::Argilus::kLegs, "thigh_frnt_armr"},
+            {sz::Argilus::kLegs, "legs_thigh_rt_armr"}, {sz::Argilus::kLegs, "legs_thigh_lf_armr"}};
+        for (const auto& piece : kArmour)
+            if (boss.mind.broken(piece.first)) gone.push_back(std::string("a_boss1_live_") + piece.second);
+        const int actor = scene.actor_of(boss.moving);
+        const sz::Matrix place = sz::standing(enemy.position, enemy.yaw);
+        scene.without(actor, std::move(gone));
+        scene.pose(actor, place, boss.mind.animation(), boss.mind.time(), boss.mind.loops());
+        if (boss.beam) {  // its mesh is 1500 long and "grow" shows as much of it as the frame says
+            const sz::Vec3 way = {boss.end.x - boss.emitter.x, boss.end.y - boss.emitter.y,
+                                  boss.end.z - boss.emitter.z};
+            const float flat = std::hypot(way.x, way.y);
+            scene.pose(
+                boss_effects[0],
+                sz::standing(boss.emitter, std::atan2(way.y, way.x) * 57.29578f, std::atan2(way.z, flat) * 57.29578f),
+                "grow", std::hypot(flat, way.z), false);
+        } else {
+            scene.hide(boss_effects[0]);
+        }
+        if (boss.mind.charge() >= 0)
+            scene.pose(boss_effects[1], place, "waveattackcharge", boss.mind.charge(), false);
+        else
+            scene.hide(boss_effects[1]);
+        if (boss.mind.ring() >= 0)
+            scene.pose(boss_effects[2], place, "spread_out", boss.mind.ring(), false);
+        else
+            scene.hide(boss_effects[2]);
     }
 
     // What the camera scenes move: at its own place, or where the running scene has it.
@@ -479,6 +526,7 @@ struct Stage {
     std::map<std::string, int> guns;  // by model, the one in the hand is shown
     std::vector<int> things;          // one for each Visual of the battle
     std::vector<int> props;
+    std::vector<int> boss_effects;  // the beam, the charge and the ring of Argilus
     std::map<std::string, std::vector<int>> shots;
     sz::ZExplosion explosions;
 };

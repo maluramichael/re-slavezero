@@ -4,6 +4,7 @@
 // and it can be skipped. Read from the original's zFMA.dll (docs/exploration.md, "Kameraszenen").
 #pragma once
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -65,6 +66,11 @@ public:
         left_ = false;
         return true;
     }
+    // Where a scene that is over left the object `target` for good (word 13 of its actor), nullptr: none did.
+    const Matrix* stayed(const std::string& target) const {
+        const auto found = stayed_.find(target);
+        return found == stayed_.end() ? nullptr : &found->second;
+    }
     bool running() const { return running_ >= 0; }
     // World matrix of the camera that is switched to, row 0 ahead and row 2 up; false: none.
     bool camera(Matrix& out) const;
@@ -107,6 +113,7 @@ private:
     std::vector<std::string> orders_;
     int running_ = -1;  // in directors_
     Matrix left_at_;
+    std::map<std::string, Matrix> stayed_;  // by target
     bool left_ = false;
     uint32_t camera_ = 0;
     float time_ = 0, shake_ = 0, shake_ticks_ = 0;

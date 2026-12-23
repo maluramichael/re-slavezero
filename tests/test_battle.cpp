@@ -818,16 +818,20 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
 #endif
 
 // The second mission with the keys and the mouse: each section from its start to the change of level.
-RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
+// Every section of a mission after the first, one after the other, with what it took along.
+void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
+                   bool plasma) {
     sz::Arms carried;
-    std::string level = "m02_a";
-    for (const char* follows : {"m02_b", "m03_a"}) {
+    bool first = true;
+    for (const std::string& follows : following) {
         Mission mission(game_dir, level);
-        if (level == "m02_b") mission.battle.carry(carried);
+        if (!first) mission.battle.carry(carried);
+        first = false;
         // ponytail: every section starts fully stocked. The pilot is not as thrifty as a player and what it brings from
         // the section before starves it in the last hall. On the way it takes and spends as everyone does.
         sz::Arms stocked = mission.battle.arms();
         stocked.health = 100;
+        stocked.plasma |= plasma;
         stocked.ammo[sz::kSlug] = 300, stocked.ammo[sz::kEnergy] = 100, stocked.ammo[sz::kMissile] = 50;
         mission.battle.carry(stocked);
         sz::Player player = at_start(mission);
@@ -849,6 +853,15 @@ RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
         carried = mission.battle.arms();
         level = follows;
     }
+}
+
+RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
+    pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false);
+}
+
+// The Nemesis in m03_b and Argilus in m03_c. By now the Plasma 200 of the first mission is in the player's hands.
+RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
+    pilot_mission(game_dir, "m03_a", {"m03_b", "m03_c", "m04_a"}, true);
 }
 
 // The lifts of the second mission: a trigger on the platform sends it up, and it takes the player along.

@@ -43,6 +43,9 @@ constexpr float kPlasmaClimb = 60;
 constexpr int kSquad = 5;
 constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
 constexpr const char* kNextPath = "path_next_";
+// Argilus: its sounds that loop, and by how much the player's height may differ from the ring's to be hit by it.
+constexpr int kBossLoop = 900;
+constexpr float kRingReach = 40;
 constexpr const char *kTurretUp = "a_plasmaturret_pop up", *kTurretDown = "a_plasmaturret_go down",
                      *kTurretFires = "a_plasmaturret_fire", *kTurretEmitter = "a_turret_plasma200_live_emitter";
 // The speeds zTurret.dll (0x10002940) hands its plasma, units a tick.
@@ -728,6 +731,32 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         }
         broods_.push_back(brood);
     }
+    for (size_t i = 0; i < moving.size() && find_model_; ++i) {
+        const Instance& instance = moving[i];
+        if (instance.script != "zboss1") continue;
+        Boss boss;
+        boss.body = find_model_(instance.name);
+        boss.mind = Argilus(dat, boss.body);
+        boss.enemy = enemies_.size();
+        boss.moving = i;
+        Enemy enemy;
+        enemy.model = instance.name;
+        enemy.name = lower(instance.object);
+        enemy.script = instance.script;
+        enemy.health = enemy.full = boss.mind.health;
+        enemy.armour = boss.mind.armour();
+        enemy.radius = 45;
+        enemy.height = 265;
+        enemy.aim_at = 240;  // its head
+        enemy.away = true;   // until its scene has brought it
+        enemy.meter.on = boss.mind.bar_on;
+        enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.texture = "i_hud_boss1";
+        enemies_.push_back(enemy);
+        minds_.push_back(Mind{});
+        minds_.back().body = boss.body;
+        bosses_.push_back(boss);
+    }
     for (Prop& prop : props_) prop.place = moving[prop.moving].matrix;
     board(dat, moving, find);
     for (size_t i = 0; i < movers_.size(); ++i) {
@@ -960,6 +989,85 @@ void Battle::turret(const World& world, const Player& player, size_t index) {
         static_cast<int>((mind.burst == mind.burst_max ? mind.delay_min : mind.burst_delay_min) * kStepsPerSecond);
 }
 
+void Battle::boss_sounds(const std::vector<const char*>& keys, const Vec3& at) {
+    for (const char* key : keys) {
+        std::string name = named("zBoss1", key);
+        // Only these two have a name in the code alone.
+        if (name.empty() && std::strcmp(key, "Hand Attack Sound") == 0) name = "b_boss1_attack_hand";
+        if (name.empty() && std::strcmp(key, "Hand Hit Sound") == 0) name = "b_boss1_attack_hand_hit";
+        noise(name, at);
+    }
+}
+
+// zBoss1.dll (0x10004480): it never leaves its place, only turns. The beam goes where the body faces, which lags
+// behind the player, and straight at their height; the ring passes over the floor once.
+void Battle::argilus(const World& world, const Player& player, Boss& boss) {
+    Enemy& enemy = enemies_[boss.enemy];
+    Mind& mind = minds_[boss.enemy];
+    boss.beam = false;
+    if (boss.mind.waits()) {
+        const Matrix* place = messages_.fma().stayed(enemy.name);
+        if (!place) return;
+        enemy.position = {place->m[12], place->m[13], place->m[14]};
+        enemy.yaw = std::atan2(place->m[1], place->m[0]) / kRadians;
+        enemy.away = false;
+        enemy.awake = true;
+        boss.mind.start();
+    }
+    const Vec3 feet = player.position();
+    const Vec3 body = {feet.x, feet.y, feet.z + kPlayerHeight / 2};
+    std::vector<const char*> sounds;
+    const Argilus::Deed deed = boss.mind.step(dead() ? 1e9f : flat(enemy.position, feet), sounds);
+    const Vec3 torso = {enemy.position.x, enemy.position.y, enemy.position.z + 200};
+    boss_sounds(sounds, torso);
+    boss.yaw_wanted = std::atan2(feet.y - enemy.position.y, feet.x - enemy.position.x) / kRadians;
+    if (deed.turns && !dead()) {
+        boss.turn.turn(enemy.yaw, boss.yaw_wanted, boss.mind.turn_most / 120, boss.mind.turn_gain / 3600,
+                       boss.mind.turn_brake / 3600);
+        if (std::fabs(turn_of(boss.yaw_wanted - enemy.yaw)) > 1)
+            noise(named("zBoss1", "Turn Sound"), torso, false, kBossLoop);
+    }
+    mind.animation = boss.mind.animation();
+    mind.time = boss.mind.time();
+    mind.loop = boss.mind.loops();
+    if (deed.hand && !dead()) arms_.health -= boss.mind.hand_damage;  // no look at the range, as there
+    boss.cooldown -= 4;
+    if (deed.beam) {
+        Matrix part;
+        const auto at = [&](const char* name) {
+            return boss.body && part_world(*boss.body, standing(enemy.position, enemy.yaw), name, mind.animation,
+                                           mind.time, mind.loop, {}, {}, part)
+                       ? transform({}, part)
+                       : torso;
+        };
+        const Vec3 arm = at("a_boss1_live_arm_rt_bicep");
+        boss.emitter = at("a_boss1_live_gun_emitter");
+        const Vec3 to = minus(body, arm);
+        const float yaw = (std::atan2(to.y, to.x) / kRadians + turn_of(enemy.yaw - boss.yaw_wanted)) * kRadians;
+        const float pitch = std::atan2(to.z, std::hypot(to.x, to.y));
+        const Vec3 far = plus(arm, {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)},
+                              ZTank::kRange);
+        boss.end = plus(arm, minus(far, arm), world.ray(arm, far));
+        const float met = meets(arm, boss.end, body, kPlayerRadius, kPlayerHeight);
+        if (met <= 1 && !dead()) {
+            boss.end = plus(arm, minus(boss.end, arm), met);
+            if (boss.cooldown <= 0) {
+                arms_.health -= boss.mind.beam_damage;
+                boss.cooldown = 12;
+            }
+        }
+        boss.beam = true;
+        noise(named("zBoss1", "Fire1 Loop Sound"), boss.emitter, false, kBossLoop + 1);
+        noise(named("zBoss1", "Fire1 Sizzle Sound"), boss.end, false, kBossLoop + 2);
+    }
+    const float ring = boss.mind.ring();
+    if (ring > 0 && !dead()) {
+        const float far = flat(enemy.position, feet), edge = ring * 5;  // 400 units in 80 ticks
+        if (far > edge - 20 && far <= edge && std::fabs(feet.z - enemy.position.z) < kRingReach)
+            arms_.health -= boss.mind.wave_damage;
+    }
+}
+
 // The same numbers in every run: a fight can be repeated.
 float Battle::between(float low, float high) {
     random_ = random_ * 1664525u + 1013904223u;
@@ -987,8 +1095,8 @@ Aim Battle::aim(const World& world, const Player& player) const {
         nearest = along;
         aim.enemy = static_cast<int>(i);
     }
-    aim.point =
-        aim.enemy >= 0 ? enemies_[static_cast<size_t>(aim.enemy)].middle() : plus(from, camera.forward, nearest);
+    const bool locked = aim.enemy >= 0 && enemies_[static_cast<size_t>(aim.enemy)].aim_at == 0;
+    aim.point = locked ? enemies_[static_cast<size_t>(aim.enemy)].middle() : plus(from, camera.forward, nearest);
     return aim;
 }
 
@@ -1078,9 +1186,25 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     shots_.push_back(shot);
 }
 
-void Battle::damage(size_t index, float amount, const Player& player) {
+void Battle::damage(size_t index, float amount, const Player& player, float height) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
+    for (Boss& boss : bosses_) {
+        if (boss.enemy != index || !enemy.there()) continue;
+        // By the part of the model that is hit there: the head above the shoulders, the legs below the hips.
+        const Argilus::Part part = height >= 215                 ? Argilus::kHead
+                                   : height >= 0 && height < 100 ? Argilus::kLegs
+                                                                 : Argilus::kBody;
+        std::vector<const char*> sounds;
+        std::vector<uint32_t> sends;
+        boss.mind.hit(part, amount, sounds, sends);
+        boss_sounds(sounds, enemy.mark());
+        enemy.health = std::max(boss.mind.health, 0.0f);
+        enemy.armour = boss.mind.armour();
+        for (const uint32_t number : sends) messages_.send(number);
+        if (boss.mind.dead()) enemy.dead = 0;
+        return;
+    }
     const bool boss = enemy.script == "ztitan";
     if (enemy.tumbles()) {
         enemy.away = true;
@@ -1457,6 +1581,7 @@ void Battle::hear(const Player& player) {
             if (enemy.meter.off == number) enemy.meter.shown = false;
         }
         for (Door& door : doors_) door.door.receive(number);
+        for (Boss& boss : bosses_) boss.mind.receive(number);
         for (Cruiser& cruiser : cruisers_) {
             cruiser.script.receive(number);
             for (const Cruiser::Bay& bay : cruiser.bays) {
@@ -1695,6 +1820,11 @@ void Battle::think(const World& world, const Player& player, size_t index) {
             explode("e_explosion_aircar", enemy.position, over ? below : -1e9f);
             blast_noise(explosion_sound(mind), "e_explosion_aircar", enemy.position);
         }
+        return;
+    }
+    if (enemy.script == "zboss1") {
+        for (Boss& boss : bosses_)
+            if (boss.enemy == index) argilus(world, player, boss);
         return;
     }
     if (enemy.away || mind.held) return;
@@ -2149,9 +2279,17 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
         }
         strike(shot, end, face, hit < 0, fixed);
         if (hit >= 0) {
-            if (shot.mine)
-                damage(static_cast<size_t>(hit), shot.damage, player);
-            else
+            if (shot.mine) {
+                // The height it has where it passes the enemy's axis: a rising shot meets the cylinder below that.
+                const Enemy& target = enemies_[static_cast<size_t>(hit)];
+                const Vec3& v = shot.velocity;
+                const float flat_speed = v.x * v.x + v.y * v.y;
+                const float on =
+                    flat_speed > 0
+                        ? ((target.position.x - end.x) * v.x + (target.position.y - end.y) * v.y) / flat_speed
+                        : 0;
+                damage(static_cast<size_t>(hit), shot.damage, player, end.z + v.z * on - target.position.z);
+            } else
                 arms_.health -= shot.damage;
         }
         if (shot.splash_radius > 0) {
@@ -2765,7 +2903,7 @@ std::vector<Visual> Battle::visuals() const {
         const Mind& mind = minds_[i];
         out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
                        // A boss that still waits is not there to be seen: a scene brings it in.
-                       !enemy.away && !(enemy.script == "ztitan" && enemy.waits) &&
+                       !enemy.away && !(enemy.script == "ztitan" && enemy.waits) && enemy.script != "zboss1" &&
                            (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
                        enemy.pitch, enemy.roll});
     }

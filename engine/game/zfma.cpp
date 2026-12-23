@@ -120,7 +120,9 @@ void ZFma::end() {
     const Director& director = directors_[static_cast<size_t>(running_)];
     time_ = director.play->length;
     for (const Part& actor : actors_) {
-        if (actor.scene != director.scene || !actor.stays || actor.target != kFmaPlayer) continue;
+        if (actor.scene != director.scene || !actor.stays) continue;
+        stayed_[actor.target] = world(actor);
+        if (actor.target != kFmaPlayer) continue;
         left_at_ = world(actor);
         left_ = true;
     }
