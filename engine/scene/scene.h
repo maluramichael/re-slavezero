@@ -52,9 +52,10 @@ struct Puff {
 class Scene {
 public:
     // `mission` without ".zip"; `region` without ".reg" draws only that one. What `moves` names is left out of the
-    // still picture and listed in moving(). Throws std::runtime_error.
+    // still picture and listed in moving(). With `plays` what has no script and whose animation moves it or changes
+    // its lamps becomes an actor of play(), and no wall. Throws std::runtime_error.
     Scene(const std::string& game, const std::string& mission, const std::string& region = "",
-          bool (*moves)(const Instance&) = nullptr);
+          bool (*moves)(const Instance&) = nullptr, bool plays = false);
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
     ~Scene();
@@ -101,6 +102,10 @@ public:
     void load(const Model& model);
     // What the next draw() shows besides the level and its actors, in place of the last ones.
     void puffs(const std::vector<Puff>& list);
+
+    // Those objects as their animations have them `seconds` after the level was built; they start over at their end,
+    // as the original plays them.
+    void play(double seconds);
 
     // The next draw() shows the flares of the lamps this camera sees; `clear` says whether no wall stands between two
     // points. Without a call there are none.
@@ -196,6 +201,11 @@ private:
     };
 
     std::vector<Instance> instances_, moving_;
+    struct Playing {
+        int actor;
+        Matrix place;  // of the object
+    };
+    std::vector<Playing> playing_;
     struct Moving {
         std::vector<Vec3> solid, ruin;
         int actor = -1, ruin_actor = -1;

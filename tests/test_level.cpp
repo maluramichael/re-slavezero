@@ -17,6 +17,7 @@
 #include "assets/zip.h"
 #include "audio/audio.h"
 #include "game/battle.h"
+#include "game/collision.h"
 #include "game/messages.h"
 #include "platform.h"
 #include "platform/window.h"
@@ -812,6 +813,25 @@ RE_TEST_CASE_(level_m01_a_like_original, true, SLAVEZERO_ORACLE) {
         std::printf("  m01_a %s: %.1f %% like the original, %.1f %% from 20 units aside\n", name, right, wrong);
         check(right >= 98.5 && right > wrong + 10, std::string(name) + ": " + std::to_string(right));
     }
+}
+
+// The cars of the main menu have no script and pass by their animations, their lamps flaring into the lens; the five
+// lamps of the antenna flare one after the other as their reach swells. Counted at pictures of the original: at frame
+// 210 only one lamp of the antenna, at 90 also a passing car, and the same again one loop of 27 s later.
+RE_TEST_DATA(level_menu_cars_pass_with_their_flares) {
+    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu", nullptr, true);
+    const sz::Instance* eye = scene.find("menu_start_1");
+    if (!eye) return check(false, "no camera for the menu");
+    const sz::Camera camera = sz::camera_from(eye->matrix);
+    const sz::World world(scene.solid());
+    const auto flaring = [&](int frame) {
+        scene.play((frame - 2) / 30.0);  // the original builds the level two of its frames in
+        scene.flares(camera, [&](const sz::Vec3& from, const sz::Vec3& lamp) { return world.ray(from, lamp) >= 1; });
+        return scene.flaring();
+    };
+    check(flaring(210) == 1, "antenna alone: " + std::to_string(scene.flaring()));
+    check(flaring(90) == 3, "with a car: " + std::to_string(scene.flaring()));
+    check(flaring(900) == 3, "a loop later: " + std::to_string(scene.flaring()));
 }
 
 // The tank behind the main menu: layers of water in front of a mech, seen through them as the original shows them.

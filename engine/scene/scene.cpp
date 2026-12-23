@@ -102,6 +102,7 @@ struct Scene::Loader {
     std::map<std::string, int> images;  // by texture name
     std::set<std::string> absent;
     bool (*moves)(const Instance&) = nullptr;
+    bool plays = false;  // see Scene()
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
@@ -336,6 +337,20 @@ struct Scene::Loader {
         scene.weather_.emplace(word(instance, 0), weather);
     }
 
+    // Whether this animation takes a part of the model anywhere or changes what a lamp of it sends out: the passing
+    // cars of the menu and the lamps of its antenna.
+    static bool changes(const Model& model, const std::string& animation) {
+        const auto found = model.tracks.find(animation);
+        if (found != model.tracks.end()) {
+            const Track& track = found->second;
+            if (!track.moves.empty() || !track.turns.empty() || !track.fars.empty() || !track.powers.empty() ||
+                !track.colours.empty())
+                return true;
+        }
+        return std::any_of(model.children.begin(), model.children.end(),
+                           [&](const Model& child) { return changes(child, animation); });
+    }
+
     void add(const Region& region, bool sky) {
         // What stands for a building is not placed by itself.
         std::map<const Instance*, Twins> buildings;
@@ -378,6 +393,15 @@ struct Scene::Loader {
                 continue;
             }
             const bool moving = moves_it && (!hidden || gate);
+            const Model* alone = plays && !hidden && instance.script.empty() && !(instance.flags & kInstanceDecoration)
+                                     ? animated_part(*model)
+                                     : nullptr;
+            if (alone && changes(*model, alone->first_animation)) {
+                flags = instance.flags;
+                scene.playing_.push_back({place(*model, instance, region, sky), instance.matrix});
+                flags = 0;
+                continue;
+            }
             Moving thing;
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
@@ -402,10 +426,10 @@ struct Scene::Loader {
 };
 
 Scene::Scene(const std::string& game, const std::string& mission, const std::string& region,
-             bool (*moves)(const Instance&)) {
+             bool (*moves)(const Instance&), bool plays) {
     Archive level(game + "/Missions/" + mission + ".zip");
     loader_.reset(new Loader{
-        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves});
+        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves, plays});
     Loader& loader = *loader_;
     std::vector<uint8_t> data;
     if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
@@ -428,6 +452,7 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
     for (const auto& region_read : regions) loader.add(region_read.first, region_read.second);
     if (regions.empty()) throw std::runtime_error("no region in " + mission + (region.empty() ? "" : ": " + region));
     if (raindrop_) load(*raindrop_);
+    play(0);
 }
 
 Scene::~Scene() = default;
@@ -447,6 +472,21 @@ int Scene::spawn(const std::string& name, bool stretches) {
     const int id = static_cast<int>(actors_.size()) - 1;
     hide(id);
     return id;
+}
+
+void Scene::play(double seconds) {
+    const auto ticks = static_cast<float>(seconds * 120 + 1);  // animations begin at tick 1 (slavezero.exe 0x4016e0)
+    for (const Playing& it : playing_) {
+        const Model& model = *actors_[static_cast<size_t>(it.actor)].model;
+        const std::string& animation = animated_part(model)->first_animation;
+        // The object's place stands for the template's own; the animation turns it there and moves it from it.
+        const PartPose own = part_pose(model, animation, ticks, true);
+        Matrix place = multiply(part_place(Model{}, {own.turn, {}}), it.place);
+        place.m[12] += own.offset.x;
+        place.m[13] += own.offset.y;
+        place.m[14] += own.offset.z;
+        pose(it.actor, place, animation, ticks, true);
+    }
 }
 
 void Scene::pose(int actor, const Matrix& place, const std::string& animation, float time, bool loop, const Fade& from,
@@ -496,6 +536,7 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 }
             }
             if (model.lamp.flags & (kLampGlow | kLampGhosts)) {
+                lamps_[lamp_at].lamp = sz::lamp_at(model, world, animation, time, loop);
                 lamps_[lamp_at].place = world;
                 lamps_[lamp_at++].hidden = flash;
             }
@@ -1019,7 +1060,8 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     for (const auto& entry : seen_through) paint(*entry.second);
 
     // The flares lie in the lens, over everything. Their places and sizes are shares of the 4:3 picture, so that they
-    // stay round in a wider one.
+    // stay round in a wider one. Their squares are as high as wide, hanging from the place a square of `size` of the
+    // picture's height would begin at: the original's blit stretches the height by 4/3 (d3d.dll hwAPI_BlitPoly).
     const float wide = focal * 2, high = static_cast<float>(height), edge = middle_x - focal;
     for (const Shining& it : shining_) {
         const Placed& lamp = lamps_[it.lamp];
@@ -1030,7 +1072,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         for (const Ghost& ghost : flare_ghosts(lamp.lamp, it.strength, x, y)) {
             const float left = edge + (ghost.x - ghost.size / 2) * wide + 0.5f,
                         top = (ghost.y - ghost.size / 2) * high + 0.5f;
-            const float right = left + ghost.size * wide, bottom = top + ghost.size * high;
+            const float right = left + ghost.size * wide, bottom = top + ghost.size * wide;
             const Vertex corners[] = {{left, top, 1, 0, 0, 0, 0},
                                       {right, top, 1, 1, 0, 0, 0},
                                       {right, bottom, 1, 1, 1, 0, 0},

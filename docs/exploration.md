@@ -151,14 +151,19 @@ Aus dem Programm gelesen (`0x4233c0`, `0x423370`, `0x423400`), umgesetzt in `eng
 
 - **Wann:** Eine Kugel vom Radius 5 um die Lampe liegt im Sichtfeld, keine Wand steht dazwischen, und sie ist näher als Reichweite mal Faktor. Ein Strahler (Flag `0x4`) muss außerdem innerhalb seines Öffnungswinkels stehen, gemessen zwischen seiner z-Achse und der Richtung Kamera zu Lampe.
 - **Stärke:** 1 - Entfernung / Reichweite.
-- **Flag `0x40`:** das Glühen am Ort der Lampe, 0,1 der Bildbreite breit und 0,1 der Bildhöhe hoch, in der Farbe der Lampe.
+- **Flag `0x40`:** das Glühen am Ort der Lampe, ein Quadrat mit 0,1 der Bildbreite als Seite, in der Farbe der Lampe.
+- **Form:** `hwAPI_BlitPoly` (`d3d.dll` `0x10001ca0`) streckt die Höhe eines Bilds um 4/3 (`0x1000b070`), die Flächen sind also quadratisch. Die Oberkante liegt, als wäre die Seite ein Anteil der Bildhöhe: y - Größe / 2 mal Höhe. Die Mitte sitzt damit um Größe mal Höhe / 6 unter der Lampe (beim Glühen 8 Zeilen von 480).
 - **Flag `0x80`:** neun Scheiben und Ringe auf der Geraden von der Lampe durch die Bildmitte, bei 1, 2, 3, 6, 7, 8, 9, 10 und 11 Vierteln des Wegs zur Mitte, mit eigener Größe, Deckkraft und Färbung (Tabelle `kGhosts`).
 
 In `m01_b` ergibt das die durchscheinende Blase um den Titan beim Auftritt und das gelbe Leuchten seiner Schultern nach der Landung (zwei Strahler am Rumpf, `a_titan_light_glow02` und `_03`), ebenso die sechs gelben Lichter über der Straße hinter dem Tor (`l_glarelight_m8in06`). Verglichen mit einer PC-Aufnahme: gleiche Stellen, gleiche Zeitpunkte, Farbe der Scheibe auf dunklem Grund an drei von vier Messstellen bis auf 4 von 255 Stufen gleich, an der vierten näher am Rand bis auf 7. Auch Geschosse (`w_shrieker_bullet`, `w_stonedog_bullet`, `w_plasma200_bullet` ...) tragen solche Lampen, nur mit Flag `0x80`.
 
 Einige platzierte Lampen tragen das Skript `zdestructible` (`l_generator_02_flash` in `m01_b`, `l_slopemed07` in `m01_a`). Sie haben keine Flächen und keine Kugeln, die Engine behandelt sie deshalb nicht als Ziel.
 
-Vereinfacht: Verdeckt wird nur durch Wände, nicht durch Figuren (welche Objekte der Strahl des Originals trifft, Flags `0x1103`, ist nicht untersucht; an der Aufnahme verdecken Titan und Manta die Lampen nicht). Der Reflex animierter Lampen (Sätze 109, 111, 114, 115) und solche an Teilen, deren Bewegung die Engine nicht zeigt (Alarmleuchten), stehen still. Im Hauptmenü zeichnet das Original die Reflexe auch (Antenne, vorbeifahrende Autos), die Engine noch nicht.
+Vereinfacht: Verdeckt wird nur durch Wände, nicht durch Figuren (welche Objekte der Strahl des Originals trifft, Flags `0x1103`, ist nicht untersucht; an der Aufnahme verdecken Titan und Manta die Lampen nicht). Animierte Werte einer Lampe (Sätze 109, 111, 114, 115) gelten für die Reflexe von allem, was die Engine bewegt; Lampen an stillstehenden Teilen (Alarmleuchten in den Levels) behalten ihre Grundwerte und stehen still.
+
+### Hauptmenü: Autos und Antenne
+
+Die vier Autos hinter dem Menü (`v_hovercar_a_live` bis `_live03`) und die Antenne haben kein Skript: sie spielen ab dem Laden die erste Animation ihres Modells in Schleife (`test` 3240 Takte, `testrun` 600, `light_pulse` 312). Die Drehung der Animation kommt auf die Lage des Objekts, ihre Verschiebung auf dessen Ort. An der Antenne schwillt die Reichweite ihrer fünf Lampen nacheinander von 0 auf 80 und zurück, dazu blendet je eine Fläche ein. Verglichen mit Bildern des Originals (Orakel, 40 Bilder über 40 s): mit zwei Bildern Versatz des Orakels liegen Autos, Reflexe und Blinken an derselben Stelle, das Glühen der Antenne in Mitte und Helligkeit innerhalb eines Prozents. Die Engine bewegt so nur im Menü (`Scene` mit `plays`); in den Levels stehen Objekte ohne Skript weiter still. Offen: die Düsenstrahlen der Autos sind im Original ein breiter weicher Strahl, in der Engine zwei schmale Streifen.
 
 ### Gewitter
 

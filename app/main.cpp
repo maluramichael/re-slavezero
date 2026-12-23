@@ -931,10 +931,17 @@ int run(const Options& options) {
     if (res_wide(options)) settings.widescreen = true;
     menu.set_settings(settings);
     // Behind the menu stands the start level, seen from the camera object the game puts there.
-    sz::Scene scene(game, "m00_startup", "r_startup_menu");
+    sz::Scene scene(game, "m00_startup", "r_startup_menu", nullptr, true);
+    const sz::World world(scene.solid());
     const sz::Instance* eye = scene.find("menu_start_1");
     if (!eye) throw std::runtime_error("m00_startup has no camera for the menu");
     const sz::Camera camera = sz::camera_from(eye->matrix);
+    // The cars pass and the lamps flare into the lens, `seconds` after the level behind the menu was built.
+    const auto animate = [&](double seconds) {
+        scene.play(seconds);
+        scene.flares(camera, [&](const sz::Vec3& from, const sz::Vec3& lamp) { return world.ray(from, lamp) >= 1; });
+    };
+    animate(0);
     sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
     const auto renderer = open_renderer(window, options, game);
     scene.upload(*renderer);
@@ -953,6 +960,7 @@ int run(const Options& options) {
     const auto find = [&](const std::string& name) { return scene.find(name); };
     auto behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
     behind->play_first();
+    uint32_t built = sz::ticks();
     while (!menu.quit() && window.pump()) {
         for (const sz::Input& input : window.take_input()) {
             steer(menu, input);
@@ -979,6 +987,7 @@ int run(const Options& options) {
                 behind = std::make_unique<sz::Soundscape>(audio, scene.placed(), find);
                 behind->play_first();
                 scene.upload(*renderer);
+                built = sz::ticks();  // the original builds the level behind the menu again
             }
             if (!menu.quit()) {
                 menu.title();
@@ -989,6 +998,7 @@ int run(const Options& options) {
         menu.step();
         sz::Image over;
         menu.render(over, true, menu.backdrop(), picture_width(window, *renderer));
+        animate(static_cast<double>(sz::ticks() - built) * 0.001);
         draw_frame(*renderer, &scene, camera, &over, nullptr);
         sz::sleep_ms(15);
     }
