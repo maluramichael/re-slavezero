@@ -419,21 +419,28 @@ Matrix part_place(const Model& part, const PartPose& pose, float tilt, float sid
     return out;
 }
 
-bool overlaid(const Model& part, const Overlay& over, bool above) {
-    return (above || (over.weight > 0 && part.name == over.from)) && part.name != over.except;
+Covered overlaid(const Model& part, const Overlay& over, Covered above) {
+    return {(above.gun || (over.weight > 0 && part.name == over.from)) && part.name != over.except,
+            above.swap || (over.swap_weight > 0 && part.name == over.swap_from)};
 }
 
 Matrix posed_place(const Model& part, const std::string& animation, float time, bool loop, const Fade& from,
-                   const Overlay& over, bool covered) {
+                   const Overlay& over, Covered covered) {
     PartPose pose = part_pose(part, animation, time, loop);
     if (from.weight < 1) pose = blend(part_pose(part, from.animation, from.time, from.loop), pose, from.weight);
-    if (covered && over.weight > 0) {
+    if (covered.gun && over.weight > 0) {
         // The original crossfades into a new animation over 20 ticks (it passes 20 to PlayAnim), here out of the aim
         // the recoil starts from: that damps the kick as on its pictures.
         const PartPose top =
             blend(part_pose(part, over.animation, 1, false), part_pose(part, over.animation, over.time, false),
                   std::min(over.time / 20.0f, 1.0f));
         pose = blend(pose, top, over.weight);
+    }
+    if (covered.swap && over.swap_weight > 0) {
+        PartPose top = part_pose(part, over.swap, over.swap_time, false);
+        const Fade& was = over.swap_fade;
+        if (was.weight < 1) top = blend(part_pose(part, was.animation, was.time, was.loop), top, was.weight);
+        pose = blend(pose, top, over.swap_weight);
     }
     if (part.name.empty()) return part_place(part, pose);
     if (part.name == over.chest) return part_place(part, pose, over.tilt, over.side);
@@ -443,20 +450,20 @@ Matrix posed_place(const Model& part, const std::string& animation, float time, 
 
 bool part_world(const Model& root, const Matrix& place, const std::string& name, const std::string& animation,
                 float time, bool loop, const Fade& from, const Overlay& over, Matrix& out) {
-    const std::function<bool(const Model&, const Matrix&, bool)> walk = [&](const Model& model, const Matrix& world,
-                                                                            bool above) {
+    const std::function<bool(const Model&, const Matrix&, Covered)> walk = [&](const Model& model, const Matrix& world,
+                                                                               Covered above) {
         if (model.name == name) {
             out = world;
             return true;
         }
         for (const Model& child : model.children) {
-            const bool covered = overlaid(child, over, above);
+            const Covered covered = overlaid(child, over, above);
             if (walk(child, multiply(posed_place(child, animation, time, loop, from, over, covered), world), covered))
                 return true;
         }
         return false;
     };
-    return walk(root, place, false);
+    return walk(root, place, {});
 }
 
 Matrix part_place(const Model& part, const std::string& animation, float time, bool loop) {

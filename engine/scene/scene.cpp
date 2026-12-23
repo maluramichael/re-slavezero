@@ -456,8 +456,8 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
         return std::find(self.hidden.begin(), self.hidden.end(), part.name) != self.hidden.end();
     };
     // The same order as Loader::add: the faces of a part, its lamps, then its children.
-    const std::function<void(const Model&, const Matrix&, bool, bool)> walk =
-        [&](const Model& model, const Matrix& world, bool flash, bool over_it) {
+    const std::function<void(const Model&, const Matrix&, bool, Covered)> walk =
+        [&](const Model& model, const Matrix& world, bool flash, Covered over_it) {
             const auto held = self.held.find(model.name);
             if (held != self.held.end())
                 pose(held->second.thing, world, held->second.animation, held->second.time, held->second.loop);
@@ -498,7 +498,7 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 lamps_[lamp_at++].hidden = flash;
             }
             for (const Model& child : model.children) {
-                const bool covered = overlaid(child, over, over_it);
+                const Covered covered = overlaid(child, over, over_it);
                 Matrix place = posed_place(child, animation, time, loop, from, over, covered);
                 bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
                                              child.name.find("muzzle") != std::string::npos);
@@ -517,7 +517,7 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 walk(child, multiply(place, world), flash || dark || unseen(child), covered);
             }
         };
-    walk(*self.model, place, unseen(*self.model), false);
+    walk(*self.model, place, unseen(*self.model), {});
 }
 
 void Scene::act(int actor, const FmaPose& played, const std::string& own, const Overlay& over) {
@@ -610,6 +610,10 @@ void Scene::hold(int actor, const std::string& part, int thing, const std::strin
     Actor& a = actors_.at(static_cast<size_t>(actor));
     const auto before = a.held.find(part);
     if (before != a.held.end() && before->second.thing != thing) hide(before->second.thing);
+    if (thing < 0) {
+        a.held.erase(part);
+        return;
+    }
     a.held[part] = {thing, animation, time, loop};
     actors_.at(static_cast<size_t>(thing)).carried = true;
 }

@@ -1548,12 +1548,24 @@ RE_TEST(battle_weapons_on_a_floor) {
 
     for (int i = 0; i < 30; ++i) step({});
     keys = {};
-    keys.switch_weapon = true;
+    keys.switch_weapon = keys.fire = keys.rockets = true;
+    const int rockets = battle.arms().ammo[sz::kMissile];
     step(keys);
+    // The gun goes to the back, the other one comes: 15 steps each, and nothing fires until then.
+    for (int i = 0; i < 14; ++i) step(keys);
+    check(!battle.arms().energy_in_hand, "the old gun is still on its way to the back");
+    step(keys);
+    check(battle.arms().energy_in_hand && battle.arms().stowed() == std::string("w_avenger_gun"),
+          "the guns trade places");
     keys = {};
+    for (int i = 0; i < 14; ++i) step(keys);
+    check(player.swapping(), "the new gun is on its way to the hand");
+    step(keys);
+    check(!player.swapping() && battle.arms().ammo[sz::kMissile] == rockets && battle.arms().ammo[sz::kSlug] == 100,
+          "nothing fired meanwhile");
     keys.fire = true;
     step(keys);
-    check(battle.arms().energy_in_hand && battle.arms().ammo[sz::kEnergy] == 20, "the arm has to come up first");
+    check(battle.arms().ammo[sz::kEnergy] == 20, "the arm has to come up first");
     // A click is enough: the shot follows once the arm is up, 10 steps after the pull.
     for (int i = 0; i < 9; ++i) step({});
     check(battle.arms().ammo[sz::kEnergy] == 20, "not before");
@@ -1565,6 +1577,51 @@ RE_TEST(battle_weapons_on_a_floor) {
     keys.rockets = true;
     step(keys);
     check(battle.arms().ammo[sz::kMissile] == 26 && !battle.shots().empty(), "a rocket");
+}
+
+// As the original does: with one gun alone the hand is empty until the next press, and a press in the middle of a
+// change starts it anew.
+RE_TEST_DATA(battle_changes_guns_over_the_shoulder) {
+    Mission mission(game_dir);
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    sz::Battle& battle = mission.battle;
+    check(!battle.fma().running(), "the opening scene is over");
+    const std::string sound = sz::battle_tables(game_dir)["zAvenger"]["ReadySound"];
+    const auto step = [&](const sz::Keys& keys) {
+        player.step(mission.world, keys);
+        battle.step(mission.world, player, keys);
+    };
+    int ready = 0;
+    const auto wait = [&](int steps, bool fire) {
+        sz::Keys keys;
+        keys.fire = fire;
+        for (int i = 0; i < steps; ++i) {
+            step(keys);
+            for (const sz::Noise& noise : battle.noises()) ready += noise.name == sound;
+        }
+    };
+    sz::Keys press;
+    press.switch_weapon = true;
+    const int slugs = battle.arms().ammo[sz::kSlug];
+    step(press);
+    wait(40, false);
+    check(battle.arms().empty_handed() && battle.arms().gun() == std::string() && ready == 0 &&
+              battle.arms().stowed() == std::string("w_avenger_gun"),
+          "the only gun is on the back");
+    wait(30, true);
+    check(battle.arms().ammo[sz::kSlug] == slugs && player.overlay().weight == 0, "an empty hand does not fire");
+    wait(1, false);
+    step(press);
+    wait(10, false);
+    step(press);
+    wait(10, false);
+    check(battle.arms().empty_handed(), "the second press starts over");
+    wait(6, false);
+    check(!battle.arms().empty_handed() && ready == 1, "the gun is back in the hand and says so");
+    wait(20, false);
+    wait(20, true);
+    check(battle.arms().ammo[sz::kSlug] < slugs, "and fires");
 }
 
 RE_TEST_DATA(battle_hud_shows_the_arms) {

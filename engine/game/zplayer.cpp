@@ -32,6 +32,8 @@ constexpr float kLean = 0.1f, kLeanMost = 5, kLeanLeft = (1.01f - Player::kTicks
 constexpr float kGlance = 0.5f, kGlanceMost = 45, kGlanceLeft = 0.8f;
 // How long the gun arm takes up and down, measured on the original's pictures.
 constexpr float kArmUp = 8, kArmDown = 20;
+// How long a change of guns blends in and out, as zPlayer.dll asks for.
+constexpr float kSwapIn = 25, kSwapOut = 20;
 
 }  // namespace
 
@@ -97,8 +99,48 @@ void Player::shoot(const char* animation) {
 }
 
 void Player::drop_gun() {
-    keep_up_ = overlay_.weight = 0;
+    keep_up_ = overlay_.weight = overlay_.swap_weight = 0;
     owes_ = false;
+    swap_ = Swap::None;
+}
+
+// As zPlayer.dll (0x100079c5, 0x1000218e, 0x100020fc). Its slave0_fireweap_stow02 and _unstow02 are for the Plasma 400
+// and the siege cannon, which no mission of the engine has yet.
+void Player::stow_gun() {
+    if (hoisting_ || (acting_ > 0 && animation_ == "slave0_stomp")) return;
+    overlay_.swap_fade = {};
+    if (overlay_.swap_weight > 0) overlay_.swap_fade = {overlay_.swap, overlay_.swap_time, false, 0};
+    overlay_.swap = "slave0_fireweap_stow01";
+    overlay_.swap_from = "a_slave0_live_body_mid";
+    overlay_.swap_time = 1;  // key 0 is the figure at rest
+    swap_ = Swap::Stow;
+}
+
+void Player::draw_gun(const char* pose, bool one_handed) {
+    overlay_.swap = "slave0_fireweap_unstow01";
+    overlay_.swap_time = 1;
+    overlay_.swap_fade = {};
+    swap_ = Swap::Draw;
+    if (!pose) {
+        keep_up_ = 0;
+        owes_ = false;
+    } else if (keep_up_ > 0) {
+        overlay_.animation = pose;
+        overlay_.time = 1;
+        overlay_.except = one_handed ? "a_slave0_live_arm_l_tendon" : "";
+    }
+}
+
+void Player::swap(float ticks) {
+    if (swapping()) overlay_.swap_time = std::min(overlay_.swap_time + ticks * kSwapSpeed, kSwap);
+    if (swap_ == Swap::Draw && overlay_.swap_time >= kSwap) {
+        swap_ = Swap::None;
+        if (raised_ < kRaise) raised_ = 0;  // the way up starts over with the new gun
+    }
+    // A stomp or a punch shows in place of it.
+    const bool shows = swapping() && acting_ <= 0;
+    overlay_.swap_weight = std::clamp(overlay_.swap_weight + (shows ? ticks / kSwapIn : -ticks / kSwapOut), 0.0f, 1.0f);
+    overlay_.swap_fade.weight = std::min(overlay_.swap_fade.weight + ticks / kSwapIn, 1.0f);
 }
 
 void Player::play(const char* animation, float speed, bool loops) {
@@ -190,8 +232,9 @@ void Player::move(const World& world, const Keys& keys) {
     view_held_ = keys.view;
     acting_ = std::max(acting_ - ticks, 0.0f);
     overlay_.time += ticks;
+    swap(ticks);
     if (keep_up_ > 0) {
-        raised_ += ticks;
+        if (!swapping()) raised_ += ticks;
         keep_up_ -= ticks;
     }
     // A punch or a stomp shows in place of the raised arm.

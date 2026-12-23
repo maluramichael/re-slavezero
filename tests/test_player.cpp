@@ -203,6 +203,46 @@ RE_TEST(player_gun_arm_comes_up_stays_up_and_goes_down) {
     check(player.overlay().weight == 0, "a stomp shows instead of the raised arm");
 }
 
+// The timing of zPlayer.dll: 117 ticks at twice the speed to the back, the same again for the other gun.
+RE_TEST(player_changes_guns_with_the_upper_body) {
+    const sz::World world(course());
+    sz::Player player({0, 0, 0}, 90);
+    sz::Keys forward;
+    forward.forward = true;
+    const auto wait = [&](int steps) {
+        for (int i = 0; i < steps; ++i) player.step(world, forward);
+    };
+    while (!player.hold_gun("slave0_fireweap_type1_idle", true)) player.step(world, forward);
+    player.stow_gun();
+    wait(7);
+    check(player.overlay().swap == "slave0_fireweap_stow01" && player.overlay().swap_weight == 1 &&
+              player.overlay().swap_from == "a_slave0_live_body_mid" && player.animation() == "slave0_run",
+          "blended in over 25 ticks, above legs that run on");
+    wait(7);
+    check(!player.stowed(), "not yet at the back");
+    wait(1);
+    check(player.stowed(), "at the back after 58 ticks");
+    player.draw_gun("slave0_fireweap_type2_idle", false);
+    wait(1);
+    check(player.overlay().swap == "slave0_fireweap_unstow01" && player.overlay().swap_weight == 1 && !player.stowed(),
+          "the other gun without a blend");
+    wait(14);
+    check(!player.swapping() && player.overlay().animation == "slave0_fireweap_type2_idle" &&
+              player.overlay().except.empty() && player.hold_gun("slave0_fireweap_type2_idle", false),
+          "an arm that was up aims the new gun at once");
+    wait(5);
+    check(player.overlay().swap_weight == 0, "blended out over 20 ticks");
+
+    player.stow_gun();
+    wait(15);
+    player.draw_gun(nullptr, false);
+    wait(25);
+    check(player.overlay().weight == 0 && !player.swapping(), "an empty hand does not aim");
+    player.act("slave0_stomp", 120);
+    player.stow_gun();
+    check(!player.swapping(), "not during a stomp");
+}
+
 RE_TEST(player_keys_from_the_options_file) {
     const sz::Controls plain("", false);
     check(plain.keys({'W', 'E'}).forward && plain.keys({'E'}).jump && !plain.keys({' '}).jump, "the original's keys");

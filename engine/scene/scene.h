@@ -72,8 +72,8 @@ public:
     // How many faces of the actor the next draw() looks at.
     size_t shown(int actor) const;
     // From the next pose() of the actor on, `thing` sits at the named part and takes the actor's light: the weapon
-    // in the hand, the jets on the back. What was held at that part before is hidden. It shows `time` ticks into its
-    // `animation`; the muzzle flashes of a weapon only in "fire".
+    // in the hand, the jets on the back. What was held at that part before is hidden, thing -1: nothing. It shows
+    // `time` ticks into its `animation`; the muzzle flashes of a weapon only in "fire".
     void hold(int actor, const std::string& part, int thing, const std::string& animation = "", float time = 0,
               bool loop = false);
     // Size of a template; empty box: no such template.

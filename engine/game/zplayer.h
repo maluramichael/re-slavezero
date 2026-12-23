@@ -47,11 +47,22 @@ public:
     bool owes_shot() const { return owes_ && keep_up_ > 0; }
     // A shot from the raised gun: its recoil plays on the arm.
     void shoot(const char* animation);
-    // The arm down again at once, after a camera scene.
+    // The arm down again at once, after a camera scene; a change of guns ends too.
     void drop_gun();
+    // Changing guns: the upper body puts the one in the hand on its back, over whatever the legs do; again in the
+    // middle of it, it starts over. Not while it stomps or pulls itself up.
+    void stow_gun();
+    // The gun is at the back: what was there goes into the hand now, with draw_gun().
+    bool stowed() const { return swap_ == Swap::Stow && overlay_.swap_time >= kSwap; }
+    // `pose`: the aim of the new gun, for an arm that was up before; nullptr: the hand stays empty.
+    void draw_gun(const char* pose, bool one_handed);
+    // From stow_gun() until the other gun is ready: nothing fires.
+    bool swapping() const { return swap_ != Swap::None; }
 
     // In ticks, as zPlayer.dll has them: from the pull to the first shot, and how long the arm stays up after.
     static constexpr float kRaise = 40, kKeepUp = 500;
+    // The length of the animations of a change of guns; they play at twice the speed.
+    static constexpr float kSwap = 117, kSwapSpeed = 2;
 
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_; }
@@ -97,6 +108,7 @@ private:
     void burn(const std::string& animation);
     void play(const char* animation, float speed, bool loops);
     void change(const char* animation);
+    void swap(float ticks);
 
     Vec3 position_, start_;
     float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
@@ -122,6 +134,8 @@ private:
     Overlay overlay_;
     float keep_up_ = 0, raised_ = 0;  // ticks left with the arm up, ticks since it started up
     bool owes_ = false;
+    enum class Swap { None, Stow, Draw };
+    Swap swap_ = Swap::None;
     float fade_ticks_ = 0;  // how long the change takes
 };
 

@@ -348,7 +348,9 @@ struct Stage {
 
     // Puts everything where the battle has it; the mech `share` of the way through a step.
     void pose(const sz::Player& mech, const sz::Vec3& at, float share) {
-        scene.hold(player, "a_slave0_live_point_weap_master", guns.at(battle.arms().gun()),
+        const auto gun = [&](const std::string& model) { return model.empty() ? -1 : guns.at(model); };
+        scene.hold(player, "a_slave0_live_point_back_dock", gun(battle.arms().stowed()));
+        scene.hold(player, "a_slave0_live_point_weap_master", gun(battle.arms().gun()),
                    battle.muzzle() < 0 ? "" : "fire", std::max(battle.muzzle(), 0.0f));
         if (battle.arms().shoulder) scene.hold(player, "a_slave0_live_point_rocket", guns.at(battle.arms().launcher()));
         scene.hold(player, "a_slave0_live_point_jets_master", jets, mech.jets(), mech.jets_time(), mech.jets_loop());

@@ -774,10 +774,14 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     rocket_wait_ = std::max(rocket_wait_ - 1, 0);
     stomp_wait_ = std::max(stomp_wait_ - 1, 0);
     punched_ = std::max(punched_ - 1, 0);
-    if (keys.switch_weapon && !switch_held_ && arms_.plasma) {
+    // As in the original also with a single gun: then the hand is empty until the next time.
+    if (keys.switch_weapon && !switch_held_) player.stow_gun();
+    if (player.stowed()) {
         arms_.energy_in_hand = !arms_.energy_in_hand;
-        noise(named(in_hand(), "ReadySound"), player.position(), true);
+        if (!arms_.empty_handed()) noise(named(in_hand(), "ReadySound"), player.position(), true);
+        player.draw_gun(arms_.empty_handed() ? nullptr : gun_pose(), !two_handed());
     }
+    const bool ready = !player.swapping();
     switch_held_ = keys.switch_weapon;
 
     const float radians = player.yaw() * kRadians;
@@ -794,7 +798,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
                 std::fabs(enemies_[i].position.z - feet.z) < kEnemyStepUp)
                 damage(i, stomp_damage_, player);
     }
-    if (keys.fire && hand_wait_ == 0) {
+    if (keys.fire && hand_wait_ == 0 && ready) {
         // Something right in front: the fist, without ammunition.
         for (size_t i = 0; i < enemies_.size(); ++i) {
             const Enemy& enemy = enemies_[i];
@@ -816,15 +820,17 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     }
     // The trigger first brings the arm up, the shot waits for it.
     const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
-    const bool trigger = (keys.fire || player.owes_shot()) && punched_ == 0 && arms_.ammo[kind] > 0;
+    const bool trigger =
+        (keys.fire || player.owes_shot()) && punched_ == 0 && ready && !arms_.empty_handed() && arms_.ammo[kind] > 0;
     const bool up = trigger && raise(player);
     hum(up, feet);
-    if (keys.fire && !fire_held_ && punched_ == 0 && arms_.ammo[arms_.energy_in_hand ? kEnergy : kSlug] == 0)
+    if (keys.fire && !fire_held_ && punched_ == 0 && ready && !arms_.empty_handed() && arms_.ammo[kind] == 0)
         noise(named(in_hand(), "DrySound"), feet, true);
-    if (keys.rockets && !rocket_held_ && arms_.ammo[kMissile] == 0) noise(named("zShrieker", "DrySound"), feet, true);
+    if (keys.rockets && !rocket_held_ && ready && arms_.ammo[kMissile] == 0)
+        noise(named("zShrieker", "DrySound"), feet, true);
     fire_held_ = keys.fire;
     rocket_held_ = keys.rockets;
-    const bool fire = up && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0;
+    const bool fire = up && hand_wait_ == 0, rocket = keys.rockets && rocket_wait_ == 0 && ready;
     if (!fire && !rocket) return;
     const Aim target = aim(world, player);
     // Ahead of a moving enemy, by the time the shot takes.
@@ -850,8 +856,11 @@ const char* Battle::in_hand() const {
 }
 
 bool Battle::raise(Player& player) {
-    const bool two_handed = arms_.iron_roar && !arms_.energy_in_hand;
-    return player.hold_gun(two_handed ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle", !two_handed);
+    return player.hold_gun(gun_pose(), !two_handed());
+}
+
+const char* Battle::gun_pose() const {
+    return two_handed() ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle";
 }
 
 // The slug guns sound as long as they fire, the others once a shot.
@@ -893,6 +902,7 @@ Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
     Overlay out = player.overlay();
     out.tilt = 0;
     out.head.clear();  // it neither tips nor glances aside
+    out.swap_weight = 0;
     if (!body.aims) return out;
     const Matrix& at = body.place;
     const Vec3 to = minus(body.aim, {at.m[12], at.m[13], at.m[14] + kPlayedEyes});

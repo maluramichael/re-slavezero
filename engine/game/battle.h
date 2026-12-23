@@ -47,15 +47,16 @@ struct Arms {
     float health = 100;
     int ammo[kAmmoKinds] = {100, 20, 20};
     int ammo_max[kAmmoKinds] = {};
-    bool iron_roar = false;  // in place of the Avenger
-    bool stone_dog = false;  // its missiles in place of the Shrieker's
-    bool plasma = false;     // the Plasma 200 is picked up
-    bool energy_in_hand = false;
-    bool shoulder = true;  // carries a rocket launcher; in the intro it was not given one
-    // The model of the weapon in the hand.
-    const char* gun() const {
-        return energy_in_hand ? "w_plasma200_gun" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun";
-    }
+    bool iron_roar = false;       // in place of the Avenger
+    bool stone_dog = false;       // its missiles in place of the Shrieker's
+    bool plasma = false;          // the Plasma 200 is picked up
+    bool energy_in_hand = false;  // without the Plasma 200: the hand is empty, the other gun on the back
+    bool shoulder = true;         // carries a rocket launcher; in the intro it was not given one
+    bool empty_handed() const { return energy_in_hand && !plasma; }
+    const char* ballistic() const { return iron_roar ? "w_ironroar_gun" : "w_avenger_gun"; }
+    // The model of the weapon in the hand and of the one on the back; empty: none.
+    const char* gun() const { return !energy_in_hand ? ballistic() : plasma ? "w_plasma200_gun" : ""; }
+    const char* stowed() const { return energy_in_hand ? ballistic() : plasma ? "w_plasma200_gun" : ""; }
     // The model of the rocket launcher on the left shoulder.
     const char* launcher() const { return stone_dog ? "w_stonedog_gun" : "w_shrieker_gun"; }
 };
@@ -311,6 +312,8 @@ private:
     Vec3 barrel(const World& world, const FmaPose& body, const Overlay& over, bool rocket) const;
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
+    bool two_handed() const { return arms_.iron_roar && !arms_.energy_in_hand; }
+    const char* gun_pose() const;
     void hum(bool firing, const Vec3& at);
     void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
     void fire_rocket(const Vec3& shoulder, const Vec3& to);

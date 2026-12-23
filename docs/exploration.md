@@ -783,6 +783,14 @@ Am Original verglichen (belegt):
   - Die Animationen laufen auf dem Kanal `a_slave0_live_body_torso`, die Beine laufen weiter. Bei Art 1 nimmt das Original `a_slave0_live_arm_l_tendon` aus: der linke Arm bewegt sich wie vorher.
   - Schlüssel 0 dieser Animationen ist die Ruhehaltung, die Zielhaltung beginnt bei Takt 1. Die Raketen (rechte Maustaste) heben den Arm nicht.
   - Vermutet: Art 1 sind Avenger und Plasma 200, Art 2 der Iron Roar (`_s` für Slug, `_p` für Plasma), und die 500 Takte gelten für alle Waffen (im Code nur für Arten unter 3 gesehen). Der Zufall zwischen `fire1` und `fire2` ist in der Engine ein Wechsel. Ob Faust und Stampfen den gehobenen Arm ersetzen, ist angenommen.
+- Waffenwechsel (`zPlayer.dll`, `0x100079c5`, `0x10002080`, `0x1000c320`; Stand 23.12.2026), an [V1] ab 12:24 Bild für Bild gegengeprüft (dort rund 34 Bilder zu 1/30 s mit Überblendung):
+  - Die Taste startet `slave0_fireweap_stow01` auf `a_slave0_live_body_mid` und allem darüber, die Beine laufen weiter. 117 Takte in doppeltem Tempo, 25 Takte Überblendung.
+  - An deren Ende tauschen die Waffen die Plätze: die eine hängt ab dann an `a_slave0_live_point_back_dock`, die andere an der Hand. Erst jetzt kommt `ReadySound`. Danach `slave0_fireweap_unstow01`, gleich lang und ohne Überblendung, dann über 20 Takte zurück.
+  - Bis dahin feuert nichts, auch keine Rakete und keine Faust. War der Arm vorher oben, zielt er danach sofort weiter, sonst kommt er neu hoch (40 Takte).
+  - Nochmal gedrückt beginnt der Wechsel von vorn. Beim Stampfen und Hochziehen geht er nicht los.
+  - Mit nur einer Waffe geht er auch: dann ist die Hand leer bis zum nächsten Druck.
+  - `stow02` und `unstow02` mit `a_slave0_live_point_bk_dock2` gehören zu Plasma 400 und Siege Cannon, beide noch nicht in der Engine.
+  - Vermutet: Stampfen mitten im Wechsel verdeckt ihn nur.
 - Anzeige (`wHud.dll`): Alle drei Munitionszeilen stehen von Anfang an da, auch die der Energiewaffe ohne Waffe. Rechts vom Symbol bei (36, 5) der Vorrat (`%3d`), bei (75, 10) das Maximum (`/%d`) aus `[zPlayer] Max * Ammo`, beides in halber Schriftgröße. Das Leben steht bei (36, 0) in voller Größe. Grün `0x00FF00` oder rot, zu drei Vierteln deckend.
 
 Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):

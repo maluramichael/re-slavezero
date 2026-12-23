@@ -244,7 +244,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     const bool energy = arms.plasma && arms.ammo[kEnergy] > 0;
-    if (arms.plasma && arms.energy_in_hand != (energy && arms.ammo[kSlug] == 0) && steps_ % 2) pad.held.insert('C');
+    if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && arms.ammo[kSlug] == 0) && steps_ % 2)
+        pad.held.insert('C');
 
     // The nearest enemy it can hit from here.
     int target = -1;

@@ -178,14 +178,24 @@ struct Overlay {
     std::string chest, head;  // head empty: it stays as it is
     float side = 0;           // and the chest turns by this to the left: at what a camera scene has it aim at
     float glance = 0;         // the head by this: where the mouse is heading
+    // Over all that, from `swap_from` down: one gun goes to the back and the other comes into the hand. `swap_fade`:
+    // the pose this one comes from when the change starts anew in the middle of one.
+    std::string swap;
+    float swap_time = 0, swap_weight = 0;
+    std::string swap_from;
+    Fade swap_fade;
+};
+// What of an overlay reaches a part.
+struct Covered {
+    bool gun = false, swap = false;
 };
 PartPose blend(const PartPose& from, const PartPose& to, float weight);
-// Whether the overlay reaches `part`, `above` for its parent.
-bool overlaid(const Model& part, const Overlay& over, bool above);
+// What of the overlay reaches `part`, `above` for its parent.
+Covered overlaid(const Model& part, const Overlay& over, Covered above);
 // The place of `part` in its parent with the animation, the fade it comes from, the overlay (where it `covered` the
 // part) and the tilt.
 Matrix posed_place(const Model& part, const std::string& animation, float time, bool loop, const Fade& from,
-                   const Overlay& over, bool covered);
+                   const Overlay& over, Covered covered);
 // Where the part named `name` below `root` stands when the model is posed like that at `place`; false: no such part.
 bool part_world(const Model& root, const Matrix& place, const std::string& name, const std::string& animation,
                 float time, bool loop, const Fade& from, const Overlay& over, Matrix& out);
