@@ -82,7 +82,7 @@ ui::Theme theme() {
     ui::Theme t = colours();
     ui::decode_png(slavezero_title, slavezero_title_size, &t.title);
     ui::decode_png(slavezero_icon, slavezero_icon_size, &t.icon);
-    t.title_focus_x = 0.57f;  // the head, on the screen of the game and on our picture
+    t.title_focus_x = 0.57f;  // the head on the screen of the game, the robot on our screenshot
     t.name = "Slave Zero";
     t.folder_hint = "Choose the folder with Data and Missions.";
     return t;
@@ -318,7 +318,7 @@ Picture Launcher::title_picture() {
         }
         return picture;
     } catch (const std::exception&) {
-        return {};  // no game there, or another release without this screen: our own picture
+        return {};  // no game there, or another release without this screen: the screenshot
     }
 }
 

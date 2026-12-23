@@ -10,7 +10,7 @@
 namespace sz::launcher {
 
 re::launcher::Info info();
-// Colours, icon and our own picture; with a game folder the box shows the game's title screen instead.
+// Colours, icon and a screenshot; with a game folder the box shows the game's title screen instead.
 re::launcher::ui::Theme theme();
 
 // The box, storing keys under the names of szOptions.ini.

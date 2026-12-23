@@ -200,7 +200,7 @@ RE_TEST(launcher_command_line) {
 
 RE_TEST_DATA(launcher_shows_the_start_screen_of_the_game) {
     Rig rig;
-    check(rig.launcher.title_picture().empty(), "our own picture without the game's");
+    check(rig.launcher.title_picture().empty(), "the built-in screenshot without the game's");
     rig.launcher.set("game_dir", game_dir);
     check(rig.launcher.folder_state().ok, "the game folder of the tests: " + rig.launcher.folder_state().text);
     const Picture picture = rig.launcher.title_picture();
