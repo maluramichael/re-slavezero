@@ -15,6 +15,7 @@ constexpr float kTurn = 1.0f;       // degrees, turning and looking with keys
 constexpr float kPitchLimit = 70;
 // The body: two balls above each other, the upper one ending below what the game counts as height.
 constexpr float kRadius = 16, kHeight = 70;
+constexpr float kNiche = 60;  // lower than this over a floor, and a jump into it ends for good
 const std::vector<float> kBalls = {16.19f, 44.45f};
 constexpr float kStepUp = 25;  // highest step the mech walks up
 // What is higher it pulls itself onto, walking into it: this high at most, this fast per tick, this far ahead.
@@ -350,7 +351,7 @@ void Player::move(const World& world, const Keys& keys) {
         // never gets out of again (M04_A).
         float under = 0, over = 0;
         if (state_ == State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) &&
-            under > position_.z && world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kHeight > over)
+            under > position_.z && world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kNiche > over)
             to = position_;
         position_.x = to.x;
         position_.y = to.y;

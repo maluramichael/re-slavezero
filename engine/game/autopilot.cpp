@@ -279,9 +279,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     can_break(world, feet, prop, battle) && leads_on(world, at))
                     found = at;
             for (const ZTrigger& trigger : battle.triggers())
-                if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet) &&
-                    leads_on(world, at))
-                    found = at;
+                if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
             // Onto the trigger that opens a shut door: it may be one that fires every time.
             for (const ZTrigger& trigger : battle.triggers())
                 for (const Door& door : battle.doors())

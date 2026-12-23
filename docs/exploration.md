@@ -658,7 +658,7 @@ Belegt aus den Skript-DLLs, wenn nichts anderes dabeisteht.
 
 **Raketen im Vorspann (`zRocket`).** Ein Objekt ohne Werte steht still und gehört der Kameraszene: die Ereignisse seines Darstellers `smoke_begin` und `smoke_end` schalten Rauch und Fluggeräusch, `collision` setzt `e_explosion_core` mit `[zRocket] ExplosionSound`, ohne Schaden.
 
-**Wand im Sprung.** Die Figur landet nicht auf einem Boden ohne Kopffreiheit: In `m04_a` gibt es eine 56 hohe Nische (Figur 70), in die ein Sprung sonst führt und aus der nichts mehr herausführt. Wie das Original dort prüft, ist offen.
+**Wand im Sprung.** Die Figur landet nicht auf einem Boden ohne Kopffreiheit: In `m04_a` gibt es eine 56 hohe Nische (Figur 70), in die ein Sprung sonst führt und aus der nichts mehr herausführt: die Engine lässt die Figur nicht im Sprung auf einen Boden mit weniger als 60 Kopffreiheit (bei 70 bliebe `m03_b` stecken). Wie das Original dort prüft, ist offen.
 
 ## Einsturz und Explosionen
 
