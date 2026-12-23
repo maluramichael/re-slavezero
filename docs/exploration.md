@@ -288,18 +288,18 @@ Töne der Spielskripte:
 | `zPlayer` Boden (`0x10005b90`) | `LandSound` bei jeder Bodenberührung |
 | `zPlayer` Strafe (`0x1000e770`, `0x10002080`) | `StrafeIntroSound`, nach der Animation `StrafeLoopSound` bis zum Ende; derselbe Auftakt beim Hochziehen (`0x10006f90`) |
 | `zPlayer` Faust (`0x10008810`, `0x10008a70`, `0x10008e70`) | Luftton `Punch 1` bis `4 Whiff` je nach Schlag, mit Träger `Girder Whiff`; Treffer `Punch n Hit` oder `Girder Hit`; Rate −3000 bis +1000 Hz |
-| `zPlayer` Stampfen (`0x10009170`) | einer der Treffertöne der Faust, dazu das Landegeräusch |
+| `zPlayer` Stampfen (`0x10009170`) | beim Ereignis `stomp` einer der Treffertöne der Faust, ohne versetzte Rate; die Stelle des Landegeräuschs wird gesetzt, gespielt wird es nicht |
 | `zPlayer` Treffer und Tod (`0x1000caa0`, `0x1000cfc0`) | einer von vier `Ouch Sound` mit gleicher Wahrscheinlichkeit und zufälliger Rate; `DeathSound` |
 | `wHud` (`0x10003fb0`, `0x100043a0`, `0x10002d90`) | alles ohne Ort: `i_hud_reticule_track` einmal je neuem Ziel, `i_hud_reticule_lock` in Schleife, sobald die Marke nach 60 Ticks sitzt; `i_hud_display` je Meldung; `i_hud_health_warn` immer wieder, solange die Panzerung bei höchstens 20 liegt. In Kameraszenen still |
 | `zPlayer` Visier (`0x10009b00`) | `ReticuleChangeSound`, wenn sich die Art des Ziels ändert |
 | `zTraffic` (`0x10002100`) | Hupe: eine von zweien, beim Laden je zur Hälfte gelost; hupt im Fahren, wenn ein Objekt näher als 60 Einheiten ist oder die Figur nah vor ihm steht, und nur, wo die Kamera hinsieht |
 | `zHover` (`0x10001b70`) | `v_hovercar_A_doppler` einmal, wenn die Figur auf 500 Einheiten heran ist, folgt dem Wagen |
 | `zPickup` (`0x100013b0`, `0x10001730`) | Heilkugeln: `p_health_idle_loop` dauernd; beim Aufnehmen `PickupHealthSound` oder `PickupSound` |
-| `zDestructible` (`0x10001640`, `0x10001d20`) | ab Byte 48 ein Dauerton ab Levelstart (so brummen die Generatoren); beim Ereignis `play_death_audio` der Todeston, nur für `e_explosion_generator` |
+| `zDestructible` (`0x10001640`, `0x10001d20`) | ab Byte 16 ein Dauerton ab Levelstart (so brummen die Generatoren); den Ton ab Byte 48 gibt es an seine Explosionen weiter und spielt ihn beim Ereignis `play_death_audio` selbst, nur wenn er `e_explosion_generator` heißt |
 | `zAnimPlayer` (`0x100019d0`, `0x10001670`) | ab Byte 48 Schleife während der Animation, ab Byte 80 Ton am Ende oder bei `anim_halt` |
 | `zBuilding` (`0x10001820`), `zConvoy`, `zZeppelin` | ab Byte 12 der Einsturz; ab Byte 56 und 32 der Motor in Schleife |
-| `zExplosion` (`0x100014c0`) | Flag 0x2 einmal, mit −3000 bis +2000 Hz; Flag 0x40 in Schleife. Mehrere Explosionen je Ereignis klingen mehrfach |
-| `zBullet` | einer von drei Querschlägern, Rate −4000 bis +2000 Hz; im Wasser stattdessen der Ton der Wasserwirkung |
+| `zExplosion` (`0x100012b0`, `0x100014c0`) | Flag 0x2 einmal, mit −3000 bis +2000 Hz; Flag 0x40 in Schleife. Explosionen, die eine Explosion nachzieht (Ereignisse `explosion_<Vorlage>`), erben den Ton und klingen jede selbst |
+| `zBullet` (`0x100022d0`, `0x10001450`) | ohne eigenen Treffer-Ton der Waffe einer von drei Querschlägern, Rate −4000 bis +2000 Hz, und nur bei jedem fünften Einschlag (ein Zähler für alle Geschosse, auch Treffer auf Gegner). Im Wasser derselbe Ton mit `_w`, mit eigenem Zähler. Mit eigenem Treffer-Ton bei jedem Einschlag, −100 bis +100 Hz |
 | `zPed`, `zDriver` | Schrei, einer von zehn, beim Laden gelost: wenn die Figur näher als 80 Einheiten und zu sehen ist; ein Platschen beim Zertreten |
 | `zTrain` (`0x10001c30`) | Motor in Schleife vom Anfang bis zum Ende des Wegs |
 | `zDarkTarget` | nennt ab Byte 4 einen Ton, liest ihn aber nach dem Laden nicht mehr |
@@ -341,16 +341,39 @@ Lautstärke und Ort (`wDSound.dll`):
 
 **Hall und Verdeckung** (belegt, `wDSound.dll` `0x10002ce0`): Beide gibt es nur mit 3D-Hardware, also Hardware-Stimmen mit den Eigenschaftssätzen von EAX 2.0 oder I3DL2, oder über A3D. Auf einer gewöhnlichen DirectSound-Karte und ab Windows Vista ohne Zusatzprogramm spielt das Original weder das eine noch das andere. Die CD bringt `Use EAX=1`, `Use Hardware=1` und `Use Occlusion=0` mit. Hall: `zReverb` schaltet auf sein Signal die Vorgabe seines Namens aus `reverb.dat`. Verdeckung (`0x10005a60`): frei, Sicht verdeckt (−2800 mB) oder außerhalb des sichtbaren Bereichs (−6400 mB, Werte in `audio.dat`). Die Engine baut beides nicht.
 
-Noch nicht umgesetzt: eine Schleife statt eines Tons je Schuss beim Kettengewehr, Verkehr (Hupen, Vorbeifahrt), Wasserschritte, Töne des Visiers, die zufälligen Abspielraten, die Dauertöne der Objekte. Zuordnungen nach Gefühl: Faustschlag und Landegeräusch beim Stampfen stimmen; die Türen nehmen im Original je nach Wort 4 zwei verschiedene Sätze.
+Fahrzeuge (belegt, `GetRandomExplosionName`): `Explosion Type` (bei `zFireFly` `Explosion Sound Type`) im Abschnitt von `SlaveZero.dat` wählt den Topf, 0 `e_explosion_small_01` bis `05`, 1 `e_explosion_glass_01` bis `03`, 2 `e_explosion_big_01` bis `05`; das Original lost je Objekt beim Laden. Das gilt für Autos, Läufer, `zAPC`, `zHyena`, `zFireFly`; `zPiranha` und `zTank` nennen keinen Typ. `v_car_crash` nennt kein Programm und kein Level.
+
+In der Engine (belegt, Tests `battle_noises`, `battle_steps_sound_and_splash`, `battle_punch_and_stomp_sound_where_they_land`, `battle_visor_sounds_on_an_enemy`, `battle_doors_orbs_and_machines_sound`, `battle_a_car_hoots_at_who_is_in_its_way`, `battle_a_shot_car_blows_up_and_falls_over`, `battle_fallen_building_throws_out_its_girder`, `audio_intros_channels_and_placed_loops`): alle Zeilen der Tabellen oben für Figur, Visier, Tore, Verkehr, Heilkugeln, Zerstörbares, Gebäude, Explosionen und die gebauten Waffen. Abweichungen:
+
+- Der Faustschlag macht seinen Schaden beim Ausholen, nicht beim Ereignis `punch`: Ton und Funken kommen beim Ereignis. Den Schaden zu verschieben, ändert jeden Kampf (der Autopilot gewinnt dann `m01_b` nicht mehr).
+- Hupe: "gesehen" ist freie Sicht vom Kopf der Figur zum Wagen, das Original fragt die sichtbare Menge der Kamera. Der Fahrer, der danach aussteigt, fehlt.
+- Ohne die Animationen (Tests auf gemachten Daten) treffen Faust und Stampfen sofort.
+- Beim Waffenwechsel kommen Wegstecken und Ziehen zugleich (vermutet: nacheinander).
+- Gegner: Die Werte `Fire Pitch Min` und `Max` und `Hit Pitch Min` und `Max` versetzen die Rate (vermutet; `zPiranha.dll` und `zSentinel1.dll` nennen die Schlüssel). `zPiranha` spielt je Schuss den Abschluss statt Schleife und Abschluss.
+- Das Ziel des Visiers ist der Gegner unter dem Fadenkreuz, Autos und Läufer zählen nicht (vermutet).
+- Die Ton-Auswahl hat eigene Zufallszahlen und ändert den Kampf nicht.
+
+Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL, Tabelle oder welches Level den Namen nennt; "ungenutzt" ist vermutet, weil ein Name auch zusammengesetzt werden kann):
+
+| Gruppe | Grund |
+|---|---|
+| `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
+| `b_boss1_*` bis `b_boss5_*`, `a_arbiter_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_wolf_*`, `a_ghost_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
+| `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmaburst_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
+| `a_ped_*`, `v_hovercar_A_doppler`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*`, `e_lift_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zHover`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`, `zAnimPlayer`). In `m01_a` fehlen damit die vier `zHover` |
+| `e_swr_door_jaw_open_stuck`, `a_ped_squish`, `a_sentinel_land_heavy`, `w_shrieker_clip_load`, `w_stonedog_*` | Lücken an Gebautem: klemmendes Tor (`door_halt`), zertretene Kommandos, Aufsetzen des Titans (`zTitan` `0x10005ed0`, die Engine hat keinen eigenen Fall), Ziehen der Raketenwerfer, eigene Töne des StoneDog. Die Bomben der `zHyena` platzen ohne ihren `Bomb Explosion Sound` |
+| `v_car_a_loop`, `v_car_b_loop`, `a_slave0_strafe_outro`, `w_avenger_gun_fire_loop`, `_outro` | in einer Tabelle oder nur im Archiv, kein Programm liest sie |
+| `v_car_crash`, `v_car_crushed`, `e_building_*_death_*`, `e_crate_death_*`, `claxon`, `e_claxon_loop`, `e_fire_*`, `e_flavor_glass_shatter`, `m_m1_comm_signal_*`, `m_m1_comm_thrum`, `a_slave0_hit_slug`, `a_slave0_land_water`, `a_enemy_*`, `i_hud_pickup_*`, `i_splashscreen_intro`, `e_explosion_*_w`, `w_firestreak_bullet_hit*`, `w_ironroar_shell_land`, `w_avenger_gun_reload` und die übrigen `_reload`, `_stow`, `_ready` ohne Tabelleneintrag | im Original vermutlich ungenutzt |
+
+Alles Übrige mit `e_`, `m_` und `vo_` hängt an Objekten der Level (Umgebung, `z3DAudio`, Explosionen) und spielt, sobald das Level gebaut ist.
 
 Offen: was die Worte 0 bis 3 von `zReverb` und Wort 10 von `zJukeBox` bedeuten sollten, ob der Warnton bei wenig Panzerung noch an einer zweiten Bedingung hängt (vermutet: die Figur lebt) und was die 3D-Hardware aus den Entfernungen macht.
 
-Erster Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von `m01_a`, belegt; noch nicht behoben):
+Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von `m01_a`, belegt):
 
-- Lautstärke: Musik (Einsatz im selben Bild, auf 1 Millibel), Funksprüche, Schritte, Landung, Schrei und die eigenen Schüsse stimmen.
-- Nur im Original: `p_health_idle_loop` an den Heilkugeln, `m_m1_generator3_hum`, Wasserschritte (mit wechselnder Abspielrate), Hupen der Autos, `e_explosion_small_01`. Explosionen kommen dort mehrfach je Ereignis.
-- Das Kettengewehr startet im Original je Schuss einen Ton, die Engine spielt eine Schleife.
-- Schritte haben im Original eine zufällige Abspielrate (rund 18 bis 25 kHz), die Engine spielt 22050 Hz.
+- Gleich: Kettengewehr (28 von 28 Schüssen), Schritte samt 5 und 5 Wasserschritten in der Eröffnungsszene, Landung, Schrei, Funksprüche, Raketenwerfer, Generatorbrummen.
+- Nur im Original: 36 mal `e_explosion_small_01`. Dort stehen am Anfang Autos ineinander und gehen hoch, weil das Orakel den Zufall durch einen Zähler ersetzt; die Engine kennt keine Zusammenstöße.
+- Nur in der Engine oder anders oft: `v_car_a_honk` (dort hupen wegen des Zählers alle mit `v_car_b_honk`), andere `Ouch Sound` und Querschläger (Auslosung), häufigere Treffer an der Figur (Verhalten der Gegner).
 
 ## Original-Programm
 
