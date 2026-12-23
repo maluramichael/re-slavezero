@@ -317,9 +317,9 @@ private:
     int pitched(const char* section, const std::string& low, const std::string& high);
     void punch_lands(const Player& player);
     void stomp_lands(const Player& player);
-    void step_noises(const Player& player, const std::string& animation, float time, bool loops);
+    void step_noises(const Player& player, const Vec3& feet, const std::string& animation, float time, bool loops);
     void door_noises(Door& door, size_t index);
-    void honk(Mover& mover, const Player& player);
+    void honk(const World& world, Mover& mover, const Player& player);
     void visor(const World& world, const Player& player);
     void lasting_noises();
     void move_noises(const Player& player);
@@ -402,8 +402,8 @@ private:
     int punched_ = 0, ouch_wait_ = 0;
     int punching_ = -1;  // the enemy the fist was thrown at, until the animation says it is there
     bool stomping_ = false;
-    int aimed_ = -1, aimed_for_ = 0;  // the enemy in the reticule, for how many steps
-    int serials_ = 0;
+    int aimed_ = -1, aimed_for_ = 0;                // the enemy in the reticule, for how many steps
+    int serials_ = 0, impacts_ = 0, splashes_ = 0;  // shots with a serial, bullets ended on land, in water
     uint32_t chance_ = 1;
     std::vector<std::pair<int, Noise>> later_;  // and the steps still to wait
     std::function<const Model*(const std::string&)> find_model_;

@@ -231,7 +231,6 @@ RE_TEST_DATA(battle_camera_scene_takes_the_picture_and_gives_it_back) {
     float travelled = 0;
     bool played = false;
     int footsteps = 0;
-    const std::map<std::string, std::string> sounds = sz::battle_tables(game_dir).at("zPlayer");
     walk.fire = false;
     for (; mission.battle.fma().running() && steps < 1000; ++steps) {
         save.step(mission.world, player, mission.battle, walk);
@@ -239,7 +238,7 @@ RE_TEST_DATA(battle_camera_scene_takes_the_picture_and_gives_it_back) {
             played |= pose.target == "playerctrl1" && pose.animation == "slave0_run";
         if (!mission.battle.fma().running()) break;
         for (const sz::Noise& noise : mission.battle.noises())
-            footsteps += noise.name == sounds.at("StepSoundLeft") || noise.name == sounds.at("StepSoundRight");
+            footsteps += noise.name.rfind("a_slave0_step_", 0) == 0;  // the run of the scene crosses water
         const sz::Vec3 at = mission.battle.view(mission.world, player, player.position()).position;
         travelled = std::max(travelled, std::hypot(at.x - first.x, at.y - first.y, at.z - first.z));
     }
@@ -475,6 +474,15 @@ RE_TEST_DATA(battle_noises) {
     for (const sz::Noise& noise : held)
         if (noise.name == "w_avenger_gun_fire") check(noise.loop == 0 && noise.channel != 0, "it cuts off the last");
     check(times(listen(mission, player, {}, 5), "w_avenger_gun_fire") == 0, "quiet when let go");
+    // zBullet: only every fifth bullet that ends somewhere ricochets.
+    player.look(0, -25);  // into the floor
+    std::vector<sz::Noise> volley = listen(mission, player, fire, 60);
+    const std::vector<sz::Noise> rest = listen(mission, player, {}, 30);
+    volley.insert(volley.end(), rest.begin(), rest.end());
+    const int shots = times(volley, "w_avenger_gun_fire"), ricochets = times(volley, "e_ricochet_");
+    check(shots >= 10 && ricochets >= 2 && ricochets * 2 < shots,
+          std::to_string(ricochets) + " ricochets for " + std::to_string(shots) + " shots");
+    player.look(0, 25);
     // zIronRoar: a loop as long as it fires, then its outro.
     sz::Arms roar = mission.battle.arms();
     roar.iron_roar = true;
@@ -1864,6 +1872,17 @@ RE_TEST_DATA(battle_steps_sound_and_splash) {
     const std::vector<sz::Noise> wet = listen(mission, wader, walk, 40);
     check(times(wet, "a_slave0_step_water_") > 0,
           "splashes at " + std::to_string(wader.position().x) + " " + std::to_string(wader.position().z));
+
+    // Shots into it sound as under water.
+    sz::Keys fire;
+    fire.fire = true;
+    wader.look(0, -30);
+    const std::vector<sz::Noise> volley = listen(mission, wader, fire, 60);
+    int under = 0;
+    for (const sz::Noise& noise : volley)
+        under += noise.name.rfind("e_ricochet_", 0) == 0 && noise.name.size() > 2 &&
+                 noise.name.compare(noise.name.size() - 2, 2, "_w") == 0;
+    check(under > 0, "a ricochet in water");
 
     sz::Keys side;
     side.right = true;

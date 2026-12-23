@@ -1419,8 +1419,9 @@ void Battle::destroy(Mover& mover) {
         explode(blast, mover.position, mover.position.z + mover.lift - mover.height / 2);
 }
 
-// zTraffic: a car hoots once when an enemy, or the player ahead of it, comes close.
-void Battle::honk(Mover& mover, const Player& player) {
+// zTraffic: a car in sight hoots once when an enemy, or the player ahead of it, comes close.
+// ponytail: in sight of the player's head; the original asks for the camera's potentially visible set.
+void Battle::honk(const World& world, Mover& mover, const Player& player) {
     const auto close_by = [&](const Vec3& at) { return length(minus(at, mover.position)) < kHornReach; };
     const Vec3 to = minus(player.position(), mover.position);
     const float radians = mover.yaw * kRadians;
@@ -1429,6 +1430,8 @@ void Battle::honk(Mover& mover, const Player& player) {
     for (const Enemy& enemy : enemies_)
         in_way |= enemy.there() && close_by(enemy.position) &&
                   (enemy.script == "zsentinel1" || enemy.script == "ztank" || enemy.script == "zpiranha");
+    const Vec3 head = {player.position().x, player.position().y, player.position().z + kPlayerHeight};
+    in_way = in_way && world.ray(head, mover.middle()) >= 1;
     if (in_way && !mover.honked) noise(named("zTraffic", mover.horn ? "Horn Sound2" : "Horn Sound1"), mover.position);
     mover.honked = in_way;
 }
@@ -1466,7 +1469,7 @@ void Battle::drive(const World& world, const Player& player, size_t index) {
     const Vec3 step = minus(mover.position, before);
     // The jump back to the start of a round is no heading.
     if (flat(mover.position, before) > 0.05f && length(step) < 50) mover.yaw = std::atan2(step.y, step.x) / kRadians;
-    if (!mover.walker) honk(mover, player);
+    if (!mover.walker) honk(world, mover, player);
 }
 
 void Battle::fly_shots(const World& world, const Player& player, bool played) {
@@ -1536,15 +1539,19 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             shot.gone = true;
             continue;
         }
+        // For water the scripts load a second sound of each hit, "<name>_w".
+        const char* const under = sinks ? "_w" : "";
         if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet") {
-            noise(named("zRocket", "ExplosionSound"), end);
-        } else if (shot.model == "w_plasma200_bullet")
-            noise(named("zPlasmaBullet", "ExplosionSound"), end);
-        else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0)
+            noise(named("zRocket", "ExplosionSound") + under, end);
+        } else if (shot.model == "w_plasma200_bullet") {
+            noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
+        } else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0) {
             noise(named("zTitanCluster", "ExplosionSound"), end);
-        else if (hit < 0) {
+        } else if ((shot.model == "w_avenger_bullet01" || shot.model == "w_ironroar_bullet") &&
+                   (sinks ? splashes_++ : impacts_++) % 5 == 0) {
+            // zBullet: only every fifth bullet that ends, on whomever, ricochets.
             const std::string one = "Riccochet" + std::to_string(chance(1, 3));
-            noise({named("zBullet", one + "Sound"), end, false, 0,
+            noise({named("zBullet", one + "Sound") + under, end, false, 0,
                    pitched("zBullet", one + "PitchMin", one + "PitchMax")});
         }
         if (sinks) {
@@ -1895,8 +1902,7 @@ void Battle::lasting_noises() {
 }
 
 // What the animation of the mech says: its steps, in water other ones, and where a punch or a stomp hits.
-void Battle::step_noises(const Player& player, const std::string& animation, float time, bool loops) {
-    const Vec3 feet = player.position();
+void Battle::step_noises(const Player& player, const Vec3& feet, const std::string& animation, float time, bool loops) {
     for (const std::string& event : passed(mech_, animation, time, loops, heard_, heard_at_)) {
         if (event == "punch") punch_lands(player);
         if (event == "stomp") stomp_lands(player);
@@ -1914,7 +1920,7 @@ void Battle::step_noises(const Player& player, const std::string& animation, flo
 // The player's steps, jumps and strafing, as zPlayer sounds them.
 void Battle::move_noises(const Player& player) {
     const Vec3& feet = player.position();
-    step_noises(player, player.animation(), player.animation_time(), player.animation_loops());
+    step_noises(player, feet, player.animation(), player.animation_time(), player.animation_loops());
     const auto strafes = [](Player::State s) {
         return s == Player::State::StrafeLeft || s == Player::State::StrafeRight;
     };
@@ -1987,7 +1993,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     // In a scene an actor moves the mech, and zPlayer hears its animations as ever.
     if (watching)
         for (const FmaPose& pose : fma().actors())
-            if (pose.target == kFmaPlayer) step_noises(player, pose.animation, pose.time, pose.loop);
+            if (pose.target == kFmaPlayer)  // where the actor walks, which may be in water
+                step_noises(player, {pose.place.m[12], pose.place.m[13], pose.place.m[14]}, pose.animation, pose.time,
+                            pose.loop);
     if (!watching) enemy_noises();
     place_balls(world);
     if (!watching || played_) fly_shots(world, player, watching);
