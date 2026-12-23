@@ -1,5 +1,6 @@
 // The script zDoor: a door that opens when its number comes and closes when it comes again. It is in the way until it
-// stands open. Its animations send the numbers of their "trigger_<number>" events.
+// stands open. Its animations send the numbers of their "trigger_<number>" events. At "door_halt" it jams while it opens,
+// and goes on when its number comes again.
 #pragma once
 #include <cstdint>
 #include <set>
@@ -19,7 +20,8 @@ public:
     // Every number its animations send.
     void can_send(std::set<uint32_t>& out) const;
     bool blocks() const { return !open_ || time_ < length(); }
-    bool moving() const { return time_ < length(); }
+    bool moving() const { return !stuck_ && time_ < length(); }
+    bool stuck() const { return stuck_; }
     // What to draw: the place of the model and how far into which animation.
     Matrix place() const;
     const char* animation() const { return open_ ? "door_open" : "door_close"; }
@@ -32,7 +34,7 @@ private:
     const Model* model_ = nullptr;
     Matrix place_;
     uint32_t number_ = 0;
-    bool open_ = false, silent_ = false;
+    bool open_ = false, silent_ = false, stuck_ = false;
     float time_ = 0;  // ticks into animation()
 };
 

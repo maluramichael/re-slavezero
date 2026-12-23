@@ -53,6 +53,10 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
     streak_delay_ = read("Cluster Shot Delay");
     delay_min_ = read("Rail Shot Delay Min");
     delay_max_ = read("Rail Shot Delay Max");
+    // As zTitan.dll (0x10005ed0) uses them: the acceleration is for a second, the speed is not.
+    fall_height = read("Fall Height");
+    fall_faster = read("Fall Acceleration") / kTicksPerSecond;
+    fall_most = read("Max Fall Speed");
     death_radius = read("Death Radius");
     death_damage = read("Death Radius Damage");
 }
@@ -60,7 +64,8 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
 const char* ZTitan::animation() const {
     static const char* const kNames[] = {
         "a_titan_idle",       "a_titan_walkforward", "a_titan_fireweap_antic", "a_titan_fireweap_recoil",
-        "a_titan_saberslice", "a_titan_takehit",     "a_titan_shellup",        "a_titan_shellup_fire_cluster"};
+        "a_titan_saberslice", "a_titan_takehit",     "a_titan_shellup",        "a_titan_shellup_fire_cluster",
+        "a_titan_fall",       "a_titan_land"};
     return kNames[static_cast<int>(state_)];
 }
 
@@ -91,7 +96,16 @@ bool ZTitan::shelled() const {
     return state_ == State::Streaks || (state_ == State::Shell && time_ >= length());
 }
 
+void ZTitan::fall() {
+    if (!falls()) go(State::Fall);
+}
+
+void ZTitan::land() {
+    go(State::Land);
+}
+
 void ZTitan::hit(bool sees) {
+    if (state_ == State::Fall || state_ == State::Land) return;  // assumed
     if (state_ == State::Aim || state_ == State::Sabre || state_ == State::Shell || state_ == State::Streaks) return;
     if (state_ != State::Flinch && flinch_wait_ <= 0) {
         flinch_wait_ = kFlinchWait;
@@ -141,6 +155,13 @@ ZTitan::Deed ZTitan::step(const Sight& sight, float dice) {
             break;
         case State::Recoil:
             if (over) go(State::Stand);
+            break;
+        case State::Fall:
+            break;
+        case State::Land:
+            if (!over) break;
+            rail_wait_ = (delay_min_ + (delay_max_ - delay_min_) * dice) * kTicksPerSecond;
+            go(State::Stand);
             break;
         case State::Flinch:
             if (!over) break;

@@ -1,6 +1,7 @@
 // The script zTitan: the mini boss of the first mission. It waits below the street for its number, comes up along its
 // path and fights: a rail shot fixed a moment before it goes, a sabre at arm's length, and after a hit a shell nothing
-// gets through, from which it lobs fire streaks. This is its mind; battle.cpp moves it and fires for it.
+// gets through, from which it lobs fire streaks. Over the floor it falls and lands. This is its mind; battle.cpp moves it
+// and fires for it.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -32,6 +33,10 @@ public:
 
     // One step of four ticks. `dice`, from 0 to 1, picks the wait after a rail shot.
     Deed step(const Sight& sight, float dice);
+    // Nothing below its feet: it falls until land().
+    void fall();
+    bool falls() const { return state_ == State::Fall; }
+    void land();
     // It was hurt and lives.
     void hit(bool sees);
     // In its shell nothing hurts it.
@@ -39,8 +44,10 @@ public:
 
     const char* animation() const;
     float time() const { return time_; }  // ticks into the animation
-    bool loops() const { return state_ == State::Stand || state_ == State::Walk; }
+    bool loops() const { return state_ == State::Stand || state_ == State::Walk || state_ == State::Fall; }
 
+    // Falls from this height on, this much faster every tick, up to a speed in units a tick.
+    float fall_height = 0, fall_faster = 0, fall_most = 0;
     float health = 0, rail_damage = 0, sabre_damage = 0, sabre_range = 0;
     float streak_damage = 0, streak_splash = 0, streak_radius = 0, streak_height = 0, death_radius = 0,
           death_damage = 0;
@@ -48,7 +55,7 @@ public:
     float aim_off = 0, aim_high = 0;  // how far the rail gun may point beside and above or below the player, each way
 
 private:
-    enum class State { Stand, Walk, Aim, Recoil, Sabre, Flinch, Shell, Streaks };
+    enum class State { Stand, Walk, Aim, Recoil, Sabre, Flinch, Shell, Streaks, Fall, Land };
     void go(State state);
     float length() const;
     bool passed(const char* event) const;  // in the step just taken

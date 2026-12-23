@@ -29,6 +29,10 @@ float ZDoor::length() const {
 void ZDoor::receive(uint32_t number) {
     if (ends_scripts(number)) silent_ = true;
     if (number == 0 || number != number_) return;
+    if (stuck_) {
+        stuck_ = false;
+        return;
+    }
     // While it opens it does not listen; while it closes it turns round where it is.
     if (open_ && time_ < length()) return;
     const float done = length() > 0 ? time_ / length() : 1;
@@ -38,11 +42,16 @@ void ZDoor::receive(uint32_t number) {
 
 void ZDoor::step(float ticks, std::vector<uint32_t>& out) {
     if (!moving()) return;
-    const float end = length();
-    if (!silent_)
-        send_between(*track(animation()), kFirstTick + time_, time_ + ticks < end ? kFirstTick + time_ + ticks : 1e9f,
-                     out);
-    time_ = std::min(time_ + ticks, end);
+    const Track& playing = *track(animation());
+    const float end = length(), from = kFirstTick + time_;
+    float to = time_ + ticks < end ? from + ticks : 1e9f;
+    for (const Event& event : playing.events)
+        if (open_ && event.name == "door_halt" && event.time >= from && event.time < to) {
+            to = event.time + 1;  // the event itself is over: it does not jam there twice
+            stuck_ = true;
+        }
+    if (!silent_) send_between(playing, from, to, out);
+    time_ = std::min(stuck_ ? to - kFirstTick : time_ + ticks, end);
 }
 
 void ZDoor::can_send(std::set<uint32_t>& out) const {
