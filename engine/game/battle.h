@@ -53,8 +53,9 @@ struct Arms {
     bool plasma = false;          // the Plasma 200 is picked up
     bool energy_in_hand = false;  // without the Plasma 200: the hand is empty, the other gun on the back
     bool shoulder = true;         // carries a rocket launcher; in the intro it was not given one
-    bool empty_handed() const { return energy_in_hand && !plasma; }
-    const char* ballistic() const { return iron_roar ? "w_ironroar_gun" : "w_avenger_gun"; }
+    bool slug_gun = true;         // has the Avenger or the Iron Roar; a camera scene can take them away
+    bool empty_handed() const { return !*gun(); }
+    const char* ballistic() const { return !slug_gun ? "" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun"; }
     // The model of the weapon in the hand and of the one on the back; empty: none.
     const char* gun() const { return !energy_in_hand ? ballistic() : plasma ? "w_plasma200_gun" : ""; }
     const char* stowed() const { return energy_in_hand ? ballistic() : plasma ? "w_plasma200_gun" : ""; }
@@ -337,9 +338,16 @@ private:
     void enemy_noises();
     void place_balls(World& world) const;
     void arm(const World& world, Player& player, const Keys& keys);
-    // The guns of a camera scene, as its events for the player say, and after it the player's own again.
+    // At the back the guns change places; `at`: where the new one sounds.
+    void change_guns(Player& player, const Vec3& at);
+    // What the events of a camera scene do to the player's weapons. That stays after the scene, unless it took them
+    // away: then they come back.
+    void play_orders(Player& player);
+    void give(const std::string& gun);
+    void restore();
     void play_arms(const World& world, Player& player);
-    void put_back(Player& player);
+    void begin_arms(Player& player);
+    void end_arms(Player& player);
     // The end of the barrel for a mech that stands and moves as `body` says.
     Vec3 barrel(const World& world, const FmaPose& body, const Overlay& over, bool rocket) const;
     const char* in_hand() const;  // its section in the tables
@@ -388,8 +396,9 @@ private:
     std::vector<Streak> streaks_;
     int fired_ = -100;  // step of the last shot of the gun in hand
     Messages messages_;
-    Arms arms_, own_;      // own_: what it had when a camera scene gave it a gun
-    bool played_ = false;  // a camera scene has the guns
+    Arms arms_, own_;       // own_: what it had when a camera scene took its weapons
+    bool played_ = false;   // a camera scene has the guns
+    bool removed_ = false;  // and took the player's away
     Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};

@@ -36,6 +36,7 @@ public:
     const std::vector<ZTrigger>& triggers() const { return triggers_; }
     const ZFma& fma() const { return fma_; }
     void skip_scene() { fma_.skip(sent_); }
+    std::vector<std::string> take_orders() { return fma_.take_orders(); }
     const ZVoiceOvers& voices() const { return voices_; }
     ZVoiceOvers& voices() { return voices_; }
     // Every number one of these may send.

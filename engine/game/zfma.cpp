@@ -16,6 +16,7 @@ constexpr float kTicksASecond = 120;  // of the level's animations
 // after it runs at the usual speed; where the original doubles it is not found (docs/exploration.md, "Vorspann").
 constexpr char kPrologue[] = "trigger_17500";
 constexpr char kExplosion[] = "explosion_";
+constexpr char kSkip[] = "skip_fma_anim";
 
 bool starts_with(const std::string& text, const char* with) {
     return text.rfind(with, 0) == 0;
@@ -40,7 +41,7 @@ ZFma::ZFma(const std::vector<Instance>& placed, const std::function<const Model*
         if (sort == kFmaDirector) {
             Director director{scene, word(instance, kFmaStarts), word(instance, kFmaStartup) != 0};
             for (const auto& track : part->tracks) {
-                if (track.first == "skip_fma_anim")
+                if (track.first == kSkip)
                     director.cut = &track.second;
                 else
                     director.play = &track.second;
@@ -50,8 +51,14 @@ ZFma::ZFma(const std::vector<Instance>& placed, const std::function<const Model*
             directors_.push_back(director);
             continue;
         }
-        const Part made = {
-            scene, word(instance, kFmaCamera), fma_target(instance), lower(instance.object), part, instance.matrix};
+        const auto cut = part->tracks.find(kSkip);
+        const Part made = {scene,
+                           word(instance, kFmaCamera),
+                           fma_target(instance),
+                           lower(instance.object),
+                           part,
+                           instance.matrix,
+                           cut == part->tracks.end() ? nullptr : &cut->second};
         if (sort == kFmaLens)
             cameras_.push_back(made);
         else if (!made.target.empty())
@@ -84,6 +91,7 @@ void ZFma::step(std::vector<uint32_t>& sent) {
         if (actor.scene != director.scene) continue;
         events.clear();
         events_between(actor.model->tracks.at(actor.model->first_animation), time_, time_ + ticks, events);
+        if (actor.target == kFmaPlayer) orders_.insert(orders_.end(), events.begin(), events.end());
         for (const std::string& event : events) {
             if (!starts_with(event, kExplosion)) continue;
             const Matrix at = world(actor);
@@ -114,6 +122,9 @@ void ZFma::skip(std::vector<uint32_t>& sent) {
     events_between(director.cut ? *director.cut : *director.play, director.cut ? 0 : time_, 1e9f, events);
     for (const std::string& event : events)
         if (const uint32_t number = event_number(event)) sent.push_back(number);
+    for (const Part& actor : actors_)
+        if (actor.scene == director.scene && actor.target == kFmaPlayer && actor.cut)
+            events_between(*actor.cut, 0, 1e9f, orders_);
     running_ = -1;
 }
 
@@ -167,7 +178,6 @@ std::vector<FmaPose> ZFma::actors() const {
             if (starts_with(event.name, "#hold") && event.name.size() > 6)
                 pose.frame = std::atoi(event.name.c_str() + 6);
             if (starts_with(event.name, "#play")) pose.frame = -1;
-            if (starts_with(event.name, "give_weapon_")) pose.guns.push_back(lower(event.name.substr(12)));
             if (starts_with(event.name, "hand_fire_")) pose.fires = event.name == "hand_fire_on";
             if (starts_with(event.name, "rocket_fire_")) pose.rockets = event.name == "rocket_fire_on";
             if (event.name == "aim_off") pose.aims = false;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
@@ -844,6 +845,13 @@ void Battle::stomp_lands(const Player& player) {
             damage(i, stomp_damage_, player);
 }
 
+void Battle::change_guns(Player& player, const Vec3& at) {
+    if (!player.stowed()) return;
+    arms_.energy_in_hand = !arms_.energy_in_hand;
+    if (!arms_.empty_handed()) noise(named(in_hand(), "ReadySound"), at, true);
+    player.draw_gun(arms_.empty_handed() ? nullptr : gun_pose(), !two_handed());
+}
+
 // The player's weapons, melee and stomp.
 void Battle::arm(const World& world, Player& player, const Keys& keys) {
     hand_wait_ = std::max(hand_wait_ - 1, 0);
@@ -852,11 +860,7 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     punched_ = std::max(punched_ - 1, 0);
     // As in the original also with a single gun: then the hand is empty until the next time.
     if (keys.switch_weapon && !switch_held_) player.stow_gun();
-    if (player.stowed()) {
-        arms_.energy_in_hand = !arms_.energy_in_hand;
-        if (!arms_.empty_handed()) noise(named(in_hand(), "ReadySound"), player.position(), true);
-        player.draw_gun(arms_.empty_handed() ? nullptr : gun_pose(), !two_handed());
-    }
+    change_guns(player, player.position());
     const bool ready = !player.swapping();
     switch_held_ = keys.switch_weapon;
 
@@ -983,7 +987,6 @@ Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
     Overlay out = player.overlay();
     out.tilt = 0;
     out.head.clear();  // it neither tips nor glances aside
-    out.swap_weight = 0;
     if (!body.aims) return out;
     const Matrix& at = body.place;
     const Vec3 to = minus(body.aim, {at.m[12], at.m[13], at.m[14] + kPlayedEyes});
@@ -992,33 +995,79 @@ Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
     return out;
 }
 
-// ponytail: without "switch_weapon", "remove_weapons" and "restore_weapons" (m02_a, m07_a, m08_a) and without counting
-// ammunition; they come with those missions.
+// As zPlayer.dll (0x1000ace0, 0x1000ae80): a gun takes the place of the one of its kind, in the hand or on the back.
+// The first of its kind goes on the back, into the hand only with nothing there.
+void Battle::give(const std::string& gun) {
+    if (gun == "w_shrieker_gun" || gun == "w_stonedog_gun") {
+        arms_.stone_dog = gun == "w_stonedog_gun";
+        arms_.shoulder = true;
+        return;
+    }
+    const bool energy = gun == "w_plasma200_gun", roar = gun == "w_ironroar_gun";
+    if (!energy && !roar && gun != "w_avenger_gun") return;
+    const bool has = energy ? arms_.plasma : arms_.slug_gun;
+    if (arms_.empty_handed() && !has) arms_.energy_in_hand = energy;
+    if (energy) {
+        arms_.plasma = true;
+    } else {
+        arms_.slug_gun = true;
+        arms_.iron_roar = roar;
+    }
+}
+
+// As zPlayer.dll (0x100028f0, messages 0x415 and 0x416): health and ammunition come back too, and a gun that was alone
+// on the back is in the hand.
+void Battle::restore() {
+    arms_ = own_;
+    if (arms_.empty_handed()) arms_.energy_in_hand = !arms_.energy_in_hand;
+    removed_ = false;
+}
+
+void Battle::play_orders(Player& player) {
+    for (const std::string& order : messages_.take_orders()) {
+        const bool gives = order.rfind("give_weapon_", 0) == 0;
+        int ammo[kAmmoKinds];
+        const bool loads = std::sscanf(order.c_str(), "give_ammo %d %d %d", &ammo[0], &ammo[1], &ammo[2]) == kAmmoKinds;
+        const bool removes = order == "remove_weapons", restores = order == "restore_weapons" && removed_;
+        const bool switches = order == "switch_weapon";
+        if (!gives && !loads && !removes && !restores && !switches) continue;
+        begin_arms(player);
+        if (gives) give(lower(order.substr(12)));
+        for (int i = 0; i < kAmmoKinds && loads; ++i) arms_.ammo[i] = std::min(ammo[i], arms_.ammo_max[i]);
+        if (removes) {
+            if (!removed_) own_ = arms_;
+            removed_ = true;
+            arms_.slug_gun = arms_.iron_roar = arms_.stone_dog = arms_.plasma = arms_.energy_in_hand = false;
+            arms_.shoulder = false;
+            std::fill(std::begin(arms_.ammo), std::end(arms_.ammo), 0);
+        }
+        if (restores) restore();
+        if (switches && (*arms_.gun() || *arms_.stowed())) player.stow_gun();
+    }
+}
+
+void Battle::begin_arms(Player& player) {
+    if (played_) return;
+    played_ = true;
+    player.drop_gun();
+    hand_wait_ = rocket_wait_ = 0;
+}
+
+// Fire in a scene goes without ammunition, but takes what there is (the weapons' scripts, message 0x5e1, and
+// zPlayer.dll 0x1000c230).
 void Battle::play_arms(const World& world, Player& player) {
     const std::vector<FmaPose> played = fma().actors();
     const auto body =
         std::find_if(played.begin(), played.end(), [](const FmaPose& pose) { return pose.target == kFmaPlayer; });
     if (body == played.end()) return;
-    if (!played_) {
-        if (body->guns.empty() && !body->fires && !body->rockets) return;
-        played_ = true;
-        own_ = arms_;
-        player.drop_gun();
-        hand_wait_ = rocket_wait_ = 0;
-    }
-    for (const std::string& gun : body->guns) {
-        if (gun == "w_shrieker_gun" || gun == "w_stonedog_gun") {
-            arms_.stone_dog = gun == "w_stonedog_gun";
-            arms_.shoulder = true;
-        } else {
-            arms_.energy_in_hand = gun == "w_plasma200_gun";
-            arms_.iron_roar = gun == "w_ironroar_gun";
-        }
-    }
+    change_guns(player, {body->place.m[12], body->place.m[13], body->place.m[14]});
+    if (body->fires || body->rockets) begin_arms(player);
+    if (!played_) return;
     hand_wait_ = std::max(hand_wait_ - 1, 0);
     rocket_wait_ = std::max(rocket_wait_ - 1, 0);
     const Matrix& at = body->place;
-    const bool up = body->fires && raise(player);
+    const bool ready = !player.swapping();
+    const bool up = body->fires && ready && !arms_.empty_handed() && raise(player);
     hum(up, {at.m[12], at.m[13], at.m[14]});
     const Overlay over = played_overlay(player, *body);
     const auto to = [&](const Vec3& from) {
@@ -1027,20 +1076,24 @@ void Battle::play_arms(const World& world, Player& player) {
         return Vec3{body->aim.x + off(), body->aim.y + off(), body->aim.z + off()};
     };
     if (up && hand_wait_ == 0) {
+        int& left = arms_.ammo[arms_.energy_in_hand ? kEnergy : kSlug];
+        left = std::max(left - 1, 0);
         const Vec3 hand = barrel(world, *body, over, false);
         fire_hand(player, hand, to(hand));
     }
-    if (body->rockets && rocket_wait_ == 0) {
+    if (body->rockets && ready && arms_.shoulder && rocket_wait_ == 0) {
+        arms_.ammo[kMissile] = std::max(arms_.ammo[kMissile] - 1, 0);
         const Vec3 shoulder = barrel(world, *body, over, true);
         fire_rocket(shoulder, to(shoulder));
     }
 }
 
-void Battle::put_back(Player& player) {
+// ponytail: weapons a scene took and did not give back stay gone in the original; no level does that, and a saved game
+// could not say so.
+void Battle::end_arms(Player& player) {
     played_ = false;
-    own_.health = arms_.health;
-    arms_ = own_;
-    player.drop_gun();
+    if (removed_) restore();
+    if (!player.swapping()) player.drop_gun();  // a change of guns goes on
     hand_wait_ = rocket_wait_ = 0;
     shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& s) { return s.played; }), shots_.end());
 }
@@ -2009,8 +2062,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         collect(player);
     }
     hear(player);
-    // In the step the scene ends: what is saved, or goes on to the next level, is its own.
-    if (played_ && (!fma().running() || !next_level_.empty())) put_back(player);
+    play_orders(player);
+    // In the step the scene ends, for what is saved or goes on to the next level.
+    if (played_ && (!fma().running() || !next_level_.empty())) end_arms(player);
     if (fma().shake_ticks() > 0) player.quake(fma().shake(), fma().shake_ticks());
     for (const auto& blast : fma().blasts()) explode(blast.first, blast.second, blast.second.z);
     for (size_t i = 0; i < enemies_.size() && !watching; ++i) think(world, player, i);
