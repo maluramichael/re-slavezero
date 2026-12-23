@@ -2914,9 +2914,9 @@ Camera Battle::view(const World& world, const Player& player, const Vec3& at, fl
 // What the scripts answer to message 0x40a and set up as flags: docs/exploration.md, "Licht der Gegner".
 FigureLight Battle::figure_light(const std::string& script) const {
     static const std::set<std::string> kCameraLit = {
-        "zarbiter",   "zblackwidow", "zbloodknight", "zboss1",     "zboss2",     "zboss3",       "zboss4",
-        "zboss5",     "zdropship",   "zghostspider", "zjammer",    "zpiranha",   "zraider",      "zsentinel1",
-        "zshiva",     "zslave1",     "ztank",        "ztitan",     "zumberknight", "zwolfspider"};
+        "zarbiter", "zblackwidow", "zbloodknight", "zboss1",  "zboss2",       "zboss3",     "zboss4",
+        "zboss5",   "zdropship",   "zghostspider", "zjammer", "zpiranha",     "zraider",    "zsentinel1",
+        "zshiva",   "zslave1",     "ztank",        "ztitan",  "zumberknight", "zwolfspider"};
     const auto rgb = [](float red, float green, float blue) {
         const auto byte = [](float share) {
             return static_cast<uint32_t>(std::lround(std::min(std::max(share, 0.0f), 1.0f) * 255));
@@ -2937,9 +2937,9 @@ FigureLight Battle::figure_light(const std::string& script) const {
                         number(dat_, s, "Blue Ambient Value"));
     }
     if (script == "zboss3")  // its three shapes have the same colour
-        out.fixed = rgb(number(dat_, "zBoss3", "Alpha Red Ambient Value"),
-                        number(dat_, "zBoss3", "Alpha Green Ambient Value"),
-                        number(dat_, "zBoss3", "Alpha Blue Ambient Value"));
+        out.fixed =
+            rgb(number(dat_, "zBoss3", "Alpha Red Ambient Value"), number(dat_, "zBoss3", "Alpha Green Ambient Value"),
+                number(dat_, "zBoss3", "Alpha Blue Ambient Value"));
     // zHyena.dll asks for an "Ambient Value" that the file lacks: its own 0.5 holds.
     if (script == "zhyena") out.fixed = rgb(0.5f, 0.5f, 0.5f);
     if (script == "zcommando") {

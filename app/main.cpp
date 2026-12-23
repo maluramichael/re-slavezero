@@ -402,10 +402,10 @@ struct Stage {
         }
         // The enemies come first among the visuals, the turrets of the spiders last and lit as their spider is.
         const std::vector<sz::Enemy>& enemies = battle.enemies();
-        size_t turret = visuals.size() - static_cast<size_t>(std::count_if(enemies.begin(), enemies.end(),
-                                                                           [](const sz::Enemy& enemy) {
-                                                                               return enemy.script == "zblackwidow";
-                                                                           }));
+        size_t turret = visuals.size() -
+                        static_cast<size_t>(std::count_if(enemies.begin(), enemies.end(), [](const sz::Enemy& enemy) {
+                            return enemy.script == "zblackwidow";
+                        }));
         for (size_t i = 0; i < enemies.size(); ++i) {
             const sz::Enemy& enemy = enemies[i];
             sz::FigureLight as = battle.figure_light(enemy.script);
