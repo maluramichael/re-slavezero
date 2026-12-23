@@ -2130,7 +2130,10 @@ void Battle::release(size_t slot, const Vec3& at) {
 // until "a_wolfspider_unload" ends.
 void Battle::litter(const Player& player, size_t index) {
     Mind& mind = minds_[index];
-    if (mind.turning > 0 && (mind.turning -= 4) <= 0) mind.act = nullptr;
+    if (mind.turning > 0) {
+        mind.turning -= 4;
+        if (mind.turning <= 0) mind.act = nullptr;
+    }
     const Vec3 at = enemies_[index].position;
     if (--mind.wait > 0 || length(minus(player.position(), at)) > mind.range) return;
     int out = 0;
