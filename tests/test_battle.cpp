@@ -820,7 +820,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
 // The second mission with the keys and the mouse: each section from its start to the change of level.
 // Every section of a mission after the first, one after the other, with what it took along.
 void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
-                   bool plasma) {
+                   bool plasma, std::set<std::string>* heard = nullptr) {
     sz::Arms carried;
     bool first = true;
     for (const std::string& follows : following) {
@@ -843,7 +843,10 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
 #if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
         pilot_through(mission, player, save, 30 * 10, 300, done, [] {});
 #else
-        pilot_through(mission, player, save, 30 * 60 * 20, 30 * 120, done, [] {});
+        pilot_through(mission, player, save, 30 * 60 * 20, 30 * 120, done, [&] {
+            if (!heard) return;
+            for (const sz::Noise& noise : mission.battle.noises()) heard->insert(noise.name);
+        });
         const bool won = mission.battle.outcome() == sz::Outcome::Won;
         check(mission.battle.next_level() == follows || (won && mission.battle.level_after() == follows),
               level + " ends and " + follows + " follows");
@@ -859,9 +862,26 @@ RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
     pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false);
 }
 
+// The pilot skips scenes: the chains and the roar of Argilus are heard by who watches.
+RE_TEST_DATA(battle_the_intro_of_argilus_sounds) {
+    Mission mission(game_dir, "m03_c");
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    player.put({-7201, 2182, -6425}, 90);  // on the trigger of his scene
+    const std::vector<sz::Noise> heard = listen(mission, player, {}, 30 * 70);
+    check(times(heard, "b_boss1_intro_chain_break") > 0, "the chains break");
+    check(times(heard, "b_boss1_intro_roar") > 0, "he roars");
+}
+
 // The Nemesis in m03_b and Argilus in m03_c. By now the Plasma 200 of the first mission is in the player's hands.
 RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
-    pilot_mission(game_dir, "m03_a", {"m03_b", "m03_c", "m04_a"}, true);
+    std::set<std::string> heard;
+    pilot_mission(game_dir, "m03_a", {"m03_b", "m03_c", "m04_a"}, true, &heard);
+#if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
+    for (const char* sound : {"v_nemesis_move_idle", "v_nemesis_move_loop", "v_nemesis_die",
+                              "a_turret_plasma200_turn", "w_shrieker_gun_fire", "b_boss1_hit_armor", "b_boss1_hit_meat", "b_boss1_phase2_roar"})
+        check(heard.count(sound) == 1, std::string("heard: ") + sound);
+#endif
 }
 
 // The lifts of the second mission: a trigger on the platform sends it up, and it takes the player along.

@@ -45,6 +45,7 @@ constexpr float kSquadAway = 30, kSquadSpread = 45, kDoorsOpen = 360;
 constexpr const char* kNextPath = "path_next_";
 // Argilus: its sounds that loop, and by how much the player's height may differ from the ring's to be hit by it.
 constexpr int kBossLoop = 900;
+constexpr int kShipLoop = 950;  // the Nemesis: there is one
 constexpr float kRingReach = 40;
 constexpr const char *kTurretUp = "a_plasmaturret_pop up", *kTurretDown = "a_plasmaturret_go down",
                      *kTurretFires = "a_plasmaturret_fire", *kTurretEmitter = "a_turret_plasma200_live_emitter";
@@ -924,6 +925,8 @@ void Battle::steer() {
             ship.low = {std::min(ship.low.x, v.x), std::min(ship.low.y, v.y), std::min(ship.low.z, v.z)};
             ship.high = {std::max(ship.high.x, v.x), std::max(ship.high.y, v.y), std::max(ship.high.z, v.z)};
         }
+        if (!cruiser.script.gone())
+            noise(named("zCruiser", cruiser.script.flying() ? "MoveSound" : "IdleSound"), ship.at, false, kShipLoop);
         for (const size_t door : cruiser.doors) doors_[door].door.move(place);
         for (const Cruiser::Mount& mount : cruiser.turrets) {
             Enemy& turret = enemies_[mount.enemy];
@@ -978,6 +981,8 @@ void Battle::turret(const World& world, const Player& player, size_t index) {
     if (far > mind.sight && mind.range > 0) return;
     const float wanted = std::atan2(way.y, way.x) / kRadians;
     mind.tank.yaw.turn(enemy.yaw, wanted, mind.tank.most, mind.tank.gain, mind.tank.brake);
+    if (std::fabs(turn_of(wanted - enemy.yaw)) > 1)
+        noise(named("zTurret", "Plasma Rotate Sound"), muzzle, false, kEngineLoop + static_cast<int>(index));
     if (--mind.wait > 0 || std::fabs(turn_of(wanted - enemy.yaw)) > 15) return;
     if ((mind.range > 0 && far > mind.range) || world.ray(muzzle, target) < 1 || hull(muzzle, target) < 0.95f) return;
     shoot(mind.shot, muzzle, target, mind.gun, false);
@@ -1583,7 +1588,9 @@ void Battle::hear(const Player& player) {
         for (Door& door : doors_) door.door.receive(number);
         for (Boss& boss : bosses_) boss.mind.receive(number);
         for (Cruiser& cruiser : cruisers_) {
+            const bool lived = cruiser.script.alive();
             cruiser.script.receive(number);
+            if (lived && !cruiser.script.alive()) noise(named("zCruiser", "DeathSound"), props_[cruiser.prop].at);
             for (const Cruiser::Bay& bay : cruiser.bays) {
                 if (number != bay.number || !cruiser.script.alive()) continue;
                 const Brood& brood = cruiser_broods_[bay.brood];
@@ -2847,10 +2854,17 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     }
     // In a scene an actor moves the mech, and zPlayer hears its animations as ever.
     if (watching)
-        for (const FmaPose& pose : fma().actors())
+        for (const FmaPose& pose : fma().actors()) {
+            const Vec3 at = {pose.place.m[12], pose.place.m[13], pose.place.m[14]};
             if (pose.target == kFmaPlayer)  // where the actor walks, which may be in water
-                step_noises(player, {pose.place.m[12], pose.place.m[13], pose.place.m[14]}, pose.animation, pose.time,
-                            pose.loop);
+                step_noises(player, at, pose.animation, pose.time, pose.loop);
+            for (const Boss& boss : bosses_) {
+                if (pose.target != enemies_[boss.enemy].name || pose.animation != "a_boss1_intro") continue;
+                std::vector<const char*> sounds;
+                boss.mind.intro(pose.time, sounds);
+                boss_sounds(sounds, at);
+            }
+        }
     if (!watching) enemy_noises();
     place_balls(world);
     if (!watching || played_) fly_shots(world, player, watching);

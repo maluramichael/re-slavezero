@@ -60,6 +60,15 @@ float Argilus::armour() const {
     return left;
 }
 
+void Argilus::intro(float time, std::vector<const char*>& sounds) const {
+    if (!model_) return;
+    const auto passed_in_it = [&](const char* event) {
+        return has(*model_, "a_boss1_intro", event, time - kTicksPerStep, time);
+    };
+    if (passed_in_it("intro_chains_break")) sounds.push_back("Intro Chains Sound");
+    if (passed_in_it("intro_roar")) sounds.push_back("Intro Roar Sound");
+}
+
 const char* Argilus::animation() const {
     switch (state_) {
         case State::Waiting:

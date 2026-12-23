@@ -35,6 +35,8 @@ public:
     void receive(uint32_t number);
     // One step of four ticks with the player this far over the ground. Sounds are the keys of [zBoss1] to play.
     Deed step(float distance, std::vector<const char*>& sounds);
+    // Its scene has played this far: the sounds of the chains and the roar.
+    void intro(float time, std::vector<const char*>& sounds) const;
     // A hit on this part. What it sends the level is added to `sends`.
     void hit(Part part, float amount, std::vector<const char*>& sounds, std::vector<uint32_t>& sends);
 
