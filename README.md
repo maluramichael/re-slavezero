@@ -17,7 +17,7 @@ What it does today, best first:
 - **Modern screens and controls**: higher resolutions than the original (up to 1920x1440 in the menu, any size on the command line), an optional widescreen view that shows more to the sides, windowed or fullscreen, mouse and keyboard controls, or the original bindings from your `szOptions.ini`.
 - **Saving**: named slots in the mission menu, quick save and quick load, and a save of its own at each new section.
 - **Sound**: effects, ambience, music and speech from your copy of the game.
-- **Setup and launcher**: installs per user without admin rights, straight from the CD if you like, or unpack the portable zip. The launcher has a control for every setting, key and command line switch.
+- **Setup and launcher**: installs per user without admin rights, straight from the CD if you like, or unpack the portable zip. The launcher is the box of the game, with a control for every setting, key and command line switch.
 
 ## Status
 
@@ -86,9 +86,13 @@ On macOS `tools/build-mac.sh` makes a native build for development (clang and SD
 
 ### Launcher
 
-`re-slavezero-launcher.exe` shows every setting, key and command line switch on four pages (Game, Video, Controls, Developer), shows its version and starts the game with what was chosen. The game folder is the one with `Data` and `Missions`; `-data` or "Browse..." names it. "Play" and "Save" write what was changed to `slavezero.ini` next to the program, where the game's own options menu keeps its settings too. The launcher remembers the game folder; every other switch is for one start. Keys changed here win over those of `szOptions.ini`, which stays as it is.
+![The launcher: the box of the game with Play, its five pieces and the game folder](docs/images/launcher.png)
 
-It can be driven without a mouse: `-data <folder>`, `-set <id>=<value>` (the key or switch a control stands for, such as `-set "Music On=0"` or `-set -res=1600x1200`), `-save`, `-play`, `-tab <0..3>`, `-shot <bmp>` (a picture of the window), `-background`, `-quit`.
+`re-slavezero-launcher.exe` is the box of the game: the front with Play, and one piece for each group of settings (Game, Picture, Sound, Controls, and Workshop with the switches for one start). It has a control for every setting, key and command line switch. It looks for an installed copy (GOG, Steam, the CD's default folder), and "Browse" names another folder with `Data` and `Missions`. With your game found, the front shows the face from a screen of the game, read from your files; without it our own drawing. Keys and mouse buttons are bound by pressing them, Backspace clears one.
+
+"Play" and "Save" write what was changed to `slavezero.ini` next to the program, where the game's own options menu keeps its settings too. Keys changed here win over those of `szOptions.ini`, which stays as it is. The launcher remembers the game folder; every Workshop switch is for one start.
+
+It can be driven without a mouse: `-data <folder>`, `-ini <file>`, `-set <id>=<value>` (the key or switch a control stands for, such as `-set "Music On=0"` or `-set -res=1600x1200`), `-save`, `-play`, `-tab <game|picture|sound|controls|workshop>`, `-shot <png>` (a picture of the window), `-size <width>x<height>`, `-background`, `-quit`.
 
 In the menu the mouse or the arrow keys select (left and right change a value on the options pages), Tab moves between the buttons of a list, Enter or a click activates, Esc goes back.
 
@@ -110,7 +114,7 @@ Everything the launcher sets can also be changed while the game runs, from the m
 |---|---|
 | `engine/` | readers for the game files, renderers, scene, player and camera, fighting and HUD, menu, window |
 | `app/` | the program and its command line |
-| `launcher/` | the launcher: its controls without a window (`model`) and the window |
+| `launcher/` | what re-slavezero adds to the launcher of anvil: its controls, ini files, game folder, keys and box art |
 | `setup/` | the setup and the portable zip |
 | `tests/` | tests, some of them need the game data |
 | `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |

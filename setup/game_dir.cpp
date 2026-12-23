@@ -4,8 +4,12 @@
 
 #include <shlobj.h>
 
+#include <algorithm>
 #include <fstream>
+#include <string>
 #include <utility>
+
+#include "game_files.h"
 
 namespace sz::setup {
 
@@ -156,10 +160,11 @@ void remove_disc_copy(const std::wstring& target) {
 
 // ponytail: presence only, no hashes: the engine reads data, not the exe, and the other releases are not measured.
 std::wstring missing_file(const std::wstring& dir) {
-    for (const wchar_t* file :
-         {L"Data\\dat.zip", L"Data\\textures.zip", L"Data\\Gallery.zip", L"Data\\audio.zip", L"Data\\i_font_menu.txt",
-          L"Missions\\m00_startup.zip", L"Missions\\m01_a.zip", L"Missions\\m01_b.zip"})
+    for (const char* name : kGameFiles) {
+        std::wstring file(name, name + std::char_traits<char>::length(name));
+        std::replace(file.begin(), file.end(), L'/', L'\\');
         if (dir.empty() || !filled_file(join(dir, file))) return file;
+    }
     return {};
 }
 

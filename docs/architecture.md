@@ -37,7 +37,7 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | `window`: the window, its mouse and keys, background mode (`SLAVEZERO_BACKGROUND`); `speaker`: the sound card on its own thread, silent in background mode; `system`: files, clock, dialog; `keys`: the `VK_*` codes. One implementation for Windows (Win32) and one for macOS (SDL2 through `anvil::sdl`), chosen by CMake: [macos.md](macos.md) |
 | `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]` |
-| `launcher` | `re-slavezero-launcher.exe`: `model` holds one row per setting, key action and command line switch (what is shown, written to `slavezero.ini` and passed on), tested without a window; `launcher.cpp` is the Win32 window. `test_launcher.cpp` reads `app/main.cpp` and `settings.cpp` and fails when a switch or setting has no row |
+| `launcher` | `re-slavezero-launcher.exe` is the launcher of anvil (`anvil::launcher`, `anvil::launcher_ui`); `slavezero.cpp` adds one control per setting, key action and command line switch, the ini files as the game reads them, the game folder, the key names and the box art. `test_launcher.cpp` reads `app/main.cpp` and `settings.cpp` and fails when a switch or setting has no control |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
 
 ## A mission step
@@ -79,7 +79,7 @@ everywhere.
 
 ## Rules
 
-- `windows.h` is included by `platform`, the Direct3D renderer, the launcher's window and `tests` only; everything else asks `platform/`, so that it builds on macOS too.
+- `windows.h` is included by `platform`, the Direct3D renderer, the setup, the launcher and `tests` only; everything else asks `platform/`, so that it builds on macOS too.
 - Runs on Windows XP: `v141_xp`, 32 bit, static runtime, no import that XP lacks.
 - Tests and screenshots are invisible: the window sits off all screens and never takes the focus.
 
@@ -87,7 +87,7 @@ everywhere.
 
 | I want to | Look at |
 |---|---|
-| add a command line switch or a setting | `app/main.cpp`, `parse`, or `engine/game/settings.cpp`, and in the same commit its row in `launcher/model.cpp` |
+| add a command line switch or a setting | `app/main.cpp`, `parse`, or `engine/game/settings.cpp`, and in the same commit its control in `launcher/slavezero.cpp` |
 | change how the mech moves | `engine/game/zplayer.cpp`, tested by `tests/test_player.cpp` |
 | change how enemies or weapons behave | `engine/game/battle.cpp`, tested by `tests/test_battle.cpp` |
 | change what sets enemies off | `engine/game/messages.cpp` and the script's module, tested by `tests/test_battle.cpp` |

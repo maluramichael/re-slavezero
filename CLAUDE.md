@@ -40,7 +40,7 @@ Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-gh
 | Menü | `engine/menu/`, Maße in `docs/exploration.md` |
 | Setup, Zip, Release | `setup/`, `docs/installer.md`; Release: Version in `CMakeLists.txt`, dann `pwsh -File tools/release.ps1` |
 | XP-Prüfung des Setups | `uv run --no-project python -I tools/xp_check.py <setup.exe>` |
-| Launcher | `launcher/`; neuer Schalter oder neue Einstellung bekommt im selben Commit eine Zeile in `launcher/model.cpp` |
+| Launcher | `launcher/` auf `anvil::launcher` (Logik und Fenster nur in anvil, Anleitung dort in `docs/launcher*.md`); neuer Schalter oder neue Einstellung bekommt im selben Commit ein Control in `launcher/slavezero.cpp` |
 | Container prüfen | `tools/formats.py` |
 | Spieldaten holen | `tools/setup.py <CD-Abbild>`, nach `.local/game` des Hauptarbeitsbaums |
 | Bauen und testen | `uv run --no-project python -I tools/build.py [--no-test] [Testname]` |

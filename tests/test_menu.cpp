@@ -13,9 +13,9 @@
 #include "assets/menu_data.h"
 #include "game/controls.h"
 #include "menu/menu.h"
-#include "model.h"
 #include "platform/keys.h"
 #include "re/test.h"
+#include "slavezero.h"
 
 using re::test::check;
 
@@ -397,10 +397,13 @@ RE_TEST_DATA(menu_changes_every_setting) {
         }
         menu.back();
     }
-    for (const sz::launcher::Row& row : sz::launcher::rows()) {
-        if (row.store == sz::launcher::Store::Switch) continue;
-        const std::string name = row.id + std::string(row.store == sz::launcher::Store::Binding ? "_1" : "");
-        check(changed.count(name) == 1, name + " can be changed in the menu");
+    // The launcher's keys of slavezero.ini (launcher_every_setting_has_a_control), one per action for the bindings.
+    re::launcher::ui::BoxView view(sz::launcher::theme());
+    sz::launcher::Launcher launcher(sz::launcher::info(), view);
+    launcher.start(game_dir, {"-background"});
+    for (const re::launcher::Control& control : launcher.model.controls()) {
+        if (control.ini.empty() || control.ini[0].ini != "game") continue;
+        check(changed.count(control.ini[0].key) == 1, control.ini[0].key + " can be changed in the menu");
     }
 }
 

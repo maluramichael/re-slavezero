@@ -1,10 +1,12 @@
 # Third party code
 
-Both are downloaded by CMake at build time, nothing of them is checked in.
+All are downloaded by CMake at build time, nothing of them is checked in.
 
 | Library | Version | Used for | License |
 |---|---|---|---|
-| [anvil](https://github.com/maluramichael/anvil) | v0.3.0 | log, background mode, test frame | Apache-2.0 |
+| [anvil](https://github.com/maluramichael/anvil) | v0.8.0 | log, background mode, test frame, the launcher and its window | Apache-2.0 |
+| [Archivo](https://github.com/Omnibus-Type/Archivo), part of anvil | 2.001 | the type of the launcher, embedded in it | SIL Open Font License 1.1, text in `NOTICE` |
+| [stb_truetype](https://github.com/nothings/stb), part of anvil | 1.26 | drawing that type | public domain |
 | [zlib](https://github.com/madler/zlib) | 1.4 | inflate and CRC of the ZIP archives | zlib license, copyright notice in `NOTICE` |
 
 ## Tools used locally

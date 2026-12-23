@@ -7,6 +7,7 @@ target_compile_definitions(slavezero_test PRIVATE SLAVEZERO_ORACLE="${main_tree}
   SLAVEZERO_SOURCE="${CMAKE_SOURCE_DIR}")
 target_compile_options(slavezero_test PRIVATE ${SLAVEZERO_WARNINGS})
 target_link_libraries(slavezero_test PRIVATE slavezero_launcher_model)
+target_include_directories(slavezero_test PRIVATE ${PROJECT_SOURCE_DIR}/setup)
 if(APPLE)
   target_sources(slavezero_test PRIVATE platform_mac.cpp)
   target_link_libraries(slavezero_test PRIVATE "-framework CoreGraphics" "-framework CoreFoundation")

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(slavezero VERSION 0.1.1 LANGUAGES C CXX)
+project(slavezero VERSION 0.2.0 LANGUAGES C CXX)
 
 # All games of this family run on Windows XP: 32 bit, v141_xp. Check builds (RE_CHECK, tools/check.ps1) use v143.
 # macOS has a native build: clang and SDL2, tools/build-mac.sh (docs/macos.md).
@@ -29,7 +29,7 @@ else()
 endif()
 
 include(FetchContent)
-FetchContent_Declare(anvil GIT_REPOSITORY https://github.com/maluramichael/anvil.git GIT_TAG v0.3.0)
+FetchContent_Declare(anvil GIT_REPOSITORY https://github.com/maluramichael/anvil.git GIT_TAG v0.8.0)
 # zlib 1.4, pinned by commit. SOURCE_SUBDIR points nowhere: only the inflate sources below are built.
 FetchContent_Declare(zlib GIT_REPOSITORY https://github.com/madler/zlib.git
   GIT_TAG 99623ef7097352da7993ba614161fd6a311e046e SOURCE_SUBDIR none)
