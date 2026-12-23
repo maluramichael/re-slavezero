@@ -251,7 +251,7 @@ std::vector<std::string> Launcher::folder_candidates() {
 }
 
 FolderState Launcher::check_folder(const std::string& folder) {
-    const FolderState base = re::launcher::Launcher::check_folder(folder);
+    FolderState base = re::launcher::Launcher::check_folder(folder);
     if (!base.ok) return base;
     for (const char* file : kGameFiles) {
         const std::string path = find_nocase(folder, file);
