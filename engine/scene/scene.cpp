@@ -511,6 +511,7 @@ int Scene::spawn(const std::string& name, bool stretches) {
     int shadow = -1;
     loader_->posed = true;
     loader_->add(*model, Matrix{}, Region{}, shadow, false, kActorLight);
+    for (size_t i = actor.first; i < faces_.size(); ++i) faces_[i].figure = true;
     actor.count = faces_.size() - actor.first;
     actor.lamps = lamps_.size() - actor.first_lamp;
     actor.stretches = stretches;
@@ -897,14 +898,16 @@ uint32_t last_flash(const Lightning& lightning, double seconds, double& began) {
 }  // namespace
 
 bool flash_at(const Lightning& lightning, double seconds, Vec3& colour) {
-    // The five sequences of the original, a colour per frame: 1 white, 0 pale blue. A frame is taken as 1/30 s.
-    static constexpr const char* kPatterns[] = {"11", "00", "1111", "0000", "0101"};
+    // The five sequences of the original, a frame a character: 1 white, 0 pale blue, a space the look without a flash,
+    // which follows every colour. A frame is taken as 1/30 s. The original steps to the next colour of its table
+    // before it reads it (rainTimeSlice 0x43d340), so a sequence ends with the first colour of the next one.
+    static constexpr const char* kPatterns[] = {"1 0", "0 1", "1 1 1 0", "0 0 0 0", "1 0 1 1"};
     const char* pattern = kPatterns[std::min(std::max(lightning.pattern, 0), 4)];
     const double frames = static_cast<double>(std::strlen(pattern));
     double began = 0;
     if (!last_flash(lightning, seconds, began)) return false;
     const double frame = (seconds - began) * 30;
-    if (frame >= frames) return false;
+    if (frame >= frames || pattern[static_cast<int>(frame)] == ' ') return false;
     colour = pattern[static_cast<int>(frame)] == '1' ? Vec3{1, 1, 1} : Vec3{0.7f, 0.7f, 1};
     return true;
 }
@@ -1046,11 +1049,29 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         if (face.hidden || alpha == 0) return;
         if (!face.two_sided && dot(face.normal, minus(camera.position, points_[face.first].at)) <= 0) return;
         polygon.clear();
-        const bool flashed = lightning && face.shaded;
+        const bool flashed = lightning && face.figure && face.shaded;
         // A face seen from both sides is only lit while the seen side looks up.
         const bool from_below =
             face.two_sided &&
             (face.normal.z < 0) == (dot(face.normal, minus(camera.position, points_[face.first].at)) > 0);
+        // In a flash the level has no light of its own: its light maps are gone, each face has the flash colour times
+        // a share after how far it looks up, floors 0.7 and walls 0.2, in the 5 bits a channel of a light map. What
+        // looks down further than -0.2 stays as it is (slavezero.exe 0x426c40, measured on the pictures of m14_a).
+        uint32_t flash_light = 0;
+        bool struck = false;
+        if (lightning && !face.figure && (face.shaded || face.light >= 0)) {
+            const float tilt = std::abs(face.normal.z);
+            const float up = !face.two_sided ? face.normal.z : from_below ? -tilt : tilt;
+            struck = up >= -0.2f;
+            if (struck) {
+                const float share = std::min(up + 0.2f, 0.7f) * 31.99f;
+                const auto wide = [&](float channel) {
+                    const uint32_t five = std::min(static_cast<uint32_t>(channel * share), 31u);
+                    return five << 3 | five >> 2;
+                };
+                flash_light = wide(flash.x) << 16 | wide(flash.y) << 8 | wide(flash.z);
+            }
+        }
         for (size_t i = face.first; i < face.first + face.count; ++i) {
             const Point& p = points_[i];
             const Vec3 to = minus(p.at, camera.position);
@@ -1109,7 +1130,11 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             surface.blend = Blend::Alpha;
             if (surface.depth == Depth::TestAndWrite) surface.depth = Depth::Test;
         }
-        if (flashed) surface.shade = 0;  // the corners carry all of the light
+        if (flashed || struck) surface.shade = 0;  // the corners carry all of the light
+        if (struck) {
+            surface.light = -1;
+            for (Vertex& v : vertices) v.add = flash_light;
+        }
         renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
     };
 

@@ -1,0 +1,16 @@
+# The sky of M07_C from above the start and from the track of the train (eye; 38 = up), with the sky of the start
+# (4110) and after number 5107 has taken it away.
+level M07_C
+298 shot start
+300 eye -11124,14261,1500
+306 shot high_on
+308 send 5107
+314 shot high_off
+316 send 4110
+318 eye -14506,15919,400
+320 down 38
+340 up 38
+346 shot up_on
+348 send 5107
+354 shot up_off
+355 quit

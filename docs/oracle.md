@@ -33,6 +33,8 @@ Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Mis
 | `track <Name>` | ab hier je Bild die Kamera als `camera <Name>-<Bild>` ins Protokoll, damit misst man Tempo und Sprung |
 | `eye <x>,<y>,<z>` | die Kamera ab hier an diesem Ort halten, wohin sie blickt, bleibt beim Spiel (Szenario `m01_a_sight`) |
 | `pointers <Adresse> <Bytes>` | jeden Zeiger in diesem Speicherbereich als Modul und Versatz ins Protokoll, Adresse in Hex, Länge dezimal (Szenario `script_api`) |
+| `send <Zahl>` | die Zahl an das Level schicken wie ein Auslöser (`BroadcastMessage` `0x41d040`, Nachricht `0x3f9`), etwa an ein Wetterobjekt |
+| `peek <Adresse>` | den 32-Bit-Wert an dieser Adresse (hex) ins Protokoll |
 | `quit` | Lauf beenden |
 
 Im Hauptmenü wählt die Maus den Eintrag aus, ausgelöst wird er mit Enter (13). Ein Mausklick hat dort in der Probe nichts bewirkt; die Ursache ist nicht untersucht. Im Level feuert die Maustaste ebenfalls nicht: Feuer mit `option FIRE1_1=G` auf eine Taste legen.
@@ -106,6 +108,8 @@ Belegt:
 - `sound_m01_a` (22.12.2026): zwei Läufe mit Byte für Byte gleichem `sounds.log` (Musik, Funksprüche, Umgebung, Schritte, Waffen, Treffer), alle Stimmen mit Namen; zwei Läufe der Engine ebenso. Die erste Musik und die Funksprüche setzen in beiden im selben Bild ein (höchstens 2 Bilder Abweichung).
 
 - `menu` (Hauptmenü `m00_startup`, Maus auf "Options", Optionsmenü, Schwierigkeit, Rückfrage beim Beenden) und `m01_a` (Ladebild, Eröffnungsszene, Spielbeginn, einige Schritte vorwärts): alle neun Bilder in zwei Läufen Byte für Byte gleich, auf demselben Rechner. Der Testfall `menu_picture_like_original` vergleicht die Menübilder der Engine mit `menu-1`; fehlen sie, wird er als übersprungen gemeldet.
+
+- `weather_m14_a` (Regen mit 20 und 200 Tropfen, Gewitter) und `weather_m07_c` (Himmel an und aus), 23.12.2026: zwei Läufe mit gleichen Bildern. Die Testfälle `level_m14_a_rain_like_original`, `level_m14_a_lightning_like_original` und `level_m07_c_sky_like_original` vergleichen die Engine damit. Die Ergebnisse stehen in `exploration.md`, "Gewitter", "Regen" und "Himmel und Nebel".
 
 - `pause_menu` (Menü im Spiel, Speichern auf einen Platz, Rückfrage, Ladeliste, Löschen): alle Bilder in zwei Läufen Byte für Byte gleich. Die Listen des Originals reagieren nur auf Pfeiltasten und Tab, nicht auf die Maustaste. Der Testfall `menu_pause_picture_like_original` vergleicht die Engine mit `pause_menu-1`.
 

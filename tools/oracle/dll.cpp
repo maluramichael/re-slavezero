@@ -433,6 +433,15 @@ void log_pointers(unsigned address, int bytes) {
     }
 }
 
+// `send <number>` does what a trigger of the level does: BroadcastMessage (0x41d040) of message 0x3f9 with that number
+// (word 2; the rest of the message is empty, the weather objects read no more of it).
+void send_number(int number) {
+    static int message[32];
+    memset(message, 0, sizeof(message));
+    message[2] = number;
+    reinterpret_cast<void(__cdecl*)(int, int*)>(0x41D040)(0x3F9, message);
+}
+
 void run_scenario(IDirectDrawSurface4* back) {
     HWND window = nullptr;
     EnumThreadWindows(GetCurrentThreadId(), first_window, reinterpret_cast<LPARAM>(&window));
@@ -449,6 +458,10 @@ void run_scenario(IDirectDrawSurface4* back) {
         if (command == "eye") {
             if (sscanf(step.argument, "%f,%f,%f", &g_eye[0], &g_eye[1], &g_eye[2]) != 3) fatal("eye x,y,z");
             g_eye_set = true;
+        } else if (command == "send") {
+            send_number(atoi(step.argument));
+        } else if (command == "peek") {
+            logf("peek %s %d", step.argument, *reinterpret_cast<const int*>(strtoul(step.argument, nullptr, 16)));
         } else if (command == "track") {
             g_track = step.argument;
         } else if (command == "shot") {

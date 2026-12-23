@@ -184,6 +184,7 @@ private:
         bool two_sided, sky, hidden;
         uint16_t area = 0;               // the region it stands in, 0: drawn from everywhere
         bool shaded;                     // without light map and not full bright
+        bool figure = false;             // of spawn(): lit by its corners in a flash, the level is not
         bool camera_lit = false;         // the player's figure: a white light that stays left of the camera
         bool lamp_lit = false;           // by the lamps of the level: what a camera scene moves
         uint32_t scroll = 0;             // instance flags that make the texture wander

@@ -298,7 +298,7 @@ std::vector<uint32_t> numbers_at(sz::Scene& scene, const std::string& name) {
     return messages.step(&feet);
 }
 
-// A thunderstorm lights what has no light map. A trigger switches it on: in m14_a the one the player starts in, in
+// A thunderstorm lights the level. A trigger switches it on: in m14_a the one the player starts in, in
 // M07_B and m15_c one further on. The first mission has none.
 RE_TEST_DATA(level_m14_a_lightning_lights_the_walls) {
     check(!sz::Scene(game_dir, "m01_a").lightning(), "a thunderstorm in m01_a");
@@ -355,19 +355,20 @@ RE_TEST_DATA(level_m14_a_thunder_with_each_flash) {
     if (!storm) return check(false, "no thunderstorm at the start of m14_a");
     sz::Audio audio(game_dir);
     std::set<std::string> heard;
-    bool flashing = false;
+    double bright = -1;  // the last bright picture: a flash has several, a pause is a second at least
     int flashes = 0, thunders = 0;
     for (int step = 0; step < 30 * 3600; ++step) {
         const double seconds = step / 30.0;
         sz::Vec3 colour;
         const bool flash = sz::flash_at(*storm, seconds + 0.001, colour);
         const char* thunder = scene.thunder(10 + seconds + 0.001);
-        if (flash && !flashing) ++flashes;
+        const bool begins = flash && (bright < 0 || seconds - bright > 0.5);
+        if (begins) ++flashes;
         if (thunder) ++thunders;
-        if ((thunder != nullptr) != (flash && !flashing))
+        if ((thunder != nullptr) != begins)
             return check(false, "flash and thunder apart after " + std::to_string(seconds) + " s");
         if (thunder && heard.insert(thunder).second) check(audio.sound(thunder) != nullptr, thunder);
-        flashing = flash;
+        if (flash) bright = seconds;
     }
     check(flashes > 10 && thunders == flashes, std::to_string(flashes) + " flashes in an hour");
     check(heard.size() == 4, std::to_string(heard.size()) + " different thunders");
@@ -925,6 +926,198 @@ RE_TEST_CASE_(level_menu_tank_like_original, true, SLAVEZERO_ORACLE) {
     error /= 3.0 * 360 * (640 - 445);
     std::printf("  menu tank: mean colour error %.3f\n", error);
     check(error < 2, "tank colour: " + std::to_string(error));
+}
+
+// From high above M07_C the sky fills the picture or, after number 5107, nothing does. The camera up there is in no
+// region, so the one of the start holds, which is drawn first.
+RE_TEST_CASE_(level_m07_c_sky_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/weather_m07_c-1";
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "M07_C");
+    scene.upload(*renderer);
+    const std::vector<Area> hud = {{0, 0, 180, 40}, {0, 355, 140, 480}, {520, 405, 640, 480}, {310, 230, 332, 250}};
+    for (const char* name : {"start", "high_on", "high_off", "up_on", "up_off"}) {
+        const sz::Image original = read_bmp(run + "/" + name + ".bmp");
+        sz::Camera camera;
+        check(!original.pixels.empty() && logged_camera(run, name, camera),
+              std::string(name) + ": picture and camera of the original (tools/oracle.py weather_m07_c)");
+        if (original.pixels.empty()) return;
+        const auto picture = [&](bool sky) {
+            sz::Image image;
+            scene.sky(sky);
+            if (renderer->begin_frame(0)) {
+                scene.draw(*renderer, camera, 640, 480);
+                renderer->end_frame(&image);
+            }
+            return image;
+        };
+        const bool on = std::string(name).find("_off") == std::string::npos;
+        const sz::Image engine = picture(on);
+        std::vector<Area> left_out = hud;
+        // The running mech and an enemy of it; the searchlight cones of zSpotlight, which the engine does not draw.
+        if (std::string(name) == "start") left_out.insert(left_out.end(), {{100, 340, 500, 480}, {400, 245, 460, 295}});
+        if (std::string(name).rfind("up_", 0) == 0) left_out.push_back({150, 0, 450, 480});
+        if (engine.width != 640) return check(false, "no picture");
+        const double right = same(engine, original, left_out), wrong = same(picture(!on), original, left_out);
+        std::printf("  M07_C %s: %.1f %% like the original, %.1f %% with the sky the other way\n", name, right, wrong);
+        check(right >= 98.5 && right >= wrong, std::string(name) + ": " + std::to_string(right));
+    }
+}
+
+// The drops at the start of m14_a, the 20 of the start and after number 4106 (200, 4 new a step): as many in the air as
+// the original has (its free slots are in the log of the run), in the same colour. Where they are is chance.
+RE_TEST_CASE_(level_m14_a_rain_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/weather_m14_a-1";
+    constexpr int kWidth = 640, kHeight = 480, kPictures = 30;
+    const std::vector<Area> left_out = {{180, 200, 460, 480}, {0, 350, 140, 480}, {500, 350, 640, 480}};
+    const auto sum = [](uint32_t p) { return static_cast<int>((p >> 16 & 255) + (p >> 8 & 255) + (p & 255)); };
+    // Bluish pixels over `base` outside the mech and the HUD (shots and flashes of the guns are not); `brightest` takes
+    // the lightest of them.
+    const auto rain_of = [&](const sz::Image& image, const std::vector<uint32_t>& base, uint32_t& brightest) {
+        size_t out = 0;
+        for (int y = 0; y < kHeight; ++y)
+            for (int x = 0; x < kWidth; ++x) {
+                const size_t at = static_cast<size_t>(y) * kWidth + x;
+                const uint32_t p = image.pixels[at];
+                if (sum(p) - sum(base[at]) <= 24 || (p & 255) < (p >> 16 & 255) + 20) continue;
+                if (std::any_of(left_out.begin(), left_out.end(), [&](const Area& area) {
+                        return x >= area.left && x < area.right && y >= area.top && y < area.bottom;
+                    }))
+                    continue;
+                ++out;
+                if (sum(image.pixels[at]) > sum(brightest)) brightest = image.pixels[at] & 0xFFFFFF;
+            }
+        return out;
+    };
+    // Every second frame from 560 on the run writes how many of the 500 slots of the original are free.
+    std::vector<int> in_the_air;
+    std::ifstream log(run + "/game.log");
+    for (std::string line; std::getline(log, line);) {
+        const size_t at = line.find("peek 457678 ");
+        if (at != std::string::npos && line.find("frame") == std::string::npos)
+            in_the_air.push_back(500 - std::atoi(line.c_str() + at + 12));
+    }
+    sz::Camera camera;
+    check(logged_camera(run, "few0", camera) && in_the_air.size() >= 135,
+          "the pictures and the log of the original (tools/oracle.py weather_m14_a)");
+    if (in_the_air.size() < 135) return;
+    sz::Window window(L"test", kWidth, kHeight);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m14_a");
+    scene.upload(*renderer);
+    const auto picture = [&](bool rain) {
+        std::vector<sz::Puff> drops;
+        if (rain) scene.raindrops(1, drops);
+        scene.puffs(drops);
+        sz::Image image;
+        if (renderer->begin_frame(0)) {
+            scene.draw(*renderer, camera, kWidth, kHeight, 0.5);
+            renderer->end_frame(&image);
+        }
+        return image;
+    };
+    struct Setting {
+        const char* prefix;
+        uint32_t number;
+        int steps;   // from the number to the first picture, as in the scenario
+        size_t log;  // the first of the 15 numbers of the log in that time
+    };
+    for (const Setting& setting : {Setting{"few", 4100, 600, 20}, Setting{"many", 4106, 70, 120}}) {
+        // The original: the median of its pictures is the one without drops.
+        std::vector<sz::Image> originals;
+        originals.reserve(kPictures);
+        for (int i = 0; i < kPictures; ++i)
+            originals.push_back(read_bmp(run + "/" + setting.prefix + std::to_string(i) + ".bmp"));
+        for (const sz::Image& image : originals)
+            if (image.width != kWidth) return check(false, std::string("pictures missing: ") + setting.prefix);
+        std::vector<uint32_t> median(kWidth * kHeight);
+        for (size_t at = 0; at < median.size(); ++at) {
+            std::vector<uint32_t> values(originals.size());
+            std::transform(originals.begin(), originals.end(), values.begin(),
+                           [&](const sz::Image& image) { return image.pixels[at]; });
+            std::nth_element(values.begin(), values.begin() + kPictures / 2, values.end(),
+                             [&](uint32_t a, uint32_t b) { return sum(a) < sum(b); });
+            median[at] = values[kPictures / 2];
+        }
+        uint32_t theirs = 0, ours = 0;
+        size_t their_pixels = 0, our_pixels = 0;
+        for (const sz::Image& image : originals) their_pixels += rain_of(image, median, theirs);
+        // The engine.
+        scene.hear(setting.number, 0);
+        for (int i = 0; i < setting.steps; ++i) scene.rainfall(camera);
+        const sz::Image dry = picture(false);
+        if (dry.width != kWidth) return check(false, "no picture");
+        size_t our_drops = 0, their_drops = 0;
+        for (int i = 0; i < kPictures; ++i) {
+            scene.rainfall(camera);
+            our_drops += scene.rain().drops();
+            our_pixels += rain_of(picture(true), dry.pixels, ours);
+        }
+        for (int i = 0; i < 15; ++i) their_drops += static_cast<size_t>(in_the_air[setting.log + i]);
+        const double drops = static_cast<double>(our_drops) / kPictures,
+                     original = static_cast<double>(their_drops) / 15;
+        std::printf(
+            "  m14_a %s: %.1f drops in the air, the original %.1f; %zu pixels of them a picture, the original %zu; "
+            "brightest %06X, the original %06X\n",
+            setting.prefix, drops, original, our_pixels / kPictures, their_pixels / kPictures, ours, theirs);
+        check(drops > original * 0.85 && drops < original * 1.15,
+              std::string(setting.prefix) + ": " + std::to_string(drops) + " drops");
+        check(std::abs(sum(ours) - sum(theirs)) <= 36,
+              std::string(setting.prefix) + ": brightness " + std::to_string(sum(ours)));
+    }
+}
+
+// A flash is colour every second frame, the last one the first colour of the next sequence in the original's table.
+RE_TEST(level_lightning_colour_per_frame) {
+    const char* expected[] = {"1 0", "0 1", "1 1 1 0", "0 0 0 0", "1 0 1 1"};
+    for (int pattern = 0; pattern < 5; ++pattern) {
+        std::string seen;
+        for (int frame = 0; frame < 9; ++frame) {
+            sz::Vec3 colour;
+            const bool on = sz::flash_at({5, 5, pattern}, (frame + 0.5) / 30, colour);
+            seen += !on ? ' ' : colour.x == 1 ? '1' : '0';
+        }
+        seen.erase(seen.find_last_not_of(' ') + 1);
+        check(seen == expected[pattern], "pattern " + std::to_string(pattern) + ": " + seen);
+    }
+}
+
+// The storm of m14_a, started anew: the picture after it is the normal one, then white, normal, pale blue.
+RE_TEST_CASE_(level_m14_a_lightning_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/weather_m14_a-1";
+    sz::Camera camera;
+    check(logged_camera(run, "flash1", camera), "the pictures of the original (tools/oracle.py weather_m14_a)");
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m14_a");
+    scene.upload(*renderer);
+    scene.hear(4100, 0);
+    // The running mech with the shots at it, and the HUD.
+    const std::vector<Area> left_out = {{180, 200, 460, 480}, {0, 350, 140, 480}, {500, 350, 640, 480}};
+    const auto picture = [&](int frame) {
+        sz::Image image;
+        if (renderer->begin_frame(0)) {
+            scene.draw(*renderer, camera, 640, 480, (frame + 0.5) / 30);
+            renderer->end_frame(&image);
+        }
+        return image;
+    };
+    for (int frame = 0; frame < 3; ++frame) {
+        const sz::Image original = read_bmp(run + "/flash" + std::to_string(frame + 1) + ".bmp");
+        const sz::Image engine = picture(frame);
+        if (original.width != 640 || engine.width != 640) return check(false, "picture missing");
+        const double right = same(engine, original, left_out),
+                     wrong = same(picture(frame == 1 ? 0 : 1), original, left_out);
+        std::printf("  m14_a flash frame %d: %.1f %% like the original, %.1f %% with another frame\n", frame, right,
+                    wrong);
+        // The frame between is the normal look, as far as the engine has that (the arches of m14_a are too bright).
+        check(right >= (frame == 1 ? 96 : 98) && right > wrong,
+              "frame " + std::to_string(frame) + ": " + std::to_string(right));
+    }
 }
 
 // A shot plays its model's first animation, as every object of the original does: "tolength" draws the tracer of the
