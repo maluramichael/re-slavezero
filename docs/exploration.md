@@ -348,7 +348,6 @@ In der Engine (belegt, Tests `battle_noises`, `battle_steps_sound_and_splash`, `
 - Der Faustschlag macht seinen Schaden beim Ausholen, nicht beim Ereignis `punch`: Ton und Funken kommen beim Ereignis. Den Schaden zu verschieben, ändert jeden Kampf (der Autopilot gewinnt dann `m01_b` nicht mehr).
 - Hupe: "gesehen" ist freie Sicht vom Kopf der Figur zum Wagen, das Original fragt die sichtbare Menge der Kamera. Der Fahrer, der danach aussteigt, fehlt.
 - Ohne die Animationen (Tests auf gemachten Daten) treffen Faust und Stampfen sofort.
-- Beim Waffenwechsel kommen Wegstecken und Ziehen zugleich (vermutet: nacheinander).
 - Gegner: Die Werte `Fire Pitch Min` und `Max` und `Hit Pitch Min` und `Max` versetzen die Rate (vermutet; `zPiranha.dll` und `zSentinel1.dll` nennen die Schlüssel). `zPiranha` spielt je Schuss den Abschluss statt Schleife und Abschluss.
 - Das Ziel des Visiers ist der Gegner unter dem Fadenkreuz, Autos und Läufer zählen nicht (vermutet).
 - Die Ton-Auswahl hat eigene Zufallszahlen und ändert den Kampf nicht.
@@ -363,7 +362,7 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | `a_ped_*`, `v_hovercar_A_doppler`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*`, `e_lift_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zHover`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`, `zAnimPlayer`). In `m01_a` fehlen damit die vier `zHover` |
 | `e_swr_door_jaw_open_stuck`, `a_ped_squish`, `a_sentinel_land_heavy`, `w_shrieker_clip_load`, `w_stonedog_*` | Lücken an Gebautem: klemmendes Tor (`door_halt`), zertretene Kommandos, Aufsetzen des Titans (`zTitan` `0x10005ed0`, die Engine hat keinen eigenen Fall), Ziehen der Raketenwerfer, eigene Töne des StoneDog. Die Bomben der `zHyena` platzen ohne ihren `Bomb Explosion Sound` |
 | `v_car_a_loop`, `v_car_b_loop`, `a_slave0_strafe_outro`, `w_avenger_gun_fire_loop`, `_outro` | in einer Tabelle oder nur im Archiv, kein Programm liest sie |
-| `v_car_crash`, `v_car_crushed`, `e_building_*_death_*`, `e_crate_death_*`, `claxon`, `e_claxon_loop`, `e_fire_*`, `e_flavor_glass_shatter`, `m_m1_comm_signal_*`, `m_m1_comm_thrum`, `a_slave0_hit_slug`, `a_slave0_land_water`, `a_enemy_*`, `i_hud_pickup_*`, `i_splashscreen_intro`, `e_explosion_*_w`, `w_firestreak_bullet_hit*`, `w_ironroar_shell_land`, `w_avenger_gun_reload` und die übrigen `_reload`, `_stow`, `_ready` ohne Tabelleneintrag | im Original vermutlich ungenutzt |
+| `v_car_crash`, `v_car_crushed`, `e_building_*_death_*`, `e_crate_death_*`, `claxon`, `e_claxon_loop`, `e_fire_*`, `e_flavor_glass_shatter`, `m_m1_comm_signal_*`, `m_m1_comm_thrum`, `a_slave0_hit_slug`, `a_slave0_land_water`, `a_enemy_*`, `i_hud_pickup_*`, `i_splashscreen_intro`, `e_explosion_*_w`, `w_firestreak_bullet_hit*`, `w_ironroar_shell_land`, `w_weapon_stow` (`zAvenger` und `zPlasma200` laden `StowSound` und spielen ihn nie), `w_avenger_gun_reload` und die übrigen `_reload`, `_stow`, `_ready` ohne Tabelleneintrag | im Original vermutlich ungenutzt |
 
 Alles Übrige mit `e_`, `m_` und `vo_` hängt an Objekten der Level (Umgebung, `z3DAudio`, Explosionen) und spielt, sobald das Level gebaut ist.
 
