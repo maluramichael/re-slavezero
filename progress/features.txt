@@ -77,7 +77,7 @@ Missions | Lifts that carry the mech | battle_lift_carries_the_player
 Missions | Spawn hatches that let enemies out until shot shut | battle_hatch_lets_out_a_copy
 Missions | Mission 2: Lower City | battle_autopilot_plays_the_second_mission
 Missions | Mission 3: Lab Attack | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
-Missions | Mission 4: Sewer War | -
+Missions | Mission 4: Sewer War | battle_autopilot_plays_the_fourth_mission
 Missions | Mission 5: Escort Run | -
 Missions | Mission 7: Trainwreck | -
 Missions | Mission 8: Embryos | -

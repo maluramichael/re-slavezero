@@ -333,9 +333,10 @@ Gegner: Die Namen stehen im Abschnitt des Gegners in `SlaveZero.dat`, je Bezirk 
 | Skript | Darüber hinaus |
 |---|---|
 | `zPiranha` | Schleife beim Feuern (`0x10007ef0`), Abschluss am Ende der Salve (`0x10003980`) |
-| `zSentinel1`, `zUmberKnight`, `zArbiter`, `zJammer`, `zRaider`, `zWolfSpider` | ein Ton je Schuss. Dazu Schild an, getroffen und zerstört (`zArbiter` `0x100037a0`, `zUmberKnight` an), Düsen (`zArbiter`, `zJammer`), Flug in Schleife (`zRaider`) |
+| `zSentinel1`, `zUmberKnight`, `zArbiter`, `zJammer`, `zRaider` | ein Ton je Schuss. Dazu Schild an, getroffen und zerstört (`zArbiter` `0x100037a0`, `zUmberKnight` an), Düsen (`zArbiter`, `zJammer`), Flug in Schleife (`zRaider`) |
 | `zBlackWidow` | Schleife und Abschluss (`0x10005f30`), Aufrichten und Absenken |
 | `zBlackWidow`, `zBloodKnight`, `zWolfSpider` | zwei Treffertöne, einer davon gelost |
+| `zWolfSpider`, `zGhostSpider` | beim Loslassen einer Ghost Spider `a_wolf_fire`; der `Fire Sound` der Wolfsspinne wird geladen und nie gespielt. Ghost Spider: Schritte in Schleife, Warnton beim Sprung, Explosion (belegt aus den DLLs) |
 | `zTitan` | Aufladen, Schuss, Raketen, Armhieb und Landung (`0x10003ac0`, `0x10005ab0`, `0x10005c90`, `0x10003db0`, `0x10005ed0`) |
 | `zShiva` | Aufladen in Schleife, Schuss, Raketen |
 | `zTank`, `zHyena`, `zAPC`, `zFireFly`, `zManta`, `zCruiser` | Motor in Schleife ab der Startzahl; `zAPC` außerdem Türen auf und zu und das Absetzen |
@@ -391,9 +392,11 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | Gruppe | Grund |
 |---|---|
 | `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
-| `b_boss1_*` bis `b_boss5_*`, `a_arbiter_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_wolf_*`, `a_ghost_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
-| `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmaburst_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
+| `b_boss1_*` bis `b_boss5_*`, `a_arbiter_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
+| `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
 | `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`) |
+| `a_wolf_step`, `a_ghost_step_water_loop`, `w_plasmaburst_bullet_hit` | geladen, im Original ohne Anlass: die Animationen der Wolfsspinne haben kein Ereignis, die anderen liest kein Code (belegt) |
+| `a_ghost_beep` | der Sprung der Ghost Spider ist nicht gebaut |
 | `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
 | `w_stonedog_dry`, `w_stonedog_ready`, `w_stonedog_stow`, `w_stonedog_reload`, `w_stonedog_gun_dry`, `_fire`, `_ready`, `_stow` | `SlaveZero.dat` nennt für den StoneDog andere: Leerklicken und Schuss des Shrieker, zum Laden `w_stonedog_gun_reload` |
 | `v_car_a_loop`, `v_car_b_loop`, `a_slave0_strafe_outro`, `w_avenger_gun_fire_loop`, `_outro` | in einer Tabelle oder nur im Archiv, kein Programm liest sie |
@@ -638,8 +641,24 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Was ein Skript bewegt (Tür, sichtbares zerstörbares Objekt, Sperre), hält die Figur auf, auch mit dem Flag `0x4`, das es aus den festen Wänden des Levels nimmt. Dass die Sperre trotz der Flags `0x500` aufhält, ist aus dem Levelaufbau geschlossen, nicht gelesen.
 - Zu einem `zBuilding` gehört das stehende Gebäude mit dem Namensende `_static` und derselben Nummer im obersten Byte der Flags, dazu die nächste Ruine `_husk` (höchstens 40 Einheiten entfernt, manche Gebäude haben keine). Die Ruine zeichnet die Engine ohne ihre Lichtkarten, die schwarz sind.
 - Was in einem stehenden Gebäude liegt (Beute innerhalb seines Quaders), ist erst nach dem Einsturz zu nehmen. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
-- Türen öffnen nur auf ihre Zahl, nicht durch Berührung, und schließen nicht von selbst. Die unsichtbare Sperre bleibt, bis ihre Animation `up` durchgelaufen ist, und ist dann weg; ob das Original ihre Wand schon während des Hebens freigibt, ist offen.
+- Die unsichtbare Sperre bleibt, bis ihre Animation `up` durchgelaufen ist, und ist dann weg; ob das Original ihre Wand schon während des Hebens freigibt, ist offen.
 - Die Feuerstreifen von Hyena, FireFly und APC (`zFirestreak.dll` `0x100013b0`) nehmen ihr Tempo selbst aus `startspeed` in `[zFirestreak]`, in Einheiten je Tick (120 je Sekunde). `zFireFly` (`0x10003560`) und `zAPC` (`0x10002e60`) geben keines mit: `Shot Speed` in `[zFireFly]` wird gelesen und nie benutzt.
+
+## Mission 4
+
+Belegt aus den Skript-DLLs, wenn nichts anderes dabeisteht.
+
+**Verteidigung der Basis (`m04_b`).** `zHealthMeter` zählt die Lebensenergie einer Gruppe: Wort 0 die Gruppe, 1 bis 8 die Beschriftung (`i_hud_rebelbase`), 9 und 10 die Zahlen, die den Balken zeigen und verstecken, 11 die Art (2: Gebäude). Ein `zBuilding` nennt seine Gruppe in Wort 22; die fünf Gebäude der Basis haben zusammen 840, fällt eines, schickt es 9000, die dritte 9000 (5500) ist die Niederlage. Die Angreifer nennen die Gruppe, auf die sie losgehen: `zSentinel1` in Wort 11, `zPiranha` in Wort 42 (`zSentinel1.dll` `0x10002700`); sie nehmen das nächste stehende Gebäude, erst ohne eines den Spieler. Die Engine lässt Schüsse der Gegner nur diesen Gebäuden schaden.
+
+**Runde Türen (`zDoor`).** Wort 0: ein Treffer öffnet sie. Ohne Wort 2 schließen sie Wort 3 Sekunden nach dem letzten Treffer wieder. Die Engine schließt sie nicht, solange die Figur im Rahmen steht; das Original kann sie dort einklemmen.
+
+**Wolfsspinne (`zWolfSpider`, `m04_a`).** Keine eigene Waffe. Wort 4 und 5 die Abstände, 6 die weckende Zahl (25), 7 die beim Tod, 16 wie nah der Spieler sein muss, damit sie eine `zGhostSpider` loslässt (höchstens `Max Ghosts Spiders` zugleich, alle `Shot Delay` Sekunden), 19 wie viele beim Tod herauskommen (nicht, wenn der Schuss sie unter -5 bringt), 20 was sie fallen lässt (6: `p_health_full`). Nicht gebaut: die Ghost Spider sitzt im Original bis zum Ende von `a_wolfspider_unload` auf ihr; sie springt und klammert sich fünf Sekunden an die Figur, bevor sie explodiert. Die Engine lässt sie laufen und bei Berührung explodieren.
+
+**PS(7) (`zPlasmaBurstCannon`).** Ersetzt den Plasma 200, bringt keine Munition mit. Je Schuss sieben Kugeln und sieben Energie, ohne sieben kein Schuss: eine geradeaus, sechs im Kegel von 3,5 Grad, je Schuss um bis zu 30 Grad verdreht. Werte in `[zPlasmaBurst]`, Flug wie beim Plasma 200.
+
+**Raketen im Vorspann (`zRocket`).** Ein Objekt ohne Werte steht still und gehört der Kameraszene: die Ereignisse seines Darstellers `smoke_begin` und `smoke_end` schalten Rauch und Fluggeräusch, `collision` setzt `e_explosion_core` mit `[zRocket] ExplosionSound`, ohne Schaden.
+
+**Wand im Sprung.** Die Figur landet nicht auf einem Boden ohne Kopffreiheit: In `m04_a` gibt es eine 56 hohe Nische (Figur 70), in die ein Sprung sonst führt und aus der nichts mehr herausführt. Wie das Original dort prüft, ist offen.
 
 ## Einsturz und Explosionen
 

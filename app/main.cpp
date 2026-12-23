@@ -71,7 +71,7 @@ constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
 // ponytail: the last mission that plays through; each mission card raises it.
-constexpr char kLastMission[] = "m02";
+constexpr char kLastMission[] = "m04";
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;
@@ -335,8 +335,8 @@ struct Stage {
           explosions(game) {
         player = scene.spawn(kActor);
         jets = scene.spawn("a_slave0_jets");
-        for (const char* gun :
-             {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun", "w_shrieker_gun", "w_stonedog_gun"})
+        for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun", "w_plasmaburst_gun",
+                                "w_shrieker_gun", "w_stonedog_gun"})
             guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) things.push_back(scene.spawn(enemy.model));
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));

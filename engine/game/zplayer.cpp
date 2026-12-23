@@ -346,6 +346,12 @@ void Player::move(const World& world, const Keys& keys) {
                 hoisting_ = true;
             }
         }
+        // Not in the air onto a floor the mech has no head room over: landing there lifts it into a niche it
+        // never gets out of again (M04_A).
+        float under = 0, over = 0;
+        if (state_ == State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) &&
+            under > position_.z && world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kHeight > over)
+            to = position_;
         position_.x = to.x;
         position_.y = to.y;
         if (state_ != State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, floor) &&

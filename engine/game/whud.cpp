@@ -144,6 +144,8 @@ void Hud::draw_events(Image& out, const Battle& battle) {
         if (prop.meter.shown && !prop.gone) bar(prop.meter, prop.health / prop.full);
     for (const Enemy& enemy : battle.enemies())
         if (enemy.meter.shown && enemy.dead < 0) bar(enemy.meter, enemy.health / enemy.full);
+    for (const Base& base : battle.bases())
+        if (base.meter.shown) bar(base.meter, battle.share(base));
     if (!battle.dead()) return;
     const char* kLines[] = {"Player Death Line1", "Player Death Line2", "Player Death Line3"};
     for (int i = 0; i < 3; ++i)

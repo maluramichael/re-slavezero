@@ -195,6 +195,8 @@ std::vector<FmaPose> ZFma::actors() const {
             if (starts_with(event.name, "#play")) pose.frame = -1;
             if (starts_with(event.name, "hand_fire_")) pose.fires = event.name == "hand_fire_on";
             if (starts_with(event.name, "rocket_fire_")) pose.rockets = event.name == "rocket_fire_on";
+            if (starts_with(event.name, "smoke_")) pose.smokes = event.name == "smoke_begin";
+            if (event.name == "collision") pose.collides = event.time > time_ - 4;
             if (event.name == "aim_off") pose.aims = false;
             if (starts_with(event.name, "aim_at_")) {
                 const std::string name = lower(event.name.substr(7));

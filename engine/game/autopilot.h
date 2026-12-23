@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -55,6 +56,11 @@ private:
     void look_ahead(const World& world, const std::deque<int>& open);
     void expand(const World& world, int from);
     bool leads_on(const World& world, int from);
+    // The world the way net is made in: that of the level, or a copy without the doors a shot opens.
+    const World& walkable(const World& world) const { return open_ ? *open_ : world; }
+    void forget_net();
+    // The shut door a shot opens between the feet and the next place on the way; nullptr: none.
+    static const Door* door_ahead(const World& world, const Vec3& feet, const Vec3& to, const Battle& battle);
     bool plan(const World& world, const Player& player, const Battle& battle);
     void look(Pad& pad, const Player& player, float yaw, float pitch) const;
     void dodge(Pad& pad, const World& world, const Player& player) const;
@@ -62,6 +68,7 @@ private:
     bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const;
 
     float yaw_count_, pitch_count_;  // degrees a count of the mouse turns
+    std::unique_ptr<World> open_;    // see walkable()
     std::vector<Node> nodes_;
     std::unordered_map<uint64_t, int> cells_;
     std::unordered_map<int, std::vector<Walk>> ahead_;  // of nodes the search has not come to yet
@@ -77,6 +84,8 @@ private:
     Vec3 goal_said_;
     Vec3 start_;  // where the level began
     size_t target_ = 0;
+    int after_ = -1;                                     // the enemy the path leads to, -1: something else
+    std::unordered_map<size_t, int> lost_;               // by enemy: how often a way to it did not work
     size_t broken_ = 0;                                  // props gone when the way net was made
     int firing_ = 0;                                     // steps at the target without hurting it
     int missed_ = 0;                                     // steps with the crosshair beside what it wants to break

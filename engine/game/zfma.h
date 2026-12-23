@@ -45,6 +45,8 @@ struct FmaPose {
     // What zPlayer does for them: whether it holds a trigger, and the point it shoots at instead of straight ahead.
     bool fires = false, rockets = false, aims = false;
     Vec3 aim;
+    // Of a zRocket that a scene flies: whether it smokes, and whether its "collision" comes in this step.
+    bool smokes = false, collides = false;
 };
 
 class ZFma {

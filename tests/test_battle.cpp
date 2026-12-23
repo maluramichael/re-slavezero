@@ -898,6 +898,49 @@ RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
 #endif
 }
 
+// The wolf spider of m04_a and the defence of the base in m04_b.
+RE_TEST_DATA(battle_autopilot_plays_the_fourth_mission) {
+    pilot_mission(game_dir, "m04_a", {"m04_b", "m05_a"}, true);
+}
+
+// The rockets of m04_a's opening scene are zRocket objects its actors fly: all three go off.
+RE_TEST_DATA(battle_the_rockets_of_the_fourth_opening_go_off) {
+    Mission mission(game_dir, "m04_a");
+    sz::Player player = at_start(mission);
+    const std::vector<sz::Noise> heard = listen(mission, player, {}, 30 * 30);
+    check(times(heard, "W_SHRIEKER_BULLET_HIT") == 3, "three hits, as the table writes it");
+}
+
+// The bar "Rebel Base" of m04_b adds up its five buildings.
+RE_TEST_DATA(battle_the_rebel_base_has_one_bar) {
+    Mission mission(game_dir, "m04_b");
+    check(mission.battle.bases().size() == 1, "one bar");
+    const sz::Base& base = mission.battle.bases().front();
+    check(base.full == 840 && mission.battle.share(base) == 1, "the health of its buildings");
+    check(base.meter.texture == "i_hud_rebelbase" && base.meter.on == 63 && base.meter.off == 17002, "as placed");
+}
+
+// The PS(7) of m04_a: seven bolts and seven units of energy a shot, and no half volley.
+RE_TEST_DATA(battle_the_burst_cannon_fires_seven_bolts) {
+    Mission mission(game_dir, "m04_a");
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    player.put(player.position(), player.yaw());
+    sz::Arms arms = mission.battle.arms();
+    arms.plasma = arms.burst = arms.energy_in_hand = true;
+    arms.ammo[sz::kEnergy] = 10;
+    mission.battle.carry(arms);
+    sz::Keys fire;
+    fire.fire = true;
+    size_t most = 0;
+    for (int i = 0; i < 90; ++i) {
+        listen(mission, player, fire, 1);
+        most = std::max(most, mission.battle.shots().size());
+    }
+    check(most == 7, "seven bolts");
+    check(mission.battle.arms().ammo[sz::kEnergy] == 3, "seven units, and the three left stay");
+}
+
 // The lifts of the second mission: a trigger on the platform sends it up, and it takes the player along.
 RE_TEST_DATA(battle_lift_carries_the_player) {
     Mission mission(game_dir, "m02_a");

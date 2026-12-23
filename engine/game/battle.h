@@ -55,15 +55,19 @@ struct Arms {
     int ammo_max[kAmmoKinds] = {};
     bool iron_roar = false;       // in place of the Avenger
     bool stone_dog = false;       // its missiles in place of the Shrieker's
-    bool plasma = false;          // the Plasma 200 is picked up
-    bool energy_in_hand = false;  // without the Plasma 200: the hand is empty, the other gun on the back
+    bool plasma = false;          // has an energy gun
+    bool burst = false;           // that one is the PS(7) in place of the Plasma 200
+    bool energy_in_hand = false;  // without an energy gun: the hand is empty, the other gun on the back
     bool shoulder = true;         // carries a rocket launcher; in the intro it was not given one
     bool slug_gun = true;         // has the Avenger or the Iron Roar; a camera scene can take them away
     bool empty_handed() const { return !*gun(); }
     const char* ballistic() const { return !slug_gun ? "" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun"; }
     // The model of the weapon in the hand and of the one on the back; empty: none.
-    const char* gun() const { return !energy_in_hand ? ballistic() : plasma ? "w_plasma200_gun" : ""; }
-    const char* stowed() const { return energy_in_hand ? ballistic() : plasma ? "w_plasma200_gun" : ""; }
+    const char* energy() const { return !plasma ? "" : burst ? "w_plasmaburst_gun" : "w_plasma200_gun"; }
+    const char* gun() const { return !energy_in_hand ? ballistic() : energy(); }
+    const char* stowed() const { return energy_in_hand ? ballistic() : energy(); }
+    // What a shot of the gun in hand takes: the PS(7) lets go of seven bolts.
+    int round() const { return energy_in_hand && burst ? 7 : 1; }
     // The model of the rocket launcher on the left shoulder.
     const char* launcher() const { return stone_dog ? "w_stonedog_gun" : "w_shrieker_gun"; }
 };
@@ -158,8 +162,9 @@ struct Prop {
     std::vector<Vec3> ruin;            // walls of what it leaves behind
     float full = 1;                    // the health it starts with
     HealthMeter meter;
-    int wait = 0;    // steps its walls stay after its end: a blocker plays "up"
-    int fallen = 0;  // steps since it is gone
+    uint32_t group = 0;  // of a building: the base it belongs to (zHealthMeter), 0: none
+    int wait = 0;        // steps its walls stay after its end: a blocker plays "up"
+    int fallen = 0;      // steps since it is gone
     // A building or a destructible: where it stands, its sound and explosion; a building also the girder it may throw
     // out (index in Battle::pickups(), -1: none).
     Vec3 at;
@@ -180,6 +185,13 @@ struct Prop {
     }
 };
 
+// The bar of a base (zHealthMeter): the health left in the buildings of its group.
+struct Base {
+    uint32_t group = 0;
+    HealthMeter meter;
+    float full = 1;
+};
+
 // A door of the level: Scene::actor_of(moving) draws it.
 struct Door {
     size_t moving = 0;  // index in Scene::moving()
@@ -187,8 +199,16 @@ struct Door {
     std::vector<Vec3> walls;
     int part = -1;  // in the World, -1: open
     bool opening = false, moved = false;
-    bool aperture = false;  // zDoor word 4: an iris, else a jaw gate
-    bool moves = false;     // part of the Nemesis: no walls
+    bool aperture = false;     // zDoor word 4: an iris, else a jaw gate
+    bool moves = false;        // part of the Nemesis: no walls
+    Vec3 low = {}, high = {};  // around its walls
+
+    Vec3 middle() const { return {(low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2}; }
+    // Whether a point lies in its doorway, or within `margin`.
+    bool holds(const Vec3& point, float margin) const {
+        return point.x > low.x - margin && point.x < high.x + margin && point.y > low.y - margin &&
+               point.y < high.y + margin && point.z > low.z - margin && point.z < high.z + margin;
+    }
 };
 
 // How a shot speeds up. Rockets, as zRocket.dll (0x100019c0) and zGuidedRocket.dll (0x10001880): with the square of the
@@ -322,6 +342,9 @@ public:
     float muzzle() const;
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
     const std::vector<Prop>& props() const { return props_; }
+    const std::vector<Base>& bases() const { return bases_; }
+    // What is left of a base, 0 to 1.
+    float share(const Base& base) const;
     const std::vector<Door>& doors() const { return doors_; }
     const std::vector<Lift>& lifts() const { return lifts_; }
     // Whether the player stands on a lift that is about to move them or does: stay on.
@@ -415,7 +438,9 @@ private:
         std::vector<size_t> inside;
         const char* act = nullptr;  // an animation that goes before the ones for moving and firing
         uint32_t last_words = 0;    // the number it sends when it dies, 0: none
+        uint32_t besieges = 0;      // the group of buildings it goes for instead of the player, 0: none
         ZHyena hyena;
+        int drop = -1;      // of a wolf spider: the pickup it leaves, in pickups_
         float falling = 0;  // a titan in the air: units a step
         Vec3 spin;          // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
@@ -469,12 +494,14 @@ private:
     Vec3 barrel(const World& world, const FmaPose& body, const Overlay& over, bool rocket) const;
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
-    bool two_handed() const { return arms_.iron_roar && !arms_.energy_in_hand; }
+    bool two_handed() const { return arms_.energy_in_hand ? arms_.burst : arms_.iron_roar; }
     const char* gun_pose() const;
     void hum(bool firing, const Vec3& at);
     void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
     void fire_rocket(const Vec3& shoulder, const Vec3& to);
     void think(const World& world, const Player& player, size_t index);
+    // The standing building of a group nearest to here; nullptr: none is left.
+    const Prop* besieged(uint32_t group, const Vec3& from) const;
     void walk(const World& world, const Player& player, size_t index);
     bool in_the_way(const Player& player, size_t index, const Vec3& to) const;
     void unload(const World& world, size_t index);
@@ -507,6 +534,10 @@ private:
     void argilus(const World& world, const Player& player, Boss& boss);
     void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
     void turret(const World& world, const Player& player, size_t index);
+    // The wolf spider lets out ghost spiders (Mind::inside), they run at the player and go off on them.
+    void litter(const Player& player, size_t index);
+    void release(size_t slot, const Vec3& at);
+    void crawl(const World& world, const Player& player, size_t index);
     void ride(World& world, Player& player);
     // `height` of the hit over the feet, for who is armoured in parts; below 0: unknown, on the body.
     void damage(size_t enemy, float amount, const Player& player, float height = -1);
@@ -520,6 +551,9 @@ private:
     std::vector<Mover> movers_;
     std::vector<ZPath> routes_;  // of movers_
     std::vector<Prop> props_;
+    std::vector<Base> bases_;
+    // The rockets placed in the level (zRocket): a camera scene flies them. Where each last left smoke.
+    std::map<std::string, Vec3> rockets_;
     std::vector<Door> doors_;
     std::vector<Lift> lifts_;
     bool carried_ = false;
@@ -545,7 +579,13 @@ private:
     Arms arms_, own_;       // own_: what it had when a camera scene took its weapons
     bool played_ = false;   // a camera scene has the guns
     bool removed_ = false;  // and took the player's away
-    Gun avenger_, iron_roar_, plasma_, shrieker_, stone_dog_;
+    Gun avenger_, iron_roar_, plasma_, burst_, shrieker_, stone_dog_;
+    const Gun& held_gun() const {
+        if (arms_.energy_in_hand) return arms_.burst ? burst_ : plasma_;
+        return arms_.iron_roar ? iron_roar_ : avenger_;
+    }
+    // The seven bolts of the PS(7): one along the aim, six in a cone around it.
+    void burst(const Vec3& hand, const Vec3& to);
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
     int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, recoils_ = 0;
@@ -559,7 +599,7 @@ private:
     std::vector<Noise> noises_;
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;  // the player's template
-    Vec3 tips_[3];                 // the end of each gun's barrel in its own space, in the order of Arms::gun()
+    Vec3 tips_[4];                 // the end of each gun's barrel in its own space, in the order of Arms::gun()
     Vec3 mouths_[2];               // the emitter of each launcher in its own space: Shrieker, Stone Dog
     std::string heard_;            // its animation whose events were last looked at, and how far
     float heard_at_ = 0;

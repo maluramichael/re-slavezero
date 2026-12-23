@@ -128,8 +128,9 @@ void Autopilot::look_ahead(const World& world, const std::deque<int>& open) {
         if (!node.expanded && !ahead_.count(open[i])) work.emplace_back(node.at, &ahead_[open[i]]);
     }
     std::vector<std::thread> threads;
+    const World& net = walkable(world);
     for (size_t t = 0; t < std::min(cores, work.size()); ++t)
-        threads.emplace_back([&work, &world, t, cores] {
+        threads.emplace_back([&work, &world = net, t, cores] {
             for (size_t i = t; i < work.size(); i += cores) *work[i].second = walks_from(world, work[i].first);
         });
     for (std::thread& thread : threads) thread.join();
@@ -139,8 +140,9 @@ void Autopilot::expand(const World& world, int from) {
     if (nodes_[static_cast<size_t>(from)].expanded) return;
     nodes_[static_cast<size_t>(from)].expanded = true;
     const auto found = ahead_.find(from);
-    const std::vector<Walk> walks =
-        found != ahead_.end() ? std::move(found->second) : walks_from(world, nodes_[static_cast<size_t>(from)].at);
+    const std::vector<Walk> walks = found != ahead_.end()
+                                        ? std::move(found->second)
+                                        : walks_from(walkable(world), nodes_[static_cast<size_t>(from)].at);
     if (found != ahead_.end()) ahead_.erase(found);
     for (const Walk& walk : walks) {
         const int to = node(walk.end);
@@ -266,7 +268,9 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     found = at;
             for (size_t i = 0; wish % 2 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 8 && i < rank;
                  ++i)
-                if (can_hit(world, feet, order[i], battle) && (wish == 3 || leads_on(world, at))) {
+                // Who the net only believes a way leads to is left for later: past the triggers, down a pit and all.
+                if ((wish == 3 || lost_[order[i]] < 6) && can_hit(world, feet, order[i], battle) &&
+                    (wish == 3 || leads_on(world, at))) {
                     found = at;
                     rank = i;
                 }
@@ -275,7 +279,9 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                     can_break(world, feet, prop, battle) && leads_on(world, at))
                     found = at;
             for (const ZTrigger& trigger : battle.triggers())
-                if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet)) found = at;
+                if (found < 0 && wish == 4 && at != path_from_ && trigger.unused() && trigger.holds(feet) &&
+                    leads_on(world, at))
+                    found = at;
             // Onto the trigger that opens a shut door: it may be one that fires every time.
             for (const ZTrigger& trigger : battle.triggers())
                 for (const Door& door : battle.doors())
@@ -304,6 +310,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
         std::reverse(path_.begin(), path_.end());
         breaking_ = wish == 2 || wish == 6;
+        after_ = wish % 2 ? static_cast<int>(order[rank]) : -1;
         for (const Pickup& pickup : battle.pickups())
             to_health_ |= wish == 0 && is_health(pickup) && battle.wanted(pickup) &&
                           near_pickup(nodes_[static_cast<size_t>(found)].at, pickup);
@@ -311,6 +318,25 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         return true;
     }
     return false;
+}
+
+void Autopilot::forget_net() {
+    open_.reset();
+    nodes_.clear();
+    cells_.clear();
+    ahead_.clear();
+    path_.clear();
+}
+
+const Door* Autopilot::door_ahead(const World& world, const Vec3& feet, const Vec3& to, const Battle& battle) {
+    const Vec3 from = {feet.x, feet.y, feet.z + kMuzzle}, end = {to.x, to.y, to.z + kMuzzle};
+    const float met = world.ray(from, end);
+    const Vec3 at = {from.x + (end.x - from.x) * met, from.y + (end.y - from.y) * met, from.z + (end.z - from.z) * met};
+    for (const Door& door : battle.doors())
+        if (door.door.touch() && door.door.blocks() &&
+            ((met < 1 && door.holds(at, 3)) || (door.door.moving() && flat(feet, door.middle()) < 80)))
+            return &door;
+    return nullptr;
 }
 
 void Autopilot::look(Pad& pad, const Player& player, float yaw, float pitch) const {
@@ -342,7 +368,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     }
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
-    const bool energy = arms.plasma && arms.ammo[kEnergy] > 0;
+    const bool energy = arms.plasma && arms.ammo[kEnergy] >= (arms.burst ? 7 : 1);
     // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
     const bool boss = std::any_of(battle.bosses().begin(), battle.bosses().end(),
                                   [&](const Boss& b) { return battle.enemies()[b.enemy].there(); });
@@ -426,11 +452,17 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     if (gone != broken_ || rode_) {
         broken_ = gone;
         rode_ = false;
-        nodes_.clear();
-        cells_.clear();
-        ahead_.clear();
-        path_.clear();
+        forget_net();
         jumping_ = false;
+    }
+    // Round doors open when they are shot: the way net goes through them.
+    if (nodes_.empty()) {
+        open_.reset();
+        for (const Door& door : battle.doors()) {
+            if (!door.door.touch() || door.part < 0) continue;
+            if (!open_) open_ = std::make_unique<World>(world);
+            open_->remove(door.part);
+        }
     }
     if (breaking_) {
         for (const Prop& prop : battle.props()) {
@@ -441,7 +473,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             look(pad, player, heading(camera.position, to),
                  std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
             if (prop.holds(battle.aim(world, player).point, 3)) {
-                pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] > 0 ? kKeyFire : kKeyRocket);
+                pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire
+                                                                                                 : kKeyRocket);
                 // The ship takes all there is, and shoots back all the while.
                 if (prop.moves) {
                     pad.held.insert(kKeyRocket);
@@ -483,10 +516,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
                 given_up_ = ++stuck_ > kHops && battle.alive() > 0;
             }
             fresh_ = true;
-            nodes_.clear();
-            cells_.clear();
-            ahead_.clear();
-            path_.clear();
+            forget_net();
             return pad;
         }
         fresh_ = false;
@@ -504,10 +534,24 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         still_ = 0;
     };
 
+    // A shut round door on the way: a shot at it, and on once it stands open.
+    if (const Door* door = jumping_ || !armed(arms) ? nullptr : door_ahead(world, feet, to, battle)) {
+        const Camera camera = steady_camera(world, player, feet);
+        const Vec3 at = door->middle();
+        look(pad, player, heading(camera.position, at),
+             std::atan2(at.z - camera.position.z, flat(camera.position, at)) * kDegrees);
+        if (!door->door.moving() && door->holds(battle.aim(world, player).point, 3))
+            pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire : kKeyRocket);
+        still_ = 0;
+        last_ = feet;
+        return pad;
+    }
+
     still_ = flat(feet, last_) > 6 ? 0 : still_ + 1;
     if (still_ == 0) last_ = feet;
     const auto forget = [&] {  // the way does not work from here
         ++nodes_[static_cast<size_t>(edge.to)].failures;
+        if (after_ >= 0) ++lost_[static_cast<size_t>(after_)];
         auto& edges = nodes_[static_cast<size_t>(path_from_)].edges;
         edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const Edge& e) { return e.to == edge.to; }),
                     edges.end());
