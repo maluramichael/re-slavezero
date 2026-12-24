@@ -406,6 +406,9 @@ public:
     void carry(const Arms& arms) { arms_ = arms; }
     // Where the chances of the fight start: another number, another fight. Saves replay the usual one.
     void seed(uint32_t start) { random_ = start; }
+    // Whether enemies and crates give up what they carry, as in the game. Off only for a test of the autopilot.
+    void drops(bool on) { drops_ = on; }
+    bool drops() const { return drops_; }
     // What was to be heard in the last step, and every number of the level that has come so far, oldest first.
     const std::vector<Noise>& noises() const { return noises_; }
     const std::vector<uint32_t>& numbers() const { return numbers_; }
@@ -643,6 +646,7 @@ private:
     Outcome outcome_ = Outcome::Playing;
     std::string next_level_, message_;
     bool switch_held_ = false;
+    bool drops_ = true;
     uint32_t random_ = 1;
     Dat dat_;  // for the names of the sounds
     std::vector<Noise> noises_;
