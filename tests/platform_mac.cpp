@@ -1,6 +1,8 @@
 #include "platform.h"
 
+#ifdef __APPLE__
 #include <CoreGraphics/CoreGraphics.h>
+#endif
 #include <SDL.h>
 #include <dirent.h>
 #include <signal.h>
@@ -19,7 +21,9 @@ extern char** environ;
 
 namespace {
 
-// Windows of the process on any screen, as the window server has them.
+// Windows of the process on any screen, as the window server has them. Linux has no call for it that works on X11 and
+// Wayland, there it is always 0.
+#ifdef __APPLE__
 int shown_windows(pid_t process) {
     const CFArrayRef all = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
     if (!all) return 0;
@@ -33,6 +37,11 @@ int shown_windows(pid_t process) {
     CFRelease(all);
     return count;
 }
+#else
+int shown_windows(pid_t) {
+    return 0;
+}
+#endif
 
 Uint32 id_of(const sz::Window&) {
     // The only window of this program.

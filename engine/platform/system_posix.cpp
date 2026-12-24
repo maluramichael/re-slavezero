@@ -1,4 +1,6 @@
+#ifdef __APPLE__
 #include <mach-o/dyld.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -16,8 +18,13 @@ namespace sz {
 
 std::string exe_folder() {
     char path[PATH_MAX] = {}, real[PATH_MAX] = {};
+#ifdef __APPLE__
     uint32_t size = sizeof(path);
-    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, real)) return "./";
+    if (_NSGetExecutablePath(path, &size) != 0) return "./";
+#else
+    if (readlink("/proc/self/exe", path, sizeof(path) - 1) <= 0) return "./";
+#endif
+    if (!realpath(path, real)) return "./";
     const std::string exe(real);
     return exe.substr(0, exe.find_last_of('/') + 1);
 }

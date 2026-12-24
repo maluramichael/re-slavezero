@@ -2587,7 +2587,7 @@ void Battle::titan(const World& world, const Player& player, size_t index) {
     const Vec3 from = transform({}, tube);
     const Vec3 centre = {feet.x, feet.y, feet.z + kClusterHeight};
     for (int streak = 0; streak < 5; ++streak) {
-        const float around = streak * 72 * kRadians;
+        const float around = static_cast<float>(streak * 72) * kRadians;
         const float side = kClusterCircle * std::sin(around), up = kClusterCircle * std::cos(around);
         const Vec3 to = {centre.x + tube.m[4] * side + tube.m[8] * up, centre.y + tube.m[5] * side + tube.m[9] * up,
                          centre.z + tube.m[6] * side + tube.m[10] * up};

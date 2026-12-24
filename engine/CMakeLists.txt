@@ -48,7 +48,7 @@ target_include_directories(slavezero_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(slavezero_engine PRIVATE ${SLAVEZERO_WARNINGS})
 target_link_libraries(slavezero_engine PUBLIC anvil::core PRIVATE zinflate)
 # One implementation of window, sound and system for each platform.
-if(APPLE)
+if(NOT WIN32)
   target_sources(slavezero_engine PRIVATE gfx/d3d9_none.cpp platform/speaker_sdl.cpp platform/system_posix.cpp
     platform/window_sdl.cpp)
   target_link_libraries(slavezero_engine PUBLIC anvil::sdl)

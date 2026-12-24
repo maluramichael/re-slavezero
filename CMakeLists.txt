@@ -2,15 +2,15 @@ cmake_minimum_required(VERSION 3.20)
 project(slavezero VERSION 0.2.0 LANGUAGES C CXX)
 
 # All games of this family run on Windows XP: 32 bit, v141_xp. Check builds (RE_CHECK, tools/check.ps1) use v143.
-# macOS has a native build: clang and SDL2, tools/build-mac.sh (docs/macos.md).
-if(NOT APPLE AND NOT RE_CHECK AND NOT (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_VS_PLATFORM_TOOLSET STREQUAL "v141_xp"))
+# macOS and Linux have a native build: clang and SDL2, tools/build-mac.sh (docs/macos.md).
+if(WIN32 AND NOT RE_CHECK AND NOT (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_VS_PLATFORM_TOOLSET STREQUAL "v141_xp"))
   message(FATAL_ERROR "Build with tools/build.py (Visual Studio 2022, -A Win32 -T v141_xp)")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-if(APPLE)
+if(NOT WIN32)
   # No fused multiply-add: the steps of the game have to come out as on Windows.
   add_compile_options(-ffp-contract=off)
   set(ANVIL_SDL ON)

@@ -106,9 +106,9 @@ struct Enemy {
     // A shot gunship still in the air: a second hit blows it up.
     bool tumbles() const { return script == "zhyena" && dead > 0 && !away; }
     // This far over its feet, the way its back points.
-    Vec3 above(float far) const {
+    Vec3 above(float distance) const {
         const Vec3 way = up();
-        return {position.x + way.x * far, position.y + way.y * far, position.z + way.z * far};
+        return {position.x + way.x * distance, position.y + way.y * distance, position.z + way.z * distance};
     }
     Vec3 middle() const { return above(height / 2); }
     Vec3 mark() const { return aim_at > 0 ? Vec3{position.x, position.y, position.z + aim_at} : middle(); }

@@ -2324,7 +2324,7 @@ RE_TEST(battle_fire_streaks_as_in_the_original) {
         for (step = 0; step < 100 && !shots.empty(); ++step) duel.step();
         const float lost = health - battle.arms().health;
         if (want.volley == 1) continue;  // a firefly circles and may fire again meanwhile
-        check(lost == 2 * want.volley, name + " the player loses " + std::to_string(lost));
+        check(lost == static_cast<float>(2 * want.volley), name + " the player loses " + std::to_string(lost));
         int pause = step;
         for (; pause < 300 && shots.empty(); ++pause) duel.step();
         check(shots.size() == want.volley && pause >= 29 && pause <= 150,
