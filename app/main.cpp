@@ -894,7 +894,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at, share);
         // What moves by itself runs by the steps, so it stands still with the game.
-        stage.scene.play((stage.battle.steps() + share) / 30.0);
+        stage.scene.play((static_cast<float>(stage.battle.steps()) + share) / 30.0);
         const bool watching = stage.battle.fma().running();
         const int width = picture_width(window, *renderer);
         if (menu_over) {
