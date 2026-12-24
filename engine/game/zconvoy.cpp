@@ -40,6 +40,7 @@ Boat::Boat(const Instance& instance, size_t object, const ZPath& first, std::vec
 std::vector<Ball> Boat::placed(const Vec3& at) const {
     const float turn = yaw / 57.29578f, c = std::cos(turn), s = std::sin(turn);
     std::vector<Ball> out;
+    out.reserve(balls.size());
     for (const Ball& ball : balls)
         out.push_back({{at.x + c * ball.at.x - s * ball.at.y, at.y + s * ball.at.x + c * ball.at.y, at.z + ball.at.z},
                        ball.radius});

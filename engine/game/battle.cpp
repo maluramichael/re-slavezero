@@ -2634,7 +2634,10 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             shot.velocity = {shot.velocity.x * share, shot.velocity.y * share, shot.velocity.z * share};
             shot.speed = faster;
         }
-        if (shot.split > 0 && !shot.gone && (shot.split -= shot.speed) <= 0) split(shot, pieces);
+        if (shot.split > 0 && !shot.gone) {
+            shot.split -= shot.speed;
+            if (shot.split <= 0) split(shot, pieces);
+        }
         if (shot.gone) continue;
         shot.velocity.z += shot.gravity;
         const Vec3 next = plus(shot.position, shot.velocity);
