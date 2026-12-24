@@ -30,7 +30,7 @@ The CD's own installer is InstallShield 5. Tried on Windows 11 23.12.2026 withou
 
 ## Release
 
-The version is `project(slavezero VERSION ...)` in `CMakeLists.txt`. `pwsh -File tools/release.ps1` tags the pushed `master` with it; `.github/workflows/build.yml` then builds, checks the setup for Windows XP (`tools/xp_check.py`) and makes the GitHub release with `tools/release-notes.md`.
+The version is `project(slavezero VERSION ...)` in `CMakeLists.txt`. `pwsh -File tools/release.ps1` tags the pushed `master` with it; `.github/workflows/build.yml` then runs `tools/check.ps1 -Full`, builds, checks the setup for Windows XP (`tools/xp_check.py`) and makes the GitHub release with `tools/release-notes.md`.
 
 ## Tests
 
