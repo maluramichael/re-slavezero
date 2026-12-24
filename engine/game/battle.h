@@ -133,8 +133,8 @@ struct FigureLight {
 };
 
 // What zPickup answers to message 0x40a instead of a floor's light: a grey that sweeps between 0.1 and 1 and back,
-// `per_tick` a tick (the original counts 120 ticks to a second, a step is 4), and that it answers before it moves on, so
-// the first answer is 0. A weapon of the second kind (zShrieker, zStoneDog, zValhalla) sweeps five times as fast.
+// `per_tick` a tick (the original counts 120 ticks to a second, a step is 4), and that it answers before it moves on,
+// so the first answer is 0. A weapon of the second kind (zShrieker, zStoneDog, zValhalla) sweeps five times as fast.
 struct Glow {
     float value = 0, shown = 0;
     int rate = 0, step = 0;
@@ -218,9 +218,9 @@ struct Prop {
     float full = 1;                    // the health it starts with
     HealthMeter meter;
     uint32_t ambient = 0;  // of a destructible: what it answers to message 0x40a, 0x00RRGGBB
-    uint32_t group = 0;  // of a building: the base it belongs to (zHealthMeter), 0: none
-    int wait = 0;        // steps its walls stay after its end: a blocker plays "up"
-    int fallen = 0;      // steps since it is gone
+    uint32_t group = 0;    // of a building: the base it belongs to (zHealthMeter), 0: none
+    int wait = 0;          // steps its walls stay after its end: a blocker plays "up"
+    int fallen = 0;        // steps since it is gone
     // A building or a destructible: where it stands, its sound and explosion; a building also the girder it may throw
     // out (index in Battle::pickups(), -1: none).
     Vec3 at;

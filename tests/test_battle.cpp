@@ -22,8 +22,8 @@
 #include "game/messages.h"
 #include "game/savegame.h"
 #include "game/wcamera.h"
-#include "game/zdestructible.h"
 #include "game/whud.h"
+#include "game/zdestructible.h"
 #include "game/zendtext.h"
 #include "game/zexplosion.h"
 #include "platform.h"
@@ -283,8 +283,9 @@ RE_TEST_DATA(battle_cars_pickups_and_destructibles_are_lit_as_their_scripts_say)
     sz::Instance object;
     object.properties.assign(236, 0);
     for (const char c : std::string("Generic Destructible")) object.properties.push_back(static_cast<uint8_t>(c));
-    const sz::Dat dat = {{"Generic Destructible",
-                          {{"Red Ambient Value", "0.3"}, {"Blue Ambient Value", "0.4"}, {"Green Ambient Value", "0.5"}}}};
+    const sz::Dat dat = {
+        {"Generic Destructible",
+         {{"Red Ambient Value", "0.3"}, {"Blue Ambient Value", "0.4"}, {"Green Ambient Value", "0.5"}}}};
     check(sz::ambient(object, dat) == 0x4D6680, "red 0.3, green channel 0.4 (blue key), blue channel 0.5 (green key)");
 }
 

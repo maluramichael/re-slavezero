@@ -3684,7 +3684,8 @@ FigureLight Battle::figure_light(const std::string& script) const {
                 number(dat_, "zBoss3", "Alpha Blue Ambient Value"));
     // zHyena.dll asks for an "Ambient Value" that the file lacks: its own 0.5 holds.
     if (script == "zhyena") out.fixed = rgb(0.5f, 0.5f, 0.5f);
-    // The cars answer a grey of their own (zHover.dll 0x10001b0b, zTraffic.dll 0x10001dd0), neither has the camera's light.
+    // The cars answer a grey of their own (zHover.dll 0x10001b0b, zTraffic.dll 0x10001dd0), neither has the camera's
+    // light.
     if (script == "zhover" || script == "ztraffic") out.fixed = rgb(0.5f, 0.5f, 0.5f);
     if (script == "zcommando") {
         const float grey = number(dat_, "zCommando", "Ambient Value");
