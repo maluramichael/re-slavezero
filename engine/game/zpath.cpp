@@ -13,4 +13,12 @@ Vec3 ZPath::at(float ticks) const {
     return {place_.m[12] + offset.x, place_.m[13] + offset.y, place_.m[14] + offset.z};
 }
 
+Matrix ZPath::turned(float ticks) const {
+    PartPose pose = part_pose(*part_, animation_, ticks, false);
+    pose.offset = {};
+    Matrix place = place_;
+    place.m[12] = place.m[13] = place.m[14] = 0;
+    return multiply(part_place(Model{}, pose), place);
+}
+
 }  // namespace sz

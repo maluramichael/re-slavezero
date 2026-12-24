@@ -917,21 +917,23 @@ RE_TEST_DATA(battle_autopilot_wins_the_mini_boss_with_other_chances) {
 // The second mission with the keys and the mouse: each section from its start to the change of level.
 // Every section of a mission after the first, one after the other, with what it took along.
 void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
-                   bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr, bool drops = true) {
+                   bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr, bool drops = true,
+                   bool stock_each = true) {
     sz::Arms carried;
     bool first = true;
     for (const std::string& follows : following) {
         Mission mission(game_dir, level);
         mission.battle.drops(drops);
         if (!first) mission.battle.carry(carried);
-        first = false;
-        // ponytail: every section starts fully stocked. The pilot is not as thrifty as a player and what it brings from
-        // the section before starves it in the last hall. On the way it takes and spends as everyone does.
+        // The first section starts fully stocked, as if the mission before had been kind.
+        // ponytail: so does every later one unless `stock_each` is off; only the second mission's pilot is proven to
+        // get through with what it brings along.
         sz::Arms stocked = mission.battle.arms();
         stocked.health = 100;
         stocked.plasma |= plasma;
         stocked.ammo[sz::kSlug] = 300, stocked.ammo[sz::kEnergy] = 100, stocked.ammo[sz::kMissile] = 50;
-        mission.battle.carry(stocked);
+        if (first || stock_each) mission.battle.carry(stocked);
+        first = false;
         sz::Player player = at_start(mission);
         sz::Save save(level, mission.battle.arms(), false);
         const auto done = [&] {
@@ -957,7 +959,8 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
 }
 
 RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
-    pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false);
+    // With the arms of the section before.
+    pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false, nullptr, true, false);
 }
 
 // The pilot skips scenes: the chains and the roar of Argilus are heard by who watches.
@@ -2030,6 +2033,101 @@ RE_TEST_DATA(battle_building_breaks) {
     check(burst, "a rocket bursts into " + std::string(sz::kRocketBlast));
     check(house->gone && battle.changes() > changes, name + " fell");
     check(battle.wanted(*inside), "what it held can be taken");
+}
+
+// zBlackWidow walks her path up the walls: its turn keys tip her (FollowPath, 0x42c060). Shot up there she comes
+// apart at once, and what she carries falls to the floor (zBlackWidow.dll 0x100033b0).
+RE_TEST_DATA(battle_widow_walks_on_walls_and_gives_up_her_item) {
+    size_t walls = 0, dropped = 0;
+    for (const char* level : {"m04_a", "m04_b", "m05_a", "m05_b"}) {
+        Mission mission(game_dir, level);
+        sz::Battle& battle = mission.battle;
+        sz::Player away({0, 0, 9000}, 0);
+        mission.skip_opening(away);
+        for (const sz::Instance& instance : mission.moving) {
+            if (instance.script != "zblackwidow") continue;
+            const sz::Enemy& widow = mission.enemy(instance.object);
+            const size_t index = static_cast<size_t>(&widow - battle.enemies().data());
+            battle.send(sz::word(instance, 8));
+            bool tipped = false;
+            for (int i = 0; i < 900 && !tipped && (i < 30 || widow.coming); ++i) {
+                battle.step(mission.world, away, {});
+                tipped = widow.up().z < 0.5f;
+            }
+            if (!widow.there()) continue;
+            if (!tipped) continue;
+            ++walls;
+            check(battle.visuals()[index].place.has_value(), instance.object + " is drawn as she stands on the wall");
+            const size_t held = static_cast<size_t>(std::count_if(battle.pickups().begin(), battle.pickups().end(),
+                                                                  [](const sz::Pickup& p) { return p.held; }));
+            for (int i = 0; i < 2000 && widow.dead < 0; ++i) shoot_at(mission, widow.middle());
+            if (widow.dead < 0) continue;
+            check(widow.away == (widow.up().z < 0.5f || widow.health < -5),
+                  instance.object + " comes apart on a wall only");
+            dropped += held - static_cast<size_t>(std::count_if(battle.pickups().begin(), battle.pickups().end(),
+                                                                [](const sz::Pickup& p) { return p.held; }));
+        }
+    }
+    check(walls > 0, "a widow climbs a wall");
+    check(dropped > 0, "and one drops what she carries");
+}
+
+// zJammer in a fight: a few steps, leaps to the side and up on its jets, and down to the floor again.
+RE_TEST_DATA(battle_jammer_dodges_and_flies_up) {
+    std::set<std::string> seen;
+    float highest = 0;
+    bool landed = false;
+    for (const char* level : {"m03_a", "m03_b"}) {
+        Mission mission(game_dir, level);
+        sz::Battle& battle = mission.battle;
+        for (const sz::Instance& instance : mission.moving) {
+            if (instance.script != "zjammer" || sz::word(instance, 3) == 0) continue;
+            const sz::Enemy& jammer = mission.enemy(instance.object);
+            const size_t index = static_cast<size_t>(&jammer - battle.enemies().data());
+            sz::Player player = armed({jammer.position.x + 200, jammer.position.y, jammer.position.z}, 180);
+            mission.skip_opening(player);
+            battle.send(sz::word(instance, 6));
+            for (int i = 0; i < 3000 && jammer.there(); ++i) {
+                sz::Arms arms = battle.arms();
+                arms.health = 100;
+                battle.carry(arms);
+                // In front of it, so that its gun has them wherever it gets to.
+                player = armed({jammer.position.x + 250, jammer.position.y, jammer.position.z}, 180);
+                battle.step(mission.world, player, {});
+                const std::string animation = battle.visuals()[index].animation;
+                if (jammer.coming) continue;
+                seen.insert(animation);
+                float floor = 0;
+                if (!mission.world.floor(jammer.position.x, jammer.position.y, jammer.position.z + 25, 4, floor))
+                    continue;
+                highest = std::max(highest, jammer.position.z - floor);
+                landed = landed || (highest > 50 && jammer.position.z - floor < 1);
+            }
+        }
+    }
+    for (const std::string& animation : seen) std::printf("  %s\n", animation.c_str());
+    check(seen.count("a_jammer_takeoff") && seen.count("a_jammer_flyup"), "it takes off");
+    check(seen.count("a_jammer_flyleft") || seen.count("a_jammer_flyright"), "it leaps aside");
+    check(highest > 100, "it flies up: " + std::to_string(highest));
+    check(landed, "and comes down again");
+}
+
+// Without game data: a hit makes a jammer flinch and then leap, and it comes down again after five seconds.
+RE_TEST(battle_jammer_leaps_when_hit_and_sinks) {
+    sz::ZJammer jammer(false, false, 100, nullptr);
+    const auto roll = [] { return 0.0f; };  // up it goes
+    jammer.hurt(roll);
+    check(std::string(jammer.animation()) == "a_jammer_takehit2", "it flinches");
+    std::set<std::string> seen;
+    int steps = 0;
+    for (; steps < 1000 && !jammer.sinks(); ++steps) {
+        jammer.step({}, roll);
+        seen.insert(jammer.animation());
+    }
+    check(seen.count("a_jammer_takeoff") && seen.count("a_jammer_flyup"), "takes off");
+    check(jammer.sinks() && steps > 150, "hovers, then sinks: " + std::to_string(steps));
+    jammer.land();
+    check(std::string(jammer.animation()) == "a_jammer_idle_ground", "and stands");
 }
 
 // Without game data: a path waits while the player is in the way, and path_next_ leads on to the next one.

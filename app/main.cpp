@@ -418,7 +418,8 @@ struct Stage {
             if (i < battle.enemies().size() && battle.enemies()[i].script == "ztitan")
                 scene.without(things[i], sz::ZTitan::unseen(v.animation, v.time));
             if (v.shown)
-                scene.pose(things[i], sz::standing(v.position, v.yaw, v.pitch, v.roll), v.animation, v.time, v.loop);
+                scene.pose(things[i], v.place ? *v.place : sz::standing(v.position, v.yaw, v.pitch, v.roll),
+                           v.animation, v.time, v.loop);
             else
                 scene.hide(things[i]);
         }

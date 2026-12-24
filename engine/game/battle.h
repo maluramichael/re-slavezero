@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -27,6 +28,7 @@
 #include "game/zdoor.h"
 #include "game/zexplosion.h"
 #include "game/zhyena.h"
+#include "game/zjammer.h"
 #include "game/zlevel.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
@@ -95,10 +97,20 @@ struct Enemy {
     int skin = -1;          // the picture of its textures the script holds, -1: they run with the clock
     float aim_at = 0;       // where to shoot it over its feet, 0: at its middle
     float armour = 0;       // what hits wear down before the health
+    std::optional<Matrix> stance;  // of a black widow on a wall or a ceiling: how she is turned
+    // The direction of her back, up for everyone else.
+    Vec3 up() const { return stance ? Vec3{stance->m[8], stance->m[9], stance->m[10]} : Vec3{0, 0, 1}; }
+    // Where it stands and how it is turned.
+    Matrix place() const;
     bool there() const { return dead < 0 && !away; }
     // A shot gunship still in the air: a second hit blows it up.
     bool tumbles() const { return script == "zhyena" && dead > 0 && !away; }
-    Vec3 middle() const { return {position.x, position.y, position.z + height / 2}; }
+    // This far over its feet, the way its back points.
+    Vec3 above(float far) const {
+        const Vec3 way = up();
+        return {position.x + way.x * far, position.y + way.y * far, position.z + way.z * far};
+    }
+    Vec3 middle() const { return above(height / 2); }
     Vec3 mark() const { return aim_at > 0 ? Vec3{position.x, position.y, position.z + aim_at} : middle(); }
 };
 
@@ -130,6 +142,7 @@ struct Visual {
     float time = 0;  // ticks
     bool loop = true, shown = true;
     float pitch = 0, roll = 0;
+    std::optional<Matrix> place;  // instead of position and angles: on a wall
 };
 
 // What a hovercar leaves behind: its "_dead" model, thrown about.
@@ -470,6 +483,13 @@ private:
         uint32_t last_words = 0;    // the number it sends when it dies, 0: none
         uint32_t besieges = 0;      // the group of buildings it goes for instead of the player, 0: none
         ZHyena hyena;
+        ZJammer jammer;
+        // A black widow: how she takes her path (0: to its end, 1: off it once she has seen the player, 2: to its end,
+        // 3: to and fro on it, towards the player, for good), and the ticks she has seen, stood still, wandered and
+        // still waits before she reacts again.
+        int climbs = -1;  // -1: not one
+        float seen = 0, still = 0, wander = 0, lag = 0;
+        int way = 0;        // of her wandering
         int drop = -1;      // of a wolf spider: the pickup it leaves, in pickups_
         float falling = 0;  // a titan in the air: units a step
         Vec3 spin;          // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
@@ -533,6 +553,12 @@ private:
     // The standing building of a group nearest to here; nullptr: none is left.
     const Prop* besieged(uint32_t group, const Vec3& from) const;
     void walk(const World& world, const Player& player, size_t index);
+    // A black widow on her path, and what brings her down off a wall once she left it.
+    void cling(const Player& player, size_t index, bool sees);
+    void come_down(const World& world, size_t index);
+    void jammer(const World& world, const Player& player, size_t index, bool sees, float wanted);
+    // Falls a step onto the floor below; true: it has landed (or there is nothing below).
+    bool settle(const World& world, size_t index);
     bool in_the_way(const Player& player, size_t index, const Vec3& to) const;
     void unload(const World& world, size_t index);
     void fly(const World& world, const Player& player, size_t index);

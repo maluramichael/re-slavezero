@@ -31,6 +31,7 @@ add_library(slavezero_engine STATIC
   game/zpath.cpp
   game/zplayer.cpp
   game/ztimer.cpp
+  game/zjammer.cpp
   game/ztitan.cpp
   game/ztrigger.cpp
   game/zvoiceover.cpp

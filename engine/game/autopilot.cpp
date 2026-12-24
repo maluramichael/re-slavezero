@@ -16,6 +16,8 @@ constexpr float kDegrees = 180 / 3.14159265f;
 constexpr float kCell = 32, kBand = 24;                        // nodes of the way net: one in such a box
 constexpr float kRange = 320, kMuzzle = 45, kArmsReach = 120;  // the last: of Argilus
 constexpr float kPunch = 40;                                   // without ammunition only the fist is left
+constexpr float kTough = 30;                                   // worth a missile: a sentinel, a widow and up
+constexpr float kOnTheWay = 300;                               // this close, what is lying about is taken
 constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;              // VK_LBUTTON, VK_RBUTTON
 
 bool armed(const Arms& arms) {
@@ -59,6 +61,12 @@ float heading(const Vec3& from, const Vec3& to) {
 }
 bool is_health(const Pickup& pickup) {
     return pickup.model == "p_health_full" || pickup.model == "p_health_partial";
+}
+// Whether taking it wastes next to nothing: then it is worth a few steps.
+bool fits(const Pickup& pickup, const Arms& arms) {
+    if (is_health(pickup)) return arms.health <= 80;
+    if (pickup.model == "p_ammo_slug") return arms.ammo[kSlug] <= arms.ammo_max[kSlug] - 60;
+    return pickup.model == "p_ammo_missile" && arms.ammo[kMissile] <= arms.ammo_max[kMissile] - 12;
 }
 // Whether something needed now is shut inside this building.
 bool shuts_in(const Prop& prop, const Battle& battle) {
@@ -268,7 +276,8 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                (trigger.unused() && std::any_of(battle.boats().begin(), battle.boats().end(),
                                                 [&](const Boat& b) { return trigger.holds(b.position); }));
     };
-    for (const int wish : {0, 6, 12, 1, 2, 4, 8, 3, 10}) {
+    // Thrifty: what lies close by is taken before going on (14), needed badly or not.
+    for (const int wish : {0, 14, 6, 12, 1, 2, 4, 8, 3, 10}) {
         if (wish == 12 && battle.boats().empty()) continue;
         if (wish == 0 && !hurt && !dry) continue;
         if (wish == 6 && !hurt && !is_low(arms)) continue;
@@ -285,6 +294,11 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             for (const Pickup& pickup : battle.pickups())
                 if (found < 0 && wish == 0 && battle.wanted(pickup) && near_pickup(feet, pickup) &&
                     (is_health(pickup) ? hurt : dry) && leads_on(world, at))
+                    found = at;
+            for (const Pickup& pickup : battle.pickups())
+                if (found < 0 && wish == 14 && battle.wanted(pickup) && fits(pickup, arms) &&
+                    flat(player.position(), pickup.position) < kOnTheWay && near_pickup(feet, pickup) &&
+                    leads_on(world, at))
                     found = at;
             for (size_t i = 0; wish % 2 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 8 && i < rank;
                  ++i)
@@ -322,6 +336,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             expand(world, at);
             for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
                 if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
+                    (wish != 14 || flat(player.position(), nodes_[static_cast<size_t>(edge.to)].at) < 2 * kOnTheWay) &&
                     came.emplace(edge.to, std::make_pair(at, edge)).second)
                     open.push_back(edge.to);
         }
@@ -455,7 +470,9 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         // Into the shell of the titan it would only waste what it has.
         if (!enemy.shielded && (battle.aim(world, player).enemy >= 0 || distance < 60)) {
             pad.held.insert(kKeyFire);
-            if (distance > 90 || (arms.ammo[kSlug] == 0 && !energy)) pad.held.insert(kKeyRocket);
+            // Missiles for what is tough, or with plenty of them; the rest goes down by the gun.
+            const bool worth = distance > 90 && (enemy.health + enemy.armour >= kTough || arms.ammo[kMissile] > 30);
+            if (worth || (arms.ammo[kSlug] == 0 && !energy)) pad.held.insert(kKeyRocket);
         }
         // The arm takes its time: it comes up while the crosshair is still on the way.
         if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);

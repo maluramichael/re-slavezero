@@ -24,6 +24,11 @@ constexpr int kStepsPerSecond = 30;
 constexpr float kPlayerRadius = 16, kPlayerHeight = 70, kMuzzle = 45;
 constexpr float kEnemyTurn = 6;  // degrees a step
 constexpr float kEnemyStepUp = 25, kEnemyDrop = 40;
+// Gravity: "Fall Acceleration" 5 of the jammer, a 120th of it a tick, in units a step.
+constexpr float kFallFaster = 5.0f / 120 * 16;
+constexpr float kJammerAim = 89;  // degrees to either side (zJammer.dll 0x10004b60)
+// The black widow (zBlackWidow.dll, SlaveZero.dat "Reactive ..."), ticks.
+constexpr float kWidowSeen = 120, kWidowLag = 300, kWidowStill = 120, kWidowWander = 180;
 constexpr float kReach = 2000;     // as far as the player aims
 constexpr int kShotLife = 300;     // steps: 1200 ticks, as in the scripts (only zBullet has 960)
 constexpr int kStayDead = 90;      // steps until fire leaves the death screen (Stay Dead Time=3)
@@ -616,8 +621,11 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.fire = "regulator_weapon_fire";
             mind.death = "regulator_death1";
         } else if (instance.script == "zjammer") {
-            // ponytail: it follows its path, then stands where that ends and shoots; no dodging and no flying up.
             wakes = 6, dies = 7;
+            // Word 2 says how it takes its path, word 3 whether it moves by itself, word 4 from how far on it chases.
+            // ponytail: it does not chase.
+            mind.jammer = ZJammer(word(instance, 0) == 1, word(instance, 3) != 0, field(instance, 5, 100),
+                                  model ? model(instance.name) : nullptr);
             // Word 0 picks the military one: those the Nemesis lets out.
             const char* s = word(instance, 0) == 1 ? "zJammer (Military)" : "zJammer (Industrial)";
             mind.section = s;
@@ -642,6 +650,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.death = "a_jammer_ground_death1";
         } else if (instance.script == "zblackwidow") {
             wakes = 8, dies = 9;
+            // Word 4 says how she takes her path, the events path_loose, path_strict and path_reactive change it.
+            mind.climbs = static_cast<int>(word(instance, 4));
             const char* s = "zBlackWidow (Industrial)";
             mind.section = s;
             enemy.health = read(s, "Health");
@@ -1390,6 +1400,7 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
     enemy.awake = true;
     enemy.health -= amount;
     if (enemy.health > 0) {
+        if (enemy.script == "zjammer" && !enemy.coming) mind.jammer.hurt([this] { return between(0, 1); });
         if (boss && !enemy.coming) mind.titan.hit(true);
         const std::string hit = named(mind.section, "Hit Sound");
         noise({hit.empty() ? named(mind.section, "Hit1 Sound") : hit, enemy.middle(), false, 0,
@@ -1404,6 +1415,12 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
     }
     enemy.dead = 0;
     blow_up(enemy);
+    // "Explode Hierarchy": a shot this much too strong leaves only pieces, and so does a black widow on a wall
+    // (zJammer.dll 0x10002f00, zBlackWidow.dll 0x100033b0).
+    const bool widow = enemy.script == "zblackwidow";
+    if ((widow || enemy.script == "zjammer") && (enemy.health < -5 || (widow && enemy.up().z < 0.5f)))
+        enemy.away = true;
+    if (enemy.script == "zjammer" && mind.jammer.airborne()) mind.death = "a_jammer_air_death1";
     if (enemy.script == "zhyena") {  // it goes on tumbling
         const auto either = [&] { return (between(0, 1) < 0.5f ? -1.0f : 1.0f) * between(6, 12); };
         mind.spin.x = between(-4, 4);
@@ -1706,6 +1723,13 @@ void Battle::split(Shot& shot, std::vector<Shot>& pieces) {
 }
 
 // As zPlayer.dll (0x100094b0).
+Matrix Enemy::place() const {
+    if (!stance) return standing(position, yaw, pitch, roll);
+    Matrix on = *stance;
+    on.m[12] = position.x, on.m[13] = position.y, on.m[14] = position.z;
+    return on;
+}
+
 Overlay Battle::played_overlay(const Player& player, const FmaPose& body) {
     Overlay out = player.overlay();
     out.tilt = 0;
@@ -1930,7 +1954,8 @@ void Battle::walk(const World& world, const Player& player, size_t index) {
     const bool arrived = from + 4 >= mind.path.length();
     Vec3 to = mind.path.at(from + 4);
     float height = 0;
-    if (!mind.flies && world.floor(to.x, to.y, to.z + kEnemyStepUp, 4, height) && height > to.z - kEnemyDrop)
+    if (!mind.flies && mind.climbs < 0 && world.floor(to.x, to.y, to.z + kEnemyStepUp, 4, height) &&
+        height > to.z - kEnemyDrop)
         to.z = height;
     const Vec3 step = minus(to, enemy.position);
     bool moves = flat(to, enemy.position) > 0.1f;
@@ -1947,6 +1972,10 @@ void Battle::walk(const World& world, const Player& player, size_t index) {
     }
     mind.walked = from + 4;
     if (moves) enemy.yaw = std::atan2(step.y, step.x) / kRadians;
+    if (mind.climbs >= 0) {
+        enemy.stance = mind.path.turned(mind.walked);
+        enemy.yaw = std::atan2(enemy.stance->m[1], enemy.stance->m[0]) / kRadians;
+    }
     enemy.velocity = length(step) < 50 ? step : Vec3{};  // a jump out of hiding is no speed
     enemy.position = to;
     std::vector<std::string> events;
@@ -1959,9 +1988,13 @@ void Battle::walk(const World& world, const Player& player, size_t index) {
         if (event == "guns_off") mind.hyena.guns = false;
         if (event == "path_flying") {  // the jammer takes off
             mind.flies = true;
+            mind.jammer.flies();
             mind.forward = mind.backward = "a_jammer_flyforward";
             mind.idle = mind.fire = "a_jammer_flyidle";
         }
+        if (mind.climbs >= 0 && event == "path_loose") mind.climbs = 1;
+        if (mind.climbs >= 0 && event == "path_strict") mind.climbs = 2;
+        if (mind.climbs >= 0 && event == "path_reactive") mind.climbs = 3;
         if (event == "deploy_troops" && !mind.inside.empty()) mind.unloading = 0;
         if (event.rfind(kNextPath, 0) == 0) mind.next = lower(event.substr(std::strlen(kNextPath)));
     }
@@ -1972,6 +2005,120 @@ void Battle::walk(const World& world, const Player& player, size_t index) {
     mind.path = next->second;
     mind.walked = 0;
     enemy.coming = true;
+}
+
+// As zBlackWidow.dll (0x10003cb0, state 0xd). Loose: off the path once she has seen the player for a second. Reactive:
+// she stays on it and takes whichever of standing, going on and going back brings her nearest to the player, a reaction
+// time after she last stood; standing for long she wanders a little.
+void Battle::cling(const Player& player, size_t index, bool sees) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    if (mind.climbs == 1) {
+        mind.seen = sees ? mind.seen + 4 : 0;
+        if (mind.seen >= kWidowSeen) enemy.coming = false;
+    }
+    const float end = mind.path.length();
+    const auto off = [&](float walked) { return length(minus(mind.path.at(walked), player.position())); };
+    int way = 0;
+    if (mind.wander > 0) {
+        mind.wander -= 4;
+        way = mind.way;
+    } else if (mind.lag > 0) {
+        mind.lag -= 4;
+    } else {
+        const float stays = off(mind.walked), on = off(std::min(mind.walked + 4, end)),
+                    back = off(std::max(mind.walked - 4, 0.0f));
+        way = on < stays && on <= back ? 1 : back < stays ? -1 : 0;
+        if (way == 0) {
+            mind.still += 4;
+            mind.lag = kWidowLag;
+            if (mind.still >= kWidowStill) {
+                mind.still = 0;
+                mind.wander = kWidowWander;
+                mind.way = between(0, 1) < 0.5f ? -1 : 1;
+            }
+        }
+    }
+    const float walked = std::max(0.0f, std::min(mind.walked + 4 * static_cast<float>(way), end));
+    const Vec3 to = mind.path.at(walked);
+    const bool moves = walked != mind.walked && !in_the_way(player, index, to);
+    const char* animation = !moves ? mind.idle : way > 0 ? mind.forward : mind.backward;
+    if (mind.animation != animation) {
+        mind.animation = animation;
+        mind.time = 0;
+    }
+    enemy.velocity = {};
+    if (!moves) return;
+    mind.walked = walked;
+    enemy.velocity = minus(to, enemy.position);
+    enemy.position = to;
+    enemy.stance = mind.path.turned(walked);
+    enemy.yaw = std::atan2(enemy.stance->m[1], enemy.stance->m[0]) / kRadians;
+}
+
+bool Battle::settle(const World& world, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    float floor = 0;
+    if (!world.floor(enemy.position.x, enemy.position.y, enemy.position.z + kEnemyStepUp, 4, floor)) return true;
+    mind.falling += kFallFaster;
+    enemy.position.z = std::max(floor, enemy.position.z - mind.falling);
+    if (enemy.position.z > floor) return false;
+    mind.falling = 0;
+    return true;
+}
+
+// Off her path the widow drops to the floor and stands upright again ("Fall Height" 5).
+void Battle::come_down(const World& world, size_t index) {
+    Enemy& enemy = enemies_[index];
+    if (!enemy.stance) return;
+    float floor = 0;
+    const bool below = world.floor(enemy.position.x, enemy.position.y, enemy.position.z + 5, 4, floor);
+    // ponytail: with nothing below she hangs on; the original lets her die there after ten seconds.
+    if (!below) return;
+    if (enemy.position.z - floor > 5 && !settle(world, index)) return;
+    enemy.position.z = floor;
+    enemy.stance.reset();
+}
+
+// What the jets and the few steps of a jammer do: it never leaves the floor below it.
+void Battle::jammer(const World& world, const Player& player, size_t index, bool sees, float wanted) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    // The gun on its back turns 89 degrees to either side.
+    const ZJammer::Deed deed = mind.jammer.step(
+        {sees && std::fabs(turn_of(wanted - enemy.yaw)) <= kJammerAim, flat(enemy.position, player.position())},
+        [this] { return between(0, 1); });
+    if (mind.jammer.faces()) enemy.yaw += std::max(-kEnemyTurn, std::min(kEnemyTurn, turn_of(wanted - enemy.yaw)));
+    enemy.yaw += deed.turn;
+    const Vec3 before = enemy.position;
+    if (deed.move.x != 0 || deed.move.y != 0 || deed.move.z != 0) {
+        const float c = std::cos(enemy.yaw * kRadians), s = std::sin(enemy.yaw * kRadians);
+        const float body = std::min(enemy.radius, 16.0f);
+        const Vec3 way = {deed.move.x * c - deed.move.y * s, deed.move.x * s + deed.move.y * c, 0};
+        const Vec3 to = world.slide(enemy.position, way, {body + 2}, body);
+        float floor = 0;
+        const bool below = world.floor(to.x, to.y, enemy.position.z + kEnemyStepUp, 4, floor);
+        const bool walking = !mind.jammer.airborne();
+        const Vec3 next = {to.x, to.y, walking ? floor : enemy.position.z + deed.move.z};
+        const Vec3 head = {next.x, next.y, next.z + enemy.height};
+        if (!below || (walking && floor < enemy.position.z - kEnemyDrop) || in_the_way(player, index, next) ||
+            (deed.move.z > 0 && world.ray(enemy.middle(), head) < 1))
+            mind.jammer.stop();
+        else
+            enemy.position = next;
+    }
+    if (mind.jammer.sinks() && settle(world, index)) mind.jammer.land();
+    // It hangs at the height it has climbed to, but never below the floor.
+    float floor = 0;
+    if (mind.jammer.airborne() &&
+        world.floor(enemy.position.x, enemy.position.y, enemy.position.z + kEnemyStepUp, 4, floor))
+        enemy.position.z = std::max(enemy.position.z, floor);
+    enemy.velocity = minus(enemy.position, before);
+    mind.flies = mind.jammer.airborne();  // its jets sound
+    mind.animation = mind.jammer.animation();
+    mind.time = mind.jammer.time();
+    mind.loop = mind.jammer.loops();
 }
 
 // zAPC told to deploy: the doors open, five commandos get out, a while later the doors shut.
@@ -2013,8 +2160,7 @@ Matrix Battle::part_of(size_t index, const char* name, float height) const {
     const Enemy& enemy = enemies_[index];
     const Mind& mind = minds_[index];
     Matrix part;
-    if (mind.body && part_world(*mind.body, standing(enemy.position, enemy.yaw), name, mind.animation, mind.time,
-                                mind.loop, {}, {}, part))
+    if (mind.body && part_world(*mind.body, enemy.place(), name, mind.animation, mind.time, mind.loop, {}, {}, part))
         return part;
     return standing({enemy.position.x, enemy.position.y, enemy.position.z + height}, enemy.yaw);
 }
@@ -2127,6 +2273,11 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     mind.time += 4;
     if (enemy.dead >= 0) {
         ++enemy.dead;
+        // Shot in the air a jammer falls and goes to pieces where it lands (0x10005090).
+        if (enemy.script == "zjammer" && !enemy.away && mind.jammer.airborne() && settle(world, index)) {
+            enemy.away = true;
+            explode("e_explosion_core", enemy.middle(), enemy.position.z);
+        }
         if (enemy.script != "zhyena" || enemy.away) return;
         // A shot gunship spins out of the air and blows up where it lands.
         float below = -1e9f;
@@ -2155,7 +2306,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     if (enemy.script == "ztitan") return titan(world, player, index);
     if (enemy.script == "zghostspider") return crawl(world, player, index);
     unload(world, index);
-    const Vec3 eye = {enemy.position.x, enemy.position.y, enemy.position.z + enemy.height * 0.8f};
+    const Vec3 eye = enemy.above(enemy.height * 0.8f);
     // Who besieges a base goes for its nearest building and only for the player once none stands (zSentinel1.dll
     // 0x10002700).
     const Prop* wall = mind.besieges ? besieged(mind.besieges, enemy.position) : nullptr;
@@ -2183,13 +2334,25 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         return;
     }
     if (enemy.script == "zwolfspider") litter(player, index);
-    if (enemy.coming) {
-        walk(world, player, index);
-        return;
-    }
-
+    const bool widow = enemy.script == "zblackwidow", jumps = enemy.script == "zjammer";
     const float wanted = std::atan2(target.y - eye.y, target.x - eye.x) / kRadians;
-    if (enemy.script == "ztank") {
+    const bool walks = enemy.coming;
+    if (walks) {
+        if (widow && mind.climbs == 3) {
+            cling(player, index, sees);
+        } else {
+            walk(world, player, index);
+            if (widow && mind.climbs == 1) {
+                mind.seen = sees ? mind.seen + 4 : 0;
+                if (mind.seen >= kWidowSeen) enemy.coming = false;
+            }
+            if (jumps && !enemy.coming) mind.jammer.arrived();
+        }
+        // Their guns turn by themselves: they fire on the way.
+        if (!widow && !jumps) return;
+    } else if (jumps) {
+        jammer(world, player, index, sees, wanted);
+    } else if (enemy.script == "ztank") {
         // ponytail: the whole tank turns as its turret does; the barrel does not tilt.
         ZTank& tank = mind.tank;
         tank.yaw.turn(enemy.yaw, wanted, tank.most, tank.gain, tank.brake);
@@ -2199,41 +2362,45 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         enemy.yaw += std::max(-kEnemyTurn, std::min(kEnemyTurn, turn_of(wanted - enemy.yaw)));
     }
 
-    // Closer while too far, back while too close. Out of sight it holds where it is: without the original's way
-    // finding it would only walk into corners.
-    // A building stays put: who has not got it in sight goes on towards it.
-    const float way = !sees                       ? (wall ? 1.0f : 0.0f)
-                      : distance > mind.keep_far  ? 1.0f
-                      : distance < mind.keep_near ? -0.5f
-                                                  : 0.0f;
-    Vec3 move = {std::cos(wanted * kRadians) * mind.speed * way, std::sin(wanted * kRadians) * mind.speed * way, 0};
-    // Flyers circle while they are there.
-    if (mind.flies && way == 0) {
-        const float around = (index % 2 ? 90.0f : -90.0f) + wanted;
-        move = {std::cos(around * kRadians) * mind.speed, std::sin(around * kRadians) * mind.speed, 0};
-    }
-    const Vec3 before = enemy.position;
-    const float body = std::min(enemy.radius, 16.0f);
-    if (move.x != 0 || move.y != 0) {
-        const Vec3 to = world.slide(enemy.position, move, {body + 2}, body);
-        float height = 0;
-        float below = 0;
-        if (mind.flies && world.floor(to.x, to.y, enemy.position.z, 4, below)) {  // never out over the void
-            enemy.position.x = to.x;
-            enemy.position.y = to.y;
-        } else if (!mind.flies && world.floor(to.x, to.y, enemy.position.z + kEnemyStepUp, 4, height) &&
-                   height > enemy.position.z - kEnemyDrop) {
-            enemy.position = {to.x, to.y, height};
+    if (!walks && !jumps) {
+        come_down(world, index);
+        // Closer while too far, back while too close. Out of sight it holds where it is: without the original's way
+        // finding it would only walk into corners.
+        // A building stays put: who has not got it in sight goes on towards it.
+        const float way = !sees                       ? (wall ? 1.0f : 0.0f)
+                          : distance > mind.keep_far  ? 1.0f
+                          : distance < mind.keep_near ? -0.5f
+                                                      : 0.0f;
+        Vec3 move = {std::cos(wanted * kRadians) * mind.speed * way, std::sin(wanted * kRadians) * mind.speed * way, 0};
+        // Flyers circle while they are there.
+        if (mind.flies && way == 0) {
+            const float around = (index % 2 ? 90.0f : -90.0f) + wanted;
+            move = {std::cos(around * kRadians) * mind.speed, std::sin(around * kRadians) * mind.speed, 0};
         }
+        const Vec3 before = enemy.position;
+        const float body = std::min(enemy.radius, 16.0f);
+        if (move.x != 0 || move.y != 0) {
+            const Vec3 to = world.slide(enemy.position, move, {body + 2}, body);
+            float height = 0;
+            float below = 0;
+            if (mind.flies && world.floor(to.x, to.y, enemy.position.z, 4, below)) {  // never out over the void
+                enemy.position.x = to.x;
+                enemy.position.y = to.y;
+            } else if (!mind.flies && world.floor(to.x, to.y, enemy.position.z + kEnemyStepUp, 4, height) &&
+                       height > enemy.position.z - kEnemyDrop) {
+                enemy.position = {to.x, to.y, height};
+            }
+        }
+        if (mind.flies) {
+            const float level = player.position().z + 70;
+            const float rise = std::max(-mind.speed, std::min(mind.speed, level - enemy.position.z));
+            const Vec3 next = {enemy.position.x, enemy.position.y, enemy.position.z + rise};
+            if (world.ray(enemy.position, {next.x, next.y, next.z + (rise > 0 ? body : -body)}) >= 1)
+                enemy.position = next;
+        }
+        enemy.velocity = minus(enemy.position, before);
+        show(way > 0 ? mind.forward : way < 0 ? mind.backward : mind.fire);
     }
-    if (mind.flies) {
-        const float level = player.position().z + 70;
-        const float rise = std::max(-mind.speed, std::min(mind.speed, level - enemy.position.z));
-        const Vec3 next = {enemy.position.x, enemy.position.y, enemy.position.z + rise};
-        if (world.ray(enemy.position, {next.x, next.y, next.z + (rise > 0 ? body : -body)}) >= 1) enemy.position = next;
-    }
-    enemy.velocity = minus(enemy.position, before);
-    show(way > 0 ? mind.forward : way < 0 ? mind.backward : mind.fire);
 
     mind.punch_wait = std::max(mind.punch_wait - 1, 0);
     if (!wall && mind.punch_range > 0 && distance < mind.punch_range && std::fabs(eye.z - target.z) < kPlayerHeight) {
@@ -2250,8 +2417,8 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         rail(world, player, emitter(index, "v_m99_gun_emitter", enemy.height * 0.8f), along, mind.gun.damage,
              "w_m99_rail");
     } else {
-        // The shot takes a moment after the enemy turned to the player.
-        if (std::fabs(turn_of(wanted - enemy.yaw)) > 30) return;
+        // The shot takes a moment after the enemy turned to the player; a turret of its own aims by itself.
+        if (!widow && std::fabs(turn_of(wanted - enemy.yaw)) > (jumps ? kJammerAim : 30)) return;
         if (mind.range > 0 && length(minus(target, eye)) > mind.range) return;
         for (int streak = 0; streak < mind.volley; ++streak) {
             Vec3 at = target;
@@ -3533,6 +3700,7 @@ std::vector<Visual> Battle::visuals() const {
                        !enemy.away && !(enemy.script == "ztitan" && enemy.waits) && enemy.script != "zboss1" &&
                            (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
                        enemy.pitch, enemy.roll});
+        if (enemy.stance) out.back().place = enemy.place();
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     for (const Mover& mover : movers_) {
@@ -3566,10 +3734,15 @@ std::vector<Visual> Battle::visuals() const {
         const Mind& mind = minds_[i];
         Vec3 at = enemy.middle();
         Matrix part;
-        if (mind.body && part_world(*mind.body, standing(enemy.position, enemy.yaw), "a_blackwidow_turret_emitter",
-                                    mind.animation, mind.time, mind.loop, {}, {}, part))
+        if (mind.body && part_world(*mind.body, enemy.place(), "a_blackwidow_turret_emitter", mind.animation, mind.time,
+                                    mind.loop, {}, {}, part))
             at = transform({}, part);
         out.push_back({at, enemy.yaw, "blackwidow_fire_weapon", 0, false, !enemy.away && enemy.dead < kCorpse});
+        if (enemy.stance) {
+            Matrix on = *enemy.stance;
+            on.m[12] = at.x, on.m[13] = at.y, on.m[14] = at.z;
+            out.back().place = on;
+        }
     }
     return out;
 }

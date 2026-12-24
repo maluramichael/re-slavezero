@@ -17,6 +17,9 @@ public:
     float length() const { return track_->length; }
     // Where the route is `ticks` after its start, in the world.
     Vec3 at(float ticks) const;
+    // How whoever walks it is turned there: the keys tip the black widow up the walls (FollowPath, 0x42c060, gives the
+    // object the whole matrix of the spline).
+    Matrix turned(float ticks) const;
     void events(float from, float to, std::vector<std::string>& out) const { events_between(*track_, from, to, out); }
 
 private:
