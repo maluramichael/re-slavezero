@@ -94,6 +94,7 @@ struct Enemy {
     float full = 1;         // the health it starts with
     HealthMeter meter;      // the bar of a boss
     bool shielded = false;  // nothing hurts it: the titan in its shell
+    bool carried = false;   // a ghost spider on its wolf spider or clinging to the mech: nothing hits it
     int skin = -1;          // the picture of its textures the script holds, -1: they run with the clock
     float aim_at = 0;       // where to shoot it over its feet, 0: at its middle
     float armour = 0;       // what hits wear down before the health
@@ -479,6 +480,18 @@ private:
         void plasma(float start, float top, float ticks);
         float steps_to(float distance) const;  // how long a shot takes
     };
+    // A ghost spider (zGhostSpider.dll): what it does, and its times in ticks.
+    struct Ghost {
+        enum class Does { Ride, Scatter, Wait, Run, Jump, Cling };
+        Does does = Does::Wait;
+        float rest_min = 0, rest_max = 0, attach = 0, scatter = 0;  // of its section; scatter in units a step
+        float fuse = 0;                                             // then it jumps, wherever the player is
+        float rest = 0;                                             // it does not jump before that
+        float left = 0;                                             // of its scattering, or of its hold on the mech
+        float flown = 0;                                            // of its jump
+        Vec3 from;                                                  // where it took off
+        int slot = 0;                                               // which of the mech's three points it holds
+    };
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
     struct Mind {
         Gun gun;
@@ -504,8 +517,10 @@ private:
         float unloading = -1, opens = 0, closes = 0;
         std::vector<size_t> inside;
         const char* act = nullptr;  // an animation that goes before the ones for moving and firing
-        uint32_t last_words = 0;    // the number it sends when it dies, 0: none
-        uint32_t besieges = 0;      // the group of buildings it goes for instead of the player, 0: none
+        Ghost ghost;
+        int holds = -1;           // of a wolf spider: the ghost it unloads, in enemies_
+        uint32_t last_words = 0;  // the number it sends when it dies, 0: none
+        uint32_t besieges = 0;    // the group of buildings it goes for instead of the player, 0: none
         ZHyena hyena;
         ZJammer jammer;
         // A black widow: how she takes her path (0: to its end, 1: off it once she has seen the player, 2: to its end,
@@ -626,10 +641,16 @@ private:
     void argilus(const World& world, const Player& player, Boss& boss);
     void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
     void turret(const World& world, const Player& player, size_t index);
-    // The wolf spider lets out ghost spiders (Mind::inside), they run at the player and go off on them.
+    // The wolf spider lets out ghost spiders (Mind::inside); they run at the player, jump and cling to the mech.
     void litter(const Player& player, size_t index);
     void release(size_t slot, const Vec3& at);
     void crawl(const World& world, const Player& player, size_t index);
+    // The ghost in the wolf spider's hold rides its path part, until it is let go.
+    void carry(size_t mother);
+    void let_go(size_t mother);
+    // How far a ghost's jump has taken it, this many ticks into it.
+    Vec3 leapt(size_t index, float ticks) const;
+    void cling_on(const Player& player, size_t index);
     void ride(World& world, Player& player);
     // `height` of the hit over the feet, for who is armoured in parts; below 0: unknown, on the body.
     void damage(size_t enemy, float amount, const Player& player, float height = -1);

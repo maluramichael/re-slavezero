@@ -356,7 +356,7 @@ Gegner: Die Namen stehen im Abschnitt des Gegners in `SlaveZero.dat`, je Bezirk 
 | `zSentinel1`, `zUmberKnight`, `zArbiter`, `zJammer`, `zRaider` | ein Ton je Schuss. Dazu Schild an, getroffen und zerstört (`zArbiter` `0x100037a0`, `zUmberKnight` an), Düsen (`zArbiter`, `zJammer`), Flug in Schleife (`zRaider`) |
 | `zBlackWidow` | Schleife und Abschluss (`0x10005f30`), Aufrichten und Absenken |
 | `zBlackWidow`, `zBloodKnight`, `zWolfSpider` | zwei Treffertöne, einer davon gelost |
-| `zWolfSpider`, `zGhostSpider` | beim Loslassen einer Ghost Spider `a_wolf_fire`; der `Fire Sound` der Wolfsspinne wird geladen und nie gespielt. Ghost Spider: Schritte in Schleife, Warnton beim Sprung, Explosion (belegt aus den DLLs) |
+| `zWolfSpider`, `zGhostSpider` | beim Loslassen einer Ghost Spider `a_wolf_fire`; der `Fire Sound` der Wolfsspinne wird geladen und nie gespielt. Ghost Spider: Schritte in Schleife, `a_ghost_beep` in Schleife während des Sprungs, angeklammert still, Explosion (belegt aus den DLLs) |
 | `zTitan` | Aufladen, Schuss, Raketen, Armhieb und Landung (`0x10003ac0`, `0x10005ab0`, `0x10005c90`, `0x10003db0`, `0x10005ed0`) |
 | `zShiva` | Aufladen in Schleife, Schuss, Raketen |
 | `zTank`, `zHyena`, `zAPC`, `zFireFly`, `zManta`, `zCruiser` | Motor in Schleife ab der Startzahl; `zAPC` außerdem Türen auf und zu und das Absetzen |
@@ -416,7 +416,6 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
 | `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`) |
 | `a_wolf_step`, `a_ghost_step_water_loop`, `w_plasmaburst_bullet_hit` | geladen, im Original ohne Anlass: die Animationen der Wolfsspinne haben kein Ereignis, die anderen liest kein Code (belegt) |
-| `a_ghost_beep` | der Sprung der Ghost Spider ist nicht gebaut |
 | `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
 | `w_stonedog_dry`, `w_stonedog_ready`, `w_stonedog_stow`, `w_stonedog_reload`, `w_stonedog_gun_dry`, `_fire`, `_ready`, `_stow` | `SlaveZero.dat` nennt für den StoneDog andere: Leerklicken und Schuss des Shrieker, zum Laden `w_stonedog_gun_reload` |
 | `v_car_a_loop`, `v_car_b_loop`, `a_slave0_strafe_outro`, `w_avenger_gun_fire_loop`, `_outro` | in einer Tabelle oder nur im Archiv, kein Programm liest sie |
@@ -431,6 +430,18 @@ Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von
 - Gleich: Kettengewehr (28 von 28 Schüssen), Schritte samt 5 und 5 Wasserschritten in der Eröffnungsszene, Landung, Schrei, Funksprüche, Raketenwerfer, Generatorbrummen.
 - Nur im Original: 36 mal `e_explosion_small_01`. Dort stehen am Anfang Autos ineinander und gehen hoch, weil das Orakel den Zufall durch einen Zähler ersetzt; die Engine kennt keine Zusammenstöße.
 - Nur in der Engine oder anders oft: `v_car_a_honk` (dort hupen wegen des Zählers alle mit `v_car_b_honk`), andere `Ouch Sound` und Querschläger (Auslosung), häufigere Treffer an der Figur (Verhalten der Gegner).
+
+### Ghost Spider
+
+Belegt aus `zghostspider.dll` (`0x100021a0`, `0x10002aa0`, `0x10001f10`), `zwolfspider.dll` (`0x10002ac0`, `0x100044a0`, `0x10002370`) und `zplayer.dll` (`0x100028f0`, `0x1000d750`); Zeiten in Ticks zu 1/120 s.
+
+- **Entladen:** Während `a_wolfspider_unload` (197 Ticks) sitzt die neue Spider auf dem Teil `a_wolfspider_ghost_path`, den `a_wolfspider_ghostpath` (71 Ticks) nach vorn fährt. Am Ende oder beim Tod der Wolfsspinne wird sie losgelassen.
+- **Tod der Wolfsspinne:** War die Gesundheit danach über `Explode Hierarchy` (-5), entstehen fünf Spider 20 bis 80 Einheiten um sie herum und laufen 60 bis 180 Ticks mit `Scatter Speed` auseinander.
+- **Warten und Laufen:** Sie läuft los, sobald sie den Mech sieht.
+- **Sprung:** bei höchstens 200 Einheiten Abstand (den Wert gibt die Wolfsspinne mit) oder nach 1200 Ticks, frühestens nach `Attack Delay`. Die Bahn ist die Spur `ghostspider_jump_path` des eigenen Modells (109 Ticks, etwa 290 weit, 39 hoch).
+- **Anklammern:** Wer den Mech berührt, belegt einen der drei Punkte `a_slave0_live_point_blood1` bis `3` (Animation `ghostspider_grab1` bis `3`) und explodiert nach `Attach Time` (5 s). Sind alle belegt, explodiert die Spider sofort.
+
+Abweichungen der Engine: Sie läuft gerade auf den Spieler zu, das Original folgt seiner Duftspur. Vermutet: Getragene und angeklammerte Spider sind nicht zu treffen (das Original setzt Objektflag `0x4000000` beziehungsweise ein Animationsflag).
 
 ## Sprachen
 

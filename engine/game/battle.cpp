@@ -70,7 +70,11 @@ constexpr float kTurretStart = 13, kTurretTop = 30;
 // Numbers of the lasting noises; an enemy's engine is kEngineLoop and its index.
 // Each thing that has many gets its number plus its index; 3 is the rain's.
 constexpr int kGunLoop = 1, kStrafeLoop = 2, kWarnLoop = 4, kLockLoop = 5, kEngineLoop = 1000, kDoorLoop = 2000,
-              kHumLoop = 3000, kIdleLoop = 4000, kHoverLoop = 5000, kShotLoop = 10000, kLiftLoop = 6000;
+              kHumLoop = 3000, kIdleLoop = 4000, kHoverLoop = 5000, kShotLoop = 10000, kLiftLoop = 6000,
+              kBeepLoop = 7000;
+// zGhostSpider.dll: the wolf spider hands it 200 to jump from, ten seconds make it jump anyway, and its jump is
+// the track "ghostspider_jump_path" of its own model. The unload of the wolf spider and the ride on it, in ticks.
+constexpr float kGhostJumpAt = 200, kGhostFuse = 1200, kGhostJump = 109, kUnload = 197, kGhostRide = 71;
 constexpr int kBrood = 2;  // of one hatch at a time: the one before may still live
 // Noise::channel: a new sound on it cuts off the last one.
 constexpr int kLeftFoot = 1, kRightFoot = 2, kHit = 3, kWhiff = 4, kShotChannel = 5;
@@ -865,6 +869,10 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         small.speed = (read(s, "Pursuit Speed Min") + read(s, "Pursuit Speed Max")) / 2 / kStepsPerSecond;
         small.death_radius = read(s, "Explosion Radius");
         small.death_damage = read(s, "Explosion Damage");
+        small.ghost.rest_min = read(s, "Attack Delay Min") * Player::kTicks * kStepsPerSecond;
+        small.ghost.rest_max = read(s, "Attack Delay Max") * Player::kTicks * kStepsPerSecond;
+        small.ghost.attach = read(s, "Attach Time") * Player::kTicks * kStepsPerSecond;
+        small.ghost.scatter = read(s, "Scatter Speed") / kStepsPerSecond;
         small.idle = small.forward = small.backward = small.fire = small.death = "ghostspider_run";
         small.body = model ? model(ghost.model) : nullptr;
         for (int out = 0; out < brood; ++out) {
@@ -1273,7 +1281,7 @@ Aim Battle::aim(const World& world, const Player& player) const {
     Aim aim;
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& enemy = enemies_[i];
-        if (!enemy.there()) continue;
+        if (!enemy.there() || enemy.carried) continue;
         const Vec3 to = minus(enemy.middle(), from);
         const float along = dot(to, camera.forward);
         if (along < 0 || along > nearest) continue;
@@ -1397,7 +1405,8 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
         explode("e_explosion_aircar", enemy.middle(), -1e9f);
         blast_noise(explosion_sound(mind), "e_explosion_aircar", enemy.middle());
     }
-    if (!enemy.there() || (boss && mind.titan.shelled()) || (enemy.script == "zturret" && !mind.up)) return;
+    if (!enemy.there() || enemy.carried || (boss && mind.titan.shelled()) || (enemy.script == "zturret" && !mind.up))
+        return;
     enemy.awake = true;
     enemy.health -= amount;
     if (enemy.health > 0) {
@@ -1434,12 +1443,16 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
     enemy.coming = false;
     if (enemy.script == "zghostspider") enemy.away = true;  // it is gone in the blast
     if (enemy.script == "zwolfspider") {
-        // Five more come out of the dead one, unless the shot blew it apart.
+        let_go(index);
+        // Five more come out of the dead one and run apart, unless the shot blew it apart.
         int left = enemy.health > -5 ? 5 : 0;
         for (const size_t slot : mind.inside) {
             if (left == 0 || enemies_[slot].there()) continue;
             const float angle = between(0, 360) * kRadians, away = between(20, 80);
             release(slot, plus(enemy.position, {std::cos(angle) * away, std::sin(angle) * away, 0}));
+            enemies_[slot].yaw = angle / kRadians;
+            minds_[slot].ghost.does = Ghost::Does::Scatter;
+            minds_[slot].ghost.left = between(60, 180);
             --left;
         }
     }
@@ -1448,8 +1461,10 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
     mind.animation = mind.death;
     mind.time = 0;
     mind.loop = false;
-    if (flat(enemy.position, player.position()) < mind.death_radius + kPlayerRadius &&
-        std::fabs(enemy.position.z - player.position().z) < kPlayerHeight)
+    // Who clings to the mech is on it, wherever its point is.
+    if (mind.ghost.does == Ghost::Does::Cling ||
+        (flat(enemy.position, player.position()) < mind.death_radius + kPlayerRadius &&
+         std::fabs(enemy.position.z - player.position().z) < kPlayerHeight))
         arms_.health -= mind.death_damage;
 }
 
@@ -1940,7 +1955,8 @@ bool Battle::in_the_way(const Player& player, size_t index, const Vec3& to) cons
     if (!dead() && hits(player.position(), kPlayerRadius, kPlayerHeight)) return true;
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& other = enemies_[i];
-        if (i != index && other.there() && !other.waits && hits(other.position, other.radius, other.height))
+        if (i != index && other.there() && !other.carried && !other.waits &&
+            hits(other.position, other.radius, other.height))
             return true;
     }
     return false;
@@ -2457,15 +2473,26 @@ void Battle::release(size_t slot, const Vec3& at) {
     mind.animation = mind.forward;
     mind.time = 0;
     mind.loop = true;
+    mind.falling = 0;
+    mind.ghost.does = Ghost::Does::Wait;
+    mind.ghost.fuse = kGhostFuse;
+    mind.ghost.rest = 0;
+    ghost.carried = false;
+    ghost.stance.reset();
 }
 
-// zWolfSpider.dll (0x100042a0, 0x100044a0). ponytail: the ghost is loose at once; the original carries it on its back
-// until "a_wolfspider_unload" ends.
+// zWolfSpider.dll (0x100042a0, 0x100044a0). While "a_wolfspider_unload" plays, the ghost rides the ghost path part, and
+// gets down at its end or when the spider dies (0x10002370).
 void Battle::litter(const Player& player, size_t index) {
     Mind& mind = minds_[index];
     if (mind.turning > 0) {
         mind.turning -= 4;
         if (mind.turning <= 0) mind.act = nullptr;
+    }
+    if (mind.holds >= 0) {
+        carry(index);
+        if (mind.turning <= 0) let_go(index);
+        return;
     }
     const Vec3 at = enemies_[index].position;
     if (--mind.wait > 0 || length(minus(player.position(), at)) > mind.range) return;
@@ -2479,32 +2506,166 @@ void Battle::litter(const Player& player, size_t index) {
     }
     if (out >= mind.burst_max || free == enemies_.size()) return;
     release(free, at);
+    enemies_[free].carried = true;
+    minds_[free].ghost.does = Ghost::Does::Ride;
+    mind.holds = static_cast<int>(free);
     mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
     mind.act = "a_wolfspider_unload";
-    mind.turning = 197;
+    mind.turning = kUnload;
+    carry(index);
     noise(named(mind.section, "Ghost Spawn Sound"), at);
 }
 
-// zGhostSpider.dll (0x100021a0). ponytail: straight at the player and off on contact; the original also jumps, and
-// rides on the mech for five seconds before it goes off.
-void Battle::crawl(const World& world, const Player& player, size_t index) {
-    Enemy& enemy = enemies_[index];
+void Battle::carry(size_t mother) {
+    const Mind& mind = minds_[mother];
+    const Enemy& spider = enemies_[mother];
+    Enemy& ghost = enemies_[static_cast<size_t>(mind.holds)];
+    Matrix part;
+    if (mind.body && part_world(*mind.body, spider.place(), "a_wolfspider_ghost_path", "a_wolfspider_ghostpath",
+                                std::min(kUnload - mind.turning, kGhostRide), false, {}, {}, part))
+        ghost.position = transform({}, part);
+    else
+        ghost.position = spider.position;
+    ghost.yaw = spider.yaw;
+}
+
+void Battle::let_go(size_t mother) {
+    Mind& mind = minds_[mother];
+    if (mind.holds < 0) return;
+    const size_t slot = static_cast<size_t>(mind.holds);
+    mind.holds = -1;
+    enemies_[slot].carried = false;
+    minds_[slot].ghost.does = Ghost::Does::Wait;
+    minds_[slot].ghost.fuse = kGhostFuse;
+}
+
+Vec3 Battle::leapt(size_t index, float ticks) const {
     const Mind& mind = minds_[index];
-    const Vec3 to = player.position();
-    const float gap = flat(enemy.position, to);
-    if (!dead() && gap < kPlayerRadius + enemy.radius + 4 && std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
+    const Matrix at = standing({}, enemies_[index].yaw);
+    Matrix from, now;
+    if (!mind.body ||
+        !part_world(*mind.body, at, "a_ghostspider_path", "ghostspider_jump_path", 0, false, {}, {}, from) ||
+        !part_world(*mind.body, at, "a_ghostspider_path", "ghostspider_jump_path", ticks, false, {}, {}, now))
+        return {};
+    return minus(transform({}, now), transform({}, from));
+}
+
+// On the point of the mech it holds, as that stands and moves (zPlayer.dll 0x100028f0, message 0x40e).
+void Battle::cling_on(const Player& player, size_t index) {
+    static const char* const kPoints[] = {"a_slave0_live_point_blood1", "a_slave0_live_point_blood2",
+                                          "a_slave0_live_point_blood3"};
+    Enemy& enemy = enemies_[index];
+    Matrix part;
+    if (mech_ &&
+        part_world(*mech_, player.place(player.position()), kPoints[minds_[index].ghost.slot], player.animation(),
+                   player.animation_time(), player.animation_loops(), player.fade(), player.overlay(), part)) {
+        enemy.position = transform({}, part);
+        enemy.stance = part;
+    } else {
+        enemy.position = player.position();
+    }
+}
+
+// zGhostSpider.dll (0x100021a0, 0x10001f10). It waits until it sees the player, runs at them and jumps once it is close
+// or its fuse is through. What touches the mech holds on for "Attach Time" and then goes off; with all three points
+// taken it goes off at once. ponytail: it runs straight at the player; the original follows their scent round corners.
+void Battle::crawl(const World& world, const Player& player, size_t index) {
+    using Does = Ghost::Does;
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    Ghost& ghost = mind.ghost;
+    ghost.fuse -= Player::kTicks;
+    ghost.rest -= Player::kTicks;
+    ghost.left -= Player::kTicks;
+    enemy.velocity = {};
+    if (ghost.does == Does::Ride) return;
+    if (ghost.does == Does::Cling) {
+        cling_on(player, index);
+        if (ghost.left > 0) return;
+        enemy.carried = false;
         damage(index, enemy.health, player);
-        enemy.away = true;
         return;
     }
+
+    const Vec3 to = player.position();
+    if (!dead() && flat(enemy.position, to) < kPlayerRadius + enemy.radius + 4 &&
+        std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
+        bool taken[3] = {};
+        for (size_t i = 0; i < enemies_.size(); ++i)
+            if (enemies_[i].there() && enemies_[i].script == "zghostspider" && minds_[i].ghost.does == Does::Cling)
+                taken[minds_[i].ghost.slot] = true;
+        const int slot = !taken[0] ? 0 : !taken[1] ? 1 : !taken[2] ? 2 : -1;
+        if (slot < 0) {
+            damage(index, enemy.health, player);
+            return;
+        }
+        static const char* const kGrab[] = {"ghostspider_grab1", "ghostspider_grab2", "ghostspider_grab3"};
+        ghost.does = Does::Cling;
+        ghost.slot = slot;
+        ghost.left = ghost.attach;
+        enemy.carried = true;
+        mind.animation = kGrab[slot];
+        mind.time = 0;
+        mind.loop = false;
+        cling_on(player, index);
+        return;
+    }
+
     const Vec3 before = enemy.position;
-    const float reach = std::max(gap, 1.0f);
-    const Vec3 move = {(to.x - before.x) / reach * mind.speed, (to.y - before.y) / reach * mind.speed, 0};
-    const Vec3 next = world.slide(before, move, {enemy.radius + 2}, enemy.radius);
-    float height = 0;
-    if (world.floor(next.x, next.y, before.z + kEnemyStepUp, 4, height)) enemy.position = {next.x, next.y, height};
-    enemy.velocity = minus(enemy.position, before);
+    const auto land = [&] {
+        ghost.does = Does::Wait;
+        ghost.rest = between(ghost.rest_min, ghost.rest_max);
+        ghost.fuse = kGhostFuse;
+        mind.animation = mind.forward;
+        mind.time = 0;
+        mind.loop = true;
+    };
+    if (ghost.does == Does::Jump) {
+        ghost.flown += Player::kTicks;
+        const Vec3 next = plus(ghost.from, leapt(index, ghost.flown));
+        const Vec3 middle = {0, 0, enemy.height / 2};
+        const bool wall = world.ray(plus(enemy.position, middle), plus(next, middle)) < 1;
+        if (!wall) enemy.position = next;
+        enemy.velocity = minus(enemy.position, before);
+        if (wall || ghost.flown >= kGhostJump) land();
+        return;
+    }
+    // After a jump it comes down first.
+    if (ghost.does != Does::Scatter && !settle(world, index)) return;
+
+    // A step this way, on the ground.
+    const auto run = [&](const Vec3& move) {
+        const Vec3 next = world.slide(enemy.position, move, {enemy.radius + 2}, enemy.radius);
+        float height = 0;
+        if (world.floor(next.x, next.y, enemy.position.z + kEnemyStepUp, 4, height))
+            enemy.position = {next.x, next.y, height};
+        enemy.velocity = minus(enemy.position, before);
+    };
+    if (ghost.does == Does::Scatter) {
+        run({std::cos(enemy.yaw * kRadians) * ghost.scatter, std::sin(enemy.yaw * kRadians) * ghost.scatter, 0});
+        if (ghost.left <= 0) land();
+        return;
+    }
+    const Vec3 target = {to.x, to.y, to.z + kPlayerHeight / 2};
+    const float gap = std::max(flat(enemy.position, to), 1.0f);
+    const bool fused = ghost.fuse < 0 && ghost.rest < 0;
+    if (ghost.does == Does::Wait) {
+        if (!fused && !dead() && world.ray(enemy.middle(), target) >= 1) ghost.does = Does::Run;
+        if (!fused) return;
+    }
+    if (!dead() && (fused || (ghost.rest < 0 && length(minus(target, enemy.position)) <= kGhostJumpAt))) {
+        enemy.yaw = std::atan2(to.y - before.y, to.x - before.x) / kRadians;
+        ghost.does = Does::Jump;
+        ghost.from = before;
+        ghost.flown = 0;
+        mind.animation = "ghostspider_jump";
+        mind.time = 0;
+        mind.loop = false;
+        return;
+    }
+    const Vec3 move = {(to.x - before.x) / gap * mind.speed, (to.y - before.y) / gap * mind.speed, 0};
     enemy.yaw = std::atan2(move.y, move.x) / kRadians;
+    run(move);
 }
 
 // As zTitan.dll (0x10005ed0): a titan above the floor falls, one that waited in the air when its number comes.
@@ -2827,7 +2988,7 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
         int hit = -1;  // the enemy, or any value from 0 for the player
         if (shot.mine) {
             for (size_t i = 0; i < enemies_.size(); ++i) {
-                if (!enemies_[i].there() && !enemies_[i].tumbles()) continue;
+                if ((!enemies_[i].there() && !enemies_[i].tumbles()) || enemies_[i].carried) continue;
                 const float at =
                     meets(shot.position, next, enemies_[i].middle(), enemies_[i].radius + 2, enemies_[i].height + 4);
                 if (at <= 1 && at <= first) {
@@ -3457,9 +3618,16 @@ void Battle::lasting_noises() {
         if (!props_[i].gone) noise(props_[i].hum, props_[i].at, false, kHumLoop + static_cast<int>(i));
     // The patter of the ghost spiders, on the channels after the props'.
     for (size_t i = 0; i < enemies_.size(); ++i)
-        if (enemies_[i].there() && enemies_[i].script == "zghostspider")
-            noise(named(minds_[i].section, "Step Land Sound"), enemies_[i].position, false,
-                  kHumLoop + static_cast<int>(props_.size() + i));
+        if (enemies_[i].there() && enemies_[i].script == "zghostspider") {
+            // In the air it beeps instead, on the mech it is still.
+            const Ghost::Does does = minds_[i].ghost.does;
+            if (does == Ghost::Does::Jump)
+                noise(named(minds_[i].section, "Warning Sound"), enemies_[i].position, false,
+                      kBeepLoop + static_cast<int>(i));
+            else if (does != Ghost::Does::Cling)
+                noise(named(minds_[i].section, "Step Land Sound"), enemies_[i].position, false,
+                      kHumLoop + static_cast<int>(props_.size() + i));
+        }
     if (!dead() && !fma().running() && arms_.health <= kLowArmour)
         noise("i_hud_health_warn", {}, true, kWarnLoop);  // wHud names it itself
 }

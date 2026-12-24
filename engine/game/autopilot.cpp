@@ -260,7 +260,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     const std::vector<Enemy>& enemies = battle.enemies();
     std::vector<size_t> order;
     for (size_t i = 0; i < enemies.size(); ++i)
-        if (enemies[i].there()) order.push_back(i);
+        if (enemies[i].there() && !enemies[i].carried) order.push_back(i);
     // What is close by is finished first, or a way back to it may be missing later.
     const auto far = [&](size_t i) {
         const float near = flat(player.position(), enemies[i].position);
@@ -421,7 +421,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     // The nearest enemy it can hit from here.
     int target = -1;
     for (size_t i = 0; !jumping_ && player.state() != Player::State::Air && i < battle.enemies().size(); ++i)
-        if (battle.enemies()[i].there() && can_hit(world, feet, i, battle) &&
+        if (battle.enemies()[i].there() && !battle.enemies()[i].carried && can_hit(world, feet, i, battle) &&
             (target < 0 || flat(feet, battle.enemies()[i].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
             target = static_cast<int>(i);

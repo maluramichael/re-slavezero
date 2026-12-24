@@ -1056,6 +1056,68 @@ RE_TEST_DATA(battle_the_valhalla_missile_splits) {
     }
 }
 
+// The wolf spider of m04_a unloads a ghost spider: it rides out under it, jumps at the mech with its beep, holds on to
+// one of three points and goes off five seconds later (zGhostSpider.dll 0x100021a0).
+RE_TEST_DATA(battle_a_ghost_spider_rides_jumps_and_clings) {
+    Mission mission(game_dir, "m04_a");
+    sz::Battle& battle = mission.battle;
+    const sz::Enemy& wolf = mission.enemy("h_wolfspider_of_fun");
+    // High up the player is out of the spider's range while it comes out to its place.
+    sz::Player player({wolf.position.x, wolf.position.y, wolf.position.z + 2000}, 0);
+    mission.skip_opening(player);
+    battle.send(wolf.waits);
+    for (int step = 0; step < 900 && (step < 30 || wolf.coming); ++step) battle.step(mission.world, player, {});
+    // Then the player stands on its floor, in sight.
+    for (int turn = 0; turn < 16; ++turn) {
+        const float angle = static_cast<float>(turn) * 0.393f;
+        const sz::Vec3 to = {wolf.position.x + 150 * std::cos(angle), wolf.position.y + 150 * std::sin(angle),
+                             wolf.position.z};
+        float floor = 0;
+        if (mission.world.floor(to.x, to.y, to.z + 20, 4, floor) && std::abs(floor - to.z) < 10 &&
+            mission.world.ray(wolf.middle(), {to.x, to.y, floor + 35}) >= 1) {
+            player = sz::Player({to.x, to.y, floor}, 0);
+            break;
+        }
+    }
+
+    const sz::Enemy* ghost = nullptr;
+    for (int step = 0; !ghost && step < 300; ++step) {
+        battle.step(mission.world, player, {});
+        for (const sz::Enemy& e : battle.enemies())
+            if (!ghost && e.script == "zghostspider" && e.there()) ghost = &e;
+    }
+    if (!ghost) return check(false, "the wolf spider lets a ghost spider out");
+    check(ghost->carried, "which it carries at first");
+
+    int ride = 0, beeps = 0, steps = 0;
+    float top = 0;
+    for (; ghost->carried && ride < 100; ++ride) battle.step(mission.world, player, {});
+    check(ride > 40 && ride <= 50, "as long as it unloads: " + std::to_string(ride));
+    float low = ghost->position.z;  // it drops off first
+    for (; !ghost->carried && ghost->there() && steps < 300; ++steps) {
+        battle.step(mission.world, player, {});
+        if (ghost->carried) break;  // it has reached the mech
+        low = std::min(low, ghost->position.z);
+        top = std::max(top, ghost->position.z - low);
+        for (const sz::Noise& noise : battle.noises()) beeps += noise.name == "a_ghost_beep";
+    }
+    check(top > 15, "it jumps: " + std::to_string(top));
+    check(beeps > 0, "and beeps as it does");
+    if (!ghost->carried) return check(false, "it clings to the mech");
+    check(std::hypot(ghost->position.x - player.position().x, ghost->position.y - player.position().y) < 60 &&
+              ghost->position.z > player.position().z + 10,
+          "up on it: " + std::to_string(ghost->position.z - player.position().z));
+
+    float before = 0;
+    int held = 0;
+    for (; ghost->there() && held < 300; ++held) {
+        before = battle.arms().health;
+        battle.step(mission.world, player, {});
+    }
+    check(held == 150, "for five seconds: " + std::to_string(held));
+    check(before - battle.arms().health == 10, "then it goes off: " + std::to_string(before - battle.arms().health));
+}
+
 // The rockets of m04_a's opening scene are zRocket objects its actors fly: all three go off.
 RE_TEST_DATA(battle_the_rockets_of_the_fourth_opening_go_off) {
     Mission mission(game_dir, "m04_a");
