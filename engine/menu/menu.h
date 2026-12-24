@@ -72,6 +72,11 @@ public:
 
     Screen screen() const { return screen_; }
     const std::string& selected_label() const;
+    // What the selected entry shows and says below, in the language of the installation.
+    const std::string& selected_text() const;
+    const std::string& selected_help() const;
+    // own_word() of assets/language.h in that language.
+    std::string word(const std::string& english) const;
     bool quit() const { return quit_; }
     // The last request, once.
     Pick take_pick();
@@ -123,6 +128,9 @@ private:
     int hit(int x, int y) const;
     int hit_row(int x, int y) const;
     float width(const std::string& text, float scale) const;
+    // `scale`, or less if the text would be wider than `room` pixels.
+    float fit(const std::string& text, float scale, float room) const;
+    float scale_of(const Entry& entry) const;
     void write(Image& out, const std::string& text, float x, float y, float sx, float sy, uint32_t color) const;
     void list(Image& out, Screen screen) const;
 
@@ -136,6 +144,7 @@ private:
     Screen screen_ = Screen::Main, from_ = Screen::Main;  // from_: below the question
     Pick pick_ = Pick::None;
     int selected_ = 0, row_ = 0, slot_ = -1;
+    int language_ = 0;
     int mouse_x_ = kWidth / 2, mouse_y_ = kHeight / 2;
     bool quit_ = false, paused_ = false, on_rows_ = false, can_save_ = true;
     bool changed_ = false;

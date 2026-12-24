@@ -37,7 +37,8 @@ std::vector<int> disc_languages(const std::wstring& data);
 // Told after each step how many of all bytes are there; false ends the copy.
 using Progress = std::function<bool(unsigned long long done, unsigned long long total)>;
 // Makes the folder `target` of the disc's GameData `data` as the game's installer would: Data, Missions, music, the
-// speech of `language` as Data\vo.zip, the prologue and szOptions.ini. A list of the copied files stays in `target`.
+// speech and the prologue of `language` under their names on the disc, and szOptions.ini with that language. A list
+// of the copied files stays in `target`; what only an older copy had goes.
 // Empty: done. Else what stood in the way.
 std::wstring copy_disc(const std::wstring& data, int language, const std::wstring& target, const Progress& progress);
 // Takes away what copy_disc made, and the folders if nothing else lies in them.

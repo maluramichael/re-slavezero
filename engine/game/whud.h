@@ -30,7 +30,7 @@ private:
     // A line in the middle of the screen, `y` its middle.
     void line(Image& out, const std::string& text, float y, float scale, uint32_t color) const;
     std::string game_;
-    std::map<std::string, std::string> texts_;  // the section English of strings.dat
+    std::map<std::string, std::string> texts_;  // game_texts() of the installation
     std::map<std::string, Texture> meters_;     // labels of health bars, loaded when first shown
     Texture bar_;
     Texture glyphs_, health_, ammo_[kAmmoKinds], sight_;

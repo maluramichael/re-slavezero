@@ -7,7 +7,7 @@
 namespace sz {
 
 // The lines for the mission `level` ("m01_b"): its number, how it went, and the text to it broken into lines of at
-// most `width` letters. `texts` is the section English of strings.dat.
+// most `width` letters. `texts` is game_texts() of assets/language.h.
 std::vector<std::string> end_text(const std::map<std::string, std::string>& texts, const std::string& level, bool won,
                                   size_t width = 40);
 

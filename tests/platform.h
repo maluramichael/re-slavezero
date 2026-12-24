@@ -24,6 +24,8 @@ std::string temp_dir();
 std::vector<std::string> zips_in(const std::string& folder);
 void make_folder(const std::string& folder);
 void remove_folder(const std::string& folder);
+// `to` is the file `from`, by a link where the drive allows one; what was there goes.
+void link_file(const std::string& from, const std::string& to);
 
 // A window of this program: seen on a screen, clicked and closed the way the system does it.
 bool on_screen(const sz::Window& window);

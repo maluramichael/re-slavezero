@@ -8,6 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "assets/language.h"
 #include "assets/zip.h"
 #include "game/zendtext.h"
 #include "gfx/canvas.h"
@@ -43,7 +44,7 @@ Hud::Hud(const std::string& game) : game_(game) {
     sight_ = read_tex(textures.read("I_reticule_pip.tex"));
     font_ = read_font(read_file(game + "/Data/i_font_menu.txt"));
     bar_ = read_tex(textures.read("i_hud_bosshealth.tex"));
-    texts_ = read_dat(tables.read("strings.dat"))["English"];
+    texts_ = game_texts(game);
 
     Dat dat = read_dat(tables.read("SlaveZero.dat"));
     const auto read = [&](const std::string& key, int& value) {
@@ -64,7 +65,7 @@ Hud::Hud(const std::string& game) : game_(game) {
     }
 
     // "#scrollspeed v", "#fontscale v", "#blanks n" (lines left empty), other "#" say nothing; empty lines are not.
-    std::ifstream file(game + "/prologue.txt");
+    std::ifstream file(prologue_file(game));
     float line = 0;  // lines so far
     for (std::string text; std::getline(file, text);) {
         while (!text.empty() && (text.back() == '\r' || text.back() == ' ')) text.pop_back();
@@ -117,7 +118,10 @@ void Hud::draw(Image& out, const Arms& arms, bool target, int width) const {
 void Hud::line(Image& out, const std::string& text, float y, float scale, uint32_t color) const {
     float width = 0;
     for (const char c : text)
-        width += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width) * scale;
+        width += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width);
+    // Some lines of the other languages are longer than the screen is wide.
+    scale = std::min(scale, static_cast<float>(out.width - 20) / std::max(1.0f, width));
+    width *= scale;
     draw_text(out, glyphs_, font_, text, (static_cast<float>(out.width) - width) / 2, y, scale, scale * 4 / 3, color);
 }
 

@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "assets/bytes.h"
+#include "assets/language.h"
 #include "assets/level.h"
 #include "assets/zip.h"
 #include "re/log.h"
@@ -107,7 +108,7 @@ std::function<float(const std::string&)> sound_seconds(const std::string& game) 
     std::shared_ptr<ZipArchive> archive;
     std::map<std::string, std::string> entries;  // by name in lower case, without the ending
     try {
-        archive = std::make_shared<ZipArchive>(game + "/Data/vo.zip");
+        archive = std::make_shared<ZipArchive>(speech_archive(game));
         for (const ZipEntry& entry : archive->entries()) {
             const std::string file = lower(entry.name);
             entries.emplace(file.substr(0, file.find_last_of('.')), entry.name);

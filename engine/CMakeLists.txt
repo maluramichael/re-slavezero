@@ -1,5 +1,6 @@
 add_library(slavezero_engine STATIC
   assets/chunks.cpp
+  assets/language.cpp
   assets/level.cpp
   assets/menu_data.cpp
   assets/sound.cpp

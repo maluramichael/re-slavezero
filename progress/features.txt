@@ -29,6 +29,7 @@ Graphics | Any resolution, scaling, fullscreen | gfx_frame_and_window_sizes,gfx_
 Graphics | Widescreen: more to the sides instead of black bars | gfx_frame_and_window_sizes,gfx_widescreen_centres_the_picture_in_both_renderers,app_level_shot_widescreen
 
 Interface | Main menu and new game | menu_screens,menu_picture_like_original,app_autopilot_new_game_and_quit
+Interface | Texts, speech and prologue in the language of the CD | language_files,language_of_the_installation
 Interface | Menu in a mission with save slots | menu_pause_and_lists,menu_pause_picture_like_original,battle_save_slots,app_autopilot_new_game_and_quit
 Interface | HUD: health, ammunition and sight | battle_hud_shows_the_arms
 Interface | HUD: generator health bar | battle_generator_has_a_health_bar

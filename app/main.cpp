@@ -653,7 +653,7 @@ void offer_saves(sz::Menu& menu, const std::string& game, bool can_save) {
         titles.push_back(title.empty() ? "?" : title);  // keeps its place, so that it can be deleted
     }
     const std::string quick = sz::save_title(save_path(), levels);
-    menu.set_slots(std::move(titles), quick.empty() ? quick : "QUICK: " + quick, can_save);
+    menu.set_slots(std::move(titles), quick.empty() ? quick : menu.word("QUICK: ") + quick, can_save);
 }
 
 // The file of the list's slot; -1: the quick save.

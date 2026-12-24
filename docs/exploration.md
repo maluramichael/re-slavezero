@@ -239,7 +239,7 @@ Das Original hält sie ab `0x4e28c0`: 4x4-Matrix mit den Spalten rechts, oben, v
 
 ### Ton
 
-Die Archive unter `Data/`: `audio.zip` (Geräusche, `.wav` mit PCM), `ambient.zip` (Umgebung), `music.zip` (Musik) und `vo.zip` (Sprache), die letzten drei `.wv2`. `music.zip` und die Sprache liegen auf der CD getrennt, `tools/setup.py` holt sie mit (Sprache: Englisch).
+Die Archive unter `Data/`: `audio.zip` (Geräusche, `.wav` mit PCM), `ambient.zip` (Umgebung), `music.zip` (Musik) und `vo.zip` (Sprache), die letzten drei `.wv2`. `music.zip` und die Sprache liegen auf der CD getrennt, `tools/setup.py` holt sie mit (Sprache: Englisch; welches Archiv gilt: "Sprachen").
 
 **`.wv2`** (belegt, aus `wDSound.dll` gelesen): IMA/DVI-ADPCM, 4 Bit je Wert, oberes Halbbyte zuerst. Kopf zu 28 Byte:
 
@@ -421,6 +421,21 @@ Vergleich mit dem Tonprotokoll des Originals (`sound_m01_a`, die ersten 46 s von
 - Gleich: Kettengewehr (28 von 28 Schüssen), Schritte samt 5 und 5 Wasserschritten in der Eröffnungsszene, Landung, Schrei, Funksprüche, Raketenwerfer, Generatorbrummen.
 - Nur im Original: 36 mal `e_explosion_small_01`. Dort stehen am Anfang Autos ineinander und gehen hoch, weil das Orakel den Zufall durch einen Zähler ersetzt; die Engine kennt keine Zusammenstöße.
 - Nur in der Engine oder anders oft: `v_car_a_honk` (dort hupen wegen des Zählers alle mit `v_car_b_honk`), andere `Ouch Sound` und Querschläger (Auslosung), häufigere Treffer an der Figur (Verhalten der Gegner).
+
+## Sprachen
+
+Belegt (aus `slavezero.exe`, `wHud.dll`, `zEndText.dll` und den Daten gelesen):
+
+- Die Sprache steht in `szOptions.ini`, `[Localization] Version`: 0 Englisch, 1 Deutsch, 2 Französisch, 3 Italienisch, 4 Spanisch (`ReadOptionsIni` `0x0040b530`).
+- Sie wählt die Texttabelle in `dat.zip` (`strings.dat`, `GermanStrings.dat` und so weiter, `0x00407870`), das Archiv der Sprache (`vo.zip`, `vo_gr.zip`, `vo_fr.zip`, `vo_it.zip`, `vo_sp.zip`, `0x004080e0`; 5 wäre `vo_jp.zip`), den Vorspanntext (`prologue.txt`, `GermanPrologue.txt` und so weiter, `wHud.dll` `0x10002920`) und Texturen mit der Endung `_ge`, `_fr`, `_it`, `_sp` (`0x0043bcc0`).
+- Alle fünf Tabellen haben den Abschnitt `English`, die Texte sind Latin-1, und die Menüschrift hat alle Zeichen dafür. Einige Schlüssel sind in den übersetzten Tabellen anders geschrieben oder fehlen (`MENU_HELP_TEXT_Viewport Size`).
+- Die Texturen je Sprache (31 je Sprache) gehören zur Dreamcast-Steuerung, zu den Rollbalken der Listen und zu Bildschirmen der Demo. Keine davon zeichnet die Engine, sie lädt deshalb keine.
+
+Engine (`engine/assets/language.*`):
+
+- Die Texte der Sprache liegen über den englischen (Schlüssel ohne Rücksicht auf Groß und klein), was fehlt, bleibt englisch.
+- Sprache: das Archiv der Sprache, sonst `vo.zip` (ältere Kopie des Setups mit deutscher Sprache unter diesem Namen), sonst das einer anderen Sprache. Vorspanntext: der der Sprache, sonst `prologue.txt`.
+- Die Menüeinträge, die nur die Engine hat (Optionen, Tastenaktionen), sind selbst übersetzt, in der Schreibweise der jeweiligen Tabelle (Deutsch in Großbuchstaben). Was breiter als der Platz wäre, wird schmaler gezeichnet.
 
 ## Original-Programm
 

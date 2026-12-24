@@ -6,6 +6,7 @@
 #include <fstream>
 #include <stdexcept>
 
+#include "assets/language.h"
 #include "assets/level.h"
 #include "re/log.h"
 
@@ -48,16 +49,18 @@ float slider_gain(float slider) {
 }
 
 Audio::Audio(const std::string& game, const std::string& own) {
-    for (const char* name : {"audio", "ambient", "music", "vo"}) {
+    const std::string data = game + "/Data/";
+    for (const std::string& path :
+         {data + "audio.zip", data + "ambient.zip", data + "music.zip", speech_archive(game)}) {
         try {
-            auto archive = std::make_unique<ZipArchive>(game + "/Data/" + name + ".zip");
+            auto archive = std::make_unique<ZipArchive>(path);
             for (const ZipEntry& entry : archive->entries()) {
                 const std::string file = lower(entry.name);
                 entries_.emplace(file.substr(0, file.find_last_of('.')), Entry{archives_.size(), entry.name});
             }
             archives_.push_back(std::move(archive));
         } catch (const std::runtime_error& error) {
-            re::log_line("no sounds from %s.zip: %s", name, error.what());
+            re::log_line("no sounds from %s: %s", path.c_str(), error.what());
         }
     }
     try {

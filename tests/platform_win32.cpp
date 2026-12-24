@@ -59,6 +59,11 @@ void remove_folder(const std::string& folder) {
     RemoveDirectoryA(folder.c_str());
 }
 
+void link_file(const std::string& from, const std::string& to) {
+    DeleteFileA(to.c_str());
+    if (!CreateHardLinkA(to.c_str(), from.c_str(), nullptr)) CopyFileA(from.c_str(), to.c_str(), FALSE);
+}
+
 bool on_screen(const sz::Window& window) {
     return MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONULL) != nullptr;
 }

@@ -70,6 +70,22 @@ unsigned long long size_of(const std::wstring& path) {
     return (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
 }
 
+// What the list of a copy names: only what lies below the copy, whatever the file says.
+std::vector<std::wstring> listed(const std::wstring& target) {
+    std::vector<std::wstring> files;
+    std::ifstream list(join(target, kList).c_str());
+    for (std::string line; std::getline(list, line);)
+        if (!line.empty() && line.find("..") == std::string::npos && line.find(':') == std::string::npos)
+            files.emplace_back(line.begin(), line.end());
+    return files;
+}
+
+void delete_copied(const std::wstring& file) {
+    // A setup that was ended in the middle of a copy leaves a file as read-only as on the CD.
+    SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
+    DeleteFileW(file.c_str());
+}
+
 struct Copying {
     const Progress* progress;
     unsigned long long done, total;
@@ -111,12 +127,16 @@ std::wstring copy_disc(const std::wstring& data, int language, const std::wstrin
     add_folder(join(common, L"Data"), L"Data", files);
     add_folder(join(common, L"Missions"), L"Missions", files);
     files.emplace_back(join(data, L"MUSIC\\data\\music.zip"), L"Data\\music.zip");
-    files.emplace_back(speech_of(data, kLanguages[language]), L"Data\\vo.zip");
-    files.emplace_back(join(common, kLanguages[language].prologue), L"prologue.txt");
+    files.emplace_back(speech_of(data, kLanguages[language]), std::wstring(L"Data\\") + kLanguages[language].speech);
+    files.emplace_back(join(common, kLanguages[language].prologue), kLanguages[language].prologue);
     files.emplace_back(join(common, L"szOptions.ini"), L"szOptions.ini");
 
     for (const wchar_t* folder : {L"", L"Data", L"Missions"}) CreateDirectoryW(join(target, folder).c_str(), nullptr);
     Copying copying{&progress, 0, 0};
+    // What an older copy had and this one has not (another language) goes first, the new list would forget it.
+    for (const std::wstring& old : listed(target))
+        if (std::none_of(files.begin(), files.end(), [&](const auto& file) { return file.second == old; }))
+            delete_copied(join(target, old));
     // The list first: whatever a broken copy leaves can then be taken away again. The names of the disc are ASCII.
     std::ofstream list(join(target, kList).c_str(), std::ios::trunc);
     for (const auto& file : files) {
@@ -138,22 +158,16 @@ std::wstring copy_disc(const std::wstring& data, int language, const std::wstrin
         SetFileAttributesW(to.c_str(), FILE_ATTRIBUTE_NORMAL);  // files from a CD are read-only
         copying.done += size_of(to);
     }
+    // As the original, the engine takes its language from here.
+    const std::wstring options = join(target, L"szOptions.ini");
+    if (!WritePrivateProfileStringW(L"Localization", L"Version", std::to_wstring(language).c_str(), options.c_str()))
+        return L"Cannot write " + options + L".";
     return {};
 }
 
 void remove_disc_copy(const std::wstring& target) {
-    {
-        std::ifstream list(join(target, kList).c_str());
-        if (!list) return;
-        for (std::string line; std::getline(list, line);) {
-            // Only what lies below the copy, whatever the file says.
-            if (line.empty() || line.find("..") != std::string::npos || line.find(':') != std::string::npos) continue;
-            const std::wstring file = join(target, std::wstring(line.begin(), line.end()));
-            // A setup that was ended in the middle of a copy leaves a file as read-only as on the CD.
-            SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
-            DeleteFileW(file.c_str());
-        }
-    }
+    if (!filled_file(join(target, kList))) return;
+    for (const std::wstring& file : listed(target)) delete_copied(join(target, file));
     DeleteFileW(join(target, kList).c_str());
     for (const wchar_t* folder : {L"Data", L"Missions", L""}) RemoveDirectoryW(join(target, folder).c_str());
 }
@@ -169,10 +183,11 @@ std::wstring missing_file(const std::wstring& dir) {
 }
 
 std::wstring missing_sound(const std::wstring& dir) {
-    std::wstring missing;
-    for (const wchar_t* file : {L"Data\\music.zip", L"Data\\vo.zip"})
-        if (!filled_file(join(dir, file))) missing += (missing.empty() ? L"" : L", ") + std::wstring(file);
-    return missing;
+    std::wstring missing = filled_file(join(dir, L"Data\\music.zip")) ? L"" : L"Data\\music.zip";
+    // The speech of any language will do: the engine takes what there is.
+    for (const Language& language : kLanguages)
+        if (filled_file(join(join(dir, L"Data"), language.speech))) return missing;
+    return missing + (missing.empty() ? L"" : L", ") + L"Data\\vo.zip";
 }
 
 std::vector<std::wstring> likely_game_dirs() {

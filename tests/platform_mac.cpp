@@ -69,6 +69,11 @@ void remove_folder(const std::string& folder) {
     rmdir(folder.c_str());
 }
 
+void link_file(const std::string& from, const std::string& to) {
+    unlink(to.c_str());
+    link(from.c_str(), to.c_str());
+}
+
 bool on_screen(const sz::Window&) {
     return shown_windows(getpid()) > 0;
 }

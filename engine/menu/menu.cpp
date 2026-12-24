@@ -8,6 +8,7 @@
 #include <set>
 #include <stdexcept>
 
+#include "assets/language.h"
 #include "assets/level.h"
 #include "assets/zip.h"
 #include "game/controls.h"
@@ -72,7 +73,8 @@ Menu::Menu(const std::string& game) {
     legal_ = read_tex(textures.read("i_legal.tex"));
     panel_ = read_tex(textures.read("i_menu_dialogback.tex"));
     font_ = read_font(read_file(game + "/Data/i_font_menu.txt"));
-    const std::map<std::string, std::string> texts = read_dat(tables.read("strings.dat"))["English"];
+    language_ = language_of(game);
+    const std::map<std::string, std::string> texts = game_texts(game);
     // The objects of the menu of a mission, the lists among them, are the same in every mission.
     ZipArchive mission(game + "/Missions/m01_a.zip");
     const Region start_region = read_region(startup.read("r_startupMenuIncludeRegion.reg"));
@@ -127,8 +129,8 @@ Menu::Menu(const std::string& game) {
         for (const Row& row : rows) {
             Entry entry;
             entry.label = row.label;
-            entry.text = row.text ? row.text : text(std::string("MENU_TEXT_") + row.label);
-            entry.help = row.help ? row.help : help_of(row.label);
+            entry.text = row.text ? word(row.text) : text(std::string("MENU_TEXT_") + row.label);
+            entry.help = row.help ? word(row.help) : help_of(row.label);
             entry.x = kPageLabel;
             entry.y = y;
             entry.right = true;
@@ -254,6 +256,16 @@ const std::string& Menu::selected_label() const {
     return entries().empty() ? none : entries()[selected_].label;
 }
 
+const std::string& Menu::selected_text() const {
+    static const std::string none;
+    return entries().empty() ? none : entries()[selected_].text;
+}
+
+const std::string& Menu::selected_help() const {
+    static const std::string none;
+    return entries().empty() ? none : entries()[selected_].help;
+}
+
 void Menu::show(Screen screen) {
     screen_ = screen;
     waiting_ = false;
@@ -344,11 +356,25 @@ float Menu::width(const std::string& text, float scale) const {
     return static_cast<float>(texels) * scale;
 }
 
+std::string Menu::word(const std::string& english) const {
+    return own_word(language_, english);
+}
+
+float Menu::fit(const std::string& text, float scale, float room) const {
+    return std::min(scale, room / std::max(1.0f, width(text, 1)));
+}
+
+// The words of the other languages are longer: an entry that would leave the screen is pressed into it.
+float Menu::scale_of(const Entry& entry) const {
+    const float x = entry.x;
+    return fit(entry.text, kEntryX, (entry.right ? x : 2 * std::min(x, kWidth - x)) - 6);
+}
+
 int Menu::hit(int x, int y) const {
     const auto& list = entries();
     const bool question = screen_ == Screen::Confirm;
     for (size_t i = 0; i < list.size(); ++i) {
-        const float half_width = width(list[i].text, question ? kDialogX : kEntryX) / 2;
+        const float half_width = width(list[i].text, question ? kDialogX : scale_of(list[i])) / 2;
         const float half_height = static_cast<float>(font_.height) * (question ? kDialogY : kEntryY) / 2;
         const float middle = list[i].x - (list[i].right ? half_width : 0);
         const float right_of = static_cast<float>(x) - middle - half_width;
@@ -588,13 +614,13 @@ bool Menu::take_changed() {
 }
 
 std::string Menu::value_text(const Entry& entry) const {
-    if (const bool* flag = flag_at(entry)) return *flag ? "on" : "off";
+    if (const bool* flag = flag_at(entry)) return word(*flag ? "on" : "off");
     if (entry.label == "Renderer") {
         for (size_t i = 0; i < std::size(kRenderers); ++i)
-            if (settings_.renderer == kRenderers[i]) return kRendererNames[i];
+            if (settings_.renderer == kRenderers[i]) return word(kRendererNames[i]);
     }
     if (entry.kind == Kind::Binding) {
-        if (waiting_ && &entry == &keys_[selected_]) return "press a key";
+        if (waiting_ && &entry == &keys_[selected_]) return word("press a key");
         const std::vector<Binding> bindings = key_bindings(settings_.text());
         std::vector<std::string> names;
         std::set<int> taken;
@@ -607,18 +633,19 @@ std::string Menu::value_text(const Entry& entry) const {
         if (settings_.modern && entry.label == "JUMP" && !taken.count(VK_SPACE)) names.emplace_back("SPACE");
         if (settings_.modern && entry.label == "VIEW" && !taken.count('V')) names.emplace_back("V");
         std::string shown;
-        for (const std::string& name : names) shown += (shown.empty() ? "" : ", ") + lower(name);
-        std::replace(shown.begin(), shown.end(), '_', ' ');
+        for (const std::string& name : names) {
+            std::string spoken = lower(name);
+            std::replace(spoken.begin(), spoken.end(), '_', ' ');
+            shown += (shown.empty() ? "" : ", ") + word(spoken);
+        }
         return shown.empty() ? "-" : shown;
     }
     char out[16] = {};
     if (entry.label == "Resolution") {
         if (settings_.resolution == 0) return "auto";
         // In widescreen the window says how wide the picture is.
-        if (settings_.widescreen)
-            std::snprintf(out, sizeof out, "%d lines", settings_.resolution);
-        else
-            std::snprintf(out, sizeof out, "%dx%d", settings_.resolution * kWidth / kHeight, settings_.resolution);
+        if (settings_.widescreen) return std::to_string(settings_.resolution) + " " + word("lines");
+        std::snprintf(out, sizeof out, "%dx%d", settings_.resolution * kWidth / kHeight, settings_.resolution);
     }
     if (const float* number = number_at(entry)) {
         if (entry.percent)
@@ -701,6 +728,7 @@ void Menu::render(Image& out, bool cursor, uint32_t background, int wide) const 
     const Screen below = question ? from_ : screen_;
     const bool saves = below == Screen::SaveList || below == Screen::LoadList;
     const auto row = [&](const Entry& entry, float sx, float sy, uint32_t color) {
+        if (sx == kEntryX) sx = scale_of(entry);
         const float left = entry.x - width(entry.text, sx) / (entry.right ? 1.0f : 2.0f);
         write(out, entry.text, left, entry.y, sx, sy, color);
     };
@@ -732,18 +760,21 @@ void Menu::render(Image& out, bool cursor, uint32_t background, int wide) const 
                 fill_rect(out, static_cast<int>(kPageValue), top, filled, kBarHeight, kBarFull);
                 after += kBarWidth + 12;
             }
-            write(out, value_text(entry), after, entry.y, kEntryX, kEntryY, color);
+            const std::string value = value_text(entry);
+            write(out, value, after, entry.y, fit(value, kEntryX, static_cast<float>(kWidth) - after - 4), kEntryY,
+                  color);
         }
     }
     if (question) {
         fill_rect(out, kPanelX, kPanelY, kPanelWidth, kPanelHeight, panel_.pixels.front() & 0xFFFFFF);
-        write(out, question_, kMiddleX - width(question_, kDialogX) / 2, kQuestionMiddle, kDialogX, kDialogY,
-              kQuestionColor);
+        const float sx = fit(question_, kDialogX, kPanelWidth - 10);
+        write(out, question_, kMiddleX - width(question_, sx) / 2, kQuestionMiddle, sx, kDialogY, kQuestionColor);
         // Over a list the original lights the answer as dimly as a row.
         for (const Entry& entry : confirm_)
             row(entry, kDialogX, kDialogY, saves && entry.glow > 0.5f ? kRowSelected : mix(entry.glow));
     } else if (!(saves && on_rows_)) {
-        write(out, entries()[selected_].help, kHelpLeft, kHelpMiddle, kHelpX, kHelpY, kHelpColor);
+        const std::string& help = entries()[selected_].help;
+        write(out, help, kHelpLeft, kHelpMiddle, fit(help, kHelpX, kWidth - kHelpLeft - 4), kHelpY, kHelpColor);
     }
     // The set behind the start screen is built for 4:3, beside it there is nothing: black bars there.
     widen(out, wide, paused_ ? background : 0);

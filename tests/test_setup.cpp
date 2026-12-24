@@ -10,6 +10,7 @@
 #include <iterator>
 #include <string>
 
+#include "assets/language.h"
 #include "game_dir.h"
 #include "re/test.h"
 
@@ -143,8 +144,14 @@ RE_TEST(setup_copies_a_disc) {
         check(problem.empty(), "copied, also over an older copy");
     }
     check(missing_file(to).empty() && missing_sound(to).empty(), "a whole game");
-    check(content(target + "\\Data\\vo.zip") == "Data\\vo_gr.zip", "the German speech");
-    check(content(target + "\\prologue.txt") == "GermanPrologue.txt", "and its prologue");
+    check(content(target + "\\Data\\vo_gr.zip") == "Data\\vo_gr.zip", "the German speech");
+    check(content(target + "\\GermanPrologue.txt") == "GermanPrologue.txt", "and its prologue");
+    check(sz::language_of(target) == 1, "the copy says it is German");
+    check(copy_disc(disc, 0, to, all).empty() && sz::language_of(target) == 0, "copied over it in English");
+    check(exists(target + "\\Data\\vo.zip") && !exists(target + "\\Data\\vo_gr.zip") &&
+              !exists(target + "\\GermanPrologue.txt"),
+          "the German files of the older copy are gone");
+    check(copy_disc(disc, 1, to, all).empty() && !exists(target + "\\Data\\vo.zip"), "and German again");
     check(!(GetFileAttributesA((target + "\\Data\\dat.zip").c_str()) & FILE_ATTRIBUTE_READONLY), "not read-only");
     check(may_copy_to(to), "our own copy");
     check(!may_copy_to(wide(fake_game(exe_dir() + "setup-check"))), "never over a game from elsewhere");

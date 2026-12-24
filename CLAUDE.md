@@ -38,6 +38,7 @@ Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-gh
 | Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
 | Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |
 | Menü | `engine/menu/`, Maße in `docs/exploration.md` |
+| Sprachen der CD | `engine/assets/language.*`, `docs/exploration.md` "Sprachen"; ein neuer Text, den nur die Engine hat, bekommt dort im selben Commit die vier Übersetzungen |
 | Setup, Zip, Release | `setup/`, `docs/installer.md`; Release: Version in `CMakeLists.txt`, dann `pwsh -File tools/release.ps1` |
 | XP-Prüfung des Setups | `uv run --no-project python -I tools/xp_check.py <setup.exe>` |
 | Launcher | `launcher/` auf `anvil::launcher` (Logik und Fenster nur in anvil, Anleitung dort in `docs/launcher*.md`); neuer Schalter oder neue Einstellung bekommt im selben Commit ein Control in `launcher/slavezero.cpp` |

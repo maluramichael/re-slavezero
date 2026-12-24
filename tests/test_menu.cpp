@@ -10,9 +10,15 @@
 #include <string>
 #include <vector>
 
+#include "assets/language.h"
 #include "assets/menu_data.h"
+#include "assets/sound.h"
+#include "assets/zip.h"
+#include "audio/audio.h"
 #include "game/controls.h"
+#include "game/whud.h"
 #include "menu/menu.h"
+#include "platform.h"
 #include "platform/keys.h"
 #include "re/test.h"
 #include "slavezero.h"
@@ -193,6 +199,104 @@ RE_TEST(settings_files) {
     const sz::Controls controls(original + changed.text(), changed.modern);
     check(controls.first_person() && !controls.modern() && controls.yaw(4) == -4 * 0.25f * 1.75f,
           "Controls read the engine's keys");
+}
+
+// The language is that of szOptions.ini, and a folder that lacks its files still has speech and a prologue.
+RE_TEST(language_files) {
+    const std::string game = temp_dir() + "slavezero-language-files";
+    make_folder(game);
+    make_folder(game + "/Data");
+    for (const char* name :
+         {"/szOptions.ini", "/GermanPrologue.txt", "/Data/vo.zip", "/Data/vo_gr.zip", "/Data/vo_it.zip"})
+        std::remove((game + name).c_str());
+    const auto put = [&](const std::string& name, const std::string& text) {
+        std::ofstream(game + name, std::ios::binary) << text;
+    };
+    check(sz::language_of(game) == 0, "English without szOptions.ini");
+    put("/szOptions.ini", "[Settings]\r\nVersion=12\r\n");
+    check(sz::language_of(game) == 0, "the version of the file is not that of the language");
+    put("/szOptions.ini", "[Settings]\r\nVersion=12\r\n[Localization]\r\nVersion = 1\r\nFilter Violence=0\r\n");
+    check(sz::language_of(game) == 1, "German");
+    check(sz::speech_archive(game) == game + "/Data/vo.zip", "without any speech the usual name");
+    put("/Data/vo_it.zip", "x");
+    check(sz::speech_archive(game) == game + "/Data/vo_it.zip", "what there is");
+    put("/Data/vo.zip", "x");
+    check(sz::speech_archive(game) == game + "/Data/vo.zip", "an older copy: German speech as vo.zip");
+    put("/Data/vo_gr.zip", "x");
+    check(sz::speech_archive(game) == game + "/Data/vo_gr.zip", "the archive of the language first");
+    check(sz::prologue_file(game) == game + "/prologue.txt", "an older copy: its prologue is prologue.txt");
+    put("/GermanPrologue.txt", "x");
+    check(sz::prologue_file(game) == game + "/GermanPrologue.txt", "the prologue of the language");
+    put("/szOptions.ini", "[localization]\nversion=0\n");
+    check(sz::language_of(game) == 0 && sz::speech_archive(game) == game + "/Data/vo.zip", "English again");
+    put("/szOptions.ini", "[Localization]\nVersion=7\n");
+    check(sz::language_of(game) == 0, "a language it does not have");
+    check(sz::own_word(0, "music") == "music" &&
+              sz::own_word(1, "backward") ==
+                  "R\xDC"
+                  "CKW\xC4RTS" &&
+              sz::own_word(4, "lines") == "l\xEDneas" && sz::own_word(2, "w") == "w",
+          "the engine's own words, in the font's Latin-1");
+}
+
+// Menu, HUD and speech of the game in each language of the CD, from a folder that has only that language's speech.
+RE_TEST_DATA(language_of_the_installation) {
+    const std::string game = temp_dir() + "slavezero-language";
+    make_folder(game);
+    make_folder(game + "/Data");
+    make_folder(game + "/Missions");
+    for (const char* name : {"/Data/dat.zip", "/Data/textures.zip", "/Data/Gallery.zip", "/Data/i_font_menu.txt",
+                             "/Missions/m00_startup.zip", "/Missions/m01_a.zip", "/prologue.txt", "/GermanPrologue.txt",
+                             "/FrenchPrologue.txt", "/ItalianPrologue.txt", "/SpanishPrologue.txt"})
+        link_file(game_dir + name, game + name);
+    sz::ZipArchive tables(game_dir + "/Data/dat.zip");
+    const char* const files[] = {"strings.dat", "GermanStrings.dat", "FrenchStrings.dat", "ItalianStrings.dat",
+                                 "SpanishStrings.dat"};
+    const char* const speech[] = {"vo.zip", "vo_gr.zip", "vo_fr.zip", "vo_it.zip", "vo_sp.zip"};
+    const char* const prologues[] = {"prologue.txt", "GermanPrologue.txt", "FrenchPrologue.txt", "ItalianPrologue.txt",
+                                     "SpanishPrologue.txt"};
+    std::set<std::string> new_game, death, own;
+    for (int language = 0; language < 5; ++language) {
+        const std::string what = std::string(speech[language]) + ": ";
+        std::ofstream(game + "/szOptions.ini") << "[Localization]\nVersion=" << language << "\n";
+        for (const char* name : speech) std::remove((game + "/Data/" + name).c_str());
+        // The speech of the test data is English; only its name matters.
+        link_file(game_dir + "/Data/vo.zip", game + "/Data/" + speech[language]);
+        std::map<std::string, std::string> table = sz::read_dat(tables.read(files[language]))["English"];
+
+        check(sz::sound_seconds(game)("vo_m1cgw_li_01a") > 0, what + "speech");
+        sz::Audio audio(game);
+        audio.unplug();
+        check(audio.sound("vo_m1cgw_li_01a") != nullptr, what + "the mixer has the speech");
+        check(sz::prologue_file(game) == game + "/" + prologues[language], what + "prologue");
+        std::map<std::string, std::string> texts = sz::game_texts(game);
+        check(texts["Player Death Line2"] == table["Player Death Line2"], what + "the HUD's texts");
+        check(!texts["MENU_HELP_TEXT_Viewport Size"].empty(), what + "a key its table spells otherwise or lacks");
+        const sz::Hud hud(game);
+        sz::Image scene;
+        hud.draw_scene(scene, 30);
+        check(std::count_if(scene.pixels.begin(), scene.pixels.end(),
+                            [](uint32_t p) { return p != sz::kClear && (p >> 8 & 0xFF) > 0x40; }) > 500,
+              what + "the text of the prologue");
+
+        // The menu has every text it needs, on all its pages.
+        sz::Menu menu(game);
+        check(menu.selected_text() == table["MENU_TEXT_New Game"] &&
+                  menu.selected_help() == table["MENU_HELP_TEXT_New Game"],
+              what + "the main menu");
+        new_game.insert(menu.selected_text());
+        death.insert(texts["Player Death Line2"]);
+        menu.move(320, 285);
+        menu.activate();  // options
+        menu.activate();  // audio
+        menu.select(1);
+        check(menu.selected_label() == "Music" && menu.selected_text() == sz::own_word(language, "music"),
+              what + "an entry of the engine");
+        own.insert(menu.selected_text());
+        sz::Image page;
+        menu.render(page, true);
+    }
+    check(new_game.size() == 5 && death.size() == 5 && own.size() == 5, "the five differ");
 }
 
 // The pages of the options: what a key or a click changes, and that the page shows it.
