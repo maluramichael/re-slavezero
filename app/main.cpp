@@ -893,6 +893,8 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                        at = {before.x + (now.x - before.x) * share, before.y + (now.y - before.y) * share,
                              before.z + (now.z - before.z) * share};
         stage.pose(player, at, share);
+        // What moves by itself runs by the steps, so it stands still with the game.
+        stage.scene.play((stage.battle.steps() + share) / 30.0);
         const bool watching = stage.battle.fma().running();
         const int width = picture_width(window, *renderer);
         if (menu_over) {
@@ -1143,7 +1145,7 @@ int run(const Options& options) {
     if (res_wide(options)) settings.widescreen = true;
     menu.set_settings(settings);
     // Behind the menu stands the start level, seen from the camera object the game puts there.
-    sz::Scene scene(game, "m00_startup", "r_startup_menu", nullptr, true);
+    sz::Scene scene(game, "m00_startup", "r_startup_menu");
     const sz::World world(scene.solid());
     const sz::Instance* eye = scene.find("menu_start_1");
     if (!eye) throw std::runtime_error("m00_startup has no camera for the menu");

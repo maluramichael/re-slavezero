@@ -53,10 +53,10 @@ struct Puff {
 class Scene {
 public:
     // `mission` without ".zip"; `region` without ".reg" draws only that one. What `moves` names is left out of the
-    // still picture and listed in moving(). With `plays` what has no script and whose animation moves it or changes
-    // its lamps becomes an actor of play(), and no wall. Throws std::runtime_error.
+    // still picture and listed in moving(). What has no script and whose animation moves, turns or resizes it or
+    // changes its lamps becomes an actor of play(); its walls stay where it was placed. Throws std::runtime_error.
     Scene(const std::string& game, const std::string& mission, const std::string& region = "",
-          bool (*moves)(const Instance&) = nullptr, bool plays = false);
+          bool (*moves)(const Instance&) = nullptr);
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
     ~Scene();
@@ -185,7 +185,8 @@ private:
         int texture, light;  // index in images_, -1: no light map
         Surface surface;
         bool two_sided, sky, hidden;
-        int strip = -1;                  // in strips_: turns to the camera as it is drawn (kPartStrip)
+        int strip = -1;                  // in strips_: turns to the camera as it is drawn (kPartStrip, kPartSprite)
+        bool sprite = false;             // of those: kPartSprite
         uint16_t area = 0;               // the region it stands in, 0: drawn from everywhere
         bool shaded;                     // without light map and not full bright
         bool figure = false;             // of spawn(): lit by its corners in a flash, the level is not

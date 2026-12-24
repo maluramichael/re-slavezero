@@ -428,6 +428,7 @@ public:
     int steps() const { return steps_; }  // since the battle began
     size_t alive() const;
     bool dead() const { return dead_ >= 0; }
+    int steps() const { return steps_; }  // since the mission began
     // The camera scene of the level. While one runs, the fighting stands still, the player takes no keys and fire
     // skips it.
     const ZFma& fma() const { return messages_.fma(); }

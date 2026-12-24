@@ -102,7 +102,6 @@ struct Scene::Loader {
     std::map<std::string, int> images;  // by texture name
     std::set<std::string> absent;
     bool (*moves)(const Instance&) = nullptr;
-    bool plays = false;  // see Scene()
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
@@ -187,7 +186,8 @@ struct Scene::Loader {
             face.sky = sky;
             face.hidden = false;
             face.strip = -1;
-            if (model.flags & kPartStrip) {
+            face.sprite = (model.flags & (kPartStrip | kPartSprite)) == kPartSprite;
+            if (model.flags & (kPartStrip | kPartSprite)) {
                 if (strip < 0) {
                     strip = static_cast<int>(scene.strips_.size());
                     scene.strips_.push_back(frame_of(place));
@@ -350,14 +350,14 @@ struct Scene::Loader {
         scene.weather_.emplace(word(instance, 0), weather);
     }
 
-    // Whether this animation takes a part of the model anywhere or changes what a lamp of it sends out: the passing
-    // cars of the menu and the lamps of its antenna.
+    // Whether this animation takes a part of the model anywhere, resizes it or changes what a lamp of it sends out:
+    // the passing cars of the menu, the lamps of its antenna, the burning trees of mission 7.
     static bool changes(const Model& model, const std::string& animation) {
         const auto found = model.tracks.find(animation);
         if (found != model.tracks.end()) {
             const Track& track = found->second;
-            if (!track.moves.empty() || !track.turns.empty() || !track.fars.empty() || !track.powers.empty() ||
-                !track.colours.empty())
+            if (!track.moves.empty() || !track.turns.empty() || !track.scales.empty() || !track.fars.empty() ||
+                !track.powers.empty() || !track.colours.empty())
                 return true;
         }
         return std::any_of(model.children.begin(), model.children.end(),
@@ -430,15 +430,6 @@ struct Scene::Loader {
                 continue;
             }
             const bool moving = moves_it && (!hidden || gate);
-            const Model* alone = plays && !hidden && instance.script.empty() && !(instance.flags & kInstanceDecoration)
-                                     ? animated_part(*model)
-                                     : nullptr;
-            if (alone && changes(*model, alone->first_animation)) {
-                flags = instance.flags;
-                scene.playing_.push_back({place(*model, instance, region, sky), instance.matrix});
-                flags = 0;
-                continue;
-            }
             Moving thing;
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
@@ -451,6 +442,19 @@ struct Scene::Loader {
                 continue;
             }
             if (hidden) continue;
+            // As the original: what has no script loops the first animation of its model (slavezero.exe 0x004037c0).
+            // What a camera scene moves waits for its scene.
+            const Model* alone = !played && instance.script.empty() && !(instance.flags & kInstanceDecoration)
+                                     ? animated_part(*model)
+                                     : nullptr;
+            if (alone && changes(*model, alone->first_animation)) {
+                flags = instance.flags;
+                const int actor = place(*model, instance, region, sky);
+                scene.actors_[static_cast<size_t>(actor)].stretches = true;  // the flames of a tree grow and shrink
+                scene.playing_.push_back({actor, instance.matrix});
+                flags = 0;
+                continue;
+            }
             int shadow = instance.shadow;
             flags = instance.flags;
             const Model* animated = instance.script.empty() ? animated_part(*model) : nullptr;
@@ -463,10 +467,10 @@ struct Scene::Loader {
 };
 
 Scene::Scene(const std::string& game, const std::string& mission, const std::string& region,
-             bool (*moves)(const Instance&), bool plays) {
+             bool (*moves)(const Instance&)) {
     Archive level(game + "/Missions/" + mission + ".zip");
     loader_.reset(new Loader{
-        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves, plays});
+        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves});
     Loader& loader = *loader_;
     std::vector<uint8_t> data;
     if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
@@ -855,6 +859,7 @@ void Scene::puffs(const std::vector<Puff>& list) {
             }
             face.hidden = false;
             face.area = area;
+            if (face.sprite) face.strip = -1;  // whoever makes the puff turns it
             face.two_sided = true;
             face.shaded = false;  // no lightning on it
             face.surface.shade = 0x010101u * puff.light;
@@ -1099,11 +1104,20 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     const auto paint = [&](const Face& face) {
         const int alpha = opacity(face);
         if (face.hidden || alpha == 0) return;
-        // A strip stands where its part would, turned to the camera.
+        // A strip or a sprite stands where its part would, turned to the camera.
         Frame was, now;
         if (face.strip >= 0) {
             was = strips_[static_cast<size_t>(face.strip)];
-            now = strip_frame(was, camera.position);
+            if (face.sprite) {
+                // Its z goes down the screen, as on the original's flames.
+                const Vec3 &f = camera.forward, &u = camera.up;
+                now = {was.at,
+                       {-f.x, -f.y, -f.z},
+                       {u.y * f.z - u.z * f.y, u.z * f.x - u.x * f.z, u.x * f.y - u.y * f.x},
+                       {-u.x, -u.y, -u.z}};
+            } else {
+                now = strip_frame(was, camera.position);
+            }
         }
         const auto turned = [&](const Vec3& offset) { return face.strip < 0 ? offset : reframe(offset, was, now); };
         const auto seen = [&](const Point& p) {
@@ -1217,7 +1231,10 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     }
 
     // Sky first without depth, then what is solid, then what shows through, the furthest first.
-    std::vector<std::pair<float, const Face*>> seen_through;
+    // Turned sprites with texture flag 0x4 come last: the original's flames lie over the branches of their own tree,
+    // which by distance alone would cover them.
+    // ponytail: in which order the original draws see-through faces is not known.
+    std::vector<std::pair<float, const Face*>> seen_through, glowing;
     for (const Face& face : faces_)
         if (face.sky && sky_ && shown[face.area]) paint(face);
     for (const Face& face : faces_) {
@@ -1225,11 +1242,13 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         if (face.surface.blend == Blend::Opaque && opacity(face) == 255)
             paint(face);
         else
-            seen_through.emplace_back(dot(minus(face.middle, camera.position), camera.forward), &face);
+            (face.sprite && face.strip >= 0 && (images_[face.texture].flags & kTexAdditive) ? glowing : seen_through)
+                .emplace_back(dot(minus(face.middle, camera.position), camera.forward), &face);
     }
-    std::stable_sort(seen_through.begin(), seen_through.end(),
-                     [](const auto& a, const auto& b) { return a.first > b.first; });
-    for (const auto& entry : seen_through) paint(*entry.second);
+    for (auto* list : {&seen_through, &glowing}) {
+        std::stable_sort(list->begin(), list->end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& entry : *list) paint(*entry.second);
+    }
 
     // The flares lie in the lens, over everything. Their places and sizes are shares of the 4:3 picture, so that they
     // stay round in a wider one. Their squares are as high as wide, hanging from the place a square of `size` of the

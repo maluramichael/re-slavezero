@@ -956,7 +956,7 @@ RE_TEST_DATA(level_region_lists_say_what_is_drawn) {
 // lamps of the antenna flare one after the other as their reach swells. Counted at pictures of the original: at frame
 // 210 only one lamp of the antenna, at 90 also a passing car, and the same again one loop of 27 s later.
 RE_TEST_DATA(level_menu_cars_pass_with_their_flares) {
-    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu", nullptr, true);
+    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu");
     const sz::Instance* eye = scene.find("menu_start_1");
     if (!eye) return check(false, "no camera for the menu");
     const sz::Camera camera = sz::camera_from(eye->matrix);
@@ -1020,7 +1020,7 @@ RE_TEST_CASE_(level_menu_beams_like_original, true, SLAVEZERO_ORACLE) {
     sz::Window window(L"test", 640, 480);
     window.pump();
     const auto renderer = sz::make_soft_renderer(window.handle());
-    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu", nullptr, true);
+    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu");
     scene.upload(*renderer);
     const sz::Instance* eye = scene.find("menu_start_1");
     if (!eye) return check(false, "no camera for the menu");
@@ -1043,6 +1043,44 @@ RE_TEST_CASE_(level_menu_beams_like_original, true, SLAVEZERO_ORACLE) {
     error /= 3.0 * 80 * 140;
     std::printf("  menu beams: mean colour error %.3f\n", error);
     check(error < 5, "beams: " + std::to_string(error));  // 3.6 turned, 7.4 flat on the ground
+}
+
+// The row of dead trees in mission 7 has no script: each loops its animation "death", in which the canopy goes, the
+// trunk burns and a stump is left. At the original's frames 910 and 1000 the fire is high, at 975 it is out.
+RE_TEST_CASE_(level_m07_a_trees_burn_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/tree_m07_a-1";
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "M07_A", "", sz::battle_moves);
+    scene.upload(*renderer);
+    // Yellow as flames are; the lit windows behind are blue and green.
+    const auto burns = [](uint32_t p) { return (p >> 16 & 255) > 150 && (p >> 8 & 255) > 120 && (p & 255) < 160; };
+    for (const auto& [name, frame] :
+         {std::pair{"tree", 910}, std::pair{"tree_out", 975}, std::pair{"tree_again", 1000}}) {
+        const sz::Image original = read_bmp(run + "/" + name + ".bmp");
+        sz::Camera camera;
+        if (original.pixels.empty() || !logged_camera(run, name, camera))
+            return check(false, std::string(name) + ": picture of the original (tools/oracle.py tree_m07_a)");
+        scene.play((frame - 2) / 30.0);  // the original builds the level two of its frames in
+        sz::Image engine;
+        if (renderer->begin_frame(0)) {
+            scene.draw(*renderer, camera, 640, 480, (frame - 2) / 30.0);
+            renderer->end_frame(&engine);
+        }
+        if (engine.width != 640) return check(false, "no picture");
+        size_t theirs = 0, ours = 0, both = 0;
+        // Above the HUD of the last picture.
+        for (size_t i = 0; i < size_t{640} * 320; ++i) {
+            theirs += burns(original.pixels[i]);
+            ours += burns(engine.pixels[i]);
+            both += burns(original.pixels[i]) && burns(engine.pixels[i]);
+        }
+        std::printf("  m07_a %s: %zu pixels burn, %zu in the original, %zu in both\n", name, ours, theirs, both);
+        // A handful is windows.
+        check(theirs < 10 ? ours < 10 : both * 10 > theirs * 8 && ours * 10 < theirs * 12,
+              std::string(name) + ": fire as in the original");
+    }
 }
 
 // The tank behind the main menu: layers of water in front of a mech, seen through them as the original shows them.

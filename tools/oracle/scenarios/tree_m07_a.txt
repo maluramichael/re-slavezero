@@ -1,0 +1,8 @@
+# The burning trees of mission 7 (SLZ-6123): objects without a script loop their animation. The row of p_tree_dead*
+# seen from the side, with the fire full (tree), gone before the loop starts over (tree_out) and back (tree_again).
+level M07_A
+900 eye -4147,11177,-120
+910 shot tree
+975 shot tree_out
+1000 shot tree_again
+1001 quit

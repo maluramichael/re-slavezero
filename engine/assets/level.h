@@ -177,6 +177,9 @@ Vec3 rotate(const Vec3& direction, const Matrix& matrix);
 // A part with this flag turns round its own x axis so that its z axis looks at the camera, as it moves: the beams of
 // the hovercars, tracers, flashes (slavezero.exe TurnStripToCamera 0x428d50, called for the object flag 0x100000).
 constexpr uint32_t kPartStrip = 0x2000;
+// A part that takes the camera's rotation as it is drawn, keeping its place and size: flames, flares, lamps and other
+// flat sprites with their face at +x (slavezero.exe 0x00431fc0, only without kPartStrip).
+constexpr uint32_t kPartSprite = 0x100;
 // The unit axes of a part in the world and where it stands.
 struct Frame {
     Vec3 at, x, y, z;
