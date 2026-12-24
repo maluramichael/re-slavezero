@@ -1,6 +1,6 @@
 # Builds engine, launcher and setup on every push and attaches the setup and the portable zip. A tag v* makes a GitHub
 # release of them (tools/release.ps1 sets it). No game data here: the tests that need it report themselves as skipped.
-# tools/check.ps1 runs before every push (.githooks/pre-push), not here.
+# tools/check.ps1 -Full adds the leak check to what runs before every push (.githooks/pre-push).
 name: build
 
 on:
@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # check.ps1 compares with the state before the push
 
       # No runner image brings v141_xp and the Windows SDK 7.1A; installing them takes some minutes.
       - name: Install the XP toolset
@@ -40,6 +42,20 @@ jobs:
           Write-Host "vs_installer: exit code $($p.ExitCode)"
           if (-not (Test-Path "$vs\MSBuild\Microsoft\VC\v150\Platforms\Win32\PlatformToolsets\v141_xp")) { throw "v141_xp is missing" }
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows\v7.1A\Include\windows.h")) { throw "Windows SDK 7.1A is missing" }
+
+      # The image has no uv, check.ps1 starts its memory guard with it.
+      - name: Check the code
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          pipx install uv
+          if ($LASTEXITCODE -ne 0) { throw "pipx install uv failed" }
+          $base = $env:BEFORE
+          git cat-file -e "$base^{commit}" 2>$null
+          if (-not $base -or $LASTEXITCODE -ne 0) { $base = "HEAD~1" }
+          pwsh -File tools/check.ps1 -Full -Base $base
+          if ($LASTEXITCODE -ne 0) { throw "tools/check.ps1 failed" }
 
       - name: Build and test without game data
         shell: pwsh
