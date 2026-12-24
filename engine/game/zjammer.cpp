@@ -5,7 +5,7 @@
 namespace sz {
 namespace {
 
-// Times in ticks, as zJammer.dll has them (0x10003530, 0x10004f50).
+// Times in ticks, as zJammer.dll has them (0x10003530, 0x10002f00).
 constexpr float kStep = 4, kRunTime = 120, kDodgeWait = 180, kHover = 600, kFlinchWait = 240;
 constexpr float kRunSpeed = 0.3833f;  // units a tick
 constexpr float kRunTurn = 20;        // degrees, each way

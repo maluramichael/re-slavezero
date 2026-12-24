@@ -79,6 +79,8 @@ Missions | Mission 1: Comm Tower | battle_autopilot_plays_the_first_mission
 Missions | Lifts that carry the mech | battle_lift_carries_the_player
 Missions | Spawn hatches that let enemies out until shot shut | battle_hatch_lets_out_a_copy
 Missions | Mission 2: Lower City | battle_autopilot_plays_the_second_mission
+Combat | Jammers leap aside, take off and sink again | battle_jammer_dodges_and_flies_up,battle_jammer_leaps_when_hit_and_sinks
+Combat | Black widows walk the walls and drop what they carry | battle_widow_walks_on_walls_and_gives_up_her_item
 Missions | Mission 3: Lab Attack | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Missions | Mission 4: Sewer War | battle_autopilot_plays_the_fourth_mission
 Missions | Mission 5: Escort Run | battle_autopilot_plays_the_fifth_mission
