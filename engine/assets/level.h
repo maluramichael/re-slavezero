@@ -88,6 +88,7 @@ struct Ball {
 struct Model {
     std::string name;
     Matrix matrix;                        // of a child: its place in the parent; of a whole template: not used
+    uint32_t flags = 0;                   // of the part (record 103), kPartStrip
     std::vector<Vec3> vertices, normals;  // normals by vertex
     std::vector<Corner> corners;
     std::vector<Polygon> polygons;
@@ -170,6 +171,20 @@ std::string lower(std::string text);
 Matrix multiply(const Matrix& first, const Matrix& then);
 Vec3 transform(const Vec3& point, const Matrix& matrix);
 Vec3 rotate(const Vec3& direction, const Matrix& matrix);
+
+// A part with this flag turns round its own x axis so that its z axis looks at the camera, as it moves: the beams of
+// the hovercars, tracers, flashes (slavezero.exe TurnStripToCamera 0x428d50, called for the object flag 0x100000).
+constexpr uint32_t kPartStrip = 0x2000;
+// The unit axes of a part in the world and where it stands.
+struct Frame {
+    Vec3 at, x, y, z;
+};
+Frame frame_of(const Matrix& world);
+// The same part turned to look at `camera`: x stays, z is the part of the way to the camera that is across x, y
+// follows.
+Frame strip_frame(const Frame& frame, const Vec3& camera);
+// A vector (or a point relative to `from.at`) of the frame `from`, as it lies in the frame `to`.
+Vec3 reframe(const Vec3& offset, const Frame& from, const Frame& to);
 
 // What an animation does to one part.
 struct PartPose {

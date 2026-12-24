@@ -19,6 +19,7 @@ Graphics | Animated textures | menu_readers,level_menu_tank_like_original
 Graphics | Neon flicker, moving textures, lightning | level_m01_a_signs_flicker,level_menu_water_wanders,level_m14_a_lightning_lights_the_walls,level_lightning_colour_per_frame,level_m14_a_lightning_like_original,level_m14_a_rain_like_original,level_m07_c_sky_like_original,level_triggers_switch_the_lightning_on
 Graphics | Rain | level_rain_falls_where_the_camera_looks,level_weather_objects_switch_the_rain,audio_rain_plays_until_it_is_switched_off
 Graphics | Sky switched by the weather | level_weather_objects_switch_the_sky
+Graphics | Headlight beams of the menu hovercars and other strips turn to the camera | level_strip_turns_to_the_camera,level_menu_beams_are_strips,level_menu_beams_like_original
 Graphics | Lens flares of lamps | level_lens_flare_of_a_lamp,level_m01_b_street_lamps_glow,battle_titan_comes_down_in_a_lens_flare
 Graphics | Mipmaps for distant textures | gfx_mipmaps_d3d9_matches_soft,level_textures_have_smaller_levels
 Graphics | Effects: collapsing buildings and exploding gunships | zexplosion_shows_and_ends,battle_fallen_building_throws_out_its_girder

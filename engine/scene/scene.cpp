@@ -172,6 +172,7 @@ struct Scene::Loader {
              uint8_t unlit = kUnlit) {
         // Those of actors come with pose().
         if (model.lamp.flags && !posed) scene.lights_.push_back({&model, place, animation});
+        int strip = -1;  // of the faces of this part
         for (const Polygon& polygon : model.polygons) {
             const Shadow* light =
                 shadow >= 0 && static_cast<size_t>(shadow) < region.shadows.size() ? &region.shadows[shadow] : nullptr;
@@ -185,6 +186,14 @@ struct Scene::Loader {
             face.two_sided = (polygon.flags & kPolygonTwoSided) != 0;
             face.sky = sky;
             face.hidden = false;
+            face.strip = -1;
+            if (model.flags & kPartStrip) {
+                if (strip < 0) {
+                    strip = static_cast<int>(scene.strips_.size());
+                    scene.strips_.push_back(frame_of(place));
+                }
+                face.strip = strip;
+            }
             face.area = area;
             face.lx = face.ly = face.width = face.height = 0;
             const uint32_t texture = scene.images_[face.texture].flags;
@@ -555,6 +564,7 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 if (polygon.count < 3) continue;
                 Face& face = faces_[face_at++];
                 face.hidden = flash;
+                if (face.strip >= 0) strips_[static_cast<size_t>(face.strip)] = frame_of(world);
                 if (face.lamp_lit) {
                     face.lamp_lit = false;
                     face.surface.shade = face.surface.blend == Blend::Opaque ? 0x010101u * kUnlit : kBaseLight;
@@ -1053,21 +1063,33 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     const auto paint = [&](const Face& face) {
         const int alpha = opacity(face);
         if (face.hidden || alpha == 0) return;
-        if (!face.two_sided && dot(face.normal, minus(camera.position, points_[face.first].at)) <= 0) return;
+        // A strip stands where its part would, turned to the camera.
+        Frame was, now;
+        if (face.strip >= 0) {
+            was = strips_[static_cast<size_t>(face.strip)];
+            now = strip_frame(was, camera.position);
+        }
+        const auto turned = [&](const Vec3& offset) { return face.strip < 0 ? offset : reframe(offset, was, now); };
+        const auto seen = [&](const Point& p) {
+            if (face.strip < 0) return p.at;
+            const Vec3 moved = turned(minus(p.at, was.at));
+            return Vec3{now.at.x + moved.x, now.at.y + moved.y, now.at.z + moved.z};
+        };
+        const Vec3 normal = turned(face.normal);
+        if (!face.two_sided && dot(normal, minus(camera.position, seen(points_[face.first]))) <= 0) return;
         polygon.clear();
         const bool flashed = lightning && face.figure && face.shaded;
         // A face seen from both sides is only lit while the seen side looks up.
         const bool from_below =
-            face.two_sided &&
-            (face.normal.z < 0) == (dot(face.normal, minus(camera.position, points_[face.first].at)) > 0);
+            face.two_sided && (normal.z < 0) == (dot(normal, minus(camera.position, seen(points_[face.first]))) > 0);
         // In a flash the level has no light of its own: its light maps are gone, each face has the flash colour times
         // a share after how far it looks up, floors 0.7 and walls 0.2, in the 5 bits a channel of a light map. What
         // looks down further than -0.2 stays as it is (slavezero.exe 0x426c40, measured on the pictures of m14_a).
         uint32_t flash_light = 0;
         bool struck = false;
         if (lightning && !face.figure && (face.shaded || face.light >= 0)) {
-            const float tilt = std::abs(face.normal.z);
-            const float up = !face.two_sided ? face.normal.z : from_below ? -tilt : tilt;
+            const float tilt = std::abs(normal.z);
+            const float up = !face.two_sided ? normal.z : from_below ? -tilt : tilt;
             struck = up >= -0.2f;
             if (struck) {
                 const float share = std::min(up + 0.2f, 0.7f) * 31.99f;
@@ -1079,7 +1101,11 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             }
         }
         for (size_t i = face.first; i < face.first + face.count; ++i) {
-            const Point& p = points_[i];
+            Point p = points_[i];
+            if (face.strip >= 0) {
+                p.at = seen(p);
+                p.normal = turned(p.normal);
+            }
             const Vec3 to = minus(p.at, camera.position);
             // The original adds max(0, -x) of the normal in view space to each vertex of the player's figure.
             const float beside = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;

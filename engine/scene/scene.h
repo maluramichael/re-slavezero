@@ -185,6 +185,7 @@ private:
         int texture, light;  // index in images_, -1: no light map
         Surface surface;
         bool two_sided, sky, hidden;
+        int strip = -1;                  // in strips_: turns to the camera as it is drawn (kPartStrip)
         uint16_t area = 0;               // the region it stands in, 0: drawn from everywhere
         bool shaded;                     // without light map and not full bright
         bool figure = false;             // of spawn(): lit by its corners in a flash, the level is not
@@ -229,6 +230,7 @@ private:
     std::vector<Moving> moving_things_;  // by moving_
     std::vector<Point> points_;
     std::vector<Face> faces_;
+    std::vector<Frame> strips_;  // where the parts stand that turn to the camera, as the last pose() left them
     std::vector<Texture> images_;
     std::vector<int> handles_;  // of images_, in the renderer
     std::vector<std::string> missing_;

@@ -146,6 +146,7 @@ Model model(const uint8_t* data, size_t size) {
             out.name = name(at, std::min(record.size, kName));
         } else if (record.type == 103 && record.size >= kMatrix) {
             out.matrix = matrix(at);
+            if (record.size >= kMatrix + 4) out.flags = u32(at + kMatrix);
         } else if (record.type == 104) {
             table = record;
         } else if (record.type == 105) {
@@ -390,6 +391,33 @@ PartPose blend(const PartPose& from, const PartPose& to, float weight) {
         slerp(from.turn, to.turn, weight),
         {from.offset.x + (to.offset.x - from.offset.x) * weight, from.offset.y + (to.offset.y - from.offset.y) * weight,
          from.offset.z + (to.offset.z - from.offset.z) * weight}};
+}
+
+Frame frame_of(const Matrix& world) {
+    const auto row = [&](int at) {
+        const float* m = world.m + at * 4;
+        const float length = std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+        return length > 0 ? Vec3{m[0] / length, m[1] / length, m[2] / length} : Vec3{};
+    };
+    return {{world.m[12], world.m[13], world.m[14]}, row(0), row(1), row(2)};
+}
+
+Frame strip_frame(const Frame& frame, const Vec3& camera) {
+    const Vec3 to = {camera.x - frame.at.x, camera.y - frame.at.y, camera.z - frame.at.z};
+    const float along = to.x * frame.x.x + to.y * frame.x.y + to.z * frame.x.z;
+    Vec3 z = {to.x - frame.x.x * along, to.y - frame.x.y * along, to.z - frame.x.z * along};
+    const float length = std::sqrt(z.x * z.x + z.y * z.y + z.z * z.z);
+    if (length * length < 1e-6f) return frame;  // on the axis: nowhere to turn to
+    z = {z.x / length, z.y / length, z.z / length};
+    const Vec3& x = frame.x;
+    return {frame.at, x, {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x}, z};
+}
+
+Vec3 reframe(const Vec3& offset, const Frame& from, const Frame& to) {
+    const auto dot = [](const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+    const float a = dot(offset, from.x), b = dot(offset, from.y), c = dot(offset, from.z);
+    return {to.x.x * a + to.y.x * b + to.z.x * c, to.x.y * a + to.y.y * b + to.z.y * c,
+            to.x.z * a + to.y.z * b + to.z.z * c};
 }
 
 Matrix part_place(const Model& part, const PartPose& pose, float tilt, float side) {

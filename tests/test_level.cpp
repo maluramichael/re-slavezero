@@ -878,6 +878,80 @@ RE_TEST_DATA(level_menu_cars_pass_with_their_flares) {
     check(flaring(900) == 3, "a loop later: " + std::to_string(scene.flaring()));
 }
 
+// A part flagged as a strip (the beams of the hovercars, tracers, flashes) turns round its own x axis until its z axis
+// looks at the camera, and keeps its scale (slavezero.exe TurnStripToCamera 0x428d50).
+RE_TEST(level_strip_turns_to_the_camera) {
+    sz::Matrix part;  // a strip lying flat, 2 wide, 10 long, at (5, 0, 0)
+    part.m[0] = 10;
+    part.m[5] = 2;
+    part.m[10] = 1;
+    part.m[12] = 5;
+    const sz::Frame was = sz::frame_of(part);
+    check(was.x.x == 1 && was.y.y == 1 && was.z.z == 1 && was.at.x == 5, "frame: unit axes and place");
+    const sz::Frame turned = sz::strip_frame(was, {5, 3, 3});  // 45 degrees up and to the side, along x does not count
+    const float side = std::sqrt(0.5f);
+    check(turned.x.x == 1 && std::abs(turned.z.y - side) < 1e-6f && std::abs(turned.z.z - side) < 1e-6f,
+          "z looks at the camera across x");
+    check(std::abs(turned.y.y - side) < 1e-6f && std::abs(turned.y.z + side) < 1e-6f, "y follows (z x x)");
+    // The far edge of the strip, one unit to the side of its middle, lies where the turned y axis puts it.
+    const sz::Vec3 edge = sz::reframe({3, 1, 0}, was, turned);
+    check(std::abs(edge.x - 3) < 1e-6f && std::abs(edge.y - turned.y.y) < 1e-6f, "points turn with it");
+    // Straight at it, along x, there is nothing to turn to.
+    const sz::Frame same = sz::strip_frame(was, {50, 0, 0});
+    check(same.z.z == 1 && same.y.y == 1, "on the axis it stays");
+}
+
+// The hovercars of the menu carry their headlight beams as strips; their body does not turn.
+RE_TEST_DATA(level_menu_beams_are_strips) {
+    sz::ZipArchive zip(game_dir + "/Missions/m00_startup.zip");
+    sz::Templates templates;
+    for (const sz::ZipEntry& entry : zip.entries())
+        if (ends_with(entry.name, ".con")) sz::read_templates(zip.read(entry), templates);
+    const sz::Model& car = templates["v_hovercar_a_live"];
+    check((car.flags & sz::kPartStrip) == 0, "the body is no strip");
+    size_t beams = 0;
+    for (const sz::Model& part : car.children)
+        if (!part.polygons.empty() && part.polygons[0].texture == "a_spotlight_beam") {
+            ++beams;
+            check((part.flags & sz::kPartStrip) != 0, part.name + " is a strip");
+        }
+    check(beams == 2, "two beams: " + std::to_string(beams));
+}
+
+// A hovercar passes at frame 90 of the original with its two beams side by side: turned to the camera they overlap
+// into one broad beam, flat on the ground they leave a gap and look like two thin strips.
+RE_TEST_CASE_(level_menu_beams_like_original, true, SLAVEZERO_ORACLE) {
+    const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/menu_cars-1/t90.bmp");
+    check(!original.pixels.empty(), "picture of the original (tools/oracle.py menu_cars)");
+    if (original.pixels.empty()) return;
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m00_startup", "r_startup_menu", nullptr, true);
+    scene.upload(*renderer);
+    const sz::Instance* eye = scene.find("menu_start_1");
+    if (!eye) return check(false, "no camera for the menu");
+    scene.play((90 - 2) / 30.0);  // the original builds the level two of its frames in
+    sz::Image engine;
+    if (renderer->begin_frame(0)) {
+        scene.draw(*renderer, sz::camera_from(eye->matrix), 640, 480, (90 - 2) / 30.0);
+        renderer->end_frame(&engine);
+    }
+    if (engine.width != 640) return check(false, "no picture");
+    // Right of the menu text, where the beams are.
+    double error = 0;
+    for (int y = 245; y < 325; ++y)
+        for (int x = 380; x < 520; ++x) {
+            const uint32_t p = engine.pixels[static_cast<size_t>(y) * 640 + x];
+            const uint32_t q = original.pixels[static_cast<size_t>(y) * 640 + x];
+            for (int shift = 0; shift <= 16; shift += 8)
+                error += std::abs(static_cast<int>(p >> shift & 255) - static_cast<int>(q >> shift & 255));
+        }
+    error /= 3.0 * 80 * 140;
+    std::printf("  menu beams: mean colour error %.3f\n", error);
+    check(error < 5, "beams: " + std::to_string(error));  // 3.6 turned, 7.4 flat on the ground
+}
+
 // The tank behind the main menu: layers of water in front of a mech, seen through them as the original shows them.
 RE_TEST_CASE_(level_menu_tank_like_original, true, SLAVEZERO_ORACLE) {
     const sz::Image original = read_bmp(std::string(SLAVEZERO_ORACLE) + "/menu-1/menu.bmp");
