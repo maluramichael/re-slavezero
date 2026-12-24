@@ -1320,8 +1320,7 @@ RE_TEST_CASE_(level_m14_a_lightning_like_original, true, SLAVEZERO_ORACLE) {
         std::printf("  m14_a flash frame %d: %.1f %% like the original, %.1f %% with another frame\n", frame, right,
                     wrong);
         // The frame between is the normal look: the arches are the lit "_static" models of their buildings.
-        check(right >= 98 && right > wrong,
-              "frame " + std::to_string(frame) + ": " + std::to_string(right));
+        check(right >= 98 && right > wrong, "frame " + std::to_string(frame) + ": " + std::to_string(right));
     }
 }
 
