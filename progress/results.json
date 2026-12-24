@@ -51,6 +51,7 @@
   "battle_camera_scene_reads_actor_events",
   "battle_camera_scene_takes_the_picture_and_gives_it_back",
   "battle_cars_drive_and_the_walker_dies_of_a_shot",
+  "battle_cars_pickups_and_destructibles_are_lit_as_their_scripts_say",
   "battle_changes_guns_over_the_shoulder",
   "battle_commandos_squish",
   "battle_death_loses_the_mission",

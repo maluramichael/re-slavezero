@@ -22,6 +22,7 @@
 #include "game/messages.h"
 #include "game/savegame.h"
 #include "game/wcamera.h"
+#include "game/zdestructible.h"
 #include "game/whud.h"
 #include "game/zendtext.h"
 #include "game/zexplosion.h"
@@ -253,6 +254,38 @@ RE_TEST_DATA(battle_enemies_are_lit_as_their_scripts_say) {
     check(battle.figure_light("zboss1").fixed == 0x4DA64D, "Argilus has his own green");
     check(battle.figure_light("zhyena").fixed == 0x808080 && battle.figure_light("zcommando").fixed == 0xE6E6E6,
           "gunship and commando are grey wherever they are");
+}
+
+// The cars answer a grey of their own, a pickup a grey that sweeps between 0.1 and 1 and back, a destructible the light
+// of its entry in szDestructible.dat (zHover.dll 0x10001b0b, zTraffic.dll 0x10001dd0, zPickup.dll 0x100013b0).
+RE_TEST_DATA(battle_cars_pickups_and_destructibles_are_lit_as_their_scripts_say) {
+    Mission mission(game_dir);
+    const sz::Battle& battle = mission.battle;
+    check(battle.figure_light("zhover").fixed == 0x808080 && battle.figure_light("ztraffic").fixed == 0x808080,
+          "cars are grey 0.5");
+    check(!battle.figure_light("zhover").camera && !battle.figure_light("ztraffic").camera, "cars: no camera light");
+    check(!battle.figure_light("zshrieker").camera && !battle.figure_light("zstonedog").camera,
+          "the weapons do not have it either");
+    // The first answer is 0, then 0.1 and up by 4 ticks a step.
+    sz::Glow glow;
+    check(glow.answer(0, 0.01f) == 0 && std::abs(glow.answer(1, 0.01f) - 0.1f) < 0.0001f, "starts at 0, then 0.1");
+    check(std::abs(glow.answer(2, 0.01f) - 0.14f) < 0.0001f, "0.04 a step");
+    check(glow.answer(2, 0.01f) == glow.answer(2, 0.01f), "asked twice in a step, answered the same");
+    float low = 1, high = 0;
+    for (int step = 3; step < 200; ++step) {
+        const float value = glow.answer(step, 0.01f);
+        low = std::min(low, value), high = std::max(high, value);
+    }
+    check(std::abs(low - 0.1f) < 0.0001f && std::abs(high - 1.0f) < 0.0001f, "sweeps 0.1 to 1");
+    check(sz::glow_rate("w_shrieker_gun") == 0.05f && sz::glow_rate("p_ammo_slug") == 0.01f, "weapons sweep faster");
+    // A destructible lights its green channel with the entry's "Blue Ambient Value", the script's second answer.
+    check(sz::ambient({}, {}) == 0x333333, "no entry: 0.2");
+    sz::Instance object;
+    object.properties.assign(236, 0);
+    for (const char c : std::string("Generic Destructible")) object.properties.push_back(static_cast<uint8_t>(c));
+    const sz::Dat dat = {{"Generic Destructible",
+                          {{"Red Ambient Value", "0.3"}, {"Blue Ambient Value", "0.4"}, {"Green Ambient Value", "0.5"}}}};
+    check(sz::ambient(object, dat) == 0x4D6680, "red 0.3, green channel 0.4 (blue key), blue channel 0.5 (green key)");
 }
 
 RE_TEST_DATA(battle_camera_scene_takes_the_picture_and_gives_it_back) {

@@ -18,6 +18,10 @@ struct HealthMeter {
 
 HealthMeter health_meter(const Instance& instance, const Dat& dat);
 
+// The ambient light its script answers to message 0x40a (0x00RRGGBB): "Red Ambient Value", "Blue Ambient Value" and
+// "Green Ambient Value" of its entry as the first, second and third answer, 0.2 where it lacks one or there is none.
+uint32_t ambient(const Instance& instance, const Dat& dat);
+
 // Whether explosions near it hurt it too: "Accept Splatter Damage" of its entry, yes without one.
 bool takes_splash(const Instance& instance, const Dat& dat);
 

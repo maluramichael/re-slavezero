@@ -1,5 +1,7 @@
 #include "game/zdestructible.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -54,6 +56,21 @@ HealthMeter health_meter(const Instance& instance, const Dat& dat) {
     meter.off = static_cast<uint32_t>(std::atoi(value("Health Meter End Trigger").c_str()));
     meter.texture = value("Mini Boss Health Texture");
     return meter;
+}
+
+uint32_t ambient(const Instance& instance, const Dat& dat) {
+    const auto* section = entry(instance, dat);
+    const auto value = [&](const char* key) {
+        float share = 0.2f;
+        if (section) {
+            const auto found = section->find(key);
+            if (found != section->end()) share = static_cast<float>(std::atof(found->second.c_str()));
+        }
+        return static_cast<uint32_t>(std::lround(std::min(std::max(share, 0.0f), 1.0f) * 255));
+    };
+    // The script answers its keys Red, Blue, Green in the order of the message's three floats (red, green, blue), so
+    // the entry's "Blue" value lights the green channel and its "Green" the blue one.
+    return value("Red Ambient Value") << 16 | value("Blue Ambient Value") << 8 | value("Green Ambient Value");
 }
 
 bool takes_splash(const Instance& instance, const Dat& dat) {

@@ -132,6 +132,28 @@ struct FigureLight {
     bool camera = false;
 };
 
+// What zPickup answers to message 0x40a instead of a floor's light: a grey that sweeps between 0.1 and 1 and back,
+// `per_tick` a tick (the original counts 120 ticks to a second, a step is 4), and that it answers before it moves on, so
+// the first answer is 0. A weapon of the second kind (zShrieker, zStoneDog, zValhalla) sweeps five times as fast.
+struct Glow {
+    float value = 0, shown = 0;
+    int rate = 0, step = 0;
+    bool started = false;
+    // The answer at `now` steps into the battle; asking again within a step gives the same.
+    float answer(int now, float per_tick) {
+        if (started && now == step) return shown;
+        shown = value;
+        value += started ? static_cast<float>((now - step) * 4 * rate) * per_tick : 0.0f;
+        if (value <= 0.1f) value = 0.1f, rate = 1;
+        if (value >= 1.0f) value = 1.0f, rate = -1;
+        step = now;
+        started = true;
+        return shown;
+    }
+};
+// How fast the glow of a pickup of this model sweeps, a tick.
+float glow_rate(const std::string& model);
+
 // Something to draw: one for each enemy, then one for each pickup, then one for each mover, then one wreck for each car
 // and hovercar
 // among the movers, then one turret for each zblackwidow enemy, in their order.
@@ -195,6 +217,7 @@ struct Prop {
     std::vector<Vec3> ruin;            // walls of what it leaves behind
     float full = 1;                    // the health it starts with
     HealthMeter meter;
+    uint32_t ambient = 0;  // of a destructible: what it answers to message 0x40a, 0x00RRGGBB
     uint32_t group = 0;  // of a building: the base it belongs to (zHealthMeter), 0: none
     int wait = 0;        // steps its walls stay after its end: a blocker plays "up"
     int fallen = 0;      // steps since it is gone
@@ -402,6 +425,7 @@ public:
     std::vector<Visual> visuals() const;
     // How the script of this name (lower case) lights its object; an unknown one by its floor alone.
     FigureLight figure_light(const std::string& script) const;
+    int steps() const { return steps_; }  // since the battle began
     size_t alive() const;
     bool dead() const { return dead_ >= 0; }
     // The camera scene of the level. While one runs, the fighting stands still, the player takes no keys and fire

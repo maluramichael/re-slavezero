@@ -345,9 +345,16 @@ struct Stage {
             if (enemy.skin >= 0) scene.skin(things.back(), enemy.skin);
         }
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
-        for (const sz::Mover& mover : battle.movers()) things.push_back(scene.spawn(mover.model));
-        for (const sz::Mover& mover : battle.movers())
-            if (!mover.wreck().empty()) things.push_back(scene.spawn(mover.wreck()));
+        // The cars answer the same grey whatever they stand on, and a wreck is still the same object.
+        for (const sz::Mover& mover : battle.movers()) {
+            things.push_back(scene.spawn(mover.model));
+            if (!mover.walker) scene.tint(things.back(), car_light(mover), false);
+        }
+        for (const sz::Mover& mover : battle.movers()) {
+            if (mover.wreck().empty()) continue;
+            things.push_back(scene.spawn(mover.wreck()));
+            scene.tint(things.back(), car_light(mover), false);
+        }
         for (const sz::Enemy& enemy : battle.enemies())
             if (enemy.script == "zblackwidow") things.push_back(scene.spawn("a_blackwidow_turret"));
         // Buildings stand in the scene already, blockers are not seen.
@@ -355,6 +362,8 @@ struct Stage {
             const sz::Instance& instance = scene.moving()[prop.moving];
             const bool drawn = instance.script == "zdestructible" || instance.script == "zsds";
             props.push_back(drawn ? scene.spawn(instance.name) : -1);
+            // A destructible answers the light of its entry in szDestructible.dat; a hatch (zSDS) is not asked.
+            if (props.back() >= 0 && prop.ambient) scene.tint(props.back(), prop.ambient, false);
         }
         // A boat of the convoy and what it leaves on the water, and the alarm lamps.
         for (const sz::Boat& boat : battle.boats()) {
@@ -440,6 +449,16 @@ struct Stage {
             as.camera = false;  // the turret is a thing of its own, without that flag
             if (visuals[turret].shown) light(things[turret], as, visuals[i].position, stands);
             ++turret;
+        }
+        // A pickup answers a grey that sweeps up and down, at its own pace for each.
+        glows.resize(battle.pickups().size());
+        for (size_t i = 0; i < glows.size(); ++i) {
+            const sz::Pickup& pickup = battle.pickups()[i];
+            const size_t index = enemies.size() + i;
+            if (pickup.girder || !visuals[index].shown) continue;
+            const uint32_t grey = static_cast<uint32_t>(
+                std::lround(glows[i].answer(battle.steps(), sz::glow_rate(pickup.model)) * 255.0f));
+            scene.tint(things[index], grey << 16 | grey << 8 | grey, false);
         }
         for (size_t i = 0; i < props.size(); ++i) {
             const sz::Prop& prop = battle.props()[i];
@@ -551,6 +570,10 @@ struct Stage {
             scene.hide(boss_effects[2]);
     }
 
+    uint32_t car_light(const sz::Mover& mover) const {
+        return battle.figure_light(mover.hover ? "zhover" : "ztraffic").fixed;
+    }
+
     // The original asks every figure for its ambient light before it draws it (message 0x40a).
     void light(int actor, const sz::FigureLight& as, const sz::Vec3& feet, bool floor = true) {
         if (as.fixed) return scene.tint(actor, as.fixed, as.camera);
@@ -607,6 +630,7 @@ struct Stage {
     std::map<std::string, int> guns;  // by model, the one in the hand is shown
     std::vector<int> things;          // one for each Visual of the battle
     std::vector<int> props;
+    std::vector<sz::Glow> glows;            // one for each pickup
     std::vector<int> boss_effects;          // the beam, the charge and the ring of Argilus
     std::vector<std::array<int, 4>> boats;  // the boat, its wake patch and its two sprays
     std::vector<int> lamps;                 // one for each zWarningLights

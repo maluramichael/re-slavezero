@@ -471,6 +471,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.sends = word(instance, 2);
                 prop.falls_to = word(instance, 3);
                 prop.meter = health_meter(instance, dat);
+                prop.ambient = ambient(instance, dat);
                 prop.takes_splash = takes_splash(instance, dat);
                 const WreckBlast blast = wreck_blast(instance, model);
                 prop.blast_radius = blast.radius;
@@ -3683,11 +3684,17 @@ FigureLight Battle::figure_light(const std::string& script) const {
                 number(dat_, "zBoss3", "Alpha Blue Ambient Value"));
     // zHyena.dll asks for an "Ambient Value" that the file lacks: its own 0.5 holds.
     if (script == "zhyena") out.fixed = rgb(0.5f, 0.5f, 0.5f);
+    // The cars answer a grey of their own (zHover.dll 0x10001b0b, zTraffic.dll 0x10001dd0), neither has the camera's light.
+    if (script == "zhover" || script == "ztraffic") out.fixed = rgb(0.5f, 0.5f, 0.5f);
     if (script == "zcommando") {
         const float grey = number(dat_, "zCommando", "Ambient Value");
         out.fixed = rgb(grey, grey, grey);
     }
     return out;
+}
+
+float glow_rate(const std::string& model) {
+    return model == "w_shrieker_gun" || model == "w_stonedog_gun" || model == "w_valhalla_gun" ? 0.05f : 0.01f;
 }
 
 std::vector<Visual> Battle::visuals() const {

@@ -1,0 +1,36 @@
+# The health pickup at the start, shot every 12 frames from one place: its brightness sweeps up and down.
+level m01_a
+engine 121
+300 eye 900,-2570,215
+310 shot g310
+312 eye 900,-2570,215
+322 shot g322
+324 eye 900,-2570,215
+334 shot g334
+336 eye 900,-2570,215
+346 shot g346
+348 eye 900,-2570,215
+358 shot g358
+360 eye 900,-2570,215
+370 shot g370
+372 eye 900,-2570,215
+382 shot g382
+384 eye 900,-2570,215
+394 shot g394
+396 eye 900,-2570,215
+406 shot g406
+408 eye 900,-2570,215
+418 shot g418
+420 eye 900,-2570,215
+430 shot g430
+432 eye 900,-2570,215
+442 shot g442
+444 eye 900,-2570,215
+454 shot g454
+456 eye 900,-2570,215
+466 shot g466
+468 eye 900,-2570,215
+478 shot g478
+480 eye 900,-2570,215
+490 shot g490
+494 quit
