@@ -223,6 +223,9 @@ constexpr Impact kImpacts[] = {
     {"w_m99_rail", false, "w_m99_hitfx", "", nullptr},
     {"w_firestreak_bullet", false, "e_explosion_firestreak", "", kAsOnWalls},
     {"w_titan_firestreak", false, "e_explosion_firestreak", "", kAsOnWalls},
+    // ponytail: at water a torpedo goes off; the original's runs on under it, and no level arms a gunship with one.
+    {"w_torpedo_bullet", false, "e_explosion_core", "w_shrieker_patch", kWaterBlast},
+    {"w_hyena_bomb_bullet", false, "e_explosion_hyenabomb", "w_shrieker_patch", ""},
     {"e_spark_streak_a", false, "e_spark_commando", "w_ironroar_patch", ""},
     {"w_titan_railcore", false, "w_titanrail_hitfx", "", nullptr},
     {"titan streak", false, "e_explosion_core", "w_shrieker_patch", kWaterBlast},
@@ -297,9 +300,9 @@ std::vector<std::string> Battle::effect_models() {
 
 const std::vector<std::string>& Battle::shot_models() {
     static const std::vector<std::string> kModels = {
-        "w_avenger_bullet01",   "w_ironroar_bullet",    "w_plasma200_bullet", "w_shrieker_bullet",
-        "w_stonedog_bullet",    "w_firestreak_bullet",  "w_titan_firestreak", "e_spark_streak_a",
-        "w_plasmaburst_bullet", "w_plasmaburst_cbullet"};
+        "w_avenger_bullet01",   "w_ironroar_bullet",     "w_plasma200_bullet", "w_shrieker_bullet",
+        "w_stonedog_bullet",    "w_firestreak_bullet",   "w_titan_firestreak", "e_spark_streak_a",
+        "w_plasmaburst_bullet", "w_plasmaburst_cbullet", "w_torpedo_bullet",   "w_hyena_bomb_bullet"};
     return kModels;
 }
 
@@ -703,6 +706,20 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.delay_min = read("zHyena", "Shot Delay Min");
             mind.delay_max = read("zHyena", "Shot Delay Max");
             mind.burst_max = static_cast<int>(read("zHyena", "Num Fire Streaks"));
+            if (mind.hyena.arms == ZHyena::Weapon::Torpedo) {
+                mind.gun = {};
+                mind.gun.damage = ZHyena::kTorpedoDamage;
+                mind.gun.speed = ZHyena::kTorpedoSpeed;
+                mind.gun.gravity = ZHyena::kTorpedoFall;
+                mind.gun.splash = ZHyena::kTorpedoSplash;
+                mind.gun.splash_radius = ZHyena::kTorpedoSplashRadius;
+                mind.shot = "w_torpedo_bullet";
+            } else if (mind.hyena.arms == ZHyena::Weapon::Bombs) {
+                mind.gun.damage = read("zHyena", "Bomb Damage");
+                mind.gun.bullet(read("zHyena", "Bomb Speed"));
+                mind.gun.gravity = read("zHyena", "Bomb Gravity") * Player::kTicks;  // a tick, as the speed
+                mind.shot = "w_hyena_bomb_bullet";
+            }
             mind.sight = mind.hyena.range;
             mind.flies = true;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
@@ -1833,6 +1850,8 @@ void Battle::walk(const World& world, const Player& player, size_t index) {
     for (const std::string& event : events) {
         if (const uint32_t number = event_number(event)) messages_.send(number);
         if (event == "path_halt") enemy.coming = false;
+        if (event == "guns_on" && mind.hyena.kit != ZHyena::Weapon::Streaks) mind.hyena.guns = true;
+        if (event == "guns_off") mind.hyena.guns = false;
         if (event == "path_flying") {  // the jammer takes off
             mind.flies = true;
             mind.forward = mind.backward = "a_jammer_flyforward";
@@ -1945,16 +1964,38 @@ void Battle::fly(const World& world, const Player& player, size_t index) {
     const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     const bool sees =
         !dead() && length(minus(target, enemy.middle())) < mind.sight && world.ray(enemy.middle(), target) >= 1;
-    mind.forward = mind.idle = sees ? "attack" : "idle";
+    mind.forward = mind.idle = sees && mind.hyena.kit == ZHyena::Weapon::Streaks ? "attack" : "idle";
     walk(world, player, index);
     enemy.away = mind.walked >= mind.path.length();
-    if (enemy.away || !sees || --mind.wait > 0) return;
-    for (int i = 0; i < mind.burst_max; ++i) {
-        const Vec3 at = {target.x + between(-mind.hyena.spread, mind.hyena.spread), target.y,
-                         target.z + between(-mind.hyena.rise, mind.hyena.rise)};
-        shoot(mind.shot, enemy.middle(), at, mind.gun, false);
+    // Between guns_on and guns_off it fires wherever the player is (zHyena.dll 0x10001e80, 0x10002040).
+    if (enemy.away || (!sees && !mind.hyena.guns)) return;
+    // Torpedoes and bombs go the way it flies, not at the player, so untold it wants the player ahead.
+    // ponytail: streaks are not asked that; the original asks them too.
+    const bool streaks = mind.hyena.arms == ZHyena::Weapon::Streaks;
+    Vec3 heading = enemy.velocity;
+    if (length(heading) < 1e-3f) heading = {std::cos(enemy.yaw * kRadians), std::sin(enemy.yaw * kRadians), 0};
+    const float pace = length(heading);
+    heading = {heading.x / pace, heading.y / pace, heading.z / pace};
+    const Vec3 to = minus(target, enemy.position);
+    if (!streaks && !mind.hyena.guns && dot(heading, to) < std::cos(ZHyena::kAhead * kRadians) * length(to)) return;
+    if (--mind.wait > 0) return;
+    if (streaks) {
+        for (int i = 0; i < mind.burst_max; ++i) {
+            const Vec3 at = {target.x + between(-mind.hyena.spread, mind.hyena.spread), target.y,
+                             target.z + between(-mind.hyena.rise, mind.hyena.rise)};
+            shoot(mind.shot, enemy.middle(), at, mind.gun, false);
+        }
+    } else {
+        Gun level = mind.gun;
+        level.gravity = 0;  // nobody aims what falls
+        shoot(mind.shot, enemy.position, plus(enemy.position, heading), level, false);
+        shots_.back().gravity = mind.gun.gravity;
     }
-    noise(named("zHyena", "Fire Streak Fire Sound"), enemy.middle());
+    // Dropping a bomb is silent.
+    if (mind.hyena.kit != ZHyena::Weapon::Bombs) {
+        const bool torpedo = mind.hyena.kit == ZHyena::Weapon::Torpedo;
+        noise(named("zHyena", torpedo ? "Torpedo Fire Sound" : "Fire Streak Fire Sound"), enemy.middle());
+    }
     mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
 }
 
@@ -2335,17 +2376,48 @@ void Battle::honk(const World& world, Mover& mover, const Player& player) {
     mover.honked = in_way;
 }
 
-// A hovercar's end. ponytail: the original also throws the pieces of its "_dead" model about.
+// A hovercar's end: it throws its "_dead" model about (zHover.dll 0x100016a0, 0x10001910). All such models have one
+// part with polygons, so that is one piece.
 void Battle::burst(Mover& mover) {
+    const float pace = ZHover::kPieceKeeps * ZHover::kPieceShare * Player::kTicks;
+    Piece& piece = mover.piece;
+    piece = {mover.position,
+             {mover.velocity.x * pace, mover.velocity.y * pace, mover.velocity.z * pace},
+             mover.yaw,
+             mover.pitch,
+             mover.roll};
+    piece.spin = between(ZHover::kPieceSpinMin, ZHover::kPieceSpinMax) * (chance(0, 1) ? 1.0f : -1.0f);
+    piece.left = chance(ZHover::kPieceMin, ZHover::kPieceMax) / Player::kTicks;
     explode("e_explosion_aircar", mover.position, -1e9f);
     blast_noise(named("zHover", "ExplosionSound"), "e_explosion_aircar", mover.position);
     mover.away = chance(ZHover::kReturnMin, ZHover::kReturnMax) / Player::kTicks;
+}
+
+// As zEffect.dll (0x10001b20): it falls, turning as long as it moves.
+void Battle::throw_piece(const World& world, Piece& piece) {
+    if (piece.left <= 0) return;
+    --piece.left;
+    if (piece.velocity.x == 0 && piece.velocity.y == 0 && piece.velocity.z == 0) return;
+    piece.velocity.z -= ZHover::kPieceFall;
+    Vec3 face;
+    const float share = world.ray(piece.position, plus(piece.position, piece.velocity), &face);
+    if (share < 1) {
+        // ponytail: on a floor it lies, along a wall it slides; how LegalizeVelocity treats it is assumed.
+        piece.position = plus(piece.position, piece.velocity, std::max(share - 0.05f, 0.0f));
+        const float into = dot(piece.velocity, face) / std::max(dot(face, face), 1e-6f);
+        piece.velocity = std::fabs(face.z) > 0.7f * length(face) ? Vec3{} : plus(piece.velocity, face, -into);
+        return;
+    }
+    piece.position = plus(piece.position, piece.velocity);
+    piece.yaw += piece.spin * ZHover::kPieceTurn;
+    piece.pitch += piece.spin * ZHover::kPieceTip;
 }
 
 // As zHover.dll (0x10001b70).
 void Battle::hover(const World& world, const Player& player, size_t index) {
     Mover& mover = movers_[index];
     const ZPath& route = routes_[index];
+    throw_piece(world, mover.piece);
     if (mover.away > 0) {
         if (--mover.away > 0 || !route) return;
         mover.dead = -1;
@@ -2405,7 +2477,7 @@ void Battle::trample(const Player& player) {
 
 std::string Mover::wreck() const {
     const size_t live = model.rfind("_live");
-    return walker || hover || live == std::string::npos ? "" : model.substr(0, live) + "_dead";
+    return walker || live == std::string::npos ? "" : model.substr(0, live) + "_dead";
 }
 
 const char* Mover::fall() const {
@@ -2526,7 +2598,10 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
         } else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0) {
             noise(named("zTitanCluster", "ExplosionSound"), end);
-        } else if ((shot.model == "w_avenger_bullet01" || shot.model == "w_ironroar_bullet") &&
+        } else if (shot.model == "w_torpedo_bullet") {
+            noise(named("zTorpedo", "ExplosionSound") + under, end);
+        } else if ((shot.model == "w_avenger_bullet01" || shot.model == "w_ironroar_bullet" ||
+                    shot.model == "w_hyena_bomb_bullet") &&
                    (sinks ? splashes_++ : impacts_++) % 5 == 0) {
             // zBullet: only every fifth bullet that ends, on whomever, ricochets.
             const std::string one = "Riccochet" + std::to_string(chance(1, 3));
@@ -2959,11 +3034,11 @@ std::string Battle::random_explosion(const char* section) {
     return name + std::to_string(chance(1, sort == 1 ? 3 : 5));
 }
 
-// A gunship with torpedoes or bombs takes the sound of those for its own explosions too (zHyena.dll 0x10001520,
-// 0x10001920), and its bombs sound as any bullet does.
+// A gunship that loads the sounds of torpedoes or bombs takes theirs for its own explosions too (zHyena.dll
+// 0x10001520, 0x10001920).
 std::string Battle::explosion_sound(const Mind& mind) {
-    if (mind.hyena.arms == ZHyena::Weapon::Streaks) return random_explosion(mind.section);
-    const bool bombs = mind.hyena.arms == ZHyena::Weapon::Bombs;
+    if (mind.hyena.kit == ZHyena::Weapon::Streaks) return random_explosion(mind.section);
+    const bool bombs = mind.hyena.kit == ZHyena::Weapon::Bombs;
     const std::string sound = named("zHyena", bombs ? "Bomb Explosion Sound" : "Torpedo Explosion Sound");
     return sound.empty() ? "e_explosion_generic_01" : sound;  // the script's own, the file names none for torpedoes
 }
@@ -3261,11 +3336,17 @@ std::vector<Visual> Battle::visuals() const {
                                          : "walker_walk",
                        mover.walker ? time : 0, mover.dead < 0, mover.dead < kCorpse && !wrecked});
     }
-    // A wrecked car falls once and stays where it fell.
-    for (const Mover& mover : movers_)
-        if (!mover.wreck().empty())
+    // A wrecked car falls once and stays where it fell; what is left of a hovercar flies on for a while.
+    // ponytail: the original fades that out, here it is gone at once.
+    for (const Mover& mover : movers_) {
+        if (mover.wreck().empty()) continue;
+        const Piece& piece = mover.piece;
+        if (mover.hover)
+            out.push_back({piece.position, piece.yaw, "", 0, false, piece.left > 0, piece.pitch, piece.roll});
+        else
             out.push_back({mover.position, mover.yaw, mover.fall(), 4.0f * static_cast<float>(std::max(mover.dead, 0)),
                            false, mover.dead >= 0});
+    }
     // The turret of a spider is a thing of its own on its back, turned to the player.
     for (size_t i = 0; i < enemies_.size(); ++i) {
         const Enemy& enemy = enemies_[i];

@@ -17,6 +17,13 @@ struct ZHover {
     static constexpr int kReturnMin = 30, kReturnMax = 600;  // ticks it stays away
     static constexpr int kAtOnce = 30, kAtWall = 10;         // chances in a hundred to blow up
     static constexpr float kLong = 120, kStill = 1;
+    // Of the piece of its "_dead" model that flies off (zHover.dll 0x10001910, zEffect.dll 0x100011f0, 0x10001b20).
+    // It keeps 0.98 of the car's speed and moves a sixth of that a tick; the rest is per step of 4 ticks.
+    static constexpr float kPieceKeeps = 0.98f, kPieceShare = 1.0f / 6;
+    static constexpr float kPieceFall = 4.8f;                           // faster each step: 5 * 0.06 a tick, a tick
+    static constexpr float kPieceSpinMin = 20, kPieceSpinMax = 23.75f;  // drawn once, either way round
+    static constexpr float kPieceTurn = 0.392f, kPieceTip = 0.667f;     // degrees a step of that: yaw and pitch
+    static constexpr int kPieceMin = 1200, kPieceMax = 2640;            // ticks it lasts
 
     explicit ZHover(const Instance& instance)
         : backward(word(instance, 8) != 0), copies(static_cast<int>(word(instance, 9))) {}

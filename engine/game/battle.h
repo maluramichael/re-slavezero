@@ -112,6 +112,7 @@ struct FigureLight {
 };
 
 // Something to draw: one for each enemy, then one for each pickup, then one for each mover, then one wreck for each car
+// and hovercar
 // among the movers, then one turret for each zblackwidow enemy, in their order.
 struct Visual {
     Vec3 position;
@@ -120,6 +121,14 @@ struct Visual {
     float time = 0;  // ticks
     bool loop = true, shown = true;
     float pitch = 0, roll = 0;
+};
+
+// What a hovercar leaves behind: its "_dead" model, thrown about.
+struct Piece {
+    Vec3 position, velocity;  // per step
+    float yaw = 0, pitch = 0, roll = 0;
+    float spin = 0;
+    int left = 0;  // steps until it is gone
 };
 
 // What goes its way without fighting: a walker (zWalker), a car (zTraffic) or a hovercar (zHover).
@@ -140,9 +149,10 @@ struct Mover {
     bool backward = false;
     Vec3 velocity, spin;
     int flash = 0, away = 0;
+    Piece piece;  // of its last end
 
     Vec3 middle() const { return {position.x, position.y, position.z + lift}; }
-    // The model a destroyed car turns into (v_car_a_live: v_car_a_dead), empty for a walker and a hovercar.
+    // The model a destroyed car or hovercar leaves (v_car_a_live: v_car_a_dead), empty for a walker.
     std::string wreck() const;
     // Which of its three falls a car takes: endover, nosestub, roll.
     const char* fall() const;
@@ -514,6 +524,7 @@ private:
     void drive(const World& world, const Player& player, size_t index);
     void destroy(Mover& mover);
     void hover(const World& world, const Player& player, size_t index);
+    static void throw_piece(const World& world, Piece& piece);
     void burst(Mover& mover);
     bool drop(const World& world, size_t index);
     void trample(const Player& player);

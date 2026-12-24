@@ -37,12 +37,14 @@ namespace {
 
 // A level of the first mission as the engine plays it, without a window.
 struct Mission {
-    explicit Mission(const std::string& game_dir, const std::string& level = "m01_a")
+    // `change` makes up what no level has, in the data the battle then reads.
+    using Change = std::function<void(sz::Scene&, std::vector<sz::Instance>&)>;
+    explicit Mission(const std::string& game_dir, const std::string& level = "m01_a", const Change& change = {})
         : scene(game_dir, level, "", sz::battle_moves),
           world(scene.solid()),
+          moving(changed(scene, change)),
           battle(
-              sz::battle_tables(game_dir), scene.moving(),
-              [this](const std::string& model) { return scene.box(model); },
+              sz::battle_tables(game_dir), moving, [this](const std::string& model) { return scene.box(model); },
               [this](const std::string& name) { return scene.find(name); }, scene.placed(),
               [this](const std::string& name) { return scene.model(name); }, sz::sound_seconds(game_dir)) {
         battle.enter(
@@ -71,8 +73,15 @@ struct Mission {
         for (int i = 0; i < steps; ++i) battle.step(world, player, {});
     }
 
+    static std::vector<sz::Instance> changed(sz::Scene& scene, const Change& change) {
+        std::vector<sz::Instance> out = scene.moving();
+        if (change) change(scene, out);
+        return out;
+    }
+
     sz::Scene scene;
     sz::World world;
+    std::vector<sz::Instance> moving;
     sz::Battle battle;
 };
 
@@ -2929,23 +2938,114 @@ RE_TEST_DATA(battle_titan_drops_and_lands) {
     check(battle.visuals()[index].animation != "a_titan_land", "and then it is up");
 }
 
-// zHyena: one that carries bombs blows up with the sound of the bombs.
-RE_TEST_DATA(battle_bomber_blows_up_with_the_sound_of_its_bombs) {
-    Mission mission(game_dir, "M07_B");
+// Shoots the gunship down and tells what was heard until then.
+std::vector<sz::Noise> shot_down(Mission& mission, const sz::Enemy& ship) {
+    std::vector<sz::Noise> heard;
+    for (int step = 0; step < 90 && ship.dead < 0; ++step) {
+        shoot_at(mission, ship.middle());
+        heard.insert(heard.end(), mission.battle.noises().begin(), mission.battle.noises().end());
+    }
+    check(ship.dead >= 0, "shot");
+    return heard;
+}
+
+// zHyena: what a gunship loads is word 12 of its values, word 9 is the group it is after. The bombers of m07_b have
+// no torpedoes' or bombs' kit, two gunships of m15_a have the torpedoes'.
+RE_TEST_DATA(battle_gunships_sound_as_their_kit_says) {
+    {
+        Mission mission(game_dir, "M07_B");
+        sz::Player player = at_start(mission);
+        mission.skip_opening(player);
+        mission.battle.send(288);
+        listen(mission, player, {}, 30);
+        const sz::Enemy& ship = mission.enemy("h_b2_hyena_01");
+        check(ship.there(), "it is on its way");
+        const std::vector<sz::Noise> heard = shot_down(mission, ship);
+        check(times(heard, "e_explosion_small_0") > 0 && times(heard, "e_explosion_generic_01") == 0, "as any car");
+    }
+    Mission mission(game_dir, "m15_a");
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    mission.battle.send(112);
+    listen(mission, player, {}, 30);
+    const sz::Enemy& ship = mission.enemy("h_flyby_hyena01");
+    check(ship.there(), "it is on its way");
+    const std::vector<sz::Noise> heard = shot_down(mission, ship);
+    check(times(heard, "e_explosion_generic_01") > 0 && times(heard, "e_explosion_small_0") == 0, "its own sound");
+}
+
+// zHyena with torpedoes (word 11: 1) and bombs (2), which no level arms one with: the bomber of m07_b given them and
+// guns_on and guns_off on its path. Damage, speed and fall of the bombs are those of SlaveZero.dat.
+void check_weapon(const std::string& game_dir, uint32_t weapon) {
+    const bool bombs = weapon == 2;
+    const std::string what = bombs ? "bombs: " : "torpedoes: ";
+    const std::string bullet = bombs ? "w_hyena_bomb_bullet" : "w_torpedo_bullet";
+    constexpr float kOn = 100, kOff = 400;  // ticks on the path
+    Mission mission(game_dir, "M07_B", [&](sz::Scene& scene, std::vector<sz::Instance>& moving) {
+        for (sz::Instance& instance : moving) {
+            if (instance.object != "h_b2_hyena_01") continue;
+            for (const size_t at : {11, 12}) std::memcpy(instance.properties.data() + at * 4, &weapon, 4);
+            const std::string name = sz::lower(reinterpret_cast<const char*>(instance.properties.data() + 72));
+            const sz::Instance* path = scene.find(name);
+            if (!path) throw std::runtime_error("no path " + name);
+            sz::Model& model = const_cast<sz::Model&>(*scene.model(path->name));
+            auto& track = const_cast<sz::Model*>(sz::animated_part(model))->tracks.begin()->second;
+            track.events.push_back({kOn, "guns_on"});
+            track.events.push_back({kOff, "guns_off"});
+        }
+    });
     sz::Battle& battle = mission.battle;
     sz::Player player = at_start(mission);
     mission.skip_opening(player);
     battle.send(288);
-    listen(mission, player, {}, 30);
-    const sz::Enemy& bomber = mission.enemy("h_b2_hyena_01");
-    check(bomber.there(), "it is on its way");
+    const sz::Enemy& ship = mission.enemy("h_b2_hyena_01");
     std::vector<sz::Noise> heard;
-    for (int step = 0; step < 90 && bomber.dead < 0; ++step) {
-        shoot_at(mission, bomber.middle());
-        heard.insert(heard.end(), battle.noises().begin(), battle.noises().end());
+    std::vector<sz::Shot> fired;
+    std::vector<float> when;  // ticks on the path
+    float flew = 0, hurt = 0;
+    for (int step = 0; step < 300; ++step) {
+        const std::vector<sz::Noise> now = listen(mission, player, {}, 1);
+        heard.insert(heard.end(), now.begin(), now.end());
+        for (const sz::Shot& shot : battle.shots())
+            if (shot.model == bullet && shot.age == 1) {
+                fired.push_back(shot);
+                when.push_back(static_cast<float>(step + 1) * 4);
+                if (hurt != 0) continue;
+                // The mech in its way for the next step.
+                sz::Player there({shot.position.x + shot.velocity.x, shot.position.y + shot.velocity.y,
+                                  shot.position.z + shot.velocity.z + shot.gravity - 35},
+                                 0);
+                const float before = battle.arms().health;
+                battle.step(mission.world, there, {});
+                hurt = before - battle.arms().health;
+                break;
+            }
+        if (ship.there()) flew = static_cast<float>(step + 1) * 4;
     }
-    check(bomber.dead >= 0, "shot");
-    check(times(heard, "e_explosion_generic_01") > 0 && times(heard, "e_explosion_small_0") == 0, "its sound");
+    check(flew > kOff + 100, what + "still flying after guns_off, to " + std::to_string(flew));
+    check(fired.size() >= 2, what + "fired " + std::to_string(fired.size()));
+    if (fired.empty()) return;
+    check(when.front() >= kOn && when.back() < kOff,
+          what + "from " + std::to_string(when.front()) + " to " + std::to_string(when.back()));
+    const sz::Shot& first = fired.front();
+    check(first.damage == 20 && hurt == 20, what + "damage " + std::to_string(hurt));
+    check(first.splash == (bombs ? 0 : 10) && first.splash_radius == (bombs ? 0 : 20), what + "around it");
+    check(std::fabs(first.gravity - (bombs ? -0.16f : -4.2f)) < 0.001f,
+          what + "falls " + std::to_string(first.gravity));
+    // One step old: the speed it left with and one step of the fall.
+    const float speed = bombs ? 8.0f : 18.0f;
+    const float left_with = std::sqrt(first.velocity.x * first.velocity.x + first.velocity.y * first.velocity.y +
+                                      std::pow(first.velocity.z - first.gravity, 2.0f));
+    check(std::fabs(left_with - speed) < 0.01f, what + "speed " + std::to_string(left_with));
+    check(times(heard, "w_firestreak_gun_fire") == (bombs ? 0 : static_cast<int>(fired.size())), what + "its sound");
+}
+
+RE_TEST_DATA(battle_gunship_torpedoes) {
+    check_weapon(game_dir, 1);
+}
+
+RE_TEST_DATA(battle_gunship_bombs) {
+    check_weapon(game_dir, 2);
 }
 
 // zHover: four of them fly over m01_a, heard within 500; one that is hit tumbles, burns, blows up and comes again.
@@ -2986,8 +3086,12 @@ RE_TEST_DATA(battle_hovercars_rush_by) {
 
     for (int step = 0; step < 90 && flying.dead < 0; ++step) shoot_at(mission, flying.position);
     check(flying.dead >= 0, "shot");
+    check(flying.wreck() == "v_hovercar_a_dead" || flying.wreck() == "v_hovercar_b_dead", "its " + flying.wreck());
     int burning = 0, blown = 0, back = -1;
+    const sz::Piece& piece = flying.piece;
+    float threw_from = 0;
     for (int step = 0; step < 700 && back < 0; ++step) {
+        if (piece.left > 0 && threw_from == 0) threw_from = piece.position.z;
         step_at(100);
         for (const sz::Blast& blast : battle.blasts()) {
             burning += blast.model == "e_explosion_aircar_01";
@@ -2999,6 +3103,21 @@ RE_TEST_DATA(battle_hovercars_rush_by) {
     check(burning > 0 || back < 160, "it burns, unless it blew up at once");
     check(blown > 0, "it blew up");
     check(back > 0, "and flies again after " + std::to_string(back) + " steps");
+    // Its wreck flies off and is drawn for as long as it lasts.
+    float floor = -1e9f;
+    mission.world.floor(piece.position.x, piece.position.y, piece.position.z + 1, 4, floor);
+    check(piece.left > 0 && piece.position.z <= threw_from && piece.position.z - floor < 5,
+          "landed, " + std::to_string(piece.position.z - floor) + " over the floor");
+    const auto drawn = [&] {
+        int out = 0;
+        for (const sz::Visual& v : battle.visuals())
+            out += v.shown && v.position.x == piece.position.x && v.position.y == piece.position.y &&
+                   v.position.z == piece.position.z;
+        return out;
+    };
+    check(drawn() == 1, "seen");
+    for (int step = 0; step < 660 && piece.left > 0; ++step) step_at(100);
+    check(piece.left == 0 && drawn() == 0, "gone");
 }
 
 // zPlayer and wHud: a click for a new kind of target, tracking, the lock after a while; hurt, the mech groans.

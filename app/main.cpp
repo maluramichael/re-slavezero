@@ -361,6 +361,9 @@ struct Stage {
                 boss_effects.push_back(scene.spawn(model, true));
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
+        // Its bubbles and their trails show under water only (zTorpedo.dll 0x100012b0).
+        for (const int torpedo : shots["w_torpedo_bullet"])
+            scene.without(torpedo, {"w_torpedo_bubbleshell", "torpedo_trail01", "torpedo_trail02"});
         std::set<std::string> blasts;
         for (const std::string& blast : sz::Battle::effect_models()) blasts.insert(blast);
         for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);

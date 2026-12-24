@@ -57,7 +57,8 @@ Combat | Destructible buildings and objects | battle_building_breaks,battle_auto
 Combat | Generators hurt what stands around them when they blow up | battle_generator_hurts_what_stands_around_it
 Combat | Mini boss of the first mission (Titan) | battle_autopilot_plays_the_first_mission,battle_titan_rail
 Combat | Walkers and traffic along their paths | battle_cars_drive_and_the_walker_dies_of_a_shot
-Combat | Hovercars fly their paths, tumble when shot and come again | battle_hovercars_rush_by
+Combat | Hovercars fly their paths, tumble when shot, leave their wreck and come again | battle_hovercars_rush_by
+Combat | Gunship torpedoes and bombs (in the script, used by no level) | battle_gunship_torpedoes,battle_gunship_bombs
 Combat | Titans drop from above and land | battle_titan_drops_and_lands
 Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
 Combat | Bosses | -
