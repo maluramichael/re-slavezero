@@ -125,6 +125,8 @@
   "gfx_widescreen_centres_the_picture_in_both_renderers",
   "intro_plays_to_its_end",
   "intro_prologue_text",
+  "language_files",
+  "language_of_the_installation",
   "launcher_box_takes_keys_as_the_game_spells_them",
   "launcher_command_line",
   "launcher_every_setting_has_a_control",
