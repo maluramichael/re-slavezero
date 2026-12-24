@@ -994,6 +994,19 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Keine Lenkraketen. Was Treffer und zerstörte Dinge zeigen, steht unter [Treffer und zerstörte Dinge](#treffer-und-zerstörte-dinge).
 - Von den 39 Gegnern, die in `m01_a` liegen, steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie. Dazu kommen bis zu 15 Commandos aus drei APCs.
 
+### Lackierungen und Mündungsfeuer der Gegner
+
+Stand 24.12.2026, umgesetzt in `held_frame`, `battle` und `Overlay::shot`.
+
+Belegt:
+
+- Die mehreren Bilder einer Gegnertextur sind Lackierungen. Das Skript hält beim Aufbau eines mit 0 Bildern je Sekunde fest: `SetTextureAnimation(Objekt, 0, 0, Bild)`, Platz `0x318` der Skripttabelle, `slavezero.exe` `0x004070a0`; weitergeschaltet wird nur bei einer Rate ungleich 0 (`0x00403520`). Ein Knoten beginnt mit `0xf00`, was kein Skript anfasst, läuft also mit.
+- Bild je Skript (die Aufrufstellen sind im Ghidra-Repo kommentiert): `zPiranha` Wort 1: 0 Industrie 0, 1 Polizei 1, sonst Militär 2. `zSentinel1` Wort 1: 0 Industrie 0, sonst 1. `zJammer` und die Spinnen: Wort 0 nicht 0 ergibt 1. `zBlackWidow` nur bei Wort 1 gleich 0: Wort 2 nicht 0 ergibt 1; die Recluse läuft mit. `zPed`: Wort 8, höchstens 5. `zAPC`, `zTank`, `zTurret`, `zHyena`, `zHover`, `zTraffic`, `zTrain`, `zWalker`, `zConvoy`, `zSpotlight` und `zCommando` halten Bild 0.
+- Das Mündungsfeuer sind Teile, die in Ruhe winzig sind und erst die Größenschlüssel der Schussanimation aufblasen. `zPiranha` spielt `a_pirahna_shoot_fire` während einer Salve auf dem Oberkörper, sonst `shoot_idle` (`zPiranha.dll` `0x10007ef0`, `0x100032e0`), der Regulator `regulator_weapon_fire` je Rakete (`zSentinel1.dll` `0x10003bd0`), der Jammer `a_jammer_fireweap_fire` je Schuss (`zJammer.dll` `0x10002789`).
+- Im Original (Orakel, `m01_a`) behalten Piranha und Sentinel ihre Lackierung über mehrere Aufnahmen; ein Video zeigt kurze gelbe Blitze an der Waffe der Gegner nur beim Schuss.
+
+Angenommen: Black Widow (`blackwidow_fire_weapon` am Geschütz), Panzer (`fire` am Rohr) und Commando (`commando_shooting`) spielen ihre Schussanimation genauso je Schuss, abgelesen an den Namen der Animationen. Beim Geschützturm (`m03_b`) tragen nur die Schlüssel von `a_plasmaturret_fire` den Blitz auf das 36-Fache, er wird deshalb mit Größenschlüsseln gezeigt. Seine Schadensbilder (`zTurret.dll` `0x10001d41`) sind nicht nachgebaut.
+
 ### Zweiter Abschnitt: Titan, Lader, Verkehr
 
 Stand 19.12.2026, umgesetzt in `ztitan`, `zwalker.h`, `ztraffic.h`, `zhover.h` und `battle`.

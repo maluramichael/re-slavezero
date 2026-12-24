@@ -226,6 +226,8 @@ struct Overlay {
     std::string swap;
     float swap_time = 0, swap_weight = 0;
     std::string swap_from;
+    // An enemy's shot: the animation runs once over `from`, and what it covers takes its scale keys, the flash.
+    bool shot = false;
     Fade swap_fade;
 };
 // What of an overlay reaches a part.

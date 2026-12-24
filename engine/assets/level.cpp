@@ -448,7 +448,12 @@ Matrix part_place(const Model& part, const PartPose& pose, float tilt, float sid
 }
 
 Covered overlaid(const Model& part, const Overlay& over, Covered above) {
-    return {(above.gun || (over.weight > 0 && part.name == over.from)) && part.name != over.except,
+    bool starts = over.weight > 0 && part.name == over.from;
+    if (starts && over.shot) {  // done once: the part goes back to what the whole plays
+        const auto track = part.tracks.find(over.animation);
+        starts = track != part.tracks.end() && over.time < track->second.length;
+    }
+    return {(above.gun || starts) && part.name != over.except,
             above.swap || (over.swap_weight > 0 && part.name == over.swap_from)};
 }
 

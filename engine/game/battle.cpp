@@ -197,6 +197,47 @@ Dat battle_tables(const std::string& game) {
     return dat;
 }
 
+int held_frame(const Instance& instance) {
+    // SetTextureAnimation(object, 0, 0, frame) of each script: no speed, so the frame stays.
+    const std::string& s = instance.script;
+    const auto sort = [&](size_t at) { return word(instance, at) != 0 ? 1 : 0; };
+    if (s == "zpiranha") return static_cast<int>(std::min(word(instance, 1), 2u));  // industrial, police, military
+    if (s == "zsentinel1") return sort(1);
+    if (s == "zjammer" || s == "ztitan" || s == "zwolfspider") return sort(0);
+    if (s == "zblackwidow") return word(instance, 1) == 0 ? sort(2) : -1;       // a recluse's run
+    if (s == "zped") return static_cast<int>(std::min(word(instance, 8), 5u));  // its looks (0x100011f0)
+    for (const char* first : {"zapc", "zcommando", "zconvoy", "zhover", "zhyena", "zspotlight", "ztank", "ztraffic",
+                              "ztrain", "zturret", "zwalker"})
+        if (s == first) return 0;
+    return -1;
+}
+
+namespace {
+
+// What an enemy's shot plays, over which part of it (the widow's gun is a thing of its own).
+Overlay shot_overlay(const std::string& script, float since) {
+    static const struct {
+        const char *script, *animation, *from;
+    } kShots[] = {{"zpiranha", "a_pirahna_shoot_fire", "a_pir_live_mid"},
+                  {"zsentinel1", "regulator_weapon_fire", "a_reg_live_torso_mid"},
+                  {"zjammer", "a_jammer_fireweap_fire", "a_jammer_live_mid"},
+                  {"zblackwidow", "blackwidow_fire_weapon", "cylinder01"},
+                  {"ztank", "fire", "v_m99_live_barrel"},
+                  {"zcommando", "commando_shooting", "a_commando_muzzle_flash"}};
+    Overlay over;
+    for (const auto& shot : kShots)
+        if (script == shot.script) {
+            over.animation = shot.animation;
+            over.from = shot.from;
+            over.time = since;
+            over.weight = 1;
+            over.shot = true;
+        }
+    return over;
+}
+
+}  // namespace
+
 bool battle_moves(const Instance& instance) {
     const std::string& s = instance.script;
     // Triggers are never drawn: their script hides them.
@@ -718,7 +759,6 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.section = "zTitan (Police)";
             mind.titan = ZTitan(instance, dat, model ? model(instance.name) : nullptr);
             enemy.health = mind.titan.health;
-            enemy.skin = word(instance, 0) == 0 ? 0 : 1;  // police or military (zTitan.dll 0x100012b0)
             enemy.meter.on = mind.titan.bar_on;
             enemy.meter.off = mind.titan.bar_off;
             enemy.meter.texture = "i_hud_boss0";
@@ -826,6 +866,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.backward = "a_wolfspider_walk_background";  // sic
             mind.death = "a_wolfspider_death1";
         }
+        enemy.skin = held_frame(instance);
         const bool boss = instance.script == "ztitan";
         enemy.waits = boss ? mind.titan.wakes : wakes ? word(instance, wakes) : 0;
         mind.last_words = boss ? mind.titan.dies : dies ? word(instance, dies) : 0;
@@ -864,6 +905,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             std::max(std::max(ghost_size.high.x - ghost_size.low.x, ghost_size.high.y - ghost_size.low.y) / 2, 8.0f);
         ghost.height = std::max(ghost_size.high.z - ghost_size.low.z, 16.0f);
         ghost.away = true;
+        ghost.skin = word(instance, 0) != 0 ? 1 : 0;  // as its mother (zGhostSpider.dll 0x10001882)
         Mind small;
         small.section = s;
         small.speed = (read(s, "Pursuit Speed Min") + read(s, "Pursuit Speed Max")) / 2 / kStepsPerSecond;
@@ -997,6 +1039,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             enemy.model = "a_commando";
             enemy.name = enemies_[i].name + "_commando" + std::to_string(n);
             enemy.script = "zcommando";
+            enemy.skin = 0;
             const Box size = box(enemy.model);
             enemy.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 4.0f);
             enemy.height = std::max(size.high.z - size.low.z, 16.0f);
@@ -2288,6 +2331,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
     mind.time += 4;
+    mind.since_shot += 4;
     if (enemy.dead >= 0) {
         ++enemy.dead;
         // Shot in the air a jammer falls and goes to pieces where it lands (0x10005090).
@@ -2447,6 +2491,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
             shoot(mind.shot, eye, at, mind.gun, false);
         }
     }
+    mind.since_shot = 0;
     const std::string bang = named(mind.section, "Fire Sound");
     // The spider's loop ends with its burst.
     if (!bang.empty() || enemy.script != "zblackwidow" || mind.burst <= 1)
@@ -3877,6 +3922,7 @@ std::vector<Visual> Battle::visuals() const {
                            (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
                        enemy.pitch, enemy.roll});
         if (enemy.stance) out.back().place = enemy.place();
+        if (enemy.dead < 0) out.back().over = shot_overlay(enemy.script, mind.since_shot);
     }
     for (const Pickup& pickup : pickups_) out.push_back({pickup.position, pickup.yaw, "", 0, true, !pickup.taken});
     for (const Mover& mover : movers_) {
@@ -3914,6 +3960,7 @@ std::vector<Visual> Battle::visuals() const {
                                     mind.loop, {}, {}, part))
             at = transform({}, part);
         out.push_back({at, enemy.yaw, "blackwidow_fire_weapon", 0, false, !enemy.away && enemy.dead < kCorpse});
+        if (enemy.dead < 0) out.back().over = shot_overlay(enemy.script, mind.since_shot);
         if (enemy.stance) {
             Matrix on = *enemy.stance;
             on.m[12] = at.x, on.m[13] = at.y, on.m[14] = at.z;

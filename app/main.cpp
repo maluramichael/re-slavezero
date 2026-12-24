@@ -340,14 +340,16 @@ struct Stage {
                                 "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
             guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) {
-            // The titan's glows are tiny until the scale keys of its animations blow them up.
-            things.push_back(scene.spawn(enemy.model, enemy.script == "ztitan"));
+            // The titan's glows are tiny until the scale keys of its animations blow them up, as is a turret's
+            // flash; the flash of the others comes with their shot (Visual::over).
+            things.push_back(scene.spawn(enemy.model, enemy.script == "ztitan" || enemy.script == "zturret"));
             if (enemy.skin >= 0) scene.skin(things.back(), enemy.skin);
         }
         for (const sz::Pickup& pickup : battle.pickups()) things.push_back(scene.spawn(pickup.model));
         // The cars answer the same grey whatever they stand on, and a wreck is still the same object.
         for (const sz::Mover& mover : battle.movers()) {
             things.push_back(scene.spawn(mover.model));
+            scene.skin(things.back(), 0);  // zHover, zTraffic and zWalker hold the first livery
             if (!mover.walker) scene.tint(things.back(), car_light(mover), false);
         }
         for (const sz::Mover& mover : battle.movers()) {
@@ -428,7 +430,7 @@ struct Stage {
                 scene.without(things[i], sz::ZTitan::unseen(v.animation, v.time));
             if (v.shown)
                 scene.pose(things[i], v.place ? *v.place : sz::standing(v.position, v.yaw, v.pitch, v.roll),
-                           v.animation, v.time, v.loop);
+                           v.animation, v.time, v.loop, {}, v.over);
             else
                 scene.hide(things[i]);
         }
@@ -1066,7 +1068,7 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
     std::unique_ptr<sz::Arms> carried;
     while (!level.empty()) {
         if (load) carried = std::make_unique<sz::Arms>(load->carried());
-        sz::Scene scene(game, level, "", sz::battle_moves);
+        sz::Scene scene(game, level, "", sz::battle_moves, sz::held_frame);
         if (!scene.find(kStart)) throw std::runtime_error("the mission has no start for the player");
         Stage stage(scene, game);
         if (carried) stage.battle.carry(*carried);
@@ -1107,7 +1109,7 @@ Gfx open_renderer(sz::Window& window, const Options& options, const std::string&
 
 void view_level(const Options& options, const std::string& game) {
     // With a camera it is a still picture of the whole level, without one the player's mission.
-    sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves);
+    sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves, sz::held_frame);
     if (!options.placed && (scene.find(kStart) || !options.scenario.empty())) {
         sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
         Gfx renderer = open_renderer(window, options, game);

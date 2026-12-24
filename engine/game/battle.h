@@ -47,6 +47,9 @@ inline constexpr const char* kCarBlast = "e_explosion_car";  // zTraffic: a car 
 // The level's objects this module runs: the scene leaves them out of the still picture.
 bool battle_moves(const Instance& instance);
 
+// The picture of its textures the script of this object holds, a livery, -1: they run with the clock.
+int held_frame(const Instance& instance);
+
 // SlaveZero.dat and szDestructible.dat of the installation in one: what Battle reads.
 Dat battle_tables(const std::string& game);
 
@@ -166,6 +169,7 @@ struct Visual {
     bool loop = true, shown = true;
     float pitch = 0, roll = 0;
     std::optional<Matrix> place;  // instead of position and angles: on a wall
+    Overlay over = {};            // the animation of a shot, over the gun that fired it
 };
 
 // What a hovercar leaves behind: its "_dead" model, thrown about.
@@ -506,6 +510,7 @@ private:
         const char *idle = "", *forward = "", *backward = "", *fire = "", *death = "";
         int wait = 0, burst = 0, punch_wait = 0;
         float time = 0;
+        float since_shot = 1e9f;  // ticks
         std::string animation;
         bool loop = true;
         std::vector<Ball> balls;  // of a vehicle, in its own coordinates

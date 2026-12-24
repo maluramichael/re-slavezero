@@ -102,6 +102,8 @@ struct Scene::Loader {
     std::map<std::string, int> images;  // by texture name
     std::set<std::string> absent;
     bool (*moves)(const Instance&) = nullptr;
+    int (*held)(const Instance&) = nullptr;
+    int frame = -1;  // of the textures of the instance being added
     // Of the instance being added: its flags and, without a script, the animation it plays by itself.
     uint32_t flags = 0;
     std::string animation = {};
@@ -186,6 +188,7 @@ struct Scene::Loader {
             face.sky = sky;
             face.hidden = false;
             face.strip = -1;
+            face.frame = frame;
             face.sprite = (model.flags & (kPartStrip | kPartSprite)) == kPartSprite;
             if (model.flags & (kPartStrip | kPartSprite)) {
                 if (strip < 0) {
@@ -424,6 +427,7 @@ struct Scene::Loader {
                 continue;
             }
             const bool moving = moves_it && (!hidden || gate);
+            frame = held ? held(instance) : -1;
             Moving thing;
             if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
             if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
@@ -461,10 +465,10 @@ struct Scene::Loader {
 };
 
 Scene::Scene(const std::string& game, const std::string& mission, const std::string& region,
-             bool (*moves)(const Instance&)) {
+             bool (*moves)(const Instance&), int (*held)(const Instance&)) {
     Archive level(game + "/Missions/" + mission + ".zip");
     loader_.reset(new Loader{
-        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves});
+        *this, Archive(game + "/Data/textures.zip"), Archive(game + "/Data/Gallery.zip"), {}, {}, {}, moves, held});
     Loader& loader = *loader_;
     std::vector<uint8_t> data;
     if (level.read("_uberchunk.con", data)) read_templates(data, loader.templates);
@@ -613,15 +617,16 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 Matrix place = posed_place(child, animation, time, loop, from, over, covered);
                 bool dark = self.carried && (child.name.find("flash") != std::string::npos ||
                                              child.name.find("muzzle") != std::string::npos);
-                const auto shot = child.tracks.find(animation);
+                const bool flashes = covered.gun && over.shot;
+                const auto shot = child.tracks.find(flashes ? over.animation : animation);
                 if (dark && animation == "fire" && shot != child.tracks.end() && time < shot->second.length)
                     dark = false;
                 // What is held grows and shrinks by the scale keys: the flash of a shot, the flames of the jets; so
-                // does a shot in flight: its tracer draws out.
-                if (!dark && (self.carried || self.stretches) && shot != child.tracks.end() &&
+                // does a shot in flight: its tracer draws out. An enemy's flash only while its shot plays.
+                if (!dark && (self.carried || self.stretches || flashes) && shot != child.tracks.end() &&
                     !shot->second.scales.empty()) {
-                    float ticks = time;
-                    if (loop && shot->second.length > 0) ticks = std::fmod(ticks, shot->second.length);
+                    float ticks = flashes ? over.time : time;
+                    if (loop && !flashes && shot->second.length > 0) ticks = std::fmod(ticks, shot->second.length);
                     const Vec3 size = track_scale(shot->second, ticks);
                     place = multiply({{size.x, 0, 0, 0, 0, size.y, 0, 0, 0, 0, size.z, 0, 0, 0, 0, 1}}, place);
                 }

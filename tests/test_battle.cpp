@@ -3132,6 +3132,126 @@ RE_TEST_DATA(battle_titan_gun_glows_as_it_charges) {
     check(false, "no shot seen");
 }
 
+// An enemy keeps one livery whatever the clock says, and the flash of its gun grows with its shot and only then.
+RE_TEST_DATA(battle_enemies_keep_their_livery_and_flash_as_they_shoot) {
+    sz::Window window(L"test", 640, 480);
+    const auto renderer = sz::make_renderer(window.handle(), sz::RendererKind::Gdi);
+    for (const std::string script : {"zpiranha", "zsentinel1", "ztank"}) {
+        // A scene of its own: it remembers the region its camera was last in.
+        Mission mission(game_dir, script == "ztank" ? "m01_a" : "m02_a");
+        sz::Battle& battle = mission.battle;
+        sz::Player away = at_start(mission);
+        mission.skip_opening(away);
+        // The first of its kind that fires at who stands in front of it.
+        size_t index = 0;
+        sz::Visual shooter;
+        sz::Vec3 seen_from = {};
+        const auto fired = [&] { return shooter.over.shot && shooter.over.time < 8; };
+        for (size_t i = 0; i < battle.enemies().size() && !fired(); ++i) {
+            const sz::Enemy& enemy = battle.enemies()[i];
+            if (enemy.script != script) continue;
+            if (enemy.waits) battle.send(enemy.waits);
+            if (!enemy.there()) continue;
+            const float yaw = enemy.yaw * 0.0174532925f;
+            sz::Player player(
+                {enemy.position.x + 150 * std::cos(yaw), enemy.position.y + 150 * std::sin(yaw), enemy.position.z},
+                enemy.yaw + 180);
+            for (int step = 0; step < 900 && !fired(); ++step) {
+                sz::Arms arms = battle.arms();
+                arms.health = 1000;
+                battle.carry(arms);
+                battle.step(mission.world, player, {});
+                index = i;
+                shooter = battle.visuals()[i];
+                seen_from = player.position();
+            }
+        }
+        check(fired(), script + " fires with its flash");
+        if (!fired()) return;
+        const sz::Enemy& enemy = battle.enemies()[index];
+        const int kept = mission.scene.spawn(enemy.model), runs = mission.scene.spawn(enemy.model);
+        if (enemy.skin >= 0) mission.scene.skin(kept, enemy.skin);
+        mission.scene.upload(*renderer);
+        // From where it saw its target, nearer: nothing is between them.
+        const sz::Vec3 at = shooter.position;
+        const sz::Vec3 way = {seen_from.x - at.x, seen_from.y - at.y, seen_from.z - at.z};
+        const sz::Camera camera = sz::camera_at({at.x + 0.6f * way.x, at.y + 0.6f * way.y, at.z + 0.6f * way.z + 25},
+                                                std::atan2(-way.y, -way.x) * 57.29578f, 0);
+        const sz::Model* body = mission.scene.model(enemy.model);
+        const std::string still = body ? body->first_animation : std::string();
+        const auto picture = [&](int actor, const sz::Overlay& over, double seconds) {
+            mission.scene.pose(actor, sz::standing(at, shooter.yaw), still, 0, true, {}, over);
+            sz::Image image;
+            if (renderer->begin_frame(0)) {
+                mission.scene.draw(*renderer, camera, renderer->width(), renderer->height(), seconds);
+                renderer->end_frame(&image);
+            }
+            mission.scene.hide(actor);
+            return image.pixels;
+        };
+        const auto differ = [](const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
+            size_t changed = 0;
+            for (size_t i = 0; i < a.size() && i < b.size(); ++i) changed += a[i] != b[i];
+            return changed;
+        };
+        if (script != "ztank") {  // it has one picture only
+            // The level's own screens change too, the same in both pictures.
+            const size_t held = differ(picture(kept, {}, 0), picture(kept, {}, 1.0 / 15));
+            const size_t strobed = differ(picture(runs, {}, 0), picture(runs, {}, 1.0 / 15));
+            check(strobed > held + 100, script + " keeps its livery: " + std::to_string(held) + " of " +
+                                            std::to_string(strobed) + " pixels change");
+        }
+        size_t most = 0;
+        for (int tick = 0; tick < 48; tick += 2) {
+            sz::Overlay flash = shooter.over, bare = shooter.over;
+            flash.time = bare.time = static_cast<float>(tick);
+            bare.shot = false;
+            most = std::max(most, differ(picture(kept, flash, 0), picture(kept, bare, 0)));
+        }
+        check(most > 30, script + " flashes: " + std::to_string(most) + " pixels");
+        sz::Overlay done = shooter.over;
+        done.time = 1000;
+        check(differ(picture(kept, done, 0), picture(kept, {}, 0)) == 0, script + " is as before after it");
+    }
+}
+
+// A turret is spawned with scale keys: its fire animation blows up the flash, standing it is as without them.
+RE_TEST_DATA(battle_turret_flashes_only_as_it_fires) {
+    sz::Window window(L"test", 640, 480);
+    const auto renderer = sz::make_renderer(window.handle(), sz::RendererKind::Gdi);
+    Mission mission(game_dir, "m03_b");
+    const sz::Enemy* turret = nullptr;
+    for (const sz::Enemy& enemy : mission.battle.enemies())
+        if (enemy.script == "zturret") turret = &enemy;
+    check(turret != nullptr, "there is a turret");
+    if (!turret) return;
+    const int grows = mission.scene.spawn(turret->model, true), rests = mission.scene.spawn(turret->model);
+    mission.scene.upload(*renderer);
+    const sz::Vec3 at = turret->position;
+    const auto picture = [&](int actor, const char* animation, float ticks) {
+        mission.scene.pose(actor, sz::standing(at, 0), animation, ticks, false);
+        sz::Image image;
+        if (renderer->begin_frame(0)) {
+            mission.scene.draw(*renderer, sz::camera_at({at.x + 120, at.y + 40, at.z + 40}, 198, -12),
+                               renderer->width(), renderer->height(), 0);
+            renderer->end_frame(&image);
+        }
+        mission.scene.hide(actor);
+        return image.pixels;
+    };
+    size_t most = 0;
+    for (int tick = 0; tick < 30; tick += 2) {
+        const auto a = picture(grows, "a_plasmaturret_fire", static_cast<float>(tick));
+        const auto b = picture(rests, "a_plasmaturret_fire", static_cast<float>(tick));
+        size_t changed = 0;
+        for (size_t i = 0; i < a.size() && i < b.size(); ++i) changed += a[i] != b[i];
+        most = std::max(most, changed);
+    }
+    check(most > 30, "it flashes: " + std::to_string(most) + " pixels");
+    check(picture(grows, "a_plasmaturret_pop up", 1000) == picture(rests, "a_plasmaturret_pop up", 1000),
+          "standing there is no flash");
+}
+
 // zTitan: one that waits in the air drops when its number comes and lands with a thud.
 RE_TEST_DATA(battle_titan_drops_and_lands) {
     Mission mission(game_dir, "M07_A");

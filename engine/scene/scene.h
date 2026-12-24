@@ -56,7 +56,7 @@ public:
     // still picture and listed in moving(). What has no script and whose animation moves, turns or resizes it or
     // changes its lamps becomes an actor of play(); its walls stay where it was placed. Throws std::runtime_error.
     Scene(const std::string& game, const std::string& mission, const std::string& region = "",
-          bool (*moves)(const Instance&) = nullptr);
+          bool (*moves)(const Instance&) = nullptr, int (*held)(const Instance&) = nullptr);
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
     ~Scene();
