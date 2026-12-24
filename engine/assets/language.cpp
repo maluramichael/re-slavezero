@@ -1,3 +1,5 @@
+#include <re/ci_path.h>
+
 #include "assets/language.h"
 
 #include <algorithm>
@@ -117,7 +119,7 @@ std::string latin1(const char* text) {
 }  // namespace
 
 int language_of(const std::string& game) {
-    std::ifstream in(game + "/szOptions.ini");
+    std::ifstream in(re::ci_path(game + "/szOptions.ini"));
     int language = 0;
     bool here = false;
     for (std::string line; std::getline(in, line);) {
@@ -154,13 +156,13 @@ std::map<std::string, std::string> game_texts(const std::string& game) {
 std::string speech_archive(const std::string& game) {
     const std::string data = game + "/Data/";
     for (const char* name : {kSpeech[language_of(game)], kSpeech[0], kSpeech[1], kSpeech[2], kSpeech[3], kSpeech[4]})
-        if (std::ifstream(data + name)) return data + name;
+        if (std::ifstream(re::ci_path(data + name))) return data + name;
     return data + kSpeech[0];
 }
 
 std::string prologue_file(const std::string& game) {
     const std::string own = game + "/" + kPrologue[language_of(game)];
-    return std::ifstream(own) ? own : game + "/" + kPrologue[0];
+    return std::ifstream(re::ci_path(own)) ? own : game + "/" + kPrologue[0];
 }
 
 std::string own_word(int language, const std::string& english) {

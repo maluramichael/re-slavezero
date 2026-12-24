@@ -29,7 +29,7 @@ else()
 endif()
 
 include(FetchContent)
-FetchContent_Declare(anvil GIT_REPOSITORY https://github.com/maluramichael/anvil.git GIT_TAG v0.8.9)
+FetchContent_Declare(anvil GIT_REPOSITORY https://github.com/maluramichael/anvil.git GIT_TAG v0.8.14)
 # zlib 1.4, pinned by commit. SOURCE_SUBDIR points nowhere: only the inflate sources below are built.
 FetchContent_Declare(zlib GIT_REPOSITORY https://github.com/madler/zlib.git
   GIT_TAG 99623ef7097352da7993ba614161fd6a311e046e SOURCE_SUBDIR none)
