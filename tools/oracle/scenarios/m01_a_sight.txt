@@ -5,4 +5,6 @@ level m01_a
 920 shot behind_the_gap
 930 eye 720.7,-2146.5,318.5
 940 shot past_the_gap
-941 quit
+950 eye 900,-2766,241
+960 shot over_the_water
+961 quit

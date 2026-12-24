@@ -625,6 +625,14 @@ bool Blueprint::holds(const Node& node, const Vec3& point) const {
     return true;
 }
 
+bool Blueprint::inside(const std::string& region, const Vec3& point) const {
+    for (const Node& node : nodes_)
+        if (node.region >= 0 && static_cast<size_t>(node.region) < regions_.size() &&
+            regions_[static_cast<size_t>(node.region)] == region && holds(node, point))
+            return true;
+    return false;
+}
+
 std::string Blueprint::region_at(const Vec3& point) const {
     if (nodes_.empty()) return {};
     const Node* node = &nodes_[0];

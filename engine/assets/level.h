@@ -152,6 +152,8 @@ public:
     explicit Blueprint(const std::vector<uint8_t>& bp);
     // The name of the region (lower case), empty: the point is in none.
     std::string region_at(const Vec3& point) const;
+    // Whether the point is in the boxes of the region of this name.
+    bool inside(const std::string& region, const Vec3& point) const;
 
 private:
     struct Node {

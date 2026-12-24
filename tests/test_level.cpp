@@ -848,6 +848,99 @@ RE_TEST_CASE_(level_draws_only_the_regions_the_original_draws, true, SLAVEZERO_O
     }
 }
 
+// A skyline beside the level is a region like any other: in a street of m01_b that lists it, its blue tower stands
+// before buildings that are further away.
+RE_TEST_CASE_(level_draws_the_skyline_like_a_region, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/m01_b_sight-1";
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m01_b");
+    scene.upload(*renderer);
+    const sz::Image original = read_bmp(run + "/skyline.bmp");
+    sz::Camera camera;
+    check(!original.pixels.empty() && logged_camera(run, "skyline", camera),
+          "picture and camera of the original (tools/oracle.py m01_b_sight)");
+    if (original.pixels.empty()) return;
+    sz::Image engine;
+    if (renderer->begin_frame(0)) {
+        scene.draw(*renderer, camera, 640, 480);
+        renderer->end_frame(&engine);
+    }
+    if (engine.width != 640) return check(false, "no picture");
+    // Left out: the display, and the lamp at the right whose glow only the running game draws here.
+    const std::vector<Area> left_out = {
+        {0, 355, 140, 480}, {520, 405, 640, 480}, {310, 230, 332, 250}, {410, 90, 465, 165}};
+    const double share = same(engine, original, left_out);
+    std::printf("  m01_b skyline: %.1f %% like the original\n", share);
+    check(share >= 98, std::to_string(share));
+}
+
+// From over the water the original draws the camera's region alone: none of the cars and figures in the streets ahead,
+// whose regions that one does not list. The engine shows them at their places as the game does.
+RE_TEST_CASE_(level_draws_no_figure_outside_the_drawn_regions, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/m01_a_sight-1";
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    std::vector<std::pair<int, sz::Matrix>> figures;
+    for (size_t i = 0; i < scene.moving().size(); ++i) {
+        const sz::Instance& it = scene.moving()[i];
+        const bool hidden = (it.flags & sz::kInstanceHidden) != 0;
+        if (!hidden && scene.actor_of(i) < 0 && scene.model(it.name))
+            figures.emplace_back(scene.spawn(it.name), it.matrix);
+    }
+    scene.upload(*renderer);
+    for (const auto& figure : figures) scene.pose(figure.first, figure.second, "", 0, true);
+    const sz::Image original = read_bmp(run + "/over_the_water.bmp");
+    sz::Camera camera;
+    check(!original.pixels.empty() && logged_camera(run, "over_the_water", camera),
+          "picture and camera of the original (tools/oracle.py m01_a_sight)");
+    if (original.pixels.empty()) return;
+    sz::Image engine;
+    if (renderer->begin_frame(0)) {
+        scene.draw(*renderer, camera, 640, 480);
+        renderer->end_frame(&engine);
+    }
+    if (engine.width != 640) return check(false, "no picture");
+    // Left out: the display and the neon sign, which flickers by itself.
+    const std::vector<Area> left_out = {
+        {0, 355, 140, 480}, {520, 405, 640, 480}, {310, 230, 332, 250}, {450, 185, 515, 222}};
+    const double share = same(engine, original, left_out);
+    std::printf("  m01_a over_the_water: %.2f %% like the original\n", share);
+    check(share >= 99.5, std::to_string(share));
+}
+
+// A thing that moves is drawn with the region it is in, and keeps the region of its file where it is in none.
+RE_TEST_DATA(level_moving_things_are_drawn_with_their_region) {
+    sz::Scene scene(game_dir, "m01_a", "", sz::battle_moves);
+    const int car = scene.spawn("v_car_a_live"), fish = scene.spawn("a_piranha_live");
+    Recorder recorder;
+    scene.upload(recorder);
+    // Over the water at the start, looking north: its region lists neither the streets ahead nor theirs.
+    const sz::Camera camera{{900, -2766, 241}, {1, 0, 0}, {0, 0, 1}, {0, 1, 0}};
+    const auto drawn = [&] {
+        Recorder now = recorder;
+        scene.draw(now, camera, 640, 480);
+        return now.alphas.size();
+    };
+    const auto put = [&](int actor, float x, float y, float z) {
+        sz::Matrix place;
+        place.m[12] = x, place.m[13] = y, place.m[14] = z;
+        scene.pose(actor, place, "", 0, true);
+    };
+    const size_t empty = drawn();
+    put(car, 936, -2148, 176);
+    check(drawn() == empty, "a car in a street that is not listed");
+    put(car, 900, -2752, 232);
+    check(drawn() > empty, "the same car beside the camera");
+    scene.hide(car);
+    // Under all the boxes of the level, and never in one: where the level has its piranhas.
+    put(fish, 900, -2650, -633);
+    check(drawn() == empty, "a piranha keeps the region of its file, not listed here");
+}
+
 // The lists of regions that are drawn together, as the level has them and as a zVisibility object changes them.
 RE_TEST_DATA(level_region_lists_say_what_is_drawn) {
     const sz::Scene titan(game_dir, "m01_b");

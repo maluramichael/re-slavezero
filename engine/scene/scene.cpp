@@ -257,6 +257,7 @@ struct Scene::Loader {
         posed = true;
         add(model, instance.matrix, region, shadow, sky);
         posed = false;
+        actor.area = area;
         actor.count = scene.faces_.size() - actor.first;
         actor.lamps = scene.lamps_.size() - actor.first_lamp;
         scene.actors_.push_back(actor);
@@ -312,6 +313,7 @@ struct Scene::Loader {
             scene.hide(thing.ruin_actor);
         }
         scene.moving_.push_back(building);
+        thing.area = area;
         scene.moving_things_.push_back(std::move(thing));
     }
 
@@ -402,9 +404,6 @@ struct Scene::Loader {
             if (taken.count(&instance)) continue;
             // What a camera scene moves is an actor, at its own place until then.
             const bool played = moves && cast.count(lower(instance.object));
-            // ponytail: what moves about is drawn from everywhere; the original files it under the region it is in just
-            // then (slavezero.exe 0x0041ce00).
-            area = played ? 0 : here;
             // Some lamps have the script of things to be shot to pieces, but there is nothing of them to hit.
             const auto is_lamp = [&] {
                 const Model* model = find(instance.name);
@@ -447,6 +446,7 @@ struct Scene::Loader {
                 if (instance.script == "zdoor" || (instance.script == "zanimplayer" && !hidden) || played)
                     thing.actor = place(*model, instance, region, sky);
                 scene.moving_.push_back(instance);
+                thing.area = area;
                 scene.moving_things_.push_back(std::move(thing));
                 continue;
             }
@@ -479,14 +479,17 @@ Scene::Scene(const std::string& game, const std::string& mission, const std::str
         if (region.empty() ? name.find("menuincluderegion") != std::string::npos : name != lower(region) + ".reg")
             continue;
         level.read(name, data);
-        // The sky and the skylines beside it ("r_00dave_skystuff") are a backdrop: drawn behind all and no wall, or a
-        // tower of the skyline shuts a street of m01_b.
-        regions.emplace_back(read_region(data), name == "r_00_sky.reg" || name.find("skystuff") != std::string::npos);
+        regions.emplace_back(read_region(data), name == "r_00_sky.reg");
+        // The skylines beside the level ("r_00dave_skystuff") are drawn like any region but are no wall, or a tower of
+        // them shuts a street of m01_b.
+        if (name.find("skystuff") != std::string::npos)
+            for (Instance& instance : regions.back().first.instances) instance.flags |= kInstanceDecoration;
         names.push_back(name.substr(0, name.size() - 4));
     }
     if (region.empty() && level.read("blueprint.bp", data)) {
         blueprint_ = Blueprint(data);
         for (const std::string& name : names) area_ids_.emplace(name, static_cast<uint16_t>(area_ids_.size() + 1));
+        area_names_ = names;
         sees_.resize(area_ids_.size());
         for (size_t i = 0; i < regions.size(); ++i)
             for (const std::string& seen : regions[i].first.sees) {
@@ -550,6 +553,12 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
     Actor& self = actors_.at(static_cast<size_t>(actor));
     size_t face_at = self.first, lamp_at = self.first_lamp;
     self.lights.clear();
+    // What is held goes with its carrier.
+    if (!self.carried) {
+        const Vec3 at = {place.m[12], place.m[13], place.m[14]};
+        self.area = area_at(at, self.area);
+        if (!self.area) self.area = home_of(self.model->name, at);
+    }
     const auto unseen = [&](const Model& part) {
         return std::find(self.hidden.begin(), self.hidden.end(), part.name) != self.hidden.end();
     };
@@ -557,13 +566,16 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
     const std::function<void(const Model&, const Matrix&, bool, Covered)> walk =
         [&](const Model& model, const Matrix& world, bool flash, Covered over_it) {
             const auto held = self.held.find(model.name);
-            if (held != self.held.end())
+            if (held != self.held.end()) {
+                actors_[static_cast<size_t>(held->second.thing)].area = self.area;
                 pose(held->second.thing, world, held->second.animation, held->second.time, held->second.loop);
+            }
             if (model.lamp.flags && !flash) self.lights.push_back(sz::lamp_at(model, world, animation, time, loop));
             for (const Polygon& polygon : model.polygons) {
                 if (polygon.count < 3) continue;
                 Face& face = faces_[face_at++];
                 face.hidden = flash;
+                face.area = self.area;
                 if (face.strip >= 0) strips_[static_cast<size_t>(face.strip)] = frame_of(world);
                 if (face.lamp_lit) {
                     face.lamp_lit = false;
@@ -595,6 +607,7 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
             if (model.lamp.flags & (kLampGlow | kLampGhosts)) {
                 lamps_[lamp_at].lamp = sz::lamp_at(model, world, animation, time, loop);
                 lamps_[lamp_at].place = world;
+                lamps_[lamp_at].area = self.area;
                 lamps_[lamp_at++].hidden = flash;
             }
             for (const Model& child : model.children) {
@@ -824,6 +837,9 @@ void Scene::puffs(const std::vector<Puff>& list) {
     points_.resize(level_points_);
     for (const Puff& puff : list) {
         const Actor& self = actors_[loaded_.at(puff.model)];
+        // The rain falls about the camera; everything else is filed where it is, like any thing that moves.
+        const uint16_t area =
+            puff.model == raindrop_ ? 0 : area_at({puff.place.m[12], puff.place.m[13], puff.place.m[14]}, 0);
         for (size_t i = self.first; i < self.first + self.count; ++i) {
             Face face = faces_[i];
             const size_t first = face.first;
@@ -838,6 +854,7 @@ void Scene::puffs(const std::vector<Puff>& list) {
                 points_.push_back(point);
             }
             face.hidden = false;
+            face.area = area;
             face.two_sided = true;
             face.shaded = false;  // no lightning on it
             face.surface.shade = 0x010101u * puff.light;
@@ -947,6 +964,25 @@ bool Scene::sees(const std::string& from, const std::string& region) const {
     const auto at = area_ids_.find(from), other = area_ids_.find(region);
     if (at == area_ids_.end() || other == area_ids_.end()) return false;
     return at == other || sees_[at->second - 1u].count(other->second) != 0;
+}
+
+uint16_t Scene::area_at(const Vec3& at, uint16_t was) const {
+    if (area_ids_.empty() || (was && blueprint_.inside(area_names_[was - 1u], at))) return was;
+    const auto found = area_ids_.find(blueprint_.region_at(at));
+    return found == area_ids_.end() ? was : found->second;
+}
+
+uint16_t Scene::home_of(const std::string& name, const Vec3& at) const {
+    uint16_t area = 0;
+    float nearest = 0;
+    for (size_t i = 0; i < moving_.size(); ++i) {
+        const float x = moving_[i].matrix.m[12] - at.x, y = moving_[i].matrix.m[13] - at.y,
+                    z = moving_[i].matrix.m[14] - at.z, far_off = x * x + y * y + z * z;
+        if (moving_[i].name != name || (area && far_off >= nearest)) continue;
+        area = moving_things_[i].area;
+        nearest = far_off;
+    }
+    return area;
 }
 
 void Scene::hear(uint32_t number, double seconds) {

@@ -214,6 +214,7 @@ private:
         std::vector<std::string> hidden = {};   // parts that are not drawn, with all below them
         size_t first_lamp = 0, lamps = 0;       // in lamps_, those that flare
         std::vector<Lamp> lights = {};          // that shine in it, as the last pose() left them
+        uint16_t area = 0;                      // as Face::area, follows where pose() puts it
     };
 
     std::vector<Instance> instances_, moving_;
@@ -225,7 +226,8 @@ private:
     struct Moving {
         std::vector<Vec3> solid, ruin;
         int actor = -1, ruin_actor = -1;
-        Matrix place;  // of a building
+        Matrix place;       // of a building
+        uint16_t area = 0;  // the region whose file places it, as Face::area
     };
     std::vector<Moving> moving_things_;  // by moving_
     std::vector<Point> points_;
@@ -248,7 +250,14 @@ private:
     Blueprint blueprint_;
     std::map<std::string, uint16_t> area_ids_;
     std::vector<std::set<uint16_t>> sees_;  // by region - 1
-    mutable uint16_t eye_area_ = 0;         // the last region the camera was in, 0: none yet, all is drawn
+    std::vector<std::string> area_names_;   // by region - 1
+    // The region of a thing at `at` that was in `was`. The original looks each thing up again every step: it keeps its
+    // region while the point is inside it, and also where the point is in none (slavezero.exe 0x0041ce00).
+    uint16_t area_at(const Vec3& at, uint16_t was) const;
+    // For what has been in no region yet (piranhas under the water): the original has it in the region whose file
+    // places it. Here that of the nearest object of this template, 0: the level places none.
+    uint16_t home_of(const std::string& name, const Vec3& at) const;
+    mutable uint16_t eye_area_ = 0;  // the last region the camera was in, 0: none yet, all is drawn
     // A zVisibility object: on its number the list of one region changes (zVisibility.dll 0x100015c0).
     struct Visibility {
         uint16_t of;
