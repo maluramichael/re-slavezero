@@ -269,22 +269,16 @@ struct Scene::Loader {
     struct Twins {
         const Instance *stand = nullptr, *ruin = nullptr;
     };
+    // As the script (zBuilding.dll 0x10002bc0): the static one is the object without a script that has the building's
+    // number in the top byte of its flags, whatever its lower flags and its name; the ruin goes by the object's name.
     static Twins twins(const Region& region, const Instance& building) {
         Twins out;
-        // The static one carries the building's number in the top byte of its flags.
-        for (const Instance& other : region.instances)
-            if (ends_with(other.name, "_static") && other.flags == ((building.flags & 0xFF000000u) | 1u))
-                out.stand = &other;
-        if (!out.stand) return out;
-        float nearest = 40 * 40;  // they are placed by hand, up to 32 units apart
+        const std::string husk = building.object + "_husk";
         for (const Instance& other : region.instances) {
-            if (!ends_with(other.name, "_husk")) continue;
-            const float x = out.stand->matrix.m[12] - other.matrix.m[12],
-                        y = out.stand->matrix.m[13] - other.matrix.m[13],
-                        z = out.stand->matrix.m[14] - other.matrix.m[14];
-            if (x * x + y * y + z * z >= nearest) continue;
-            nearest = x * x + y * y + z * z;
-            out.ruin = &other;
+            if (other.name == husk)
+                out.ruin = &other;
+            else if (other.script.empty() && other.flags >> 24 == building.flags >> 24)
+                out.stand = &other;
         }
         return out;
     }

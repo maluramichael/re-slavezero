@@ -235,7 +235,7 @@ Verglichen in `M07_C` (`tools/oracle.py weather_m07_c`, Test `level_m07_c_sky_li
 
 ### Gebäude
 
-Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenige Einheiten auseinander: das Objekt selbst, `<name>_static` mit Lichtkarten und `<name>_husk` als Ruine. Solange es steht, zeigt das Original die `_static`-Fassung (gemessen an `m01_a`). Die Engine zeichnet Ruine und graues Doppel nicht, solange das Gebäude steht. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
+Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenige Einheiten auseinander: das Objekt selbst (ohne Lichtkarten), das stehende Modell mit Lichtkarten (meist `<name>_static`) und `<name>_husk` als Ruine. Solange es steht, zeigt das Original das stehende Modell (gemessen an `m01_a`, `m14_a` und `M09_C`). Die Engine zeichnet Ruine und graues Doppel nicht, solange das Gebäude steht. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
 
 ### Animierte Texturen
 
@@ -708,7 +708,7 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Die Commandos stehen auf der Seite, in die der APC blickt (dort liegt seine Rampe). Ihr Lauftempo (1,5 je Bild), ihre Sichtweite (600) sind gesetzt, ebenso, dass ihr Geschoss (`e_spark_streak_a`, aus `zCommando.dll`) ohne Fall fliegt. Ihr Blut und die Töne fehlen. Ein APC, der vorher zerstört wird, setzt niemanden ab.
 - Der erste Generator in `m01_a` ist ein `zDestructible` und schickt bei der Zerstörung die 3: daraufhin hebt sich die unsichtbare Sperre `s_invisblocker` und drei Hyenas kommen. Die 19, auf die drei weitere Hyenas warten, schickt in `m01_a` niemand.
 - Was ein Skript bewegt (Tür, sichtbares zerstörbares Objekt, Sperre), hält die Figur auf, auch mit dem Flag `0x4`, das es aus den festen Wänden des Levels nimmt. Dass die Sperre trotz der Flags `0x500` aufhält, ist aus dem Levelaufbau geschlossen, nicht gelesen.
-- Zu einem `zBuilding` gehört das stehende Gebäude mit dem Namensende `_static` und derselben Nummer im obersten Byte der Flags, dazu die nächste Ruine `_husk` (höchstens 40 Einheiten entfernt, manche Gebäude haben keine). Die Ruine zeichnet die Engine ohne ihre Lichtkarten, die schwarz sind.
+- Zu einem `zBuilding` gehört als stehendes Gebäude das Objekt ohne Skript mit derselben Nummer im obersten Byte der Flags, gleich welche unteren Flags es hat (`0x1` oder `0x81`) und wie es heißt, und als Ruine das Objekt `<Objektname>_husk` (manche Gebäude haben keine). Belegt: `zBuilding.dll` `0x10002bc0`. Bis 24.12.2026 verlangte die Engine die Flags genau `0x1` und zeichnete sonst das unbeleuchtete Doppel und die Ruine über das stehende Modell (die hellen Bögen am Start von `m14_a`). Die Ruine zeichnet die Engine ohne ihre Lichtkarten, die schwarz sind.
 - Was in einem stehenden Gebäude liegt (Beute innerhalb seines Quaders), ist erst nach dem Einsturz zu nehmen. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
 - Die unsichtbare Sperre bleibt, bis ihre Animation `up` durchgelaufen ist, und ist dann weg; ob das Original ihre Wand schon während des Hebens freigibt, ist offen.
 - Die Feuerstreifen von Hyena, FireFly und APC (`zFirestreak.dll` `0x100013b0`) nehmen ihr Tempo selbst aus `startspeed` in `[zFirestreak]`, in Einheiten je Tick (120 je Sekunde). `zFireFly` (`0x10003560`) und `zAPC` (`0x10002e60`) geben keines mit: `Shot Speed` in `[zFireFly]` wird gelesen und nie benutzt.
