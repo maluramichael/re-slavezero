@@ -501,4 +501,17 @@ RE_TEST(player_hangs_from_a_ledge_and_pulls_up) {
                   (player.position().x > 90) == up,  // the ball of the body carries from 84 on
               std::string(up ? "up on the ledge: " : "back on the floor: ") + at(player));
     }
+
+    // A wall on the ledge, where the body would end up: nothing to catch.
+    add_quad(out, {105, -500, 130}, {105, 500, 130}, {105, 500, 300}, {105, -500, 300});
+    const sz::World walled(out);
+    sz::Player player({70, 0, 0}, 0);
+    player.step(walled, {});
+    player.step(walled, leap);
+    bool caught = false;
+    for (int i = 0; i < 60; ++i) {
+        player.step(walled, {});
+        caught = caught || player.hanging();
+    }
+    check(!caught, "not onto a ledge it does not fit on: " + at(player));
 }

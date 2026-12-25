@@ -41,6 +41,15 @@ constexpr float kArmUp = 8, kArmDown = 20;
 // How long a change of guns blends in and out, as zPlayer.dll asks for.
 constexpr float kSwapIn = 25, kSwapOut = 20;
 
+// No step in any of four directions gets the body anywhere.
+bool pinned(const World& world, const Vec3& at) {
+    for (const Vec3 step : {Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}}) {
+        const Vec3 end = world.slide(at, step, kBalls, kRadius);
+        if (std::fabs(end.x - at.x) + std::fabs(end.y - at.y) > 0.5f) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 Player::Player(const Vec3& position, float yaw) : position_(position), start_(position), yaw_(yaw), faced_(yaw) {
@@ -371,11 +380,15 @@ void Player::move(const World& world, const Keys& keys) {
         if (state_ == State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) &&
             under > position_.z && world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kNiche > over)
             to = position_;
+        const Vec3 before = position_;
         position_.x = to.x;
         position_.y = to.y;
         if (state_ != State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, floor) &&
-            floor > position_.z)
+            floor > position_.z) {
             position_.z = floor;
+            // Not up into a crack no step leads out of again (M04_A); assumption: the original collides the way up.
+            if (pinned(world, position_)) position_ = before;
+        }
     }
 
     if (state_ == State::Air) return;
@@ -430,7 +443,11 @@ bool Player::ledge_in_reach(const World& world, float& height) const {
     if (!world.floor(x, y, up + kGrabBall, kGrabBall, height) || height > up - kGrabBall ||
         height <= position_.z + kGrabLeast)
         return false;
-    return !world.ceiling(x, y, height + kRadius, kRadius, over) || height + kNiche <= over;
+    if (world.ceiling(x, y, height + kRadius, kRadius, over) && height + kNiche > over) return false;
+    // And the way over onto it is free, or the pull up ends inside a wall (M02_B).
+    const Vec3 top = {position_.x, position_.y, height}, ahead = {c * kGrabAhead, s * kGrabAhead, 0};
+    const Vec3 end = world.slide(top, ahead, kBalls, kRadius);
+    return std::hypot(end.x - top.x - ahead.x, end.y - top.y - ahead.y) < 0.1f;
 }
 
 // Forward or jump pull it up, back lets it go.
