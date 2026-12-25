@@ -131,7 +131,7 @@ private:
     bool hanging_ = false;  // by the hands from a ledge; state_ stays Air
     Vec3 over_{};           // the way over onto it, fixed when it takes hold; z: the height of the ledge
     float pulled_ = 0;      // ticks into the pull up from there, 0: not begun
-    float walked_ = 0;  // way of the last step over the ground
+    float walked_ = 0;      // way of the last step over the ground
     // lean() and glance(), and what they were a step earlier.
     float lean_ = 0, leant_ = 0, glance_ = 0, glanced_ = 0;
     float faced_;           // yaw at the end of the last step: what is off it since, the mouse turned

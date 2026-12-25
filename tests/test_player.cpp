@@ -497,7 +497,8 @@ RE_TEST(player_hangs_from_a_ledge_and_pulls_up) {
         keys.back = false;
         steps(player, world, keys, 40);
         check(!player.hanging() && player.state() == sz::Player::State::Idle &&
-                  near_to(player.position().z, up ? 130.0f : 0.0f, 0.1f) && (player.position().x > 90) == up,  // the ball of the body carries from 84 on
+                  near_to(player.position().z, up ? 130.0f : 0.0f, 0.1f) &&
+                  (player.position().x > 90) == up,  // the ball of the body carries from 84 on
               std::string(up ? "up on the ledge: " : "back on the floor: ") + at(player));
     }
 }

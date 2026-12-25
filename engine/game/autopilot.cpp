@@ -109,8 +109,7 @@ bool try_walk(const World& world, const Vec3& start, float yaw, bool jump, Vec3&
     for (int i = 0; i < 90; ++i) {
         player.step(world, keys);
         keys.jump = false;
-        if (player.state() != Player::State::Air &&
-            (jump ? i > 1 : flat(player.position(), start) >= kCell || i >= 12))
+        if (player.state() != Player::State::Air && (jump ? i > 1 : flat(player.position(), start) >= kCell || i >= 12))
             break;
     }
     end = player.position();
@@ -410,7 +409,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     }
     // Caught on a ledge: up, or let go if the way leads below.
     if (player.hanging()) {
-        const bool below = !path_.empty() && nodes_[static_cast<size_t>(path_.front().to)].at.z < player.position().z - 40;
+        const bool below =
+            !path_.empty() && nodes_[static_cast<size_t>(path_.front().to)].at.z < player.position().z - 40;
         pad.held.insert(below ? 'S' : 'W');
         return pad;
     }
