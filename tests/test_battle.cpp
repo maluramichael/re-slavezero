@@ -1049,8 +1049,9 @@ RE_TEST_DATA(battle_sangonar_flies_dives_and_dies) {
     sz::Scene scene(game_dir, "m06_a", "", sz::battle_moves);
     const auto path = [&](const char* name) {
         const sz::Instance* at = scene.find(name);
-        check(at && scene.model(at->name), name);
-        return sz::ZPath(*at, *scene.model(at->name));
+        const sz::Model* model = at ? scene.model(at->name) : nullptr;
+        if (!model) throw std::runtime_error("no path " + std::string(name));
+        return sz::ZPath(*at, *model);
     };
     const auto boss = std::find_if(scene.moving().begin(), scene.moving().end(),
                                    [](const sz::Instance& i) { return i.script == "zboss2"; });
