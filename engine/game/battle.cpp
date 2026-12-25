@@ -263,6 +263,8 @@ constexpr Impact kImpacts[] = {
     {"w_avenger_bullet01", true, "w_avenger_hitfx", "w_avenger_patch", "w_avenger_water_hitfx"},
     {"w_ironroar_bullet", true, "w_ironroar_hitfx", "w_ironroar_patch", "w_ironroar_water_hitfx"},
     {"w_ironroar_bullet", false, "e_spark_center", "w_ironroar_patch", ""},
+    {"w_boss2_plasma_bullet", false, "w_boss2_plasma_hit", "w_boss2_plasma_patch", "w_plasma200_water_hitfx"},
+    {"w_boss2_rocket_bullet", false, "e_explosion_core", "w_boss2_rocket_patch", "e_explosion_water"},
     {"w_plasma200_bullet", true, "w_plasma200_hit", "w_plasma200_patch", "w_plasma200_water_hitfx"},
     {"w_plasma200_bullet", false, "w_jammer_hitfx", "w_plasma200_patch", ""},
     {"w_plasmaburst_bullet", true, "w_plasmaburst_hit", "w_plasmaburst_patch", "w_plasma200_water_hitfx"},
@@ -302,6 +304,7 @@ constexpr Trail kTrails[] = {
     {"w_valhalla_bullet", "w_rockettrail_large", 1.0f / 350},
     {"w_valhalla_submunition", "w_rockettrail_medium", 0.005f},
     {"titan streak", "w_rockettrail_medium", 1.0f / 350},
+    {"w_boss2_rocket_bullet", "w_rockettrail_medium", 1.0f / 350},
 };
 constexpr float kTrailHold = 36, kRailHold = 5, kRailFade = 0.05f;
 constexpr size_t kMostMarks = 64;   // assumed
@@ -356,10 +359,10 @@ std::vector<std::string> Battle::effect_models() {
 
 const std::vector<std::string>& Battle::shot_models() {
     static const std::vector<std::string> kModels = {
-        "w_avenger_bullet01",   "w_ironroar_bullet",     "w_plasma200_bullet", "w_shrieker_bullet",
-        "w_stonedog_bullet",    "w_firestreak_bullet",   "w_titan_firestreak", "e_spark_streak_a",
-        "w_plasmaburst_bullet", "w_plasmaburst_cbullet", "w_torpedo_bullet",   "w_hyena_bomb_bullet",
-        "w_valhalla_bullet",    "w_valhalla_submunition"};
+        "w_avenger_bullet01",   "w_ironroar_bullet",      "w_plasma200_bullet",    "w_shrieker_bullet",
+        "w_stonedog_bullet",    "w_firestreak_bullet",    "w_titan_firestreak",    "e_spark_streak_a",
+        "w_plasmaburst_bullet", "w_plasmaburst_cbullet",  "w_torpedo_bullet",      "w_hyena_bomb_bullet",
+        "w_valhalla_bullet",    "w_valhalla_submunition", "w_boss2_plasma_bullet", "w_boss2_rocket_bullet"};
     return kModels;
 }
 
@@ -984,6 +987,45 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         minds_.back().body = boss.body;
         bosses_.push_back(boss);
     }
+    for (size_t i = 0; i < moving.size() && find_model_; ++i) {
+        const Instance& instance = moving[i];
+        if (instance.script != "zboss2") continue;
+        const auto route = [&](const char* key) {
+            const auto section = dat.find("zBoss2");
+            if (section == dat.end() || !section->second.count(key)) return ZPath{};
+            const Instance* path = find(section->second.at(key));
+            const Model* model = path ? find_model_(path->name) : nullptr;
+            return model ? ZPath(*path, *model) : ZPath{};
+        };
+        Boss2 boss;
+        boss.body = find_model_(instance.name);
+        boss.mind =
+            Sangonar(dat, boss.body, route("Phase One Path"), route("Phase Two Path"), route("Phase Three Path"));
+        boss.enemy = enemies_.size();
+        boss.moving = i;
+        // ponytail: the pools by their names; the original knows the water it is in.
+        for (size_t l = 0; l < lifts_.size(); ++l)
+            if (lower(moving[lifts_[l].moving].object).rfind("boss02_water", 0) == 0) {
+                const Model* pool = find_model_(moving[lifts_[l].moving].name);
+                boss.pools.emplace_back(l, pool && !pool->vertices.empty() ? pool->vertices[0].z : 0);
+            }
+        Enemy enemy;
+        enemy.model = instance.name;
+        enemy.name = lower(instance.object);
+        enemy.script = instance.script;
+        enemy.health = enemy.full = boss.mind.health;
+        enemy.radius = 35;
+        enemy.height = 130;
+        enemy.aim_at = 80;  // its chest
+        enemy.away = true;  // until its number has come
+        enemy.meter.on = boss.mind.bar_on;
+        enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.texture = "i_hud_boss2";
+        enemies_.push_back(enemy);
+        minds_.push_back(Mind{});
+        minds_.back().body = boss.body;
+        bosses2_.push_back(boss);
+    }
     for (Prop& prop : props_) prop.place = moving[prop.moving].matrix;
     board(dat, moving, find);
     for (size_t i = 0; i < movers_.size(); ++i) {
@@ -1306,6 +1348,94 @@ void Battle::argilus(const World& world, const Player& player, Boss& boss) {
     }
 }
 
+// zBoss2.dll (0x10004d40, 0x100042d0, 0x10002a80, 0x10004660): where its mind has it, plasma and rockets from the
+// emitters of its model, and the beam from above its middle.
+void Battle::sangonar(const World& world, const Player& player, Boss2& boss) {
+    Enemy& enemy = enemies_[boss.enemy];
+    Mind& mind = minds_[boss.enemy];
+    boss.beam = false;
+    boss.cooldown -= 4;
+    if (boss.mind.waits()) return;
+    const Vec3 feet = player.position();
+    const Vec3 body = {feet.x, feet.y, feet.z + kPlayerHeight / 2};
+    const auto chance = [this](float low, float high) { return between(low, high); };
+    // Of the pools it is the one of the shaft it is in: the nearest.
+    float closest = 1e9f, surface = -1e9f;
+    for (const auto& [pool, rim] : boss.pools) {
+        const Matrix& place = lifts_[pool].play.place();
+        const float away = flat(boss.mind.position(), {place.m[12], place.m[13], place.m[14]});
+        if (away < closest) closest = away, surface = place.m[14] + rim;
+    }
+    boss.acid = surface;
+    // A dead player is not followed up the shaft.
+    boss.mind.step(dead() ? boss.mind.position() : feet, surface, chance);
+    enemy.position = boss.mind.position();
+    enemy.away = !boss.mind.shown();
+    enemy.awake = true;
+    const float wanted = std::atan2(feet.y - enemy.position.y, feet.x - enemy.position.x) / kRadians;
+    const Vec3 from = {enemy.position.x, enemy.position.y, enemy.position.z + 60};
+    const float rise = std::atan2(body.z - from.z, flat(from, body)) / kRadians;
+    if (boss.mind.turns() && !dead()) {
+        if (boss.mind.beam())
+            boss.turn.turn(enemy.yaw, wanted, boss.mind.turn_most / 120, boss.mind.turn_gain / 3600,
+                           boss.mind.turn_brake / 3600);
+        else
+            enemy.yaw += std::clamp(turn_of(wanted - enemy.yaw), -4.0f, 4.0f);  // ApplyTurn: a degree a tick
+    }
+    if (!boss.mind.beam()) boss.pitch = rise, boss.turn = {};
+    mind.animation = boss.mind.animation();
+    mind.time = boss.mind.time();
+    mind.loop = boss.mind.loops();
+
+    const Sangonar::Deed deed = boss.mind.take();
+    for (const char* key : deed.sounds) noise(named("zBoss2", key), from);
+    for (const uint32_t number : deed.sends) messages_.send(number);
+    if (deed.splash && surface > -1e8f) explode(kWaterBlast, {from.x, from.y, surface}, surface - 1);
+    if (!boss.mind.shown() || boss.mind.dead()) return;
+    noise(named("zBoss2", "JetsSound"), from, false, kBossLoop);
+    if (dead()) return;
+    if (deed.bolt) {
+        Gun gun;
+        gun.plasma(boss.mind.bolt_speed, boss.mind.bolt_top, kPlasmaClimb);
+        gun.damage = boss.mind.bolt_damage;
+        gun.splash = boss.mind.bolt_splash;
+        gun.splash_radius = boss.mind.bolt_radius;
+        const float* const wide = boss.mind.bolt_scatter;
+        shoot("w_boss2_plasma_bullet", emitter(boss.enemy, "a_boss2_live_plasma200_emitter", 80),
+              {body.x + between(-wide[0], wide[0]), body.y, body.z + between(-wide[1], wide[1])}, gun, false);
+    }
+    if (deed.salvo) {
+        Gun gun;
+        gun.bullet(boss.mind.rocket_speed);
+        gun.damage = boss.mind.rocket_damage;
+        for (int i = 1; i <= 4; ++i) {
+            const std::string part = "a_boss2_live_rocket_emitter0" + std::to_string(i);
+            shoot("w_boss2_rocket_bullet", emitter(boss.enemy, part.c_str(), 100), body, gun, false);
+            shots_.back().seek = {boss.mind.rocket_yaw, boss.mind.rocket_pitch,
+                                  static_cast<int>(boss.mind.rocket_limit / 4), 0,
+                                  static_cast<int>(boss.mind.rocket_life / 4)};
+        }
+    }
+    if (boss.mind.charging()) noise(named("zBoss2", "MegaChargeSound"), from, false, kBossLoop + 1);
+    if (!boss.mind.beam()) return;
+    boss.pitch = rise + (boss.pitch - rise) * 0.772f;  // (15 of 16 parts stay, each of four ticks)
+    const float yaw = enemy.yaw * kRadians, pitch = boss.pitch * kRadians;
+    const Vec3 reach =
+        plus(from, {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)}, 1000);
+    boss.muzzle = from;
+    boss.end = plus(from, minus(reach, from), world.ray(from, reach));
+    const float met = meets(from, boss.end, body, kPlayerRadius, kPlayerHeight);
+    if (met <= 1) {
+        boss.end = plus(from, minus(boss.end, from), met);
+        if (boss.cooldown <= 0) {
+            arms_.health -= boss.mind.beam_damage;
+            boss.cooldown = 12;
+        }
+    }
+    boss.beam = true;
+    noise(named("zBoss2", "MegaFireSound"), from, false, kBossLoop + 2);
+}
+
 // The same numbers in every run: a fight can be repeated.
 float Battle::between(float low, float high) {
     random_ = random_ * 1664525u + 1013904223u;
@@ -1441,6 +1571,13 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
         enemy.armour = boss.mind.armour();
         for (const uint32_t number : sends) messages_.send(number);
         if (boss.mind.dead()) enemy.dead = 0;
+        return;
+    }
+    for (Boss2& flyer : bosses2_) {
+        if (flyer.enemy != index || !enemy.there()) continue;
+        flyer.mind.hit(amount, [this](float low, float high) { return between(low, high); });
+        enemy.health = flyer.mind.health;
+        if (flyer.mind.dead()) enemy.dead = 0;
         return;
     }
     const bool boss = enemy.script == "ztitan";
@@ -1935,6 +2072,7 @@ void Battle::hear(const Player& player) {
         }
         for (Door& door : doors_) door.door.receive(number);
         for (Boss& boss : bosses_) boss.mind.receive(number);
+        for (Boss2& boss : bosses2_) boss.mind.receive(number);
         for (Cruiser& cruiser : cruisers_) {
             const bool lived = cruiser.script.alive();
             cruiser.script.receive(number);
@@ -2341,6 +2479,12 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     Mind& mind = minds_[index];
     mind.time += 4;
     mind.since_shot += 4;
+    if (enemy.script == "zboss2") {
+        if (enemy.dead >= 0) ++enemy.dead;
+        for (Boss2& boss : bosses2_)
+            if (boss.enemy == index) sangonar(world, player, boss);
+        return;
+    }
     if (enemy.dead >= 0) {
         ++enemy.dead;
         // Shot in the air a jammer falls and goes to pieces where it lands (0x10005090).
@@ -3022,6 +3166,20 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             if (shot.split <= 0) split(shot, pieces);
         }
         if (shot.gone) continue;
+        // zGuidedRocket.dll (0x10001880): after 0.4 s it turns after the player, at most so far a step.
+        if (Shot::Seek& seek = shot.seek; seek.life > 0 && shot.age >= 12 && seek.missed < seek.limit && !dead()) {
+            const Vec3 to = minus(body, shot.position), &v = shot.velocity;
+            const float yaw = std::atan2(v.y, v.x) / kRadians, pitch = std::atan2(v.z, std::hypot(v.x, v.y)) / kRadians;
+            const float turn = turn_of(std::atan2(to.y, to.x) / kRadians - yaw);
+            const float tip = std::atan2(to.z, std::hypot(to.x, to.y)) / kRadians - pitch;
+            if (length(to) > 30 && (std::fabs(turn) > 1 || std::fabs(tip) > 1)) {
+                seek.missed = std::fabs(turn) > seek.yaw || std::fabs(tip) > seek.pitch ? seek.missed + 1 : 0;
+                const float y = (yaw + std::clamp(turn, -seek.yaw, seek.yaw)) * kRadians;
+                const float p = (pitch + std::clamp(tip, -seek.pitch, seek.pitch)) * kRadians;
+                shot.velocity = {shot.speed * std::cos(y) * std::cos(p), shot.speed * std::sin(y) * std::cos(p),
+                                 shot.speed * std::sin(p)};
+            }
+        }
         shot.velocity.z += shot.gravity;
         const Vec3 next = plus(shot.position, shot.velocity);
         Vec3 face;           // normal of the wall in the way
@@ -3084,7 +3242,7 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
         if (hit < 0 && wall >= 1) {
             shot.position = next;
             if (shot.age % 2 == 0) smoke(shot);
-            shot.gone = shot.age > kShotLife;
+            shot.gone = shot.age > (shot.seek.life ? shot.seek.life : kShotLife);
             continue;
         }
         const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
@@ -3099,8 +3257,11 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             noise(named("zRocket", "ExplosionSound") + under, end);
         } else if (shot.model.rfind("w_valhalla", 0) == 0) {
             noise(named("zValhallaMissile", "ExplosionSound") + under, end);
-        } else if (shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0) {
+        } else if (shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
+                   shot.model == "w_boss2_plasma_bullet") {
             noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
+        } else if (shot.model == "w_boss2_rocket_bullet") {
+            noise(named("zGuidedRocket", "Explosion Sound") + under, end);
         } else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0) {
             noise(named("zTitanCluster", "ExplosionSound"), end);
         } else if (shot.model == "w_torpedo_bullet") {
@@ -3649,8 +3810,9 @@ void Battle::visor(const World& world, const Player& player) {
 // What goes on sounding: rockets and plasma in flight, health orbs, machines, the warning of a mech near its end.
 void Battle::lasting_noises() {
     for (Shot& shot : shots_) {
-        const bool plasma = shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0,
-                   guided = shot.model == "w_stonedog_bullet";
+        const bool plasma = shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
+                            shot.model == "w_boss2_plasma_bullet",
+                   guided = shot.model == "w_stonedog_bullet" || shot.model == "w_boss2_rocket_bullet";
         if (shot.as || (!plasma && !guided && shot.model != "w_shrieker_bullet" && shot.model != "w_valhalla_bullet"))
             continue;
         const char* section = plasma ? "zPlasmaBullet" : guided ? "zGuidedRocket" : "zRocket";
@@ -3928,6 +4090,7 @@ std::vector<Visual> Battle::visuals() const {
         out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
                        // A boss that still waits is not there to be seen: a scene brings it in.
                        !enemy.away && !(enemy.script == "ztitan" && enemy.waits) && enemy.script != "zboss1" &&
+                           enemy.script != "zboss2" &&
                            (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
                        enemy.pitch, enemy.roll});
         if (enemy.stance) out.back().place = enemy.place();

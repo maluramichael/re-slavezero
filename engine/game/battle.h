@@ -22,6 +22,7 @@
 #include "game/wgamescript.h"
 #include "game/zanimplayer.h"
 #include "game/zboss1.h"
+#include "game/zboss2.h"
 #include "game/zconvoy.h"
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
@@ -304,6 +305,12 @@ struct Shot {
     int serial = 0, pitch = 0;  // of the noise it makes in flight
     Climb climb = {};
     Arc arc = {};
+    // Of a homing rocket (zGuidedRocket): how far it turns a step, in degrees, and for how many steps more than that
+    // it takes before it gives up; how long it lives. No life: it flies straight.
+    struct Seek {
+        float yaw = 0, pitch = 0;
+        int limit = 0, missed = 0, life = 0;
+    } seek = {};
 };
 
 // A zAnimPlayer that is seen: a lift, or an effect. Scene::actor_of(moving) draws it.
@@ -359,6 +366,20 @@ struct Boss {
     float yaw_wanted = 0, cooldown = 0;  // degrees, and ticks until the beam burns again
     Vec3 emitter, end;                   // of the beam while it burns
     bool beam = false;
+};
+
+// Sangonar of m06_a: the mind is zBoss2's, what is to be seen beside the body is here.
+struct Boss2 {
+    Sangonar mind;
+    size_t enemy = 0, moving = 0;  // index in Battle::enemies() and Scene::moving()
+    const Model* body = nullptr;
+    Lag turn;
+    float pitch = 0, cooldown = 0;  // degrees of the beam, and ticks until it burns again
+    Vec3 muzzle, end;               // of the beam while it burns
+    bool beam = false;
+    // The acid that rises: indices in Battle::lifts(), and how far the face of each lies over its place.
+    std::vector<std::pair<size_t, float>> pools = {};
+    float acid = -1e9f;  // how high it stands where it flies
 };
 
 // Where the middle of the picture points: at an enemy (its index) or at the level.
@@ -417,6 +438,8 @@ public:
     const std::vector<Hatch>& hatches() const { return hatches_; }
     // Argilus, if the level has one: empty or one.
     const std::vector<Boss>& bosses() const { return bosses_; }
+    // Sangonar likewise.
+    const std::vector<Boss2>& bosses2() const { return bosses2_; }
     // The Nemesis, if the level has one: empty or one.
     const std::vector<Cruiser>& cruisers() const { return cruisers_; }
     // The ship as a thing to shoot at, from when its health shows until it is gone; else nullptr.
@@ -448,6 +471,10 @@ public:
     void carry(const Arms& arms) { arms_ = arms; }
     // Where the chances of the fight start: another number, another fight. Saves replay the usual one.
     void seed(uint32_t start) { random_ = start; }
+    // For the autopilot test of mission 6: Sangonar with less than his health.
+    void weaken_bosses(float health) {
+        for (Boss2& boss : bosses2_) boss.mind.health = health;
+    }
     // What was to be heard in the last step, and every number of the level that has come so far, oldest first.
     const std::vector<Noise>& noises() const { return noises_; }
     const std::vector<uint32_t>& numbers() const { return numbers_; }
@@ -641,6 +668,7 @@ private:
                const std::function<const Instance*(const std::string&)>& find);
     void steer();
     void argilus(const World& world, const Player& player, Boss& boss);
+    void sangonar(const World& world, const Player& player, Boss2& boss);
     void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
     void turret(const World& world, const Player& player, size_t index);
     // The wolf spider lets out ghost spiders (Mind::inside); they run at the player, jump and cling to the mech.
@@ -691,6 +719,7 @@ private:
     std::vector<Brood> broods_;  // by hatches_
     std::vector<Cruiser> cruisers_;
     std::vector<Boss> bosses_;
+    std::vector<Boss2> bosses2_;
     std::vector<Brood> cruiser_broods_;  // by the bays
     World hull_{{}};                     // the ship's walls in its own coordinates, only shots meet them
     size_t changes_ = 0;

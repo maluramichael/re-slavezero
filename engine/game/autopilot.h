@@ -97,6 +97,9 @@ private:
     const Prop* shot_at_ = nullptr;
     float prop_health_ = 0;
     float target_health_ = 0;
+    float acid_ = -1e9f;                       // how high the acid of a boss stands
+    bool climbing_ = false;                    // it is at its feet: up
+    bool to_height_ = false;                   // the way leads up out of it
     bool to_health_ = false;                   // the way leads to health
     bool to_ammo_ = false;                     // the way leads to ammunition or to what it is shut in
     bool no_ammo_ = false;                     // looked for some since it ran dry, and there is none

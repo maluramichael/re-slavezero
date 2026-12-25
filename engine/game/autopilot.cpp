@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <deque>
 #include <thread>
 #include <unordered_set>
@@ -37,6 +36,8 @@ bool is_low(const Arms& arms) {
 // Out of the fight and off to the next health: against the titan, which takes 12 a hit, staying on is death.
 constexpr float kFlee = 40;
 constexpr float kWolfNear = 500;  // a wolf spider this close is fought with the energy gun
+// The feet this far over rising acid: it sets off upwards, and goes until it is that far over it.
+constexpr float kWet = 60, kDry = 150, kSoaked = 0;
 // With little left it takes on with the fist whom the fist fells, and keeps the rounds for what only they break: the
 // generators, 64 of the Avenger's each.
 bool spares(const Battle& battle, const Enemy& enemy) {
@@ -196,7 +197,7 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     // A hyena flies off at the end of its path: shot at from farther.
     // With the Nemesis out, its guards fire from as far as the ship hangs.
     // A tank does from far out too: walked past under its fire, it costs more than it takes to break it.
-    const bool far_out = enemy.script == "zhyena" || enemy.script == "ztank";
+    const bool far_out = enemy.script == "zhyena" || enemy.script == "ztank" || enemy.script == "zboss2";
     const float usual = battle.ship() ? 6 * kRange : far_out ? 2 * kRange : kRange;
     const float range = found == range_.end() ? usual : found->second;
     if (distance > (armed(battle.arms()) && !spares(battle, enemy) ? range : kPunch)) return false;
@@ -250,7 +251,7 @@ bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop
 bool Autopilot::plan(const World& world, const Player& player, const Battle& battle) {
     path_.clear();
     ahead_.clear();
-    to_health_ = to_ammo_ = false;
+    to_health_ = to_ammo_ = to_height_ = false;
     jumping_ = false;
     age_ = 0;
     const Arms& arms = battle.arms();
@@ -263,6 +264,14 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     std::vector<size_t> order;
     for (size_t i = 0; i < enemies.size(); ++i)
         if (enemies[i].there() && !enemies[i].carried) order.push_back(i);
+    // Against Sangonar only he counts: a way back to what was left behind costs the fight.
+    bool duel = false;
+    for (const Boss2& b : battle.bosses2())
+        if (!b.mind.waits() && !b.mind.dead()) {
+            duel = true;
+            order.clear();
+            if (enemies[b.enemy].there()) order.push_back(b.enemy);
+        }
     // What is close by is finished first, or a way back to it may be missing later.
     const auto far = [&](size_t i) {
         const float near = flat(player.position(), enemies[i].position);
@@ -279,7 +288,11 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                                                 [&](const Boat& b) { return trigger.holds(b.position); }));
     };
     // Thrifty: what lies close by is taken before going on (14), needed badly or not.
-    for (const int wish : {0, 14, 6, 12, 1, 2, 4, 8, 3, 10}) {
+    for (const int wish : {16, 0, 14, 6, 12, 1, 2, 4, 8, 3, 10}) {
+        if (wish == 16 && !climbing_) continue;
+        // Nor does it then break things open or set off for triggers: it ends up across the shaft.
+        if (duel && (wish == 2 || wish == 4 || wish == 8 || wish == 10)) continue;
+        int highest = -1;  // of the places seen, should none be high enough
         if (wish == 12 && battle.boats().empty()) continue;
         if (wish == 0 && !hurt && !dry) continue;
         if (wish == 6 && !hurt && !is_low(arms)) continue;
@@ -293,6 +306,10 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             const int at = open.front();
             open.pop_front();
             const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+            if (wish == 16 && at != path_from_) {
+                if (feet.z > acid_ + kDry) found = at;
+                if (highest < 0 || feet.z > nodes_[static_cast<size_t>(highest)].at.z) highest = at;
+            }
             for (const Pickup& pickup : battle.pickups())
                 if (found < 0 && wish == 0 && battle.wanted(pickup) && near_pickup(feet, pickup) &&
                     (is_health(pickup) ? hurt : dry) && leads_on(world, at))
@@ -338,11 +355,16 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             expand(world, at);
             for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
                 if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
+                    (nodes_[static_cast<size_t>(edge.to)].at.z > acid_ + kWet ||  // not into the acid, but out of it
+                     nodes_[static_cast<size_t>(edge.to)].at.z > feet.z - 10) &&
                     (wish != 14 || flat(player.position(), nodes_[static_cast<size_t>(edge.to)].at) < 2 * kOnTheWay) &&
                     came.emplace(edge.to, std::make_pair(at, edge)).second)
                     open.push_back(edge.to);
         }
+        if (found < 0 && highest >= 0 && nodes_[static_cast<size_t>(highest)].at.z > player.position().z + 40)
+            found = highest;
         if (found < 0) continue;
+        to_height_ = wish == 16;
         if (wish % 2 || wish == 8) ++nodes_[static_cast<size_t>(found)].sought;
         for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
         std::reverse(path_.begin(), path_.end());
@@ -420,12 +442,21 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const bool boss =
         std::any_of(battle.bosses().begin(), battle.bosses().end(),
                     [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
+        std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
+                    [&](const Boss2& b) { return battle.enemies()[b.enemy].there(); }) ||
         std::any_of(battle.enemies().begin(), battle.enemies().end(), [&](const Enemy& e) {
             return e.script == "zwolfspider" && e.there() && e.awake && flat(e.position, feet) < kWolfNear;
         });
     if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || arms.ammo[kSlug] == 0)) &&
         steps_ % 2)
         pad.held.insert('C');
+
+    // Acid that rises: up while there is time, and no fighting on the way.
+    // While Sangonar gets its beam ready or fires it, it does not climb as long as its feet are dry: a jump into the
+    // open costs all its health in a second, and shooting while the beam gets ready stops it.
+    bool stop_it = false;
+    for (const Boss2& b : battle.bosses2()) acid_ = b.acid, stop_it = b.mind.winding() || b.mind.beam();
+    climbing_ = feet.z < acid_ + (stop_it ? kSoaked : climbing_ ? kDry : kWet);
 
     // The nearest enemy it can hit from here.
     int target = -1;
@@ -441,6 +472,19 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
                           arms.health >= kFlee && can_break(world, feet, *ship, battle) &&
                           (target < 0 || battle.enemies()[static_cast<size_t>(target)].script == "zjammer");
     if (boarding) breaking_ = true, target = -1;
+
+    // Behind cover while the beam of Sangonar is coming, it stays there.
+    for (const Boss2& b : battle.bosses2()) {
+        const Vec3 from = b.mind.position();
+        if (b.mind.beam() && target < 0 && !climbing_ && !jumping_ && player.state() != Player::State::Air &&
+            world.ray({from.x, from.y, from.z + 60}, {feet.x, feet.y, feet.z + 35}) < 1)
+            return pad;
+    }
+
+    if (climbing_ && !jumping_ && player.state() != Player::State::Air) {
+        if (!to_height_ || path_.empty()) plan(world, player, battle);
+    }
+    if (climbing_ && to_height_) target = -1, breaking_ = false;
 
     if (target >= 0 && arms.health < kFlee && arms.health != no_help_) {
         if (!to_health_ || path_.empty()) plan(world, player, battle);
@@ -468,7 +512,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         target_health_ = enemy.health + enemy.armour;
         // Four seconds without a hit: something is in the way, go closer.
         if (++firing_ > 120) {
-            range_[index] = flat(feet, enemy.position) * 0.6f;
+            // Sangonar flies: closer does not help, and unhit he gets his beam ready.
+            if (enemy.script != "zboss2") range_[index] = flat(feet, enemy.position) * 0.6f;
             firing_ = 0;
         }
         const Camera camera = steady_camera(world, player, feet);

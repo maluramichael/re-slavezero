@@ -121,9 +121,12 @@ void ZFma::end() {
     time_ = director.play->length;
     for (const Part& actor : actors_) {
         if (actor.scene != director.scene || !actor.stays) continue;
-        stayed_[actor.target] = world(actor);
+        // Where its own animation ends, a tick short of it, not where the director's does (zFMA.dll 0x10001460).
+        const auto own = actor.model->tracks.find(actor.model->first_animation);
+        const float end_of = own != actor.model->tracks.end() ? own->second.length - 1 : time_;
+        stayed_[actor.target] = world(actor, end_of);
         if (actor.target != kFmaPlayer) continue;
-        left_at_ = world(actor);
+        left_at_ = stayed_[actor.target];
         left_ = true;
     }
     running_ = -1;
@@ -144,8 +147,8 @@ void ZFma::skip(std::vector<uint32_t>& sent) {
 }
 
 // As the original: the object takes the place of the zFMA object, moved as its animation says.
-Matrix ZFma::world(const Part& part) const {
-    Matrix local = part_place(*part.model, part.model->first_animation, time_, false);
+Matrix ZFma::world(const Part& part, float time) const {
+    Matrix local = part_place(*part.model, part.model->first_animation, time, false);
     for (int i = 12; i < 15; ++i) local.m[i] -= part.model->matrix.m[i];  // where the template was modelled
     return multiply(local, part.place);
 }

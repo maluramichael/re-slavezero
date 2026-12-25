@@ -5,6 +5,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <cctype>
 #include <iterator>
 #include <stdexcept>
 
@@ -104,6 +105,12 @@ std::vector<uint8_t> ZipArchive::read(const ZipEntry& entry) {
 std::vector<uint8_t> ZipArchive::read(const std::string& name) {
     for (const ZipEntry& entry : entries_)
         if (entry.name == name) return read(entry);
+    // As the original: a script's "i_hud_boss2" is the file i_hud_Boss2.tex.
+    const auto same = [](char a, char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+    };
+    for (const ZipEntry& entry : entries_)
+        if (std::equal(entry.name.begin(), entry.name.end(), name.begin(), name.end(), same)) return read(entry);
     throw std::runtime_error("missing in the game data: " + name);
 }
 

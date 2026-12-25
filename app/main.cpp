@@ -72,7 +72,7 @@ constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
 // ponytail: the last mission that plays through; each mission card raises it.
-constexpr char kLastMission[] = "m05";
+constexpr char kLastMission[] = "m06";
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;
@@ -380,6 +380,11 @@ struct Stage {
         if (!battle.bosses().empty())
             for (const char* model : {"a_boss1_beam", "e_boss1_wavecharge", "w_boss1_waveattack"})
                 boss_effects.push_back(scene.spawn(model, true));
+        // Sangonar: its beam, what glows at both ends of it and around it while it charges.
+        if (!battle.bosses2().empty())
+            for (const char* model : {"w_boss2_megabeam_beam", "e_boss2_megamuzzle", "w_boss2_megabeam_contactspark",
+                                      "e_boss2_supercharge"})
+                boss2_effects.push_back(scene.spawn(model, true));
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
         // Its bubbles and their trails show under water only (zTorpedo.dll 0x100012b0).
@@ -472,6 +477,7 @@ struct Stage {
                 scene.pose(props[i], prop.place, "", 0, true);  // the Nemesis flies
         }
         for (const sz::Boss& boss : battle.bosses()) argilus(boss);
+        for (const sz::Boss2& boss : battle.bosses2()) sangonar(boss);
         for (size_t i = 0; i < boats.size(); ++i) sail(battle.boats()[i], boats[i]);
         for (size_t i = 0; i < lamps.size(); ++i) {
             const sz::ZWarningLights& light = battle.warning_lights()[i];
@@ -572,6 +578,34 @@ struct Stage {
             scene.hide(boss_effects[2]);
     }
 
+    // Sangonar where its mind has it, unseen under the acid. Its scenes pose it themselves.
+    void sangonar(const sz::Boss2& boss) {
+        const auto hide = [&] {
+            for (const int effect : boss2_effects) scene.hide(effect);
+        };
+        if (battle.fma().running()) return hide();
+        const int actor = scene.actor_of(boss.moving);
+        if (!boss.mind.shown()) {
+            scene.hide(actor);
+            return hide();
+        }
+        const sz::Enemy& enemy = battle.enemies()[boss.enemy];
+        const sz::Matrix place = sz::standing(enemy.position, enemy.yaw);
+        scene.pose(actor, place, boss.mind.animation(), boss.mind.time(), boss.mind.loops());
+        light(actor, battle.figure_light(enemy.script), enemy.position);
+        hide();
+        if (boss.mind.charging()) scene.pose(boss2_effects[3], place, "supercharge", boss.mind.charged(), false);
+        if (!boss.beam) return;
+        const sz::Vec3 way = {boss.end.x - boss.muzzle.x, boss.end.y - boss.muzzle.y, boss.end.z - boss.muzzle.z};
+        const float flat = std::hypot(way.x, way.y);
+        const sz::Matrix aimed =
+            sz::standing(boss.muzzle, std::atan2(way.y, way.x) * 57.29578f, std::atan2(way.z, flat) * 57.29578f);
+        // The beam is one unit long and "boss2_rail_scale" stretches it by a unit a tick.
+        scene.pose(boss2_effects[0], aimed, "boss2_rail_scale", std::max(std::hypot(flat, way.z), 1.0f), false);
+        scene.pose(boss2_effects[1], aimed, "", 0, true);
+        scene.pose(boss2_effects[2], sz::standing(boss.end, 0), "", 0, true);
+    }
+
     uint32_t car_light(const sz::Mover& mover) const {
         return battle.figure_light(mover.hover ? "zhover" : "ztraffic").fixed;
     }
@@ -634,6 +668,7 @@ struct Stage {
     std::vector<int> props;
     std::vector<sz::Glow> glows;            // one for each pickup
     std::vector<int> boss_effects;          // the beam, the charge and the ring of Argilus
+    std::vector<int> boss2_effects;         // of Sangonar
     std::vector<std::array<int, 4>> boats;  // the boat, its wake patch and its two sprays
     std::vector<int> lamps;                 // one for each zWarningLights
     std::map<std::string, std::vector<int>> shots;

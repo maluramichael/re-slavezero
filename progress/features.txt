@@ -63,7 +63,9 @@ Combat | Hovercars fly their paths, tumble when shot, leave their wreck and come
 Combat | Gunship torpedoes and bombs (in the script, used by no level) | battle_gunship_torpedoes,battle_gunship_bombs
 Combat | Titans drop from above and land | battle_titan_drops_and_lands
 Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
-Combat | Bosses | -
+Combat | Boss Argilus of the third mission | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
+Combat | Boss Sangonar in the shaft with the rising acid | battle_sangonar_flies_dives_and_dies,battle_autopilot_plays_the_sixth_mission
+Combat | Bosses of the later missions | -
 Combat | Difficulty levels | -
 
 Missions | Triggers, counters, timers and paths | battle_triggers_send_out_enemies,battle_level_numbers
@@ -84,6 +86,7 @@ Combat | Black widows walk the walls and drop what they carry | battle_widow_wal
 Missions | Mission 3: Lab Attack | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Missions | Mission 4: Sewer War | battle_autopilot_plays_the_fourth_mission
 Missions | Mission 5: Escort Run | battle_autopilot_plays_the_fifth_mission
+Missions | Mission 6: the escape through the sewers | battle_autopilot_plays_the_sixth_mission,battle_sangonar_flies_dives_and_dies
 Combat | Valhalla launcher with its splitting missile | battle_the_valhalla_missile_splits
 Missions | Mission 7: Trainwreck | -
 Missions | Mission 8: Embryos | -

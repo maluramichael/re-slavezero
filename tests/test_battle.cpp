@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -122,7 +123,7 @@ sz::Player at_start(Mission& mission) {
 
 // Saved, read back and played again, a section is where it was, down to every enemy.
 void check_saved(const std::string& game_dir, const sz::Save& save, const Mission& mission, const sz::Player& player,
-                 uint32_t seed = 0) {
+                 uint32_t seed = 0, float boss = 0) {
     const std::string path = sz::exe_folder() + "battle.sav";
     sz::Save back;
     check(save.write(path) && back.read(path), "saved and read: " + save.level());
@@ -130,6 +131,7 @@ void check_saved(const std::string& game_dir, const sz::Save& save, const Missio
     Mission again(game_dir, back.level());
     again.battle.carry(back.carried());
     if (seed) again.battle.seed(seed);
+    if (boss > 0) again.battle.weaken_bosses(boss);
     sz::Player other = at_start(again);
     check(back.replay(again.world, other, again.battle), "ends where it did: " + back.level());
     const sz::Vec3 &a = player.position(), &b = other.position();
@@ -953,7 +955,7 @@ RE_TEST_DATA(battle_autopilot_wins_the_mini_boss_with_other_chances) {
 // Every section of a mission after the first, one after the other, with what it took along.
 void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
                    bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr, bool stock_each = true,
-                   uint32_t seed = 0) {
+                   uint32_t seed = 0, int supplies = 1, float boss = 0) {
     sz::Arms carried;
     bool first = true;
     for (const std::string& follows : following) {
@@ -963,12 +965,14 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
         // ponytail: so does every later one unless `stock_each` is off; only the second mission's pilot is proven to
         // get through with what it brings along.
         sz::Arms stocked = mission.battle.arms();
-        stocked.health = 100;
+        stocked.health = 100 * static_cast<float>(supplies);
         stocked.plasma |= plasma;
-        stocked.ammo[sz::kSlug] = 300, stocked.ammo[sz::kEnergy] = 100, stocked.ammo[sz::kMissile] = 50;
+        stocked.ammo[sz::kSlug] = 300 * supplies, stocked.ammo[sz::kEnergy] = 100 * supplies,
+        stocked.ammo[sz::kMissile] = 50 * supplies;
         if (first || stock_each) mission.battle.carry(stocked);
         first = false;
         if (seed) mission.battle.seed(seed);
+        if (boss > 0) mission.battle.weaken_bosses(boss);
         sz::Player player = at_start(mission);
         sz::Save save(level, mission.battle.arms(), false);
         const auto done = [&] {
@@ -987,7 +991,7 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
               level + " ends and " + follows + " follows");
         if (!done()) return;
 #endif
-        check_saved(game_dir, save, mission, player, seed);
+        check_saved(game_dir, save, mission, player, seed, boss);
         carried = mission.battle.arms();
         level = follows;
     }
@@ -1029,6 +1033,70 @@ RE_TEST_DATA(battle_autopilot_plays_the_fourth_mission) {
 
 RE_TEST_DATA(battle_autopilot_plays_the_fifth_mission) {
     pilot_mission(game_dir, "m05_a", {"m05_b", "m06_a"}, true);
+}
+
+// The escape through the sewers and Sangonar in the shaft the acid fills.
+RE_TEST_DATA(battle_autopilot_plays_the_sixth_mission) {
+    // ponytail: thirty mechs' worth of health and ammunition, and Sangonar with 600 of his 4000 health. His beam takes
+    // a full mech apart in a second, and the pilot walks and jumps about the shaft more than it shoots: this proves the
+    // way through the mission and its saved game, not that the fight is won as a player would win it.
+    pilot_mission(game_dir, "m06_a", {"m07_a"}, true, nullptr, true, 0, 30, 600);
+}
+
+// Sangonar (zBoss2) by itself: up its first path, under the acid and out again, a dive once it has taken its share of a
+// phase, and dead it sends the number the outro waits for.
+RE_TEST_DATA(battle_sangonar_flies_dives_and_dies) {
+    sz::Scene scene(game_dir, "m06_a", "", sz::battle_moves);
+    const auto path = [&](const char* name) {
+        const sz::Instance* at = scene.find(name);
+        check(at && scene.model(at->name), name);
+        return sz::ZPath(*at, *scene.model(at->name));
+    };
+    const auto boss = std::find_if(scene.moving().begin(), scene.moving().end(),
+                                   [](const sz::Instance& i) { return i.script == "zboss2"; });
+    check(boss != scene.moving().end(), "the boss");
+    sz::Sangonar mind(sz::battle_tables(game_dir), scene.model(boss->name), path("h_path_phase01"),
+                      path("h_path_phase02"), path("h_path_phase03"));
+    const auto lowest = [](float low, float) { return low; };
+    std::vector<uint32_t> sends;
+    int bolts = 0;
+    const auto take = [&] {
+        const sz::Sangonar::Deed deed = mind.take();
+        sends.insert(sends.end(), deed.sends.begin(), deed.sends.end());
+        bolts += deed.bolt;
+    };
+    const auto sent = [&](uint32_t number) { return std::count(sends.begin(), sends.end(), number) > 0; };
+    // The bar over the screen is read only when it is first drawn, under the name the script gives it.
+    sz::ZipArchive textures(game_dir + "/Data/textures.zip");
+    check(!textures.read("i_hud_boss2.tex").empty(), "the picture of its bar");
+    check(mind.waits() && !mind.shown(), "not there before its number");
+    mind.receive(997);
+    const sz::Vec3 start = mind.position();
+    const sz::Vec3 player = {start.x, start.y + 200, start.z};
+    const float acid = start.z - 28;
+    const auto run = [&](const std::function<bool()>& until) {
+        for (int i = 0; i < 30 * 60 && !until(); ++i) {
+            mind.step(player, acid, lowest);
+            take();
+        }
+        check(until(), "it comes to that");
+    };
+    mind.receive(1);
+    run([&] { return bolts > 0; });
+    run([&] { return !mind.shown(); });
+    check(sent(1000) && sent(1001) && sent(3801), "shots on, off, and the acid starts as it leaves");
+    run([&] { return mind.shown(); });
+    run([&] { return std::string(mind.animation()) == "a_boss2_flyup"; });  // out of the acid
+    check(sent(1100), "the timer of the second phase");
+    mind.hit(250, lowest);
+    take();
+    check(sent(1101) && std::string(mind.animation()) == "a_boss2_fall to water", "it dives");
+    run([&] { return !mind.shown(); });
+    run([&] { return mind.shown(); });
+    mind.hit(5000, lowest);
+    take();
+    check(mind.dead() && sent(42), "dead, and the outro may start");
+    run([&] { return mind.gone(); });
 }
 
 // The gun of the spider room of m05_b: its missile comes apart into six, at its distance or on the trigger again.

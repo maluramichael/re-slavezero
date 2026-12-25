@@ -107,7 +107,8 @@ private:
 
     void start(size_t director);
     void end();
-    Matrix world(const Part& part) const;
+    Matrix world(const Part& part) const { return world(part, time_); }
+    Matrix world(const Part& part, float time) const;
 
     std::vector<Director> directors_;
     std::vector<Part> cameras_, actors_;
