@@ -60,6 +60,15 @@ float turn_of(float degrees) {
 float heading(const Vec3& from, const Vec3& to) {
     return std::atan2(to.y - from.y, to.x - from.x) * kDegrees;
 }
+// The Train Array, on whose end the seventh mission ends, at hand. ponytail: known by its health alone, it is the only
+// destructible that big.
+const Prop* stronghold(const Battle& battle, const Vec3& feet) {
+    for (const Prop& prop : battle.props())
+        if (!prop.gone && prop.shootable && !prop.building && prop.full >= 1000 &&
+            flat(feet, prop.middle()) < 2 * kRange)
+            return &prop;
+    return nullptr;
+}
 bool is_health(const Pickup& pickup) {
     return pickup.model == "p_health_full" || pickup.model == "p_health_partial";
 }
@@ -218,7 +227,10 @@ bool Autopilot::can_break(const World& world, const Vec3& feet, const Prop& prop
     const Vec3 middle = prop.middle(), hand = {feet.x, feet.y, feet.z + kMuzzle};
     const auto found = prop_range_.find(&prop);
     // The Nemesis hangs far out: shot at from where it can be seen.
-    const float range = found != prop_range_.end() ? found->second : prop.moves ? 6 * kRange : kRange;
+    const float range = found != prop_range_.end() ? found->second
+                        : prop.moves               ? 6 * kRange
+                        : prop.full >= 1000        ? 2 * kRange  // the Train Array: before it climbs onto it
+                                                   : kRange;
     // Buildings are no one's way: it leaves them standing, unless one shuts in what it needs.
     if (prop.gone || !prop.shootable || (prop.building && !shuts_in(prop, battle)) || flat(feet, middle) > range ||
         std::fabs(middle.z - hand.z) > flat(feet, middle))
@@ -272,6 +284,8 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             order.clear();
             if (enemies[b.enemy].there()) order.push_back(b.enemy);
         }
+    // Titans keep coming to the Train Array: with it at hand only it counts.
+    if (stronghold(battle, player.position())) order.clear();
     // What is close by is finished first, or a way back to it may be missing later.
     const auto far = [&](size_t i) {
         const float near = flat(player.position(), enemies[i].position);
@@ -436,10 +450,11 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     alive_ = battle.alive();
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
-    const bool energy = arms.plasma && arms.ammo[kEnergy] >= (arms.burst ? 7 : 1);
+    const bool energy = arms.plasma && arms.ammo[kEnergy] >= arms.energy_round();
     // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
     // So it does against a wolf spider at hand: it lets ghost spiders out as long as it lives.
     const bool boss =
+        stronghold(battle, feet) ||
         std::any_of(battle.bosses().begin(), battle.bosses().end(),
                     [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
         std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
@@ -574,22 +589,31 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
                 pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire
                                                                                                  : kKeyRocket);
                 // The ship takes all there is, and shoots back all the while.
-                if (prop.moves) {
+                if (prop.moves || prop.full >= 1000) {
                     pad.held.insert(kKeyRocket);
                     dodge(pad, world, player);
                 }
                 missed_ = 0;
+                if (shot_at_ == &prop && prop.health < prop_health_) hops_ = 0;  // it gets on
                 if (shot_at_ != &prop || prop.health < prop_health_) firing_ = 0;
                 shot_at_ = &prop;
                 prop_health_ = prop.health;
                 // A second and a half without a hit: something takes the shots, go closer.
                 if (++firing_ > (prop.moves ? 150 : 45)) {
-                    prop_range_[&prop] = flat(feet, prop.middle()) * 0.6f;
+                    if (prop.full >= 1000)
+                        hop_ = 30, ++stuck_, breaking_ = false;
+                    else
+                        prop_range_[&prop] = flat(feet, prop.middle()) * 0.6f;
                     firing_ = 0;
                 }
             } else if (++missed_ > 90) {  // the crosshair never gets onto it: a small light high up
-                left_alone_.insert(&prop);
                 missed_ = 0;
+                // The Train Array is never left alone or given up on from closer: on top of it the crosshair lands on
+                // its own deck, so off to somewhere else.
+                if (prop.full >= 1000)
+                    hop_ = 30, ++stuck_, breaking_ = false;
+                else
+                    left_alone_.insert(&prop);
             }
             return pad;
         }

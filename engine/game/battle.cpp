@@ -62,6 +62,7 @@ constexpr int kBossLoop = 900;
 constexpr int kShipLoop = 950;    // the Nemesis: there is one
 constexpr int kBoatLoop = 7000;   // the engines of the convoy
 constexpr int kRocketLoop = 960;  // the rockets a scene flies
+constexpr int kTrainLoop = 8000;
 constexpr float kRingReach = 40;
 constexpr const char *kTurretUp = "a_plasmaturret_pop up", *kTurretDown = "a_plasmaturret_go down",
                      *kTurretFires = "a_plasmaturret_fire", *kTurretEmitter = "a_turret_plasma200_live_emitter";
@@ -168,12 +169,13 @@ std::vector<std::string> passed(const Model* model, const std::string& animation
 bool is_enemy(const std::string& script) {
     return script == "zjammer" || script == "zblackwidow" || script == "zpiranha" || script == "zsentinel1" ||
            script == "ztank" || script == "zapc" || script == "zfirefly" || script == "zhyena" || script == "ztitan" ||
-           script == "zturret" || script == "zwolfspider";
+           script == "zturret" || script == "zwolfspider" || script == "zarbiter";
 }
 
 bool is_pickup(const std::string& script) {
     return script == "zpickup" || script == "zavenger" || script == "zironroar" || script == "zplasma200" ||
-           script == "zplasmaburstcannon" || script == "zshrieker" || script == "zstonedog" || script == "zvalhalla";
+           script == "zplasmaburstcannon" || script == "zshrieker" || script == "zstonedog" || script == "zvalhalla" ||
+           script == "zcyclone" || script == "zplasmarailcannon";
 }
 
 // How far along from -> to the standing cylinder of `radius` and `height` with its middle at `middle` is met, 0 to 1;
@@ -203,8 +205,8 @@ int held_frame(const Instance& instance) {
     const auto sort = [&](size_t at) { return word(instance, at) != 0 ? 1 : 0; };
     if (s == "zpiranha") return static_cast<int>(std::min(word(instance, 1), 2u));  // industrial, police, military
     if (s == "zsentinel1") return sort(1);
-    if (s == "zjammer" || s == "ztitan" || s == "zwolfspider") return sort(0);
-    if (s == "zblackwidow") return word(instance, 1) == 0 ? sort(2) : -1;       // a recluse's run
+    if (s == "zjammer" || s == "ztitan" || s == "zwolfspider" || s == "zarbiter") return sort(0);  // zArbiter: assumed
+    if (s == "zblackwidow") return word(instance, 1) == 0 ? sort(2) : -1;                          // a recluse's run
     if (s == "zped") return static_cast<int>(std::min(word(instance, 8), 5u));  // its looks (0x100011f0)
     for (const char* first : {"zapc", "zcommando", "zconvoy", "zhover", "zhyena", "zspotlight", "ztank", "ztraffic",
                               "ztrain", "zturret", "zwalker"})
@@ -243,7 +245,7 @@ bool battle_moves(const Instance& instance) {
     // Triggers are never drawn: their script hides them.
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
            s == "zwalker" || s == "ztraffic" || s == "zhover" || s == "zanimplayer" || s == "zsds" || s == "zconvoy" ||
-           s == "zwarninglights";
+           s == "zwarninglights" || s == "ztrain" || s == "zmanta" || s == "zzeppelin";
 }
 
 namespace {
@@ -267,6 +269,9 @@ constexpr Impact kImpacts[] = {
     {"w_boss2_rocket_bullet", false, "e_explosion_core", "w_boss2_rocket_patch", "e_explosion_water"},
     {"w_plasma200_bullet", true, "w_plasma200_hit", "w_plasma200_patch", "w_plasma200_water_hitfx"},
     {"w_plasma200_bullet", false, "w_jammer_hitfx", "w_plasma200_patch", ""},
+    {"w_arbiter_bullet", false, "w_arbiter_hit", "w_arbiter_patch", ""},
+    {"w_cyclone_bullet", true, "w_cyclone_hitfx", "w_cyclone_patch", "w_cyclone_water_hitfx"},
+    {"w_plasmarail_core", true, "w_plasmarail_hit", "w_plasmarail_patch", "w_plasmarail_water_hitfx"},
     {"w_plasmaburst_bullet", true, "w_plasmaburst_hit", "w_plasmaburst_patch", "w_plasma200_water_hitfx"},
     {"w_plasmaburst_bullet", false, "w_plasmaburst_hit", "w_plasmaburst_patch", ""},
     {"w_plasmaburst_cbullet", true, "w_plasmaburst_hit", "w_plasmaburst_patch", "w_plasma200_water_hitfx"},
@@ -359,10 +364,11 @@ std::vector<std::string> Battle::effect_models() {
 
 const std::vector<std::string>& Battle::shot_models() {
     static const std::vector<std::string> kModels = {
-        "w_avenger_bullet01",   "w_ironroar_bullet",      "w_plasma200_bullet",    "w_shrieker_bullet",
-        "w_stonedog_bullet",    "w_firestreak_bullet",    "w_titan_firestreak",    "e_spark_streak_a",
-        "w_plasmaburst_bullet", "w_plasmaburst_cbullet",  "w_torpedo_bullet",      "w_hyena_bomb_bullet",
-        "w_valhalla_bullet",    "w_valhalla_submunition", "w_boss2_plasma_bullet", "w_boss2_rocket_bullet"};
+        "w_avenger_bullet01",     "w_ironroar_bullet",     "w_plasma200_bullet",   "w_shrieker_bullet",
+        "w_stonedog_bullet",      "w_firestreak_bullet",   "w_titan_firestreak",   "e_spark_streak_a",
+        "w_plasmaburst_bullet",   "w_plasmaburst_cbullet", "w_cyclone_bullet",     "w_plasmarail_core",
+        "w_arbiter_bullet",       "w_torpedo_bullet",      "w_hyena_bomb_bullet",  "w_valhalla_bullet",
+        "w_valhalla_submunition", "w_boss2_plasma_bullet", "w_boss2_rocket_bullet"};
     return kModels;
 }
 
@@ -375,12 +381,12 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     if (model) messages_ = Messages(placed, model, seconds);
     if (model) mech_ = model("a_slave0_live");
     if (model) {
-        const char* const guns[] = {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun", "w_plasmaburst_gun"};
         float end = 0;
-        for (int i = 0; i < 4; ++i)
-            if (const Model* gun = model(guns[i])) {
+        for (const char* name : {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun",
+                                 "w_plasmaburst_gun", "w_plasmarail_gun"})
+            if (const Model* gun = model(name)) {
                 const Vec3 emitter = emitter_of(*gun, end);
-                tips_[i] = {emitter.x, emitter.y, end};
+                tips_[name] = {emitter.x, emitter.y, end};
             }
         const char* const launchers[] = {"w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"};
         for (int i = 0; i < 3; ++i)
@@ -411,6 +417,19 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     iron_roar_.damage = number(dat, "zIronRoar", "BulletDamage");
     iron_roar_.bullet(number(dat, "zIronRoar", "BulletSpeed"));
     iron_roar_.delay = number(dat, "zIronRoar", "FireDelay");
+    // zCyclone.dll (0x10001310) and zPlasmaRailCannon.dll (0x10001300). Both cast a ray in the original.
+    // ponytail: here both are bullets so fast (100 a tick, the Cyclone's "BulletSpeed") that nothing gets away. The
+    // made-up tables of some tests have no section for them.
+    if (dat.count("zCyclone")) {
+        cyclone_.damage = number(dat, "zCyclone", "BulletDamage");
+        cyclone_.bullet(number(dat, "zCyclone", "BulletSpeed"));
+        cyclone_.delay = number(dat, "zCyclone", "FireDelay");
+    }
+    if (dat.count("zPlasmaRailCannon")) {
+        rail_gun_.damage = number(dat, "zPlasmaRailCannon", "Damage");
+        rail_gun_.bullet(100);
+        rail_gun_.delay = number(dat, "zPlasmaRailCannon", "FireDelay");
+    }
     plasma_.damage = number(dat, "zPlasma200", "ShotDamage");
     plasma_.plasma(number(dat, "zPlasma200", "ShotStartSpeed"), number(dat, "zPlasma200", "ShotMaxSpeed"),
                    kPlasmaClimb);
@@ -491,6 +510,34 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             const Instance* path = path_of(instance, find);
             const Model* way = path && model ? model(path->name) : nullptr;
             convoy_.boats.emplace_back(instance, i, way ? ZPath(*path, *way) : ZPath(), std::vector<Ball>{});
+            continue;
+        }
+        if (instance.script == "ztrain") {
+            const Instance* path = path_of(instance, find);
+            const Model* way = path && model ? model(path->name) : nullptr;
+            trains_.emplace_back(instance, i, way ? ZPath(*path, *way) : ZPath());
+            trains_.back().blast_damage = number(dat, "zTrain", "Splatter Damage");
+            trains_.back().blast_radius = number(dat, "zTrain", "Splatter Radius");
+            continue;
+        }
+        if (instance.script == "zzeppelin") {
+            const Instance* path = path_of(instance, find);
+            const Model* way = path && model ? model(path->name) : nullptr;
+            trains_.push_back(
+                Train::zeppelin(instance, i, way ? ZPath(*path, *way) : ZPath(), ZBuilding::text(instance, 8)));
+            continue;
+        }
+        if (instance.script == "zmanta") {
+            const auto route = [&](size_t word_at) {
+                const Instance* path = find(ZBuilding::text(instance, word_at));
+                const Model* way = path && model ? model(path->name) : nullptr;
+                return way ? ZPath(*path, *way) : ZPath();
+            };
+            Train manta = Train::carrier(instance, i, route(9), route(26), ZBuilding::text(instance, 18));
+            manta.health = number(dat, manta.section, "Health");
+            manta.blast_damage = number(dat, manta.section, "Radius Damage");
+            manta.blast_radius = number(dat, manta.section, "Radius");
+            trains_.push_back(manta);
             continue;
         }
         if (instance.script == "zwarninglights") {
@@ -758,6 +805,42 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.keep_near = 80;
             mind.speed = 2;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "hover";
+        } else if (instance.script == "zarbiter") {
+            // zArbiter.dll (0x100012b0): word 0 the sort, 4 to 7 its distances, 8 the number that wakes it, 9 the one
+            // it sends when it dies, 19 how far it sees, 20 what it gives up.
+            wakes = 8, dies = 9;
+            const char* s = word(instance, 0) == 0 ? "zArbiter (Police)" : "zArbiter (Military)";
+            mind.section = s;
+            enemy.health = read(s, "Health");
+            enemy.armour = read(s, "Shield Health");
+            mind.gun.damage = read(s, "Shot Damage");
+            mind.gun.bullet(read(s, "Shot Speed"));
+            mind.gun.splash = mind.gun.damage;
+            mind.gun.splash_radius = read(s, "Shot Damage Radius");
+            mind.shot = "w_arbiter_bullet";
+            mind.delay_min = read(s, "Shot Delay Min");
+            mind.delay_max = read(s, "Shot Delay Max");
+            mind.burst_delay_min = read(s, "Shot Delay2 Min");
+            mind.burst_delay_max = read(s, "Shot Delay2 Max");
+            mind.burst_min = mind.burst_max = 3;
+            mind.death_radius = read(s, "Death Radius");
+            mind.death_damage = read(s, "Death Radius Damage");
+            mind.sight = field(instance, 19, 400);
+            // ponytail: which of the four distances is which is assumed; the original also strafes on paths of its own
+            // model and dashes behind its shield, here it closes in fast from far and hits with the shield.
+            mind.keep_far = field(instance, 6, 300);
+            mind.keep_near = field(instance, 7, 100);
+            mind.speed = read(s, "Forward Max Speed");
+            mind.dash = read(s, "Charge Max Speed");
+            mind.dash_from = read(s, "Shield Charge Min Distance");
+            mind.punch_range = enemy.radius + 20;
+            mind.punch_damage = read(s, "Shield Damage");
+            mind.idle = "a_arbiter_idle";
+            mind.forward = "a_arbiter_run";
+            mind.backward = "a_arbiter_slideback";
+            mind.fire = "a_arbiter_fireweap_idle";
+            static const char* const kFalls[] = {"a_arbiter_death", "a_arbiter_death2", "a_arbiter_death3"};
+            mind.death = kFalls[enemies_.size() % 3];
         } else if (instance.script == "ztitan") {
             mind.section = "zTitan (Police)";
             mind.titan = ZTitan(instance, dat, model ? model(instance.name) : nullptr);
@@ -880,6 +963,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                             : instance.script == "zsentinel1"  ? 43
                             : instance.script == "zpiranha"    ? 49
                             : instance.script == "zjammer"     ? 20
+                            : instance.script == "zarbiter"    ? 20
                             : instance.script == "zwolfspider" ? 20
                                                                : 0;
         if (item) mind.drop = carried_item(word(instance, item));
@@ -1047,6 +1131,13 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
 
     // The paths the first ones lead on to, and who sits in the APCs that deploy troops on the way.
     const size_t placed_enemies = enemies_.size();
+    // What a manta hauls is not there before it comes.
+    for (Train& train : trains_)
+        for (size_t e = 0; e < placed_enemies && !train.cargo_name.empty(); ++e) {
+            if (lower(enemies_[e].name) != train.cargo_name) continue;
+            train.cargo = static_cast<int>(e);
+            enemies_[e].away = true;
+        }
     // The events of a path and of all it leads on to.
     const auto follow = [&](const ZPath& first) {
         std::vector<std::string> events;
@@ -1485,7 +1576,8 @@ Vec3 Battle::barrel(const World& world, const FmaPose& body, const Overlay& over
     if (!mech_ || !part_world(*mech_, at, rocket ? "a_slave0_live_point_rocket" : "a_slave0_live_point_weap_master",
                               body.animation, body.time, body.loop, body.from, over, part))
         return {core.x + at.m[1] * 9, core.y - at.m[0] * 9, core.z + (rocket ? 12 : 0)};
-    const Vec3 tip = tips_[arms_.energy_in_hand ? (arms_.burst ? 3 : 2) : arms_.iron_roar ? 1 : 0];
+    const auto found = tips_.find(arms_.gun());
+    const Vec3 tip = found == tips_.end() ? Vec3{} : found->second;
     const Vec3 out = transform(rocket ? mouths_[arms_.valhalla ? 2 : arms_.stone_dog ? 1 : 0] : tip, part);
     // Up against a wall the barrel pokes through it: then the shot starts on this side.
     const float share = world.ray(core, out);
@@ -1589,6 +1681,11 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
     if (!enemy.there() || enemy.carried || (boss && mind.titan.shelled()) || (enemy.script == "zturret" && !mind.up))
         return;
     enemy.awake = true;
+    if (enemy.script == "zarbiter" && enemy.armour > 0) {  // its shield takes the hits first (0x100037a0)
+        enemy.armour -= amount;
+        noise(named(mind.section, enemy.armour > 0 ? "Shield Hit Sound" : "Shield Destroyed Sound"), enemy.middle());
+        return;
+    }
     enemy.health -= amount;
     if (enemy.health > 0) {
         if (enemy.script == "zjammer" && !enemy.coming) mind.jammer.hurt([this] { return between(0, 1); });
@@ -1609,7 +1706,8 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
     // "Explode Hierarchy": a shot this much too strong leaves only pieces, and so does a black widow on a wall
     // (zJammer.dll 0x10002f00, zBlackWidow.dll 0x100033b0).
     const bool widow = enemy.script == "zblackwidow";
-    if ((widow || enemy.script == "zjammer") && (enemy.health < -5 || (widow && enemy.up().z < 0.5f)))
+    if ((widow || enemy.script == "zjammer" || enemy.script == "zarbiter") &&
+        (enemy.health < -5 || (widow && enemy.up().z < 0.5f)))
         enemy.away = true;
     if (enemy.script == "zjammer" && mind.jammer.airborne()) mind.death = "a_jammer_air_death1";
     if (enemy.script == "zhyena") {  // it goes on tumbling
@@ -1654,7 +1752,8 @@ void Battle::blow_up(const Enemy& enemy) {
     const char* blast = nullptr;
     float floor = enemy.position.z;
     if (enemy.script == "zpiranha" || enemy.script == "ztitan" || enemy.script == "zjammer" ||
-        enemy.script == "zblackwidow" || enemy.script == "zwolfspider" || enemy.script == "zghostspider") {
+        enemy.script == "zblackwidow" || enemy.script == "zwolfspider" || enemy.script == "zghostspider" ||
+        enemy.script == "zarbiter") {
         blast = "e_explosion_core";
     } else if (enemy.script == "ztank" || enemy.script == "zapc") {
         blast = "e_explosion_corew";
@@ -1800,8 +1899,8 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
 }
 
 const char* Battle::in_hand() const {
-    if (arms_.energy_in_hand) return arms_.burst ? "zPlasmaBurst" : "zPlasma200";
-    return arms_.iron_roar ? "zIronRoar" : "zAvenger";
+    if (arms_.energy_in_hand) return arms_.rail ? "zPlasmaRailCannon" : arms_.burst ? "zPlasmaBurst" : "zPlasma200";
+    return arms_.cyclone ? "zCyclone" : arms_.iron_roar ? "zIronRoar" : "zAvenger";
 }
 
 bool Battle::raise(Player& player) {
@@ -1809,16 +1908,18 @@ bool Battle::raise(Player& player) {
 }
 
 const char* Battle::gun_pose() const {
+    if (heavy()) return "slave0_fireweap_type3_idle";
     return two_handed() ? "slave0_fireweap_type2_idle" : "slave0_fireweap_type1_idle";
 }
 
-// The Iron Roar sounds as long as it fires, the others once a shot.
+// The Iron Roar and the Cyclone sound as long as they fire, the others once a shot.
 void Battle::hum(bool firing, const Vec3& at) {
-    firing = firing && !arms_.energy_in_hand && arms_.iron_roar;
+    firing = firing && !arms_.energy_in_hand && (arms_.iron_roar || arms_.cyclone);
+    const char* section = arms_.cyclone ? "zCyclone" : "zIronRoar";
     if (firing)
-        noise(named("zIronRoar", "FireSoundLoop"), at, true, kGunLoop);
+        noise(named(section, "FireSoundLoop"), at, true, kGunLoop);
     else if (firing_)
-        noise(named("zIronRoar", "FireSoundOutro"), at, true);
+        noise(named(section, "FireSoundOutro"), at, true);
     firing_ = firing;
 }
 
@@ -1826,21 +1927,24 @@ void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
     const Gun& gun = held_gun();
     // The arm's recoil, as zPlayer picks it by the gun: the Avenger and the plasma gun one of two (here in
     // turn, the original draws), the Iron Roar its own. Only the gun in hand has one, the rockets do not.
-    if (two_handed())
+    if (heavy())
+        player.shoot(arms_.energy_in_hand ? "slave0_fireweap_type3_fire_p" : "slave0_fireweap_type3_fire_s");
+    else if (two_handed())
         player.shoot(arms_.energy_in_hand ? "slave0_fireweap_type2_fire_p" : "slave0_fireweap_type2_fire_s");
     else
         player.shoot(recoils_++ % 2 ? "slave0_fireweap_type1_fire1" : "slave0_fireweap_type1_fire2");
     if (arms_.energy_in_hand) {
         noise({named(in_hand(), "FireSound"), hand, true, 0,
                pitched(in_hand(), "FireSoundPitchMin", "FireSoundPitchMax")});
-    } else if (!arms_.iron_roar) {
+    } else if (!arms_.iron_roar && !arms_.cyclone) {
         // What the Avenger's table calls a loop is one burst a shot, cut off by the next (zAvenger).
         noise({named("zAvenger", "FireSoundLoop"), hand, true, 0, 0, kShotChannel});
     }
     if (arms_.energy_in_hand && arms_.burst)
         burst(hand, to);
     else
-        shoot(arms_.energy_in_hand ? "w_plasma200_bullet"
+        shoot(arms_.energy_in_hand ? (arms_.rail ? "w_plasmarail_core" : "w_plasma200_bullet")
+              : arms_.cyclone      ? "w_cyclone_bullet"
               : arms_.iron_roar    ? "w_ironroar_bullet"
                                    : "w_avenger_bullet01",
               hand, to, gun, true);
@@ -1949,17 +2053,20 @@ void Battle::give(const std::string& gun) {
         arms_.shoulder = true;
         return;
     }
-    const bool burst = gun == "w_plasmaburst_gun";
-    const bool energy = burst || gun == "w_plasma200_gun", roar = gun == "w_ironroar_gun";
-    if (!energy && !roar && gun != "w_avenger_gun") return;
+    const bool burst = gun == "w_plasmaburst_gun", rail = gun == "w_plasmarail_gun";
+    const bool energy = burst || rail || gun == "w_plasma200_gun";
+    const bool roar = gun == "w_ironroar_gun", cyclone = gun == "w_cyclone_gun";
+    if (!energy && !roar && !cyclone && gun != "w_avenger_gun") return;
     const bool has = energy ? arms_.plasma : arms_.slug_gun;
     if (arms_.empty_handed() && !has) arms_.energy_in_hand = energy;
     if (energy) {
         arms_.plasma = true;
         arms_.burst = burst;
+        arms_.rail = rail;
     } else {
         arms_.slug_gun = true;
         arms_.iron_roar = roar;
+        arms_.cyclone = cyclone;
     }
 }
 
@@ -1985,7 +2092,8 @@ void Battle::play_orders(Player& player) {
         if (removes) {
             if (!removed_) own_ = arms_;
             removed_ = true;
-            arms_.slug_gun = arms_.iron_roar = arms_.stone_dog = arms_.valhalla = arms_.plasma = arms_.burst = false;
+            arms_.slug_gun = arms_.iron_roar = arms_.cyclone = arms_.stone_dog = arms_.valhalla = false;
+            arms_.plasma = arms_.burst = arms_.rail = false;
             arms_.energy_in_hand = false;
             arms_.shoulder = false;
             std::fill(std::begin(arms_.ammo), std::end(arms_.ammo), 0);
@@ -2103,6 +2211,7 @@ void Battle::hear(const Player& player) {
             }
         for (Lift& lift : lifts_) lift.play.receive(number);
         convoy_.receive(number);
+        for (Train& train : trains_) train.receive(number);
         for (ZWarningLights& light : warning_lights_) light.receive(number);
         for (Text& text : texts_) {
             if (text.number != number || (text.shown && !text.repeats)) continue;
@@ -2479,6 +2588,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     Mind& mind = minds_[index];
     mind.time += 4;
     mind.since_shot += 4;
+    if (mind.hauled) return;
     if (enemy.script == "zboss2") {
         if (enemy.dead >= 0) ++enemy.dead;
         for (Boss2& boss : bosses2_)
@@ -2585,7 +2695,9 @@ void Battle::think(const World& world, const Player& player, size_t index) {
                           : distance > mind.keep_far  ? 1.0f
                           : distance < mind.keep_near ? -0.5f
                                                       : 0.0f;
-        Vec3 move = {std::cos(wanted * kRadians) * mind.speed * way, std::sin(wanted * kRadians) * mind.speed * way, 0};
+        const bool dashes = way > 0 && mind.dash > 0 && distance > mind.dash_from;
+        const float pace = dashes ? mind.dash : mind.speed;
+        Vec3 move = {std::cos(wanted * kRadians) * pace * way, std::sin(wanted * kRadians) * pace * way, 0};
         // Flyers circle while they are there.
         if (mind.flies && way == 0) {
             const float around = (index % 2 ? 90.0f : -90.0f) + wanted;
@@ -2613,7 +2725,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
                 enemy.position = next;
         }
         enemy.velocity = minus(enemy.position, before);
-        show(way > 0 ? mind.forward : way < 0 ? mind.backward : mind.fire);
+        show(dashes ? "a_arbiter_slideforward" : way > 0 ? mind.forward : way < 0 ? mind.backward : mind.fire);
     }
 
     mind.punch_wait = std::max(mind.punch_wait - 1, 0);
@@ -3225,6 +3337,15 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             shot.gone = true;
             continue;
         }
+        const int train = shot.mine ? train_met(shot.position, next, first) : -1;
+        if (train >= 0) {
+            Train& hit_one = trains_[static_cast<size_t>(train)];
+            strike(shot, plus(shot.position, shot.velocity, first), {}, false, false);
+            hit_one.health -= shot.damage;
+            if (hit_one.health <= 0) hit_one.struck = true;
+            shot.gone = true;
+            continue;
+        }
         bool struck = false;  // a walker or a car: any hit destroys it
         for (Mover& mover : movers_) {
             if (!shot.mine || mover.dead >= 0) continue;
@@ -3258,7 +3379,7 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
         } else if (shot.model.rfind("w_valhalla", 0) == 0) {
             noise(named("zValhallaMissile", "ExplosionSound") + under, end);
         } else if (shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
-                   shot.model == "w_boss2_plasma_bullet") {
+                   shot.model == "w_boss2_plasma_bullet" || shot.model == "w_arbiter_bullet") {
             noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
         } else if (shot.model == "w_boss2_rocket_bullet") {
             noise(named("zGuidedRocket", "Explosion Sound") + under, end);
@@ -3266,8 +3387,10 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             noise(named("zTitanCluster", "ExplosionSound"), end);
         } else if (shot.model == "w_torpedo_bullet") {
             noise(named("zTorpedo", "ExplosionSound") + under, end);
+        } else if (shot.model == "w_plasmarail_core") {
+            noise(named("zPlasmaRailCannon", "HitSound") + under, end);
         } else if ((shot.model == "w_avenger_bullet01" || shot.model == "w_ironroar_bullet" ||
-                    shot.model == "w_hyena_bomb_bullet") &&
+                    shot.model == "w_cyclone_bullet" || shot.model == "w_hyena_bomb_bullet") &&
                    (sinks ? splashes_++ : impacts_++) % 5 == 0) {
             // zBullet: only every fifth bullet that ends, on whomever, ricochets.
             const std::string one = "Riccochet" + std::to_string(chance(1, 3));
@@ -3338,6 +3461,85 @@ void Battle::sail(const Player& player) {
     }
 }
 
+// The cargo of a manta: on its own path until that ends, from then on by itself.
+void Battle::haul(Train& train, std::vector<uint32_t>& out) {
+    if (train.cargo < 0 || !train.rides) return;
+    Enemy& load = enemies_[static_cast<size_t>(train.cargo)];
+    Mind& mind = minds_[static_cast<size_t>(train.cargo)];
+    if (train.hauled < 0) {
+        train.hauled = 0;
+        mind.hauled = static_cast<bool>(train.haul);
+        load.away = false;
+    }
+    if (!mind.hauled || load.dead >= 0) return;
+    const float from = train.hauled;
+    train.hauled = std::min(from + static_cast<float>(Player::kTicks), train.haul.length());
+    std::vector<std::string> events;
+    train.haul.events(from, train.hauled, events);
+    for (const std::string& event : events)
+        if (const uint32_t number = event_number(event)) out.push_back(number);
+    const Matrix turned = train.haul.turned(train.hauled);
+    load.position = train.haul.at(train.hauled);
+    load.yaw = std::atan2(turned.m[1], turned.m[0]) / kRadians;
+    mind.hauled = train.hauled < train.haul.length();
+}
+
+void Battle::rail_traffic(const Player& player) {
+    const Vec3 feet = player.position();
+    std::vector<uint32_t> passed_numbers;
+    for (size_t i = 0; i < trains_.size(); ++i) {
+        Train& train = trains_[i];
+        if (train.struck) {
+            // zTrain::SpawnTrainExplosion (0x10001990) and zManta::ExplodeOrShutDown (0x10001b90): a blast, damage
+            // around it and its number. A manta that still carries takes the cargo with it.
+            train.struck = false;
+            train.gone = true;
+            const Vec3 at = train.position();
+            explode("e_explosion_core", at, -1e9f);
+            blast_noise(random_explosion(train.section), "e_explosion_core", at);
+            if (!dead() && length(minus(feet, at)) < train.blast_radius) arms_.health -= train.blast_damage;
+            messages_.send(train.sends);
+            if (train.cargo >= 0 && train.carries) {
+                Enemy& load = enemies_[static_cast<size_t>(train.cargo)];
+                load.away = true;
+                load.waits = 0;
+                minds_[static_cast<size_t>(train.cargo)].hauled = false;
+                train.cargo = -1;
+            }
+            continue;
+        }
+        train.step(static_cast<float>(Player::kTicks), passed_numbers);
+        haul(train, passed_numbers);
+        if (!train.moves()) continue;
+        noise(train.airship ? train.drone : named(train.section, "Engine Sound"), train.position(), false,
+              kTrainLoop + static_cast<int>(i));
+        if (train.manta || train.airship) continue;
+        // Its collision (0x10001640): "Impact Damage" each time it meets the player, who is knocked down.
+        // ponytail: without the knock-back and the fall, so the mech stays in its way and soon dies of it.
+        const std::vector<Ball> balls = train.placed();
+        if (!dead() && std::any_of(balls.begin(), balls.end(), [&](const Ball& ball) {
+                return std::hypot(ball.at.x - feet.x, ball.at.y - feet.y) < ball.radius + kPlayerRadius &&
+                       std::fabs(ball.at.z - (feet.z + kPlayerHeight / 2)) < ball.radius + kPlayerHeight / 2;
+            }))
+            arms_.health -= number(dat_, "zTrain", "Impact Damage");
+    }
+    for (const uint32_t number : passed_numbers) messages_.send(number);
+}
+
+int Battle::train_met(const Vec3& from, const Vec3& to, float& first) const {
+    int out = -1;
+    for (size_t i = 0; i < trains_.size(); ++i) {
+        if (!trains_[i].seen() || trains_[i].airship) continue;
+        for (const Ball& ball : trains_[i].placed()) {
+            const float at = meets(from, to, ball.at, ball.radius, ball.radius * 2);
+            if (at > 1 || at > first) continue;
+            first = at;
+            out = static_cast<int>(i);
+        }
+    }
+    return out;
+}
+
 int Battle::boat_met(const Vec3& from, const Vec3& to, float& first) const {
     int out = -1;
     for (size_t i = 0; i < convoy_.boats.size(); ++i) {
@@ -3365,11 +3567,12 @@ void Battle::hurt_boats(const Vec3& at, float damage, float radius, int not_this
 }
 
 int Battle::carried_item(uint32_t number) {
-    // ponytail: the guns of later missions (10, 11, 13, 14, 17, 18) come with those.
+    // ponytail: the guns of later missions (11, 14, 17, 18) come with those.
     static const std::map<uint32_t, const char*> kItems = {
-        {1, "w_ironroar_gun"},     {2, "w_shrieker_gun"},  {3, "p_ammo_slug"},     {4, "p_ammo_missile"},
-        {5, "p_health_partial"},   {6, "p_health_full"},   {7, "w_plasma200_gun"}, {8, "p_ammo_energy"},
-        {12, "w_plasmaburst_gun"}, {15, "w_valhalla_gun"}, {16, "w_stonedog_gun"}};
+        {1, "w_ironroar_gun"},   {2, "w_shrieker_gun"}, {3, "p_ammo_slug"},        {4, "p_ammo_missile"},
+        {5, "p_health_partial"}, {6, "p_health_full"},  {7, "w_plasma200_gun"},    {8, "p_ammo_energy"},
+        {9, "w_avenger_gun"},    {10, "w_cyclone_gun"}, {12, "w_plasmaburst_gun"}, {13, "w_plasmarail_gun"},
+        {15, "w_valhalla_gun"},  {16, "w_stonedog_gun"}};
     const auto found = kItems.find(number);
     if (found == kItems.end()) return -1;
     Pickup pickup;
@@ -3400,6 +3603,12 @@ void Battle::place_balls(World& world) const {
     for (const Boat& boat : convoy_.boats) {
         if (boat.sunk) continue;
         const std::vector<Ball> placed = boat.placed(boat.position);
+        balls.insert(balls.end(), placed.begin(), placed.end());
+    }
+    // A train that stands is in the way; one that rides runs over what is.
+    for (const Train& train : trains_) {
+        if (!train.seen() || train.moves()) continue;
+        const std::vector<Ball> placed = train.placed();
         balls.insert(balls.end(), placed.begin(), placed.end());
     }
     world.set_balls(std::move(balls));
@@ -3631,6 +3840,8 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
     }
     for (Boat& boat : convoy_.boats)
         if (balls) boat.balls = balls(boat.model);
+    for (Train& train : trains_)
+        if (balls) train.balls = balls(train.model);
     place_balls(world);
     for (Prop& prop : props_) {
         const std::vector<Vec3> corners = solid(prop.moving);
@@ -3725,9 +3936,12 @@ void Battle::collect(const Player& player) {
         // What comes into the hand or onto the shoulder is loaded to be heard (message 0x5dc of the weapons' scripts),
         // what goes on the back is not. Neither launcher ever plays its StowSound: their scripts do not know 0x5dd.
         const std::string held = arms_.gun();
-        if (pickup.model == "w_ironroar_gun") arms_.iron_roar = true;
-        if (pickup.model == "w_plasma200_gun") arms_.plasma = true, arms_.burst = false;
-        if (pickup.model == "w_plasmaburst_gun") arms_.plasma = arms_.burst = true;
+        // As zPlayer::CompletePickUp (0x1000b510): a gun from the floor takes its kind's place, also a better one's.
+        if (pickup.model == "w_ironroar_gun") arms_.iron_roar = true, arms_.cyclone = false;
+        if (pickup.model == "w_cyclone_gun") arms_.cyclone = true, arms_.iron_roar = false;
+        if (pickup.model == "w_plasma200_gun") arms_.plasma = true, arms_.burst = arms_.rail = false;
+        if (pickup.model == "w_plasmaburst_gun") arms_.plasma = arms_.burst = true, arms_.rail = false;
+        if (pickup.model == "w_plasmarail_gun") arms_.plasma = arms_.rail = true, arms_.burst = false;
         if (arms_.gun() != held) noise(named(in_hand(), "ReadySound"), feet, true);
         if (pickup.model == "w_shrieker_gun" || pickup.model == "w_stonedog_gun" || pickup.model == "w_valhalla_gun") {
             give(pickup.model);
@@ -3811,7 +4025,7 @@ void Battle::visor(const World& world, const Player& player) {
 void Battle::lasting_noises() {
     for (Shot& shot : shots_) {
         const bool plasma = shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
-                            shot.model == "w_boss2_plasma_bullet",
+                            shot.model == "w_boss2_plasma_bullet" || shot.model == "w_arbiter_bullet",
                    guided = shot.model == "w_stonedog_bullet" || shot.model == "w_boss2_rocket_bullet";
         if (shot.as || (!plasma && !guided && shot.model != "w_shrieker_bullet" && shot.model != "w_valhalla_bullet"))
             continue;
@@ -3943,7 +4157,7 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     if (!dead() && !watching) trample(player);
     for (size_t i = 0; i < movers_.size(); ++i) drive(world, player, i);
     for (ZWarningLights& light : warning_lights_) ++light.steps;
-    if (!watching) sail(player);
+    if (!watching) sail(player), rail_traffic(player);
     if (!dead() && !watching) {
         move_noises(player);
         visor(world, player);
@@ -4023,6 +4237,11 @@ std::set<uint32_t> Battle::can_send() const {
         out.insert(boat.sinks);
         if (boat.path) boat.path.events(0, 1e9f, events);
     }
+    for (const Train& train : trains_) {
+        out.insert(train.sends);
+        if (train.path) train.path.events(0, 1e9f, events);
+        if (train.haul) train.haul.events(0, 1e9f, events);
+    }
     for (const std::string& event : events) out.insert(event_number(event));
     out.erase(0);
     return out;
@@ -4089,8 +4308,8 @@ std::vector<Visual> Battle::visuals() const {
         const Mind& mind = minds_[i];
         out.push_back({enemy.position, enemy.yaw, mind.animation, mind.time, mind.loop,
                        // A boss that still waits is not there to be seen: a scene brings it in.
-                       !enemy.away && !(enemy.script == "ztitan" && enemy.waits) && enemy.script != "zboss1" &&
-                           enemy.script != "zboss2" &&
+                       !enemy.away && !(enemy.script == "ztitan" && enemy.waits && !mind.hauled) &&
+                           enemy.script != "zboss1" && enemy.script != "zboss2" &&
                            (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
                        enemy.pitch, enemy.roll});
         if (enemy.stance) out.back().place = enemy.place();

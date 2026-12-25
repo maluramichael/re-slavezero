@@ -67,13 +67,17 @@ bool Save::write(const std::string& path) const {
         out << kMagic << ' ' << kVersion << '\n' << level_ << ' ' << first_person_ << '\n';
         out << carried_.health;
         for (int i = 0; i < kAmmoKinds; ++i) out << ' ' << carried_.ammo[i] << ' ' << carried_.ammo_max[i];
-        // The launcher: 0 the Shrieker, 1 the Stone Dog, 2 the Valhalla. The energy gun: 0 none, 1 the Plasma 200, 2
-        // the PS(7).
-        out << ' ' << carried_.iron_roar << ' '
+        // The slug gun: 0 the Avenger, 1 the Iron Roar, 2 the Cyclone. The launcher: 0 the Shrieker, 1 the Stone Dog, 2
+        // the Valhalla. The energy gun: 0 none, 1 the Plasma 200, 2 the PS(7), 3 the Hellspike.
+        out << ' '
+            << (carried_.cyclone     ? 2
+                : carried_.iron_roar ? 1
+                                     : 0)
+            << ' '
             << (carried_.valhalla    ? 2
                 : carried_.stone_dog ? 1
                                      : 0)
-            << ' ' << carried_.plasma + carried_.burst << ' ' << carried_.energy_in_hand << '\n';
+            << ' ' << (carried_.rail ? 3 : carried_.plasma + carried_.burst) << ' ' << carried_.energy_in_hand << '\n';
         out << end_.x << ' ' << end_.y << ' ' << end_.z << ' ' << end_health_ << '\n' << steps_.size() << '\n';
         for (const Step& step : steps_) out << step.keys << ' ' << step.yaw << ' ' << step.pitch << '\n';
         out.flush();
@@ -92,12 +96,15 @@ bool Save::read(const std::string& path) {
     if (!in || magic != kMagic || version != kVersion) return false;
     in >> save.level_ >> save.first_person_ >> save.carried_.health;
     for (int i = 0; i < kAmmoKinds; ++i) in >> save.carried_.ammo[i] >> save.carried_.ammo_max[i];
-    int launcher = 0, energy_gun = 0;
-    in >> save.carried_.iron_roar >> launcher >> energy_gun >> save.carried_.energy_in_hand;
+    int slug_gun = 0, launcher = 0, energy_gun = 0;
+    in >> slug_gun >> launcher >> energy_gun >> save.carried_.energy_in_hand;
+    save.carried_.iron_roar = slug_gun == 1;
+    save.carried_.cyclone = slug_gun == 2;
     save.carried_.stone_dog = launcher == 1;
     save.carried_.valhalla = launcher == 2;
     save.carried_.plasma = energy_gun > 0;
-    save.carried_.burst = energy_gun > 1;
+    save.carried_.burst = energy_gun == 2;
+    save.carried_.rail = energy_gun == 3;
     in >> save.end_.x >> save.end_.y >> save.end_.z >> save.end_health_ >> count;
     if (!in || count > kMostSteps) return false;
     // The name of the section becomes part of a file name.

@@ -412,9 +412,9 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | Gruppe | Grund |
 |---|---|
 | `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
-| `b_boss1_*` bis `b_boss5_*`, `a_arbiter_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
-| `w_cyclone_*`, `w_dmat_*`, `w_p400_*`, `w_plasmarail_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
-| `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_manta_*`, `v_train_*`, `v_truck_*`, `v_cruiser_*`, `v_zeppelin_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`, `zManta`, `zTrain`, `zZeppelin`) |
+| `b_boss1_*` bis `b_boss5_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
+| `w_dmat_*`, `w_p400_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
+| `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_truck_*`, `v_cruiser_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`) |
 | `a_wolf_step`, `a_ghost_step_water_loop`, `w_plasmaburst_bullet_hit` | geladen, im Original ohne Anlass: die Animationen der Wolfsspinne haben kein Ereignis, die anderen liest kein Code (belegt) |
 | `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
 | `w_stonedog_dry`, `w_stonedog_ready`, `w_stonedog_stow`, `w_stonedog_reload`, `w_stonedog_gun_dry`, `_fire`, `_ready`, `_stow` | `SlaveZero.dat` nennt für den StoneDog andere: Leerklicken und Schuss des Shrieker, zum Laden `w_stonedog_gun_reload` |
@@ -631,7 +631,7 @@ Dieselbe Nachricht `0x40a`, aus den Skript-DLLs gelesen (Basis `0x10000000`). Ge
 | `zdestructible` | `0x20000` zusätzlich, immer | `Red`, `Blue`, `Green Ambient Value` seines Eintrags in `szDestructible.dat`, Vorgabe 0,2 | ja |
 | `zdoor` | `0x20100` | `[zDoor]` 0,2 / 0,2 / 0,2 (`OnMessage3` `0x100020d0`) | schon so: 0,2 ist das Grundlicht |
 | `zsds` | `8` zusätzlich | `Ambient Value` (`SlaveZero.dat` 0,3) als Grau, aber ohne `0x20000` | nein |
-| `ztrain` | `0x20000` zusätzlich | `[zTrain] Ambient Value` 0,3 als Grau | nein: die Engine baut keinen `zTrain` |
+| `ztrain` | `0x20000` zusätzlich | `[zTrain] Ambient Value` 0,3 als Grau | nein |
 
 Keiner dieser Aufheber, Autos oder Zerstörbaren setzt `0x2000000`, hat also Kameralicht; auch `zshrieker` und `zstonedog` nicht (nur `zshrieker` hat `0x1000000`). Das Bodenlicht fragt keines von ihnen ab.
 
@@ -703,6 +703,23 @@ Die Skripte reden in Zahlen: eines schickt eine Nachricht (`0x3f9`) mit einer Za
 - Verkettete Wege macht nicht das Programm, sondern die Skripte: `zFireFly` merkt sich beim Ereignis `path_next_<Name>` den Namen und folgt am Ende seines Wegs dem Weg dieses Namens. Solche Ereignisse gibt es ab der vierten Mission (`M04_B` bis `M09_C`), in der ersten nicht.
 - `zAPC` beim Ereignis `deploy_troops` (in `m01_a`, `m02_a`, `M07_A`): Ton, Animation `open`, danach fünf `a_commando` mit Skript `zcommando`, je 30 Einheiten entfernt und bis 45 Grad zur Seite, nach 360 Ticks Animation `close`. Der APC folgt dabei weiter seinem Weg.
 - `zCommando`: kein Lebenswert, jeder Treffer fällt ihn (`commando_fallback`). Salven von 3 bis 9 Schüssen im Abstand von 30 Ticks, dazwischen 120 bis 600 Ticks Pause, Schaden und Tempo aus `[zCommando]` in `SlaveZero.dat`. Er schießt bis 150 Einheiten und läuft nicht näher als 75 heran.
+
+### Mission 7: Züge, Träger, Arbiter
+
+Belegt aus den Skript-DLLs (Adressen im Ghidra-Repo), gebaut in `engine/game/ztrain.h` und `battle`.
+
+| Skript | Wörter und Verhalten |
+|---|---|
+| `zTrain` (`0x100012b0`) | 0 Startzahl, 1 wie oft er fährt (int32; in der Stadt die Bits von 20.0, also praktisch immer), ab 2 der Weg, 10 Versatz auf dem Weg in Ticks (die Wagen eines Zugs 1, 70, 135, 205, 275), 11 Zahl bei Zerstörung, 16 Leben. Berührung (`0x10001640`): Schaden `Impact Damage`, Stoß und Umwerfen, in jedem Bild |
+| `zManta` (`0x100012b0`, `0x10001880`) | 8 Startzahl, ab 9 sein Weg, 17 trägt Last, ab 18 das getragene Objekt (ein Titan), ab 26 dessen Weg, 34 Zahl beim Tod. Der Weg der Last weckt den Titan mit `trigger_<Zahl>`, der des Trägers meldet `cargo_deployed` |
+| `zArbiter` (`0x100012b0`) | 0 Sorte (0 Police, sonst Military), 4 bis 7 Abstände, 8 Zahl, die ihn weckt, 9 Zahl beim Tod, 19 Sichtweite, 20 was er hergibt. Der Schild nimmt die Treffer zuerst (`0x100037a0`) |
+| `zZeppelin` (`0x10001aa0`) | fährt seinen Weg ab dem Start, Ton ab Byte 32, alle `Advertisement Time` Ticks die nächste von sechs Werbungen |
+| `zCyclone` (`0x100027f0`) | Kanone anstelle der Iron Roar: Strahl je Schuss, `BulletDamage` 7, `FireDelay` 0,125, Schleife und Abschluss |
+| `zPlasmaRailCannon` (`0x10002640`) | Energiewaffe XGR-90 Hellspike: `Damage` 60, `FireDelay` 2, 4 Einheiten Energie je Schuss |
+
+M07_C ist gewonnen, wenn die Verladeanlage `train_array` fällt (ein Zerstörbares mit 1425 Leben, eigener Balken `i_hud_trainarray`, kein Umkreisschaden): sie sendet 27, das die Abschlussszene startet.
+
+Vereinfacht: Die Geschütze der Träger fehlen (in Mission 7 reichen sie eine Einheit weit), Zeppeline lassen sich nicht abschießen, Züge stoßen die Figur nicht weg, die beiden neuen Waffen verschießen schnelle Geschosse statt Strahlen. Beim Arbiter ist die Zuordnung der vier Abstände vermutet; er weicht nicht seitlich aus, sondern geht auf die Figur zu und schlägt mit dem Schild.
 
 ### Vermutet oder vereinfacht
 

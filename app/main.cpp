@@ -336,8 +336,9 @@ struct Stage {
           explosions(game) {
         player = scene.spawn(kActor);
         jets = scene.spawn("a_slave0_jets");
-        for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_plasma200_gun", "w_plasmaburst_gun",
-                                "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
+        for (const char* gun :
+             {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun", "w_plasmaburst_gun",
+              "w_plasmarail_gun", "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
             guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) {
             // The titan's glows are tiny until the scale keys of its animations blow them up, as is a turret's
@@ -373,6 +374,10 @@ struct Stage {
             const std::string wake = std::string("e_") + (boat.type == 1 ? "gunboat" : sort) + "_wake_";
             boats.push_back({scene.spawn(boat.model), scene.spawn(std::string("v_boat_") + sort + "_wakepatch"),
                              scene.spawn(wake + "left", true), scene.spawn(wake + "right", true)});
+        }
+        for (const sz::Train& train : battle.trains()) {
+            trains.push_back(scene.spawn(train.model));
+            scene.skin(trains.back(), 0);
         }
         for (const sz::ZWarningLights& light : battle.warning_lights())
             lamps.push_back(scene.spawn(scene.moving()[light.moving].name));
@@ -433,6 +438,13 @@ struct Stage {
             const sz::Visual& v = visuals[i];
             if (i < battle.enemies().size() && battle.enemies()[i].script == "ztitan")
                 scene.without(things[i], sz::ZTitan::unseen(v.animation, v.time));
+            // The arbiter's jets and, but for its dash, the shield on its arm are dark.
+            if (i < battle.enemies().size() && battle.enemies()[i].script == "zarbiter") {
+                std::vector<std::string> dark = {"a_slave0_jets_l_flame", "a_slave0_jets_l_flare",
+                                                 "a_slave0_jets_l_flare01"};
+                if (v.animation != "a_arbiter_slideforward") dark.push_back("a_arbiter_plasmashield");
+                scene.without(things[i], dark);
+            }
             if (v.shown)
                 scene.pose(things[i], v.place ? *v.place : sz::standing(v.position, v.yaw, v.pitch, v.roll),
                            v.animation, v.time, v.loop, {}, v.over);
@@ -479,6 +491,16 @@ struct Stage {
         for (const sz::Boss& boss : battle.bosses()) argilus(boss);
         for (const sz::Boss2& boss : battle.bosses2()) sangonar(boss);
         for (size_t i = 0; i < boats.size(); ++i) sail(battle.boats()[i], boats[i]);
+        for (size_t i = 0; i < trains.size(); ++i) {
+            const sz::Train& train = battle.trains()[i];
+            if (!train.seen()) {
+                scene.hide(trains[i]);
+                continue;
+            }
+            if (train.airship)  // the next advertisement, each "Advertisement Time" of 190 ticks
+                scene.skin(trains[i], static_cast<int>(battle.steps() * sz::Player::kTicks / 190 % 6));
+            scene.pose(trains[i], train.at, "", 0, true);
+        }
         for (size_t i = 0; i < lamps.size(); ++i) {
             const sz::ZWarningLights& light = battle.warning_lights()[i];
             scene.pose(lamps[i], scene.moving()[light.moving].matrix, light.animation(),
@@ -670,7 +692,8 @@ struct Stage {
     std::vector<int> boss_effects;          // the beam, the charge and the ring of Argilus
     std::vector<int> boss2_effects;         // of Sangonar
     std::vector<std::array<int, 4>> boats;  // the boat, its wake patch and its two sprays
-    std::vector<int> lamps;                 // one for each zWarningLights
+    std::vector<int> trains;
+    std::vector<int> lamps;  // one for each zWarningLights
     std::map<std::string, std::vector<int>> shots;
     sz::ZExplosion explosions;
     struct Floor {

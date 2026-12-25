@@ -1043,6 +1043,28 @@ RE_TEST_DATA(battle_autopilot_plays_the_sixth_mission) {
     pilot_mission(game_dir, "m06_a", {"m07_a"}, true, nullptr, true, 0, 30, 600);
 }
 
+// The city of the trains: the carriers that drop titans, the arbiters and the train yard.
+RE_TEST_DATA(battle_autopilot_plays_the_seventh_mission) {
+    // ponytail: twice the health and ammunition. The Train Array takes 1425, and from up on its deck only about half of
+    // what the pilot fires lands.
+    pilot_mission(game_dir, "m07_a", {"m07_b", "m07_c", "m08_a"}, true, nullptr, true, 0, 2);
+}
+
+// The first carrier of the seventh mission: unseen until its trigger, then it flies its titan in and lets go.
+RE_TEST_DATA(battle_a_carrier_brings_its_titan) {
+    Mission mission(game_dir, "m07_a");
+    const auto carrier = [&]() -> const sz::Train& {
+        for (const sz::Train& t : mission.battle.trains())
+            if (t.manta) return t;
+        throw std::runtime_error("no carrier");
+    };
+    check(!carrier().seen() && !mission.enemy("h_city_titan_02").there(), "nothing before the trigger");
+    mission.walk_in("h_trigger_manta_136", 30);
+    check(carrier().seen() && carrier().carries, "it comes with the titan");
+    mission.walk_in("h_trigger_manta_136", 30 * 40);
+    check(!carrier().carries && mission.enemy("h_city_titan_02").there(), "the titan is set down");
+}
+
 // Sangonar (zBoss2) by itself: up its first path, under the acid and out again, a dive once it has taken its share of a
 // phase, and dead it sends the number the outro waits for.
 RE_TEST_DATA(battle_sangonar_flies_dives_and_dies) {

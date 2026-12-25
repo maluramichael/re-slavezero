@@ -65,6 +65,7 @@ Combat | Titans drop from above and land | battle_titan_drops_and_lands
 Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
 Combat | Boss Argilus of the third mission | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Combat | Boss Sangonar in the shaft with the rising acid | battle_sangonar_flies_dives_and_dies,battle_autopilot_plays_the_sixth_mission
+Missions | Mission 7: the city of the trains | battle_autopilot_plays_the_seventh_mission
 Combat | Bosses of the later missions | -
 Combat | Difficulty levels | -
 

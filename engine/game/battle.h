@@ -36,6 +36,7 @@
 #include "game/zsds.h"
 #include "game/ztank.h"
 #include "game/ztitan.h"
+#include "game/ztrain.h"
 #include "game/zwarninglights.h"
 #include "scene/scene.h"
 
@@ -62,21 +63,28 @@ struct Arms {
     int ammo[kAmmoKinds] = {100, 20, 20};
     int ammo_max[kAmmoKinds] = {};
     bool iron_roar = false;       // in place of the Avenger
+    bool cyclone = false;         // the CR-80 in place of both
     bool stone_dog = false;       // its missiles in place of the Shrieker's
     bool valhalla = false;        // the splitting missile of zValhalla, in place of both
     bool plasma = false;          // has an energy gun
     bool burst = false;           // that one is the PS(7) in place of the Plasma 200
+    bool rail = false;            // that one is the XGR-90 Hellspike in place of both
     bool energy_in_hand = false;  // without an energy gun: the hand is empty, the other gun on the back
     bool shoulder = true;         // carries a rocket launcher; in the intro it was not given one
     bool slug_gun = true;         // has the Avenger or the Iron Roar; a camera scene can take them away
     bool empty_handed() const { return !*gun(); }
-    const char* ballistic() const { return !slug_gun ? "" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun"; }
+    const char* ballistic() const {
+        return !slug_gun ? "" : cyclone ? "w_cyclone_gun" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun";
+    }
     // The model of the weapon in the hand and of the one on the back; empty: none.
-    const char* energy() const { return !plasma ? "" : burst ? "w_plasmaburst_gun" : "w_plasma200_gun"; }
+    const char* energy() const {
+        return !plasma ? "" : rail ? "w_plasmarail_gun" : burst ? "w_plasmaburst_gun" : "w_plasma200_gun";
+    }
     const char* gun() const { return !energy_in_hand ? ballistic() : energy(); }
     const char* stowed() const { return energy_in_hand ? ballistic() : energy(); }
-    // What a shot of the gun in hand takes: the PS(7) lets go of seven bolts.
-    int round() const { return energy_in_hand && burst ? 7 : 1; }
+    // What a shot of an energy gun takes: the PS(7) lets go of seven bolts, the Hellspike's ray takes four.
+    int energy_round() const { return rail ? 4 : burst ? 7 : 1; }
+    int round() const { return energy_in_hand ? energy_round() : 1; }
     // The model of the rocket launcher on the left shoulder.
     const char* launcher() const {
         return valhalla ? "w_valhalla_gun" : stone_dog ? "w_stonedog_gun" : "w_shrieker_gun";
@@ -432,6 +440,7 @@ public:
     const std::vector<Door>& doors() const { return doors_; }
     const std::vector<Lift>& lifts() const { return lifts_; }
     const std::vector<Boat>& boats() const { return convoy_.boats; }
+    const std::vector<Train>& trains() const { return trains_; }
     const std::vector<ZWarningLights>& warning_lights() const { return warning_lights_; }
     // Whether the player stands on a lift that is about to move them or does: stay on.
     bool carried() const { return carried_; }
@@ -523,6 +532,8 @@ private:
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
     struct Mind {
         Gun gun;
+        bool hauled = false;            // a titan under its manta: it does nothing
+        float dash = 0, dash_from = 0;  // zArbiter: its speed from this far off, units a step
         const char* shot = "";
         float delay_min = 1, delay_max = 2, burst_delay_min = 0, burst_delay_max = 0;
         int burst_min = 1, burst_max = 1;
@@ -612,7 +623,9 @@ private:
     Vec3 barrel(const World& world, const FmaPose& body, const Overlay& over, bool rocket) const;
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
-    bool two_handed() const { return arms_.energy_in_hand ? arms_.burst : arms_.iron_roar; }
+    // The arm's animations have a type by the gun's level (zPlayer.dll 0x1000de90): 1, 2 or 3.
+    bool heavy() const { return arms_.energy_in_hand ? arms_.rail : arms_.cyclone; }
+    bool two_handed() const { return heavy() || (arms_.energy_in_hand ? arms_.burst : arms_.iron_roar); }
     const char* gun_pose() const;
     void hum(bool firing, const Vec3& at);
     void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
@@ -660,6 +673,10 @@ private:
     // zValhallaMissile: the missile comes apart into six (at its distance, or on the trigger again).
     void split(Shot& shot, std::vector<Shot>& pieces);
     void sail(const Player& player);
+    void rail_traffic(const Player& player);
+    void haul(Train& train, std::vector<uint32_t>& out);
+    // The train whose balls the way from `from` to `to` meets first, -1: none; `first` as for boat_met.
+    int train_met(const Vec3& from, const Vec3& to, float& first) const;
     // The boat a shot from -> to meets before `first` (share of the way, moved up to where it does); -1: none.
     int boat_met(const Vec3& from, const Vec3& to, float& first) const;
     void hurt_boats(const Vec3& at, float damage, float radius, int not_this = -1);
@@ -699,6 +716,7 @@ private:
     std::map<std::string, Vec3> rockets_;
     std::vector<Door> doors_;
     std::vector<Lift> lifts_;
+    std::vector<Train> trains_;
     Convoy convoy_;
     std::vector<ZWarningLights> warning_lights_;
     // zMessage: on its number it shows a text of strings.dat, once unless it repeats.
@@ -733,10 +751,10 @@ private:
     bool played_ = false;                           // a camera scene has the guns
     bool removed_ = false;                          // and took the player's away
     std::vector<std::pair<size_t, float>> struck_;  // enemies a splitting missile hurts, once the shots have flown
-    Gun avenger_, iron_roar_, plasma_, burst_, shrieker_, stone_dog_, valhalla_, pieces_;
+    Gun avenger_, iron_roar_, cyclone_, plasma_, burst_, rail_gun_, shrieker_, stone_dog_, valhalla_, pieces_;
     const Gun& held_gun() const {
-        if (arms_.energy_in_hand) return arms_.burst ? burst_ : plasma_;
-        return arms_.iron_roar ? iron_roar_ : avenger_;
+        if (arms_.energy_in_hand) return arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
+        return arms_.cyclone ? cyclone_ : arms_.iron_roar ? iron_roar_ : avenger_;
     }
     // The seven bolts of the PS(7): one along the aim, six in a cone around it.
     void burst(const Vec3& hand, const Vec3& to);
@@ -752,10 +770,10 @@ private:
     Dat dat_;  // for the names of the sounds
     std::vector<Noise> noises_;
     std::vector<uint32_t> numbers_;
-    const Model* mech_ = nullptr;  // the player's template
-    Vec3 tips_[4];                 // the end of each gun's barrel in its own space, in the order of Arms::gun()
-    Vec3 mouths_[3];               // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla
-    std::string heard_;            // its animation whose events were last looked at, and how far
+    const Model* mech_ = nullptr;       // the player's template
+    std::map<std::string, Vec3> tips_;  // the end of each gun's barrel in its own space, by Arms::gun()
+    Vec3 mouths_[3];                    // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla
+    std::string heard_;                 // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;
     bool firing_ = false, fire_held_ = false, rocket_held_ = false;
