@@ -44,6 +44,8 @@ public:
         position_ = start_ = feet;
         yaw_ = yaw;
         fall_ = 0;
+        hanging_ = false;
+        pulled_ = 0;
     }
     // Shows this animation for `ticks` in place of the one of its movement: a punch, a stomp, dying.
     void act(const char* animation, float ticks);
@@ -89,6 +91,8 @@ public:
     // Where it stands with its feet at `at`, turned and leaning.
     Matrix place(const Vec3& at, float share = 1) const { return standing(at, yaw_, 0, lean(share)); }
     State state() const { return state_; }
+    // From a ledge, by the hands: forward or jump pull it up.
+    bool hanging() const { return hanging_; }
     // For Scene::pose.
     const std::string& animation() const { return animation_; }
     float animation_time() const { return time_; }
@@ -112,6 +116,8 @@ public:
 private:
     void move(const World& world, const Keys& keys);
     void sway(const Keys& keys);
+    void hang(const Keys& keys);
+    bool ledge_in_reach(const World& world, float& height) const;
     void thrust(State was);
     void burn(const std::string& animation);
     void play(const char* animation, float speed, bool loops);
@@ -122,6 +128,9 @@ private:
     float yaw_, pitch_ = 0, fall_ = 0;  // fall_: upward speed per tick
     bool hoisting_ = false;             // pulling itself onto ledge_
     Vec3 ledge_{};
+    bool hanging_ = false;  // by the hands from a ledge; state_ stays Air
+    Vec3 over_{};           // the way over onto it, fixed when it takes hold; z: the height of the ledge
+    float pulled_ = 0;      // ticks into the pull up from there, 0: not begun
     float walked_ = 0;  // way of the last step over the ground
     // lean() and glance(), and what they were a step earlier.
     float lean_ = 0, leant_ = 0, glance_ = 0, glanced_ = 0;

@@ -3219,7 +3219,7 @@ int Battle::carried_item(uint32_t number) {
 }
 
 void Battle::give_up(int index, const Vec3& at) {
-    if (index < 0 || !drops_) return;
+    if (index < 0) return;
     Pickup& pickup = pickups_[static_cast<size_t>(index)];
     if (!pickup.held) return;
     pickup.position = at;

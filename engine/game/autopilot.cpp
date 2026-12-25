@@ -99,27 +99,32 @@ int Autopilot::node(const Vec3& at) {
 
 namespace {
 
+// Where walking a short stretch, or jumping, from `start` ends up; false: nowhere worth going.
+bool try_walk(const World& world, const Vec3& start, float yaw, bool jump, Vec3& end) {
+    Player player(start, yaw);
+    player.step(world, {});
+    Keys keys;
+    keys.forward = true;
+    keys.jump = jump;
+    for (int i = 0; i < 90; ++i) {
+        player.step(world, keys);
+        keys.jump = false;
+        if (player.state() != Player::State::Air &&
+            (jump ? i > 1 : flat(player.position(), start) >= kCell || i >= 12))
+            break;
+    }
+    end = player.position();
+    return player.state() != Player::State::Air && end.z >= start.z - 500 && flat(end, start) >= 6;
+}
+
 // Where sixteen ways of walking a short stretch and of jumping end up.
 std::vector<Autopilot::Walk> walks_from(const World& world, const Vec3& start) {
     std::vector<Autopilot::Walk> walks;
     for (int way = 0; way < 16; ++way) {
         const float yaw = static_cast<float>(way) * 22.5f;
         for (const bool jump : {false, true}) {
-            Player player(start, yaw);
-            player.step(world, {});
-            Keys keys;
-            keys.forward = true;
-            keys.jump = jump;
-            for (int i = 0; i < 90; ++i) {
-                player.step(world, keys);
-                keys.jump = false;
-                if (player.state() != Player::State::Air &&
-                    (jump ? i > 1 : flat(player.position(), start) >= kCell || i >= 12))
-                    break;
-            }
-            const Vec3 end = player.position();
-            if (player.state() == Player::State::Air || end.z < start.z - 500 || flat(end, start) < 6) continue;
-            walks.push_back({end, jump, yaw});
+            Vec3 end;
+            if (try_walk(world, start, yaw, jump, end)) walks.push_back({end, jump, yaw});
         }
     }
     return walks;
@@ -403,6 +408,12 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
         path_.clear();
         return pad;
     }
+    // Caught on a ledge: up, or let go if the way leads below.
+    if (player.hanging()) {
+        const bool below = !path_.empty() && nodes_[static_cast<size_t>(path_.front().to)].at.z < player.position().z - 40;
+        pad.held.insert(below ? 'S' : 'W');
+        return pad;
+    }
     if (battle.alive() < alive_) hops_ = 0;  // it gets on
     alive_ = battle.alive();
     const Vec3 feet = player.position();
@@ -620,6 +631,10 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
             }
             look(pad, player, edge.yaw, 0);
             if (std::fabs(turn_of(edge.yaw - player.yaw())) > 1) return pad;
+            // Not from quite the spot it was tried from: never into a crack no way leads out of (M04_A).
+            Vec3 down;
+            if (try_walk(walkable(world), feet, player.yaw(), true, down) && walks_from(walkable(world), down).empty())
+                return forget();
             jumping_ = true;
             pad.held = {'W', 'E'};
             return pad;
@@ -636,7 +651,12 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const float yaw = heading(feet, to);
     look(pad, player, yaw, 0);
     if (std::fabs(turn_of(yaw - player.yaw())) < 30) pad.held.insert('W');
-    if (flat(feet, to) < 14) arrived();
+    if (flat(feet, to) < 14) {
+        if (std::fabs(feet.z - to.z) <= 40)
+            arrived();
+        else if (player.state() != Player::State::Air)
+            return forget();  // it caught a ledge on the way, or never fell where it was to
+    }
     return pad;
 }
 

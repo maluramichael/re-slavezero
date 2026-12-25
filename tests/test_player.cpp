@@ -469,3 +469,35 @@ RE_TEST(player_camera_path_is_smooth) {
         check(most > 0 && most < 1.5f, "a quarter of a degree moves the camera by " + std::to_string(most));
     }
 }
+
+// A jump that falls short of a floor 130 up (it gets 114) catches its edge and hangs there; forward or jump pull the
+// mech up, back drops it again (slavezero.exe 0x0041b560).
+RE_TEST(player_hangs_from_a_ledge_and_pulls_up) {
+    std::vector<sz::Vec3> out;
+    add_quad(out, {-500, -500, 0}, {100, -500, 0}, {100, 500, 0}, {-500, 500, 0});
+    add_quad(out, {100, -500, 130}, {400, -500, 130}, {400, 500, 130}, {100, 500, 130});
+    add_quad(out, {100, -500, 0}, {100, 500, 0}, {100, 500, 130}, {100, -500, 130});
+    const sz::World world(out);
+    sz::Keys leap;
+    leap.forward = leap.jump = true;
+
+    for (const bool up : {true, false}) {
+        sz::Player player({70, 0, 0}, 0);  // facing the wall
+        player.step(world, {});
+        player.step(world, leap);
+        for (int i = 0; i < 60 && !player.hanging(); ++i) player.step(world, {});
+        check(player.hanging() && near_to(player.position().z, 55, 0.1f), "hangs 75 below the edge: " + at(player));
+        steps(player, world, {}, 30);
+        check(player.hanging() && near_to(player.position().z, 55, 0.1f), "and stays there: " + at(player));
+        sz::Keys keys;
+        keys.forward = up;
+        keys.back = !up;
+        player.step(world, keys);
+        keys.forward = false;  // once begun it goes on
+        keys.back = false;
+        steps(player, world, keys, 40);
+        check(!player.hanging() && player.state() == sz::Player::State::Idle &&
+                  near_to(player.position().z, up ? 130.0f : 0.0f, 0.1f) && (player.position().x > 90) == up,  // the ball of the body carries from 84 on
+              std::string(up ? "up on the ledge: " : "back on the floor: ") + at(player));
+    }
+}

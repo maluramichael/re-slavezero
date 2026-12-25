@@ -18,6 +18,11 @@ constexpr float kRadius = 16, kHeight = 70;
 constexpr float kNiche = 60;  // lower than this over a floor, and a jump into it ends for good
 const std::vector<float> kBalls = {16.19f, 44.45f};
 constexpr float kStepUp = 25;  // highest step the mech walks up
+// Falling past a ledge it hangs on to it (slavezero.exe 0x0041b560, zPlayer.dll 0x100028f0): looked for so far ahead,
+// to the left and up, in a ball this big; hung from that far below it, if that is this much above the feet. The pull up
+// takes slave0_hoist: up, then this far over (its a_slave0_path).
+constexpr float kGrabAhead = 20, kGrabLeft = 10, kGrabUp = 75, kGrabBall = 5, kGrabLeast = 60;
+constexpr float kPull = 61, kPullOver = 42;  // ticks: all of it, and when it starts going forward
 // What is higher it pulls itself onto, walking into it: this high at most, this fast per tick, this far ahead.
 constexpr float kHoistReach = 33, kHoist = 1, kHoistAhead = 20.7f;
 constexpr float kSnap = 5;     // this far below the feet the floor takes them at once, more on a slope
@@ -175,9 +180,11 @@ void Player::burn(const std::string& animation) {
 // ponytail: without the original's blend between the two, 70 ticks into "slave0_flaredown".
 void Player::thrust(State was) {
     const bool strafed = jets_.find("strafe") != std::string::npos;
-    if (hoisting_) {
+    if (hoisting_ || pulled_ > 0) {
         burn("slave0_hoist");
     } else if (animation_ == "slave0_death") {
+        burn("slave0_hide");
+    } else if (hanging_) {
         burn("slave0_hide");
     } else if (state_ == State::Air) {
         // What they were doing goes on; a strafe that began on the ground still reaches its apex.
@@ -200,7 +207,7 @@ void Player::step(const World& world, const Keys& keys) {
     jets_time_ += static_cast<float>(kTicks);
     sway(keys);
     move(world, keys);
-    walking_ = keys.forward != keys.back && !hoisting_;
+    walking_ = keys.forward != keys.back && !hoisting_ && !hanging_;
     faced_ = yaw_;
     thrust(was);
 }
@@ -219,7 +226,7 @@ void Player::sway(const Keys& keys) {
     lean_ = walks && turn != 0 ? std::clamp(lean_ + turn * kLean, -kLeanMost, kLeanMost) : lean_ * kLeanLeft;
 
     glanced_ = glance_;
-    if (hoisting_) return;
+    if (hoisting_ || hanging_) return;
     // Past its limit it goes back there a step later, as the original's.
     glance_ = std::fabs(glance_) > kGlanceMost ? std::copysign(kGlanceMost, glance_)
                                                : (glance_ - mouse * kGlance) * kGlanceLeft;
@@ -256,6 +263,11 @@ void Player::move(const World& world, const Keys& keys) {
         walked_ = 0;
         return;
     }
+    if (hanging_) {
+        hang(keys);
+        walked_ = 0;
+        return;
+    }
 
     float ceiling = 0;
     const bool roofed = world.ceiling(position_.x, position_.y, position_.z + kRadius, kRadius, ceiling);
@@ -284,6 +296,12 @@ void Player::move(const World& world, const Keys& keys) {
             fall_ = 0;
             state_ = State::Idle;
             play(hard ? "slave0_medium fall" : "slave0_jump_big_land", 1, false);
+        } else if (float edge = 0; fall_ < 0 && ledge_in_reach(world, edge)) {
+            position_.z = edge - kGrabUp;
+            fall_ = 0;
+            hanging_ = true;
+            over_ = {std::cos(yaw_ * kRadians) * kGrabAhead, std::sin(yaw_ * kRadians) * kGrabAhead, edge};
+            play("slave0_jump_hang_idle", 1, true);
         } else {
             position_.z += ticks * old;
             if (position_.z < start_.z - kLost) {
@@ -400,6 +418,44 @@ void Player::move(const World& world, const Keys& keys) {
             break;
         }
     }
+}
+
+// ponytail: whatever has a floor there is a ledge; the original takes the level and buildings, no other object.
+bool Player::ledge_in_reach(const World& world, float& height) const {
+    const float c = std::cos(yaw_ * kRadians), s = std::sin(yaw_ * kRadians);
+    const float x = position_.x + c * kGrabAhead - s * kGrabLeft, y = position_.y + s * kGrabAhead + c * kGrabLeft;
+    const float up = position_.z + kGrabUp;
+    float over = 0;
+    // The ball has to be free, and the floor under it high enough, with head room as for a jump.
+    if (!world.floor(x, y, up + kGrabBall, kGrabBall, height) || height > up - kGrabBall ||
+        height <= position_.z + kGrabLeast)
+        return false;
+    return !world.ceiling(x, y, height + kRadius, kRadius, over) || height + kNiche <= over;
+}
+
+// Forward or jump pull it up, back lets it go.
+// ponytail: straight up and then over; the original follows the curve of a_slave0_path, which bends back on the way.
+void Player::hang(const Keys& keys) {
+    const float ticks = static_cast<float>(kTicks);
+    if (pulled_ == 0 && !keys.jump && !(keys.forward && !keys.back)) {
+        if (keys.back && !keys.forward) {
+            hanging_ = false;
+            play("slave0_jump_big_fall", 1, false);
+        }
+        return;
+    }
+    if (pulled_ == 0) play("slave0_hoist", 1, false);
+    const float before = std::max(pulled_ - kPullOver, 0.0f);
+    pulled_ = std::min(pulled_ + ticks, kPull);
+    const float share = (std::max(pulled_ - kPullOver, 0.0f) - before) / (kPull - kPullOver);
+    position_.x += over_.x * share;
+    position_.y += over_.y * share;
+    position_.z = over_.z - kGrabUp * (1 - std::min(pulled_ / kPullOver, 1.0f));
+    if (pulled_ < kPull) return;
+    hanging_ = false;
+    pulled_ = 0;
+    state_ = State::Idle;
+    play("slave0_idle01", 1, true);
 }
 
 }  // namespace sz

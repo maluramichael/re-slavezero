@@ -543,6 +543,8 @@ Aus dem Programm gelesen (`0x41adc0`, `0x42e4a0`) und am Kameraprotokoll Bild f�
 - Geprüft wird eine Kugel (Radius 16) gegen die Fläche, die um den Radius vergrößert ist, mit eckigen Ecken.
 - Ein Boden trägt, bis die Mitte einen Radius über seine Kante hinaus ist.
 - Was höher als eine Stufe ist (bis 33), zieht sich die Figur beim Dagegenlaufen hoch. Das Original spielt dabei `slave0_hoist`; die Engine hebt nur die Figur an.
+- Im Fallen fängt sich die Figur an einer Kante (`slavezero.exe 0x0041b560`, `zPlayer.dll 0x100028f0` Nachricht `0x3ee`, `0x10006f90`): geprüft wird ein Punkt 20 voraus, 10 links und 75 über den Füßen. Ist er frei und der Boden darunter mehr als 60 über den Füßen, hängt sie 75 unter der Kante (`slave0_jump_hang_idle`). Vorwärts oder Sprung zieht sie hoch (`slave0_hoist`, 61 Takte), rückwärts lässt los. So kommt man in `m04_b` die Röhre zu `h_trigger_62` hinauf. Die Engine zieht gerade hoch und dann vor statt entlang der Kurve von `a_slave0_path`, und sie nimmt jeden Boden als Kante; das Original nimmt Level und Gebäude, keine anderen Objekte.
+- Aus demselben Code, in der Engine noch nicht gebaut: Ab 30 bis 60 über den Füßen zieht sich das Original aus dem Stand mit `slave0_hoist_small` hoch.
 
 Die Engine hält seitwärts auf 0,1 Einheiten dort, wo das Original hält, und fällt an der Brückenkante am Start im selben Bild.
 

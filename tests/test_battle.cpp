@@ -128,7 +128,6 @@ void check_saved(const std::string& game_dir, const sz::Save& save, const Missio
     if (back.level() != save.level()) return;
     Mission again(game_dir, back.level());
     again.battle.carry(back.carried());
-    again.battle.drops(mission.battle.drops());
     sz::Player other = at_start(again);
     check(back.replay(again.world, other, again.battle), "ends where it did: " + back.level());
     const sz::Vec3 &a = player.position(), &b = other.position();
@@ -951,13 +950,11 @@ RE_TEST_DATA(battle_autopilot_wins_the_mini_boss_with_other_chances) {
 // The second mission with the keys and the mouse: each section from its start to the change of level.
 // Every section of a mission after the first, one after the other, with what it took along.
 void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
-                   bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr, bool drops = true,
-                   bool stock_each = true) {
+                   bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr, bool stock_each = true) {
     sz::Arms carried;
     bool first = true;
     for (const std::string& follows : following) {
         Mission mission(game_dir, level);
-        mission.battle.drops(drops);
         if (!first) mission.battle.carry(carried);
         // The first section starts fully stocked, as if the mission before had been kind.
         // ponytail: so does every later one unless `stock_each` is off; only the second mission's pilot is proven to
@@ -994,7 +991,7 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
 
 RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
     // With the arms of the section before.
-    pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false, nullptr, true, false);
+    pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false, nullptr, false);
 }
 
 // The pilot skips scenes: the chains and the roar of Argilus are heard by who watches.
@@ -1021,9 +1018,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
 
 // The wolf spider of m04_a and the defence of the base in m04_b.
 RE_TEST_DATA(battle_autopilot_plays_the_fourth_mission) {
-    // ponytail: without what enemies and crates give up. The way up the tube to h_trigger_62 in m04_b is not in the
-    // autopilot's way net, a hop gets it there by luck, and the drops change its luck. Let it climb, then drop `false`.
-    pilot_mission(game_dir, "m04_a", {"m04_b", "m05_a"}, true, nullptr, false);
+    pilot_mission(game_dir, "m04_a", {"m04_b", "m05_a"}, true);
 }
 
 RE_TEST_DATA(battle_autopilot_plays_the_fifth_mission) {
