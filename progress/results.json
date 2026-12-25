@@ -197,6 +197,7 @@
   "player_camera_path_is_smooth",
   "player_changes_guns_with_the_upper_body",
   "player_gun_arm_comes_up_stays_up_and_goes_down",
+  "player_hangs_from_a_ledge_and_pulls_up",
   "player_head_follows_the_mouse",
   "player_jets_fire_when_it_strafes_not_when_it_jumps",
   "player_keys_from_the_options_file",
