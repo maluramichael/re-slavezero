@@ -3396,6 +3396,79 @@ RE_TEST_DATA(battle_gunship_bombs) {
     check_weapon(game_dir, 2);
 }
 
+// How far a shot is off the line to a point, in degrees.
+float off(const sz::Shot& shot, const sz::Vec3& point) {
+    const sz::Vec3 to = {point.x - shot.position.x, point.y - shot.position.y, point.z - shot.position.z};
+    const float length = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
+    const float fast = std::sqrt(shot.velocity.x * shot.velocity.x + shot.velocity.y * shot.velocity.y +
+                                 shot.velocity.z * shot.velocity.z);
+    const float cosine =
+        (shot.velocity.x * to.x + shot.velocity.y * to.y + shot.velocity.z * to.z) / std::max(length * fast, 1e-3f);
+    return std::acos(std::min(cosine, 1.0f)) * 57.29578f;
+}
+
+// zHyena set on an attack group (word 0 = 2, group in word 9): the bombers of m07_b go for the bridge of group 2 and
+// for the player only once it is gone. Their own paths blow it up (trigger_1101).
+RE_TEST_DATA(battle_bombers_go_for_their_group) {
+    Mission mission(game_dir, "M07_B");
+    sz::Battle& battle = mission.battle;
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    const sz::Prop* bridge = nullptr;
+    for (const sz::Prop& prop : battle.props())
+        if (prop.group == 2) bridge = &prop;
+    check(bridge && !bridge->gone, "the bridge stands");
+    if (!bridge) return;
+    for (const uint32_t number : {288, 289, 290}) battle.send(number);
+    // The mech stands just past the bridge's place, ahead of the bombers as they come.
+    sz::Player there({bridge->at.x, bridge->at.y - 30, bridge->at.z}, 0);
+    const sz::Vec3 mech = {there.position().x, there.position().y, there.position().z + 35};
+    int before = 0, after = 0, astray = 0;
+    for (int step = 0; step < 200; ++step) {
+        battle.step(mission.world, there, {});
+        for (const sz::Shot& shot : battle.shots()) {
+            if (shot.model != "w_firestreak_bullet" || shot.age != 1 || shot.mine) continue;
+            ++(bridge->gone ? after : before);
+            // Nearer the line to its target than to the other one, however it spreads.
+            astray += (off(shot, mech) < off(shot, bridge->at)) != bridge->gone;
+        }
+    }
+    check(bridge->gone, "the bridge is gone");
+    check(before > 0 && after > 0,
+          "streaks before and after: " + std::to_string(before) + ", " + std::to_string(after));
+    check(astray == 0, "not at their target: " + std::to_string(astray));
+}
+
+// zHyena fires within its range (word 14, a float: 300 here) and within 45 degrees of its nose, not behind itself.
+RE_TEST_DATA(battle_gunship_fires_only_ahead) {
+    const auto streaks = [&](float along) {
+        Mission mission(game_dir, "M07_B");
+        sz::Battle& battle = mission.battle;
+        sz::Player player = at_start(mission);
+        mission.skip_opening(player);
+        battle.send(1101);  // no bridge: the player is its target
+        battle.send(288);
+        const sz::Enemy& ship = mission.enemy("h_b2_hyena_01");
+        sz::Player there = player;
+        int out = 0;
+        // The first half of its way, over the bridge.
+        for (int step = 0; step < 100; ++step) {
+            const float fast = std::max(std::hypot(ship.velocity.x, ship.velocity.y), 1e-3f);
+            there = sz::Player({ship.position.x + ship.velocity.x / fast * along,
+                                ship.position.y + ship.velocity.y / fast * along, ship.position.z - 35},
+                               0);
+            battle.step(mission.world, there, {});
+            for (const sz::Shot& shot : battle.shots())
+                out += shot.model == "w_firestreak_bullet" && shot.age == 1 && !shot.mine;
+        }
+        return out;
+    };
+    const int ahead = streaks(150), behind = streaks(-150), beyond = streaks(400);
+    check(ahead > 0, "ahead: " + std::to_string(ahead));
+    check(behind == 0, "behind: " + std::to_string(behind));
+    check(beyond == 0, "out of range: " + std::to_string(beyond));
+}
+
 // zHover: four of them fly over m01_a, heard within 500; one that is hit tumbles, burns, blows up and comes again.
 RE_TEST_DATA(battle_hovercars_rush_by) {
     Mission mission(game_dir);

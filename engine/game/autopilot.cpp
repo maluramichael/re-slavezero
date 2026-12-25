@@ -195,7 +195,9 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     const auto found = range_.find(index);
     // A hyena flies off at the end of its path: shot at from farther.
     // With the Nemesis out, its guards fire from as far as the ship hangs.
-    const float usual = battle.ship() ? 6 * kRange : enemy.script == "zhyena" ? 2 * kRange : kRange;
+    // A tank does from far out too: walked past under its fire, it costs more than it takes to break it.
+    const bool far_out = enemy.script == "zhyena" || enemy.script == "ztank";
+    const float usual = battle.ship() ? 6 * kRange : far_out ? 2 * kRange : kRange;
     const float range = found == range_.end() ? usual : found->second;
     if (distance > (armed(battle.arms()) && !spares(battle, enemy) ? range : kPunch)) return false;
     // Out of the reach of Argilus' hand, whose head is not to be looked up at from his feet either.

@@ -817,6 +817,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 mind.shot = "w_hyena_bomb_bullet";
             }
             mind.sight = mind.hyena.range;
+            mind.besieges = mind.hyena.group;
             mind.flies = true;
             mind.idle = mind.forward = mind.backward = mind.fire = mind.death = "idle";
         } else {
@@ -2267,28 +2268,36 @@ void Battle::smoke(Shot& shot) {
     }
 }
 
-// Along its path and away; with the player in range and in sight it fires a volley.
+// Along its path and away; with its target in range and ahead it fires a volley.
 void Battle::fly(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
     if (!mind.path) return;
-    const Vec3 target = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
-    const bool sees =
-        !dead() && length(minus(target, enemy.middle())) < mind.sight && world.ray(enemy.middle(), target) >= 1;
-    mind.forward = mind.idle = sees && mind.hyena.kit == ZHyena::Weapon::Streaks ? "attack" : "idle";
+    // Set on an attack group it goes for the nearest building of it, for the player once none stands (zHyena.dll
+    // 0x10001d00, 0x10002040).
+    const Prop* wall = mind.besieges ? besieged(mind.besieges, enemy.position) : nullptr;
+    const Vec3 target =
+        wall ? wall->at : Vec3{player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
+    const float away = length(minus(target, enemy.position));
+    // A building needs no line of sight. ponytail: the original asks none for the player either, but keeps still while
+    // the camera cannot see the gunship (InCameraPVS); the ray stands in for that.
+    const bool sees = away <= mind.sight && (wall || (!dead() && world.ray(enemy.middle(), target) >= 1));
+    // The flaps open at twice the range already.
+    const bool flaps = away <= 2 * mind.sight && (wall || !dead());
+    mind.forward = mind.idle = flaps && mind.hyena.kit == ZHyena::Weapon::Streaks ? "attack" : "idle";
     walk(world, player, index);
     enemy.away = mind.walked >= mind.path.length();
-    // Between guns_on and guns_off it fires wherever the player is (zHyena.dll 0x10001e80, 0x10002040).
+    // Between guns_on and guns_off it fires wherever its target is (zHyena.dll 0x10001e80, 0x10002040).
     if (enemy.away || (!sees && !mind.hyena.guns)) return;
-    // Torpedoes and bombs go the way it flies, not at the player, so untold it wants the player ahead.
-    // ponytail: streaks are not asked that; the original asks them too.
     const bool streaks = mind.hyena.arms == ZHyena::Weapon::Streaks;
     Vec3 heading = enemy.velocity;
     if (length(heading) < 1e-3f) heading = {std::cos(enemy.yaw * kRadians), std::sin(enemy.yaw * kRadians), 0};
     const float pace = length(heading);
     heading = {heading.x / pace, heading.y / pace, heading.z / pace};
+    // Untold it wants its target ahead of the nose, by yaw alone (InFOV, slavezero.exe 0x00406110).
     const Vec3 to = minus(target, enemy.position);
-    if (!streaks && !mind.hyena.guns && dot(heading, to) < std::cos(ZHyena::kAhead * kRadians) * length(to)) return;
+    const float ahead = std::cos(ZHyena::kAhead * kRadians) * std::hypot(heading.x, heading.y) * std::hypot(to.x, to.y);
+    if (!mind.hyena.guns && heading.x * to.x + heading.y * to.y < ahead) return;
     if (--mind.wait > 0) return;
     if (streaks) {
         for (int i = 0; i < mind.burst_max; ++i) {
