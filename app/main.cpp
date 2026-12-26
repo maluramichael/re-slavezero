@@ -74,7 +74,7 @@ constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
 // ponytail: the last mission that plays through; each mission card raises it.
-constexpr char kLastMission[] = "m08";
+constexpr char kLastMission[] = "m09";
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;

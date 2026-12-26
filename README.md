@@ -24,7 +24,7 @@ Do you remember how Slave Zero felt? Play a level next to the original and tell 
 
 ## What you get
 
-- **Eight missions from start to end**, from Comm Tower to Embryos, with camera scenes and bosses.
+- **Nine missions from start to end**, from Comm Tower to High Climb, with camera scenes and bosses.
 - **The original feel**: walking speed, jump height and weapon values are measured against the original or read from your copy.
 - **Modern screens**: high resolutions, widescreen, windowed or fullscreen.
 - **Modern controls**: mouse and keyboard, every key can be changed, the original bindings still work.
@@ -39,7 +39,7 @@ Do you remember how Slave Zero felt? Play a level next to the original and tell 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
 
-Still missing: the missions from nine on, multiplayer, missile lock-on, and picking things up to throw them. Enemies behave more simply than in the original.
+Still missing: the missions after the ninth, multiplayer, missile lock-on, and picking things up to throw them. Enemies behave more simply than in the original.
 
 ## Screenshots
 

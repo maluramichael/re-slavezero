@@ -736,6 +736,27 @@ Die vier Tanks in `m08_c` senden bei Zerstörung 4500 bis 4503. Die Kameraszenen
 
 Vereinfacht oder vermutet: Die Faust des Riesen stößt die Figur nicht zurück, seine Raketen drehen mit gesetzter Rate nach, die PS-400 des Spielers verschießt alle zwei Bilder ein schnelles Geschoss mit dem Schaden dieser Zeit statt eines Strahls.
 
+### Mission 9: Revenant Prime, Stürze in die Tiefe
+
+Belegt aus `zBoss3.dll`, `zPlayer.dll`, `SlaveZero.dat` (Abschnitt `[zBoss3]`) und den Leveldateien, gebaut in `engine/game/zboss3` und `battle`.
+
+| Skript | Wörter und Verhalten |
+|---|---|
+| `zBoss3` (`0x10001430`, Schritt `0x10002890`) | drei Controller, Wort 0: Alpha, Beta, Delta. 1 Zahl, die ihn weckt, 2 Weg des Vorbeiflugs, 10 Fluchtpunkt, 18 Weg hinaus, 26 Zahl danach, 27 Zahl, die die zweite Phase beginnt. Alle drei teilen das Leben der zweiten Phase (`Phase2 Health`) |
+| `zDarkTarget` | 0 Zahl, 1 Explosion, 9 Ton, 17 Radius und 18 Schaden (Floats). Bei seiner Zahl explodiert die Stelle und trifft, was im Radius steht |
+
+Ablauf der zweiten Phase: Alpha und Beta tauchen abwechselnd um das Dach auf, auf dem die Figur steht (`Building <n> Trigger Received`), und feuern. Fällt das gemeinsame Leben unter die Schwelle `Attack Target <n> Health` für die Zahl der noch stehenden Türme, verschmelzen beide zu Delta. Delta dreht sich zu einem Turm, lädt den Dark Matter Storm und lässt ihn einstürzen, dann teilen sie sich wieder. Verschmolzen zählt ein Treffer mit `Merge Damage Multiplyer`. Delta hat den Balken `i_hud_boss3`.
+
+Die Gebäude der vier Türme in `m09_c` tragen das Teilflag für Dekoration (`0x80`), man steht aber auf ihren Dächern: Alle Gebäude außer denen im Himmel sind fest.
+
+Sturz: Unter den Hochstraßen liegen Auslöser, die 17001 (`0x4269`) senden. `zPlayer.dll` (`0x10002970`) spielt dann `slave0_fall_to_death`, die Figur ist tot. Zähler und Timer enden mit derselben Zahl.
+
+Fundstücke auf den Turmdächern liegen im Quader des Gebäudes. Anders als solche in einem geschlossenen Raum (kein Boden zwischen Fundstück und Quaderoberkante) lassen sie sich aufsammeln.
+
+Ein Springer (`zJammer`) der Engine setzt mit seinen Düsen nicht mehr über Abgründe, die tiefer als 600 Einheiten sind: in `m09_c` kam er von dort nie zurück, und der Aufzug wartet auf seinen Tod. Ob das Original das so hält, ist nicht geprüft.
+
+Vereinfacht oder vermutet: Die Plasmaschüsse fliegen gerade mit zufälliger Streuung, die Blitze und Strahlen des Sturms sind nur die Effekte des Levels.
+
 ### Vermutet oder vereinfacht
 
 - Nur der Spieler löst aus. Er zählt als stehender Zylinder gegen die Kugel, das Original prüft die Kugeln seines Modells.

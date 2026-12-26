@@ -38,6 +38,9 @@ public:
     };
 
 private:
+    Pad decide(const World& world, const Player& player, const Battle& battle);
+    // Whether the keys and the turn of `pad`, held on, drop the player to their death.
+    bool deadly(const World& world, const Player& player, const Battle& battle, const Pad& pad) const;
     struct Edge {
         int to = 0;
         bool jump = false;
@@ -62,8 +65,11 @@ private:
     // The shut door a shot opens between the feet and the next place on the way; nullptr: none.
     static const Door* door_ahead(const World& world, const Vec3& feet, const Vec3& to, const Battle& battle);
     bool plan(const World& world, const Player& player, const Battle& battle);
+    // Against Revenant Prime there is no way to plan: off the roof the storm is for, and shooting at what shows.
+    void roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
     void look(Pad& pad, const Player& player, float yaw, float pitch) const;
-    void dodge(Pad& pad, const World& world, const Player& player) const;
+    // `steps`: how long to one side.
+    void dodge(Pad& pad, const World& world, const Player& player, int steps = 24) const;
     bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
     bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const;
 
@@ -80,8 +86,9 @@ private:
     int steps_ = 0;
     bool jumping_ = false, given_up_ = false, breaking_ = false, fresh_ = false, rode_ = false;
     static constexpr int kHops = 16;  // without anything killed in between, then it gives up
-    int stuck_ = 0, hop_ = 0;
-    int hops_ = 0;  // of stuck_, since an enemy fell
+    int stuck_ = 0, hop_ = 0, homing_ = 0, leap_ = 0;
+    const ZTrigger* out_ = nullptr;  // the way out it set out for, when no node is inside it
+    int hops_ = 0;                   // of stuck_, since an enemy fell
     size_t alive_ = 0;
     Vec3 goal_said_;
     Vec3 start_;  // where the level began
@@ -93,6 +100,7 @@ private:
     int missed_ = 0;                                     // steps with the crosshair beside what it wants to break
     std::unordered_map<const ZTrigger*, int> opened_;    // times it was gone to for the door it opens
     std::set<const Prop*> left_alone_;                   // what it could not get the crosshair onto
+    std::unordered_map<const void*, int> tried_;         // times it set out to break a prop or for a pickup
     std::unordered_map<const Prop*, float> prop_range_;  // from how far to shoot at it, once shots got lost
     const Prop* shot_at_ = nullptr;
     float prop_health_ = 0;

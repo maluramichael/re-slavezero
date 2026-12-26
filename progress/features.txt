@@ -92,7 +92,8 @@ Combat | Valhalla launcher with its splitting missile | battle_the_valhalla_miss
 Missions | Mission 7: Trainwreck | battle_autopilot_plays_the_seventh_mission
 Missions | Mission 8: Embryos | battle_autopilot_plays_the_eighth_mission,battle_a_lost_embryo_tank_loses_the_mission
 Combat | White giant (Shiva), flying gunners, flak and the PS-400 | battle_the_white_giant_fights_and_leaves_the_ps400,battle_autopilot_plays_the_eighth_mission
-Missions | Mission 9: High Climb | -
+Missions | Mission 9: High Climb | battle_autopilot_plays_the_ninth_mission
+Combat | Revenant Prime merges and brings the towers down | battle_autopilot_plays_the_ninth_mission
 Missions | Mission 11: Dropships | -
 Missions | Mission 12: Exo Rescue | -
 Missions | Mission 13: Dmat Rifle | -

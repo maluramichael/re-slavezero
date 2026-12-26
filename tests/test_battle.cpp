@@ -108,6 +108,7 @@ void pilot_through(Mission& mission, sz::Player& player, sz::Save& save, int mos
             std::printf("  %5.1f s: %zu enemies, health %.0f, ammo %d %d %d, dead %d, at %.0f %.0f %.0f\n",
                         static_cast<double>(step) / 30, alive, battle.arms().health, battle.arms().ammo[0],
                         battle.arms().ammo[1], battle.arms().ammo[2], battle.dead(), p.x, p.y, p.z);
+            std::fflush(stdout);
         }
     }
 }
@@ -1058,6 +1059,14 @@ RE_TEST_DATA(battle_autopilot_plays_the_eighth_mission) {
     for (const char* sound : {"a_raider_fly_loop", "w_flakgun_fire", "a_titan_gun_missile_fire"})
         check(heard.count(sound) == 1, std::string("heard: ") + sound);
 #endif
+}
+
+// The upper reaches: streets, bridges and lifts, and Revenant Prime on the roofs of four towers. Each section starts
+// stocked, with its own start value: the pilot does not win the last one with every start.
+RE_TEST_DATA(battle_autopilot_plays_the_ninth_mission) {
+    pilot_mission(game_dir, "m09_a", {"m09_b"}, true, nullptr, true, 1);
+    pilot_mission(game_dir, "m09_b", {"m09_c"}, true, nullptr, true, 8);
+    pilot_mission(game_dir, "m09_c", {"m11_a"}, true, nullptr, true, 2);
 }
 
 // Nothing fells the player of this mission any more, and its guns do not run dry. Before the first step: the dead

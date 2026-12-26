@@ -24,6 +24,7 @@ constexpr int kStepsPerSecond = 30;
 constexpr float kPlayerRadius = 16, kPlayerHeight = 70, kMuzzle = 45;
 constexpr float kEnemyTurn = 6;  // degrees a step
 constexpr float kEnemyStepUp = 25, kEnemyDrop = 40;
+constexpr float kChasm = 600;  // a jammer does not jet out over a floor this far down: it would never come back
 // Gravity: "Fall Acceleration" 5 of the jammer, a 120th of it a tick, in units a step.
 constexpr float kFallFaster = 5.0f / 120 * 16;
 constexpr float kJammerAim = 89;  // degrees to either side (zJammer.dll 0x10004b60)
@@ -250,7 +251,8 @@ bool battle_moves(const Instance& instance) {
     // Triggers are never drawn: their script hides them.
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
            s == "zwalker" || s == "ztraffic" || s == "zhover" || s == "zanimplayer" || s == "zsds" || s == "zconvoy" ||
-           s == "zwarninglights" || s == "ztrain" || s == "zmanta" || s == "zzeppelin" || s == "zboss3" || s == "zdarktarget";
+           s == "zwarninglights" || s == "ztrain" || s == "zmanta" || s == "zzeppelin" || s == "zboss3" ||
+           s == "zdarktarget";
 }
 
 namespace {
@@ -375,17 +377,28 @@ std::vector<std::string> Battle::effect_models() {
 }
 
 const std::vector<std::string>& Battle::shot_models() {
-    static const std::vector<std::string> kModels = {"w_avenger_bullet01",     "w_ironroar_bullet",
-                                                     "w_plasma200_bullet",     "w_shrieker_bullet",
-                                                     "w_stonedog_bullet",      "w_firestreak_bullet",
-                                                     "w_titan_firestreak",     "e_spark_streak_a",
-                                                     "w_plasmaburst_bullet",   "w_plasmaburst_cbullet",
-                                                     "w_cyclone_bullet",       "w_plasmarail_core",
-                                                     "w_arbiter_bullet",       "w_torpedo_bullet",
-                                                     "w_hyena_bomb_bullet",    "w_valhalla_bullet",
-                                                     "w_valhalla_submunition", "w_boss2_plasma_bullet",
-                                                     "w_boss2_rocket_bullet",  "w_shivaswarm_bullet",
-                                                     "w_plasma400_railcore",   "e_spark_a",
+    static const std::vector<std::string> kModels = {"w_avenger_bullet01",
+                                                     "w_ironroar_bullet",
+                                                     "w_plasma200_bullet",
+                                                     "w_shrieker_bullet",
+                                                     "w_stonedog_bullet",
+                                                     "w_firestreak_bullet",
+                                                     "w_titan_firestreak",
+                                                     "e_spark_streak_a",
+                                                     "w_plasmaburst_bullet",
+                                                     "w_plasmaburst_cbullet",
+                                                     "w_cyclone_bullet",
+                                                     "w_plasmarail_core",
+                                                     "w_arbiter_bullet",
+                                                     "w_torpedo_bullet",
+                                                     "w_hyena_bomb_bullet",
+                                                     "w_valhalla_bullet",
+                                                     "w_valhalla_submunition",
+                                                     "w_boss2_plasma_bullet",
+                                                     "w_boss2_rocket_bullet",
+                                                     "w_shivaswarm_bullet",
+                                                     "w_plasma400_railcore",
+                                                     "e_spark_a",
                                                      "w_boss3_plasmarepeater_bullet"};
     return kModels;
 }
@@ -2627,7 +2640,7 @@ void Battle::jammer(const World& world, const Player& player, size_t index, bool
         const bool walking = !mind.jammer.airborne();
         const Vec3 next = {to.x, to.y, walking ? floor : enemy.position.z + deed.move.z};
         const Vec3 head = {next.x, next.y, next.z + enemy.height};
-        if (!below || (walking && floor < enemy.position.z - kEnemyDrop) || in_the_way(player, index, next) ||
+        if (!below || floor < enemy.position.z - (walking ? kEnemyDrop : kChasm) || in_the_way(player, index, next) ||
             (deed.move.z > 0 && world.ray(enemy.middle(), head) < 1))
             mind.jammer.stop();
         else
@@ -4269,7 +4282,8 @@ void Battle::say(const char* key) {
 bool Battle::wanted(const Pickup& pickup) const {
     if (pickup.taken || pickup.girder) return false;
     for (const Prop& prop : props_)
-        if (prop.building && !prop.gone && prop.holds(pickup.position, 1)) return false;  // still shut inside
+        // Still shut inside, but not what lies on a roof: the box of a tower takes that in too.
+        if (prop.building && !prop.gone && !pickup.outside && prop.holds(pickup.position, 1)) return false;
     if (pickup.model == "p_health_partial" || pickup.model == "p_health_full") return arms_.health < 100;
     if (pickup.model == "p_ammo_slug") return arms_.ammo[kSlug] < arms_.ammo_max[kSlug];
     if (pickup.model == "p_ammo_energy") return arms_.ammo[kEnergy] < arms_.ammo_max[kEnergy];
@@ -4481,6 +4495,15 @@ void Battle::enemy_noises() {
 
 void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
+    for (Pickup& pickup : pickups_) {
+        if (pickups_seen_) break;
+        float above = 0;
+        for (const Prop& prop : props_)
+            if (prop.building && prop.holds(pickup.position, 1))
+                pickup.outside = !world.floor(pickup.position.x, pickup.position.y, prop.high.z + 5, 4, above) ||
+                                 above < pickup.position.z + 20;
+    }
+    pickups_seen_ = true;
     noises_.clear();
     for (auto& waiting : later_)
         if (--waiting.first == 0) noise(waiting.second);

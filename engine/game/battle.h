@@ -1,9 +1,9 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
 // zapc, zcommando, zfirefly, zhyena, ztitan, zturret, zraider, zshiva, zembryo, zplasma400, zboss3, zdarktarget,
-// zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript, zwalker, ztraffic, zhover, zsds and
-// zcruiser; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who waits for a number
-// of the level (game/messages.h) acts when it comes.
+// zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript, zwalker, ztraffic,
+// zhover, zsds and zcruiser; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who
+// waits for a number of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -143,9 +143,10 @@ struct Pickup {
     Vec3 position;
     float yaw = 0;
     bool taken = false;
-    bool girder = false;  // thrown out by a falling building, lies there and is nobody's to take yet
-    bool held = false;    // still in the crate or the enemy that gives it up when it is destroyed
-    bool falls = false;   // given up: drops to the floor
+    bool girder = false;   // thrown out by a falling building, lies there and is nobody's to take yet
+    bool held = false;     // still in the crate or the enemy that gives it up when it is destroyed
+    bool falls = false;    // given up: drops to the floor
+    bool outside = false;  // nothing of the level above it: on a building, not shut inside
 };
 
 // The ambient light a script gives its object when the original asks for it (message 0x40a), and whether its setup
@@ -746,6 +747,7 @@ private:
     std::vector<Enemy> enemies_;
     std::vector<Mind> minds_;               // of enemies_
     std::map<std::string, ZPath> chained_;  // the paths others lead on to, by name
+    bool pickups_seen_ = false;             // for Pickup::outside
     std::vector<Pickup> pickups_;
     std::vector<Mover> movers_;
     std::vector<ZPath> routes_;  // of movers_

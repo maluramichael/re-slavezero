@@ -20,11 +20,14 @@ constexpr float kArrived = 5;
 constexpr float kTurn = 4;  // degrees a step
 
 enum Anim { kIdle, kPopup, kPopupTurned, kRise, kMergeAnim, kFall, kPopupPath, kRisePath, kMergePath, kFallPath };
-constexpr const char* kAnims[2][10] = {
+constexpr const char* kAnims[3][10] = {
     {"a_alpha_idle", "a_alpha_fireweap_popup", "a_alpha_fireweap_popup2", "a_alpha_rise", "a_alpha_merge",
      "a_alpha_fall", "a_alpha_fireweap_popup_path", "a_alpha_rise_path", "a_alpha_merge_path", "a_alpha_fall_path"},
     {"a_beta_idle", "a_beta_fireweap_popup", "a_beta_fireweap_popup2", "a_beta_rise", "a_beta_merge", "a_beta_fall",
-     "a_beta_fireweap_popup_path", "a_beta_rise_path", "a_beta_merge_path", "a_beta_fall_path"}};
+     "a_beta_fireweap_popup_path", "a_beta_rise_path", "a_beta_merge_path", "a_beta_fall_path"},
+    // Delta only ever hovers: none of the states that play another one is its own.
+    {"a_delta_idle", "a_delta_idle", "a_delta_idle", "a_delta_idle", "a_delta_idle", "a_delta_idle", "a_delta_idle",
+     "a_delta_idle", "a_delta_idle", "a_delta_idle"}};
 constexpr const char* kRails[] = {"a_alpha_path", "a_beta_path"};
 
 float length_of(const Model* model, const char* animation) {
@@ -80,7 +83,8 @@ Revenant::Revenant(const Dat& dat, const std::array<const Instance*, kBodies>& b
     for (int i = 0; i < kRoofs; ++i) {
         const std::string one = std::to_string(i + 1);
         storm_sends_[i] = static_cast<uint32_t>(read("Dark Matter Storm " + one + " Trigger Sent", 0));
-        on_roof_[i] = static_cast<uint32_t>(read("Building " + one + " Trigger Received", 9301.0f + i));
+        on_roof_[i] =
+            static_cast<uint32_t>(read("Building " + one + " Trigger Received", 9301.0f + static_cast<float>(i)));
         const Matrix tower = spot(text("Target " + one + " Name", ("h_bossb_0" + one + "_live").c_str()));
         towers_[i] = {tower.m[12], tower.m[13], tower.m[14]};
         thresholds_[kRoofs - i] = read("Attack Target " + one + " Health", 0);
@@ -258,7 +262,8 @@ void Revenant::think(int index, const Chance& chance) {
         case State::Waits:
         case State::Gone:
         case State::Merged:
-        case State::StormAway: return;
+        case State::StormAway:
+            return;
         case State::Intro:
             if (walk(body)) capture(index);
             return;
@@ -373,7 +378,9 @@ void Revenant::hit(int index, float amount) {
     if (body.state == State::Intro) {
         if (body.first <= 0) return;
         body.first -= amount;
-        if (body.first > 0 && (body.first -= amount) <= 0) capture(index);
+        if (body.first <= 0) return;
+        body.first -= amount;
+        if (body.first <= 0) capture(index);
         return;
     }
     health -= body.multiplier * amount;

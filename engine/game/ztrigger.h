@@ -24,6 +24,11 @@ public:
     // A number of the level: one switches it on, another one off.
     void receive(uint32_t number);
     uint32_t sends() const { return sends_; }
+    // Where it is, for one who walks into it.
+    Vec3 middle() const {
+        return ball_.radius > 0 ? ball_.at
+                                : Vec3{(low_.x + high_.x) / 2, (low_.y + high_.y) / 2, (low_.z + high_.z) / 2};
+    }
 
 private:
     Ball ball_;  // radius 0: a line, between low_ and high_

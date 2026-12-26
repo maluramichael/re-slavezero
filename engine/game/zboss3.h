@@ -43,9 +43,9 @@ public:
     // What came of it since the last take().
     struct Deed {
         std::vector<uint32_t> sends;
-        std::vector<int> fired;                             // bodies whose gun fired
+        std::vector<int> fired;                           // bodies whose gun fired
         std::vector<std::pair<const char*, int>> sounds;  // a key of [zBoss3] and the body it is heard from
-        bool joined = false;                                // the flash of the merge, where Delta appears
+        bool joined = false;                              // the flash of the merge, where Delta appears
     };
     // A number in [low, high).
     using Chance = std::function<float(float, float)>;
@@ -87,9 +87,9 @@ public:
 
     float health = 0;  // of the second phase, shared
     float shot_damage = 0, shot_speed = 0, scatter_across = 0, scatter_up = 0;
-    float meter_at = 0;                 // of the screen's height
+    float meter_at = 0;                // of the screen's height
     uint32_t bar_on = 0, bar_off = 0;  // of Delta's bar
-    std::string patch;                  // where a bolt ends on a wall
+    std::string patch;                 // where a bolt ends on a wall
 
 private:
     struct Body {
