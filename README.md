@@ -14,9 +14,13 @@
 You are a 60-foot mech in a city that belongs to the SOVkhan.<br>
 Bring your own copy of the game, the engine does the rest.
 
-**[Download](https://github.com/maluramichael/re-slavezero/releases/latest)** · [Manual](docs/manual.md) · [Build it](docs/building.md) · [Progress](docs/progress.md)
+**[Download](https://github.com/maluramichael/re-slavezero/releases/latest)** · [Manual](docs/manual.md) · [Help test](docs/testing.md) · [Build it](docs/building.md) · [Progress](docs/progress.md)
 
 </div>
+
+## Testers wanted
+
+Do you remember how Slave Zero felt? Play a level next to the original and tell us what is off: the weight of the mech, speeds, health and damage, enemies, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](docs/testing.md)
 
 ## What you get
 
@@ -76,6 +80,20 @@ It is made for Windows XP and later. It is developed against the CD version; oth
 | [Installer](docs/installer.md), [macOS](docs/macos.md) | setup and release, development on a Mac |
 | [Exploration](docs/exploration.md), [Missions](docs/spielwissen.md), [Plan](docs/plan.md) | file formats, weapons, enemies (German) |
 | [Sources](docs/quellen.md) | other projects and their licenses (German) |
+
+## Contributors
+
+Playing a level and writing down what is off counts as much as code. Everyone who helps gets a place here.
+
+AI tools are welcome, for code, texts and research. The same rules hold as without them: you have run it, you can explain it, and the code is written for this engine, not pasted from a decompiler.
+
+<!-- contributors: one <td> per person, GitHub login and what they did (code, testing, translation, research). Ask first. -->
+<table>
+<tr>
+<td align="center"><a href="https://github.com/maluramichael"><img src="https://github.com/maluramichael.png?size=96" width="72" height="72" alt="maluramichael"><br><sub><b>maluramichael</b></sub></a><br><sub>code</sub></td>
+<td align="center"><a href="docs/testing.md"><b>You?</b></a><br><sub>testing, code,<br>translation</sub></td>
+</tr>
+</table>
 
 ## Legal
 

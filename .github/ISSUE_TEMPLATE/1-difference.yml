@@ -1,0 +1,79 @@
+name: Differs from the original
+description: Something looks, sounds, plays or feels different than in the original game
+body:
+  - type: markdown
+    attributes:
+      value: Screenshots always help. Please do not attach game files.
+  - type: input
+    id: level
+    attributes:
+      label: Level
+      placeholder: m03_a, at the second gate
+    validations:
+      required: true
+  - type: dropdown
+    id: about
+    attributes:
+      label: What is it about?
+      multiple: true
+      options: [Feel and camera, Speed, Health and damage, Mechanics, Enemies, Mission and scenes, Sound and music, Picture, Language]
+    validations:
+      required: true
+  - type: textarea
+    id: here
+    attributes:
+      label: What happens here
+      description: Numbers help, a feeling is a start.
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: What the original does
+      description: With the time if it is a video.
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: How do you know?
+      options: [I played the original next to it, A video of the original, From memory]
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or clip
+      description: Drag them in here. Best are two of the same spot, the original and ours.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language you played in
+      options: [English, German, French, Italian, Spanish]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the engine
+      description: Bottom left in the launcher.
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Your copy of the game
+      options: [CD, GOG, Steam, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: System, difficulty, controls
+      placeholder: Windows 11, normal, modern
+  - type: checkboxes
+    id: credit
+    attributes:
+      label: Contributors
+      options:
+        - label: You may show my GitHub name and avatar in the README
