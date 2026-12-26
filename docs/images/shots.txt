@@ -5,4 +5,4 @@ miniboss   | The mini boss of the first mission                 | -level m01_b -
 generator  | A generator to destroy, with its health bar        | -level m01_b -autopilot 180
 scene      | A camera scene of the opening                      | -level m01_a -autopilot 12
 menu       | Main menu in front of its 3D scene                 |
-m08        | Embryos, a later mission, not playable yet         | -level m08_a
+m08        | Embryos, the eighth mission                        | -level m08_a

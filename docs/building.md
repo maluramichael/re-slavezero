@@ -1,0 +1,47 @@
+# Building
+
+## Requirements
+
+To build for Windows: Windows 10 or later, Visual Studio 2022 with the `v141_xp` toolset, CMake 3.20 or newer, git,
+[uv](https://docs.astral.sh/uv/). The tests with game data need the files of your own CD.
+
+## Build
+
+```
+uv run --no-project python -I tools/setup.py <image of your CD>
+uv run --no-project python -I tools/build.py
+```
+
+The first command needs 7-Zip and unpacks the game data to `.local/game`. The second builds
+`.local/build/bin/Release/slavezero.exe` with the launcher `re-slavezero-launcher.exe`, `re-slavezero-setup.exe` and the portable zip next to it and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
+
+```
+slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
+              [-background] [-shot picture.bmp]
+              [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
+              [-skipintro] [-res <width>x<height>]
+```
+
+`-autopilot` plays the first mission by itself, with the same key and mouse input a player has.
+
+On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, with the launcher): [docs/macos.md](macos.md).
+
+## Levels and the free camera
+
+`-level m01_a` starts the mech in that level. With `-camera x,y,z,yaw,pitch`, or in a level without a player start, a free camera shows it instead: W A S D move, space and C go up and down, arrows and mouse turn, + and - change the speed, Enter writes the camera position to the log, Esc ends.
+
+## Checks
+
+`tools/check.ps1` checks format, lint and the tests under AddressSanitizer, with `-Full` also for memory leaks.
+
+## Layout
+
+| Folder | What is in it |
+|---|---|
+| `engine/` | readers for the game files, renderers, scene, player and camera, fighting and HUD, menu, window |
+| `app/` | the program and its command line |
+| `launcher/` | what re-slavezero adds to the launcher of anvil: its controls, ini files, game folder, keys and box art |
+| `setup/` | the setup and the portable zip |
+| `tests/` | tests, some of them need the game data |
+| `tools/` | setup, build, checks, gallery, and the oracle that takes comparison pictures from the original |
+| `docs/` | notes on the game and the engine |
