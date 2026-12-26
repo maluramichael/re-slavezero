@@ -1,5 +1,5 @@
 # Builds engine, launcher and setup on every push and attaches the setup and the portable zip. A tag v* makes a GitHub
-# release of them (tools/release.ps1 sets it). No game data here: the tests that need it report themselves as skipped.
+# release of them (tools/release.py sets it). No game data here: the tests that need it report themselves as skipped.
 # tools/check.ps1 -Full adds the leak check to what runs before every push (.githooks/pre-push).
 name: build
 

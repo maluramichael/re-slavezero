@@ -26,7 +26,7 @@ You do not have to finish a mission. Ten minutes in one level, looked at closely
 | 7 Trainwreck | `m07_a`, `m07_b`, `m07_c` | [36:16](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2176s) |
 | 8 Embryos | `m08_a`, `m08_b`, `m08_c` | [43:17](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2597s) |
 
-The missions from nine on cannot be played to the end yet. Release 0.2.0 only plays missions 1 and 2, the others come with the next release or with [your own build](building.md).
+The missions from nine on cannot be played to the end yet. You need release 0.3.0 or newer, older ones only have the first two.
 
 ## What to look at
 
