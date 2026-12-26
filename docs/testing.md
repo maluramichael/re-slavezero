@@ -7,7 +7,7 @@ The automated tests know that a mission can be won. They do not know whether the
 ## How it works
 
 1. Install the [latest release](https://github.com/maluramichael/re-slavezero/releases/latest) and point it to your game ([manual](manual.md)).
-2. Pick a mission from the table. To get there, turn on "Teleporter for testers" under Workshop in the launcher, start the game and press F10: the tab Teleporter takes you to any section, from the main menu or out of a mission. You choose whether you keep your weapons, start as in a new game or get everything. (Release 0.3.0 does not have it yet: there, type the level into "Start in a mission" under Workshop, for example `m03_a`.)
+2. Pick a mission from the table. To get there, turn on "Teleporter for testers" under Workshop in the launcher, start the game and press F10: the tab Teleporter takes you to any section, from the main menu or out of a mission. You choose whether you keep your weapons, start as in a new game or get everything.
 3. Play it next to the original: the real game if you can run it, otherwise the video.
 4. [Open an issue](https://github.com/maluramichael/re-slavezero/issues/new) and tell us what differs. "Everything felt right" is a useful report too.
 
@@ -27,7 +27,7 @@ You do not have to finish a mission. Ten minutes in one level, looked at closely
 | 8 Embryos | `m08_a`, `m08_b`, `m08_c` | [43:17](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2597s) |
 | 9 High Climb | `m09_a`, `m09_b`, `m09_c` | [48:45](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2925s) |
 
-The missions after nine load, but cannot be played to the end yet. Mission 9 and the teleporter need a release after 0.3.0.
+The missions after nine load, but cannot be played to the end yet. You need release 0.3.1 or newer.
 
 ## What to look at
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(slavezero VERSION 0.3.0 LANGUAGES C CXX)
+project(slavezero VERSION 0.3.1 LANGUAGES C CXX)
 
 # All games of this family run on Windows XP: 32 bit, v141_xp. Check builds (RE_CHECK, tools/check.ps1) use v143.
 # macOS and Linux have a native build: clang and SDL2, tools/build-mac.sh (docs/macos.md).
