@@ -41,6 +41,7 @@ add_library(slavezero_engine STATIC
   gfx/canvas.cpp
   gfx/renderer.cpp
   gfx/soft_renderer.cpp
+  menu/internal_menu.cpp
   menu/menu.cpp
   platform/bmp.cpp
   platform/input.cpp

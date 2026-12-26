@@ -778,11 +778,14 @@ void Menu::render(Image& out, bool cursor, uint32_t background, int wide) const 
     }
     // The set behind the start screen is built for 4:3, beside it there is nothing: black bars there.
     widen(out, wide, paused_ ? background : 0);
-    if (!cursor) return;
+    if (cursor) draw_pointer(out, mouse_x_, mouse_y_);
+}
+
+void Menu::draw_pointer(Image& out, int x, int y) const {
     const int beside = (out.width - kWidth) / 2;
     const Glyph& hand = font_.glyphs[static_cast<uint8_t>('^')];
     draw_texture(out, glyphs_, static_cast<float>(hand.x), static_cast<float>(hand.y), static_cast<float>(hand.width),
-                 static_cast<float>(font_.height), static_cast<float>(mouse_x_ + beside), static_cast<float>(mouse_y_),
+                 static_cast<float>(font_.height), static_cast<float>(x + beside), static_cast<float>(y),
                  static_cast<float>(hand.width) * kCursorX, static_cast<float>(font_.height) * kCursorY, 0x33FF00);
 }
 

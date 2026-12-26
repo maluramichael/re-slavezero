@@ -69,6 +69,11 @@ public:
     void set_settings(const Settings& settings) { settings_ = settings; }
     const Settings& settings() const { return settings_; }
     bool take_changed();
+    // Another menu (internal_menu.h) changed one.
+    void change_settings(const Settings& settings) {
+        settings_ = settings;
+        changed_ = true;
+    }
 
     Screen screen() const { return screen_; }
     const std::string& selected_label() const;
@@ -83,6 +88,12 @@ public:
     // Of the last Load, Save or Delete: the index in the saves of set_slots; -1: a new one (Save), the quick save.
     int slot() const { return slot_; }
     int row() const { return row_; }  // of a list
+
+    // In the font of the menu: a line with its left edge at x and the middle of its height at y, and its width.
+    void write(Image& out, const std::string& text, float x, float y, float sx, float sy, uint32_t color) const;
+    float width(const std::string& text, float scale) const;
+    // The hand, at a position of the 640 wide frame in the middle of `out`.
+    void draw_pointer(Image& out, int x, int y) const;
 
 private:
     // What an entry of an options page sets: nothing (a button), a switch or a choice, a number between `low` and
@@ -127,11 +138,9 @@ private:
     int first_row() const;
     int hit(int x, int y) const;
     int hit_row(int x, int y) const;
-    float width(const std::string& text, float scale) const;
     // `scale`, or less if the text would be wider than `room` pixels.
     float fit(const std::string& text, float scale, float room) const;
     float scale_of(const Entry& entry) const;
-    void write(Image& out, const std::string& text, float x, float y, float sx, float sy, uint32_t color) const;
     void list(Image& out, Screen screen) const;
 
     Font font_;

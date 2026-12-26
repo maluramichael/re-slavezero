@@ -121,6 +121,10 @@ void Launcher::declare() {
         .with_help("Space jumps too, V changes the view, F5 and F9 save and load, mouse up looks up.");
     setting("game", Kind::Check, "Fly Mode", "First person view", "Controls");
 
+    Control& menu_key = setting("game", Kind::Choice, "Menu Key", "Key of the settings menu", "Controls");
+    menu_key.with_help("Opens the settings while you play.");
+    for (int f = 1; f <= 12; ++f) menu_key.choices.push_back({std::to_string(f), "F" + std::to_string(f)});
+
     model.add_page("picture", "Picture");
     setting("picture", Kind::Check, "Fullscreen", "Fullscreen (borderless)", "Video");
     Control& resolution = setting("picture", Kind::Choice, "Resolution", "Resolution", "Video");
@@ -168,8 +172,11 @@ void Launcher::declare() {
             if (binding.action == key.action && !binding.keys.empty()) c.with_default(binding.keys.front());
     }
 
-    // For one start only: passed to the game, never stored.
     model.add_page("workshop", "Workshop", true);
+    setting("workshop", Kind::Check, "Cheats", "Teleporter for testers", "Testing")
+        .in_group("Testing")
+        .with_help("In the game F10 opens a menu that takes you into every mission.");
+    // For one start only: passed to the game, never stored.
     const char* const once = "For one start";
     model.add("workshop", Kind::Text, "-level", "Start in a mission")
         .in_group(once)

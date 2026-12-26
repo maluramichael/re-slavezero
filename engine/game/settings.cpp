@@ -91,6 +91,8 @@ Settings Settings::read(const std::string& text, Settings out) {
         if (key == "Gamma") out.gamma = std::clamp(number, 0.1f, 20.0f);  // the original takes 0 to 20
         if (key == "Skip Movies") out.skip_movies = on;
         if (key == "Renderer") out.renderer = value == "d3d9" || value == "gdi" ? value : "auto";
+        if (key == "Menu Key") out.menu_key = std::clamp(std::atoi(value.c_str()), 1, 12);
+        if (key == "Cheats") out.cheats = on;
         if (binds_a_key(key)) out.keys[key] = value;
     }
     return out;
@@ -110,9 +112,12 @@ std::string Settings::text() const {
                   "[Audio]\r\nAudio On=%d\r\nMusic On=%d\r\nAmbient On=%d\r\nMusic Volume=%f\r\nSFX Volume=%f\r\n"
                   "Reverb=%d\r\n"
                   "[Controls]\r\nMouse Sensitivity=%f\r\nInvert Mouse=%d\r\nFly Mode=%d\r\nModern Controls=%d\r\n"
-                  "[Video]\r\nFullscreen=%d\r\nResolution=%d\r\nWidescreen=%d\r\nSkip Movies=%d\r\nGamma=%f\r\n",
+                  "Menu Key=%d\r\n"
+                  "[Video]\r\nFullscreen=%d\r\nResolution=%d\r\nWidescreen=%d\r\nSkip Movies=%d\r\nGamma=%f\r\n"
+                  "[Testing]\r\nCheats=%d\r\n[Video]\r\n",
                   audio, music, ambient, music_volume, sfx_volume, reverb, mouse_speed, invert_mouse,
-                  first_person ? 3 : 0, modern, fullscreen, resolution, widescreen, skip_movies, gamma);
+                  first_person ? 3 : 0, modern, menu_key, fullscreen, resolution, widescreen, skip_movies, gamma,
+                  cheats);
     // Behind the fixed lines: the renderer is a word, the keys are as many as the file has.
     std::string all = out;
     all += "Renderer=" + renderer + "\r\n";

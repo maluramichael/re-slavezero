@@ -17,9 +17,12 @@
 #include "audio/audio.h"
 #include "game/controls.h"
 #include "game/whud.h"
+#include "menu/internal_menu.h"
 #include "menu/menu.h"
 #include "platform.h"
+#include "platform/bmp.h"
 #include "platform/keys.h"
+#include "platform/system.h"
 #include "re/test.h"
 #include "slavezero.h"
 
@@ -189,11 +192,12 @@ RE_TEST(settings_files) {
     changed.reverb = changed.invert_mouse = changed.first_person = changed.fullscreen = true;
     changed.modern = changed.skip_movies = false;
     changed.resolution = 960;
-    changed.widescreen = true;
+    changed.widescreen = changed.cheats = true;
+    changed.menu_key = 7;
     const sz::Settings again = sz::Settings::read(changed.text());
     check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f && again.reverb &&
               again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies &&
-              again.resolution == 960 && again.widescreen,
+              again.resolution == 960 && again.widescreen && again.cheats && again.menu_key == 7,
           "what is written reads back");
     // The same text steers the keys: the sensitivity, the mouse direction and the view of the mech.
     const sz::Controls controls(original + changed.text(), changed.modern);
@@ -507,6 +511,8 @@ RE_TEST_DATA(menu_changes_every_setting) {
     launcher.start(game_dir, {"-background"});
     for (const re::launcher::Control& control : launcher.model.controls()) {
         if (control.ini.empty() || control.ini[0].ini != "game") continue;
+        // Those of the menu behind F10 (internal_menu_teleports).
+        if (control.ini[0].key == "Menu Key" || control.ini[0].key == "Cheats") continue;
         check(changed.count(control.ini[0].key) == 1, control.ini[0].key + " can be changed in the menu");
     }
 }
@@ -640,4 +646,65 @@ RE_TEST_CASE_(menu_picture_like_original, true, SLAVEZERO_ORACLE) {
     menu.move(320, 335);
     menu.activate();
     compare(menu, "quit");
+}
+
+// Every section the game folder has can be reached, and without "Cheats" there is no teleporter.
+RE_TEST_DATA(internal_menu_teleports) {
+    const std::vector<sz::MissionEntry> missions = sz::missions_of(game_dir);
+    size_t sections = 0;
+    for (const sz::MissionEntry& mission : missions) sections += mission.sections.size();
+    check(missions.size() == 14 && sections == 36,
+          std::to_string(missions.size()) + " missions, " + std::to_string(sections) + " sections");
+    check(missions[5].title == "Escort Run" && missions[5].sections == "a", "mission 6 has one section");
+
+    sz::Menu host(game_dir);
+    const auto press = [](sz::InternalMenu& menu, int key) {
+        menu.input({sz::Input::Kind::Key, 0, 0, key});
+        menu.input({sz::Input::Kind::KeyUp, 0, 0, key});
+    };
+    constexpr int kF10 = 0x79;
+    sz::InternalMenu plain(host, game_dir);
+    check(!plain.input({sz::Input::Kind::Key, 0, 0, VK_UP}), "closed it takes no keys");
+    press(plain, kF10);
+    press(plain, VK_PRIOR);
+    check(plain.selected().rfind("Controls ", 0) == 0, "the last tab without cheats: " + plain.selected());
+
+    sz::Settings settings;
+    settings.cheats = true;
+    settings.menu_key = 2;
+    host.set_settings(settings);
+    sz::InternalMenu menu(host, game_dir);
+    press(menu, kF10);
+    check(!menu.is_open(), "another key was chosen");
+    press(menu, kF10 - 8);
+    press(menu, VK_PRIOR);
+    std::set<std::string> reached;
+    for (size_t mission = 0; mission < missions.size(); ++mission) {
+        for (int section = 0; section < 3; ++section) {
+            press(menu, VK_UP);  // from the first row to the last
+            press(menu, VK_RETURN);
+            reached.insert(menu.take_destination());
+            check(!menu.is_open(), "gone after a jump");
+            press(menu, kF10 - 8);
+            press(menu, VK_UP);
+            press(menu, VK_UP);
+            press(menu, VK_RIGHT);
+            press(menu, VK_UP);
+        }
+        press(menu, VK_RIGHT);
+    }
+    check(reached.size() == sections, "destinations: " + std::to_string(reached.size()));
+    check(menu.take_destination().empty(), "each only once");
+
+    // Pictures of every tab for the eye.
+    sz::Image picture;
+    picture.width = 854;
+    picture.height = 480;
+    for (int tab = 0; tab < 5; ++tab) {
+        picture.pixels.assign(static_cast<size_t>(854) * 480, 0x203040);
+        menu.draw(picture);
+        const std::string path = sz::exe_folder() + "internal-menu-" + std::to_string(tab) + ".bmp";
+        check(sz::write_bmp({path.begin(), path.end()}, 854, 480, picture.pixels.data()), "picture");
+        press(menu, VK_NEXT);
+    }
 }

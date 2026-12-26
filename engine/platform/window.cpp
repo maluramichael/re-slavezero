@@ -35,6 +35,13 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         case WM_RBUTTONUP:
             if (input) input->push_back({Input::Kind::KeyUp, 0, 0, message == WM_LBUTTONUP ? VK_LBUTTON : VK_RBUTTON});
             return 0;
+        // F10 comes as a system key. Handed on it would open the window's own menu, which then takes the arrows.
+        case WM_SYSKEYDOWN:
+        case WM_SYSKEYUP:
+            if (wparam != VK_F10) return DefWindowProcW(window, message, wparam, lparam);
+            if (input)
+                input->push_back({message == WM_SYSKEYDOWN ? Input::Kind::Key : Input::Kind::KeyUp, 0, 0, VK_F10});
+            return 0;
         case WM_KEYDOWN:
             if (input) input->push_back({Input::Kind::Key, 0, 0, static_cast<int>(wparam)});
             return 0;

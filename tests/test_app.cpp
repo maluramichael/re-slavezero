@@ -505,3 +505,97 @@ RE_TEST_DATA(app_new_game_plays_the_intro) {
     }
     sz::delete_file(settings);
 }
+
+// The menu behind F10: from the main menu and from a mission into another one. It keeps the quick save, takes the keys
+// from the game while it is open, and changes a setting at once.
+RE_TEST_DATA(app_internal_menu_teleports) {
+    const std::string ini = sz::exe_folder() + "slavezero.ini", quick = sz::exe_folder() + "slavezero.sav";
+    const auto write = [](const std::string& path, const std::string& text) {
+        std::ofstream(path, std::ios::binary) << text;
+    };
+    write(ini, "Cheats=1\r\n");
+    write(quick, "mine");
+    sz::delete_file(sz::exe_folder() + "slavezero.log");
+#ifdef _WIN32
+    _putenv_s("SLAVEZERO_MENU_TEST", "1");
+#else
+    setenv("SLAVEZERO_MENU_TEST", "1", 1);
+#endif
+    Program process("-data \"" + game_dir + "\" -background");
+#ifdef _WIN32
+    _putenv_s("SLAVEZERO_MENU_TEST", "");
+#else
+    unsetenv("SLAVEZERO_MENU_TEST");
+#endif
+    constexpr int kF10 = 0x79;
+    const auto key = [&](int code) {
+        process.key(code);
+        process.key_up(code);
+    };
+    const auto reached = [&](const std::string& line, int times = 1) {
+        const bool there = logged(line, times);
+        check(there, line);
+        return there;
+    };
+    const auto steer = [&] {
+        key(kF10);
+        if (!reached("internal menu: Game skip_movies on")) return;
+        key(VK_PRIOR);
+        if (!reached("internal menu: Teleporter mission 1 Comm Tower")) return;
+        key(VK_RIGHT);
+        key(VK_RIGHT);
+        if (!reached("internal menu: Teleporter mission 3 Lab Attack")) return;
+        key(VK_DOWN);
+        key(VK_RIGHT);
+        if (!reached("internal menu: Teleporter section B")) return;
+        key(VK_UP);
+        key(VK_UP);
+        if (!reached("internal menu: Teleporter go")) return;
+        key(VK_RETURN);
+        if (!reached("level m03_b: ")) return;
+        // From here on in a mission.
+        key(kF10);
+        if (!reached("internal menu: Teleporter go", 2)) return;
+        key(VK_NEXT);
+        key(VK_RIGHT);
+        if (!reached("internal menu: Game skip_movies off") || !reached("options changed")) return;
+        key(VK_PRIOR);
+        key(VK_LEFT);
+        if (!reached("internal menu: Teleporter mission 2 Lower City", 2)) return;
+        key(VK_DOWN);
+        key(VK_DOWN);
+        key(VK_LEFT);
+        if (!reached("internal menu: Teleporter weapons all, fully loaded")) return;
+        key(VK_DOWN);
+        key(VK_RETURN);
+        if (!reached("level m02_b: ")) return;
+        // Closed with Esc the mission goes on, and only the next Esc opens its own menu.
+        key(kF10);
+        if (!reached("internal menu: Teleporter go", 4)) return;
+        process.key(VK_ESCAPE);
+        process.key(VK_ESCAPE);  // held down
+        process.key_up(VK_ESCAPE);
+        if (!reached("internal menu: closed", 3)) return;
+        key(VK_RETURN);
+        if (!reached("player ")) return;
+        check(content(sz::exe_folder() + "slavezero.log").find("screen: pause") == std::string::npos,
+              "the key that closes it means nothing else");
+        key(VK_ESCAPE);
+        if (!reached("screen: pause Resume Game")) return;
+        key(VK_UP);
+        key(VK_RETURN);
+        key(VK_LEFT);
+        key(VK_RETURN);
+    };
+    check(logged("screen: main New Game"), "starts in the main menu");
+    check(process.find_window(), "game window found");
+    if (process.has_window()) steer();
+    int foreground = 0;
+    const int code = process.finish(foreground);
+    check(code == 0, "exit code " + std::to_string(code));
+    check(foreground == 0, "never in the foreground");
+    check(content(quick) == "mine", "a jump leaves the quick save alone");
+    check(content(ini).find("Skip Movies=0") != std::string::npos, "the setting is kept");
+    sz::delete_file(ini);
+    sz::delete_file(quick);
+}

@@ -111,12 +111,13 @@ bool Program::has_window() const {
     return process_->window != nullptr;
 }
 
+// Windows sends F10 as a system key.
 void Program::key(int code) {
-    PostMessageW(process_->window, WM_KEYDOWN, static_cast<WPARAM>(code), 0);
+    PostMessageW(process_->window, code == VK_F10 ? WM_SYSKEYDOWN : WM_KEYDOWN, static_cast<WPARAM>(code), 0);
 }
 
 void Program::key_up(int code) {
-    PostMessageW(process_->window, WM_KEYUP, static_cast<WPARAM>(code), 0);
+    PostMessageW(process_->window, code == VK_F10 ? WM_SYSKEYUP : WM_KEYUP, static_cast<WPARAM>(code), 0);
 }
 
 void Program::move(int x, int y) {

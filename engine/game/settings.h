@@ -37,6 +37,10 @@ struct Settings {
     bool skip_movies = true;
     // [Video] "Renderer", the engine's own: "auto" (Direct3D 9 where there is one), "d3d9" or "gdi".
     std::string renderer = "auto";
+    // [Controls] "Menu Key", the engine's own: the F key (1 to 12) of the menu of internal_menu.h.
+    int menu_key = 10;
+    // [Testing] "Cheats", the engine's own: that menu has the teleporter. Only the launcher switches it.
+    bool cheats = false;
     // The key lines the file has, FIRE1_1 and so on; see key_bindings().
     IniValues keys;
 

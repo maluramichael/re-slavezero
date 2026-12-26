@@ -36,6 +36,7 @@ Interface | HUD: generator health bar | battle_generator_has_a_health_bar
 Interface | HUD: boss arrows | -
 Interface | Options menu: audio, video and controls | menu_options_pages,settings_files
 Interface | Every setting and key binding can be changed while the game runs | menu_changes_every_setting,app_options_change_while_it_runs
+Interface | F10 menu with the settings and a teleporter into every section for testers | internal_menu_teleports,app_internal_menu_teleports
 Interface | Original key bindings from szOptions.ini | player_keys_from_the_options_file
 Interface | Modern mouse and keyboard controls | player_keys_from_the_options_file
 
