@@ -87,6 +87,8 @@ public:
     const std::vector<std::pair<std::string, Vec3>>& blasts() const { return blasts_; }
     // Every number a director of the level can send.
     void can_send(std::set<uint32_t>& out) const;
+    // Whether the scene that `starts` calls up sends `number`.
+    bool leads(uint32_t starts, uint32_t number) const;
     // Every explosion an actor of the level can set off.
     std::vector<std::string> blast_models() const;
 

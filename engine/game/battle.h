@@ -1,10 +1,11 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
-// zapc, zcommando, zfirefly, zhyena, ztitan, zturret, zraider, zshiva, zembryo, zplasma400, zexplosion and
-// zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript, zwalker, ztraffic, zhover, zsds and
+// zapc, zcommando, zfirefly, zhyena, ztitan, zturret, zraider, zshiva, zembryo, zplasma400, zboss3, zdarktarget,
+// zexplosion and zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript, zwalker, ztraffic, zhover, zsds and
 // zcruiser; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who waits for a number
 // of the level (game/messages.h) acts when it comes.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -23,6 +24,7 @@
 #include "game/zanimplayer.h"
 #include "game/zboss1.h"
 #include "game/zboss2.h"
+#include "game/zboss3.h"
 #include "game/zconvoy.h"
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
@@ -399,6 +401,20 @@ struct Boss2 {
     float acid = -1e9f;  // how high it stands where it flies
 };
 
+// Revenant Prime of m09_c: the mind is zBoss3's, its three bodies are enemies.
+struct Boss3 {
+    Revenant mind;
+    std::array<size_t, Revenant::kBodies> enemy = {};  // indices in Battle::enemies()
+};
+
+// A zDarkTarget: it blows up when its number comes, as the storm of Revenant Prime brings a tower down.
+struct DarkTarget {
+    uint32_t number = 0;
+    Vec3 at;
+    std::string explosion, sound;
+    float radius = 0, damage = 0;
+};
+
 // Where the middle of the picture points: at an enemy (its index) or at the level.
 struct Aim {
     Vec3 point;
@@ -458,6 +474,9 @@ public:
     const std::vector<Boss>& bosses() const { return bosses_; }
     // Sangonar likewise.
     const std::vector<Boss2>& bosses2() const { return bosses2_; }
+    // Revenant Prime likewise.
+    const std::vector<Boss3>& bosses3() const { return bosses3_; }
+    const std::vector<DarkTarget>& dark_targets() const { return dark_targets_; }
     // The Nemesis, if the level has one: empty or one.
     const std::vector<Cruiser>& cruisers() const { return cruisers_; }
     // The ship as a thing to shoot at, from when its health shows until it is gone; else nullptr.
@@ -503,6 +522,8 @@ public:
     void rehear() { messages_.voices().again(); }
     // Every number this section can ever send.
     std::set<uint32_t> can_send() const;
+    // For the autopilot: whether `number` calls up the scene at whose end the level is over.
+    bool way_out(uint32_t number) const { return fma().leads(number, level_.ends); }
     // The key in strings.dat of what the player just picked up, for three seconds; empty otherwise.
     const std::string& message() const { return message_; }
     // Shows a text of strings.dat the same way.
@@ -674,7 +695,7 @@ private:
     // A shot ends at `end`: on a wall with this normal, or on whom it hit.
     void strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed);
     void blow_up(const Enemy& enemy);
-    void hear(const Player& player);
+    void hear(Player& player);
     void fly_shots(const World& world, const Player& player, bool played);
     void smoke(Shot& shot);
     Matrix part_of(size_t index, const char* name, float height) const;  // its place in the world
@@ -702,6 +723,8 @@ private:
     void steer();
     void argilus(const World& world, const Player& player, Boss& boss);
     void sangonar(const World& world, const Player& player, Boss2& boss);
+    // Puts the bodies of Revenant Prime where its mind has them and does what it asks for.
+    void revenant(const Player& player, Boss3& boss);
     void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
     void turret(const World& world, const Player& player, size_t index);
     // The wolf spider lets out ghost spiders (Mind::inside); they run at the player, jump and cling to the mech.
@@ -754,6 +777,8 @@ private:
     std::vector<Cruiser> cruisers_;
     std::vector<Boss> bosses_;
     std::vector<Boss2> bosses2_;
+    std::vector<Boss3> bosses3_;
+    std::vector<DarkTarget> dark_targets_;
     std::vector<Brood> cruiser_broods_;  // by the bays
     World hull_{{}};                     // the ship's walls in its own coordinates, only shots meet them
     size_t changes_ = 0;

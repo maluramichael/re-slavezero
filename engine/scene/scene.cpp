@@ -296,7 +296,8 @@ struct Scene::Loader {
         Moving thing;
         const Model* model = find(of.stand->name);
         if (model) {
-            if (!passable(*of.stand, sky)) solid(*model, of.stand->matrix, thing.solid);
+            // Whatever its flags: the towers of m09_c are marked as decoration, and are stood on.
+            if (!sky) solid(*model, of.stand->matrix, thing.solid);
             thing.actor = place(*model, *of.stand, region, sky);
             thing.place = of.stand->matrix;
         }

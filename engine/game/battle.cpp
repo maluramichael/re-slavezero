@@ -250,7 +250,7 @@ bool battle_moves(const Instance& instance) {
     // Triggers are never drawn: their script hides them.
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
            s == "zwalker" || s == "ztraffic" || s == "zhover" || s == "zanimplayer" || s == "zsds" || s == "zconvoy" ||
-           s == "zwarninglights" || s == "ztrain" || s == "zmanta" || s == "zzeppelin";
+           s == "zwarninglights" || s == "ztrain" || s == "zmanta" || s == "zzeppelin" || s == "zboss3" || s == "zdarktarget";
 }
 
 namespace {
@@ -271,6 +271,7 @@ constexpr Impact kImpacts[] = {
     {"w_ironroar_bullet", true, "w_ironroar_hitfx", "w_ironroar_patch", "w_ironroar_water_hitfx"},
     {"w_ironroar_bullet", false, "e_spark_center", "w_ironroar_patch", ""},
     {"w_boss2_plasma_bullet", false, "w_boss2_plasma_hit", "w_boss2_plasma_patch", "w_plasma200_water_hitfx"},
+    {"w_boss3_plasmarepeater_bullet", false, "w_boss3_plasmarepeater_hit", "w_siegecannon_patch", ""},
     {"w_boss2_rocket_bullet", false, "e_explosion_core", "w_boss2_rocket_patch", "e_explosion_water"},
     {"w_plasma200_bullet", true, "w_plasma200_hit", "w_plasma200_patch", "w_plasma200_water_hitfx"},
     {"w_plasma200_bullet", false, "w_jammer_hitfx", "w_plasma200_patch", ""},
@@ -362,7 +363,8 @@ std::vector<std::string> Battle::effect_models() {
                                     "w_m99_rail",
                                     "w_titan_railcore",
                                     "e_explosion_sds",
-                                    "e_sds_fire"};
+                                    "e_sds_fire",
+                                    "e_boss3_joinfx"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
@@ -383,7 +385,8 @@ const std::vector<std::string>& Battle::shot_models() {
                                                      "w_hyena_bomb_bullet",    "w_valhalla_bullet",
                                                      "w_valhalla_submunition", "w_boss2_plasma_bullet",
                                                      "w_boss2_rocket_bullet",  "w_shivaswarm_bullet",
-                                                     "w_plasma400_railcore",   "e_spark_a"};
+                                                     "w_plasma400_railcore",   "e_spark_a",
+                                                     "w_boss3_plasmarepeater_bullet"};
     return kModels;
 }
 
@@ -1199,6 +1202,50 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         minds_.back().body = boss.body;
         bosses2_.push_back(boss);
     }
+    std::array<const Instance*, Revenant::kBodies> shapes = {};
+    for (const Instance& instance : moving) {
+        if (instance.script == "zboss3" && word(instance, 0) < shapes.size()) shapes[word(instance, 0)] = &instance;
+        if (instance.script != "zdarktarget") continue;
+        const auto number_at = [&](size_t index) {
+            const uint32_t bits = word(instance, index);
+            float value = 0;
+            std::memcpy(&value, &bits, sizeof value);
+            return value;
+        };
+        dark_targets_.push_back({word(instance, 0),
+                                 {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]},
+                                 ZBuilding::text(instance, 1),
+                                 ZBuilding::text(instance, 9),
+                                 number_at(17),
+                                 number_at(18)});
+    }
+    if (shapes[0] && shapes[1] && shapes[2] && find_model_) {
+        Boss3 boss;
+        boss.mind = Revenant(dat, shapes, find, find_model_);
+        for (int b = 0; b < Revenant::kBodies; ++b) {
+            const Instance& instance = *shapes[b];
+            boss.enemy[b] = enemies_.size();
+            Enemy enemy;
+            enemy.model = instance.name;
+            enemy.name = lower(instance.object);
+            enemy.script = instance.script;
+            enemy.health = enemy.full = boss.mind.health;
+            enemy.position = boss.mind.position(b);
+            enemy.radius = 90;  // of its trunk, measured on the model
+            enemy.height = 420;
+            enemy.aim_at = 350;
+            enemy.away = !boss.mind.shown(b);
+            if (b == Revenant::kDelta) {
+                enemy.meter.on = boss.mind.bar_on;
+                enemy.meter.off = boss.mind.bar_off;
+                enemy.meter.texture = "i_hud_boss3";
+            }
+            enemies_.push_back(enemy);
+            minds_.push_back(Mind{});
+            minds_.back().body = find_model_(instance.name);
+        }
+        bosses3_.push_back(std::move(boss));
+    }
     for (Prop& prop : props_) prop.place = moving[prop.moving].matrix;
     board(dat, moving, find);
     for (size_t i = 0; i < movers_.size(); ++i) {
@@ -1533,6 +1580,38 @@ void Battle::argilus(const World& world, const Player& player, Boss& boss) {
 
 // zBoss2.dll (0x10004d40, 0x100042d0, 0x10002a80, 0x10004660): where its mind has it, plasma and rockets from the
 // emitters of its model, and the beam from above its middle.
+void Battle::revenant(const Player& player, Boss3& boss) {
+    const Revenant::Deed deed = boss.mind.take();
+    for (int b = 0; b < Revenant::kBodies; ++b) {
+        Enemy& enemy = enemies_[boss.enemy[b]];
+        Mind& mind = minds_[boss.enemy[b]];
+        enemy.position = boss.mind.position(b);
+        enemy.yaw = boss.mind.yaw(b);
+        enemy.health = boss.mind.health;
+        enemy.away = !boss.mind.shown(b);
+        enemy.awake = !enemy.away;
+        if (boss.mind.dead()) enemy.dead = enemy.dead < 0 ? 0 : enemy.dead + 1;
+        mind.animation = boss.mind.animation(b);
+        mind.time = boss.mind.time(b);
+        mind.loop = boss.mind.loops(b);
+    }
+    for (const uint32_t number : deed.sends) messages_.send(number);
+    for (const auto& sound : deed.sounds) noise(named("zBoss3", sound.first), boss.mind.position(sound.second));
+    if (deed.joined) explode("e_boss3_joinfx", boss.mind.position(Revenant::kDelta), -1e9f);
+    for (const int b : deed.fired) {
+        const char* part = b == Revenant::kAlpha ? "a_alpha_gun_emitter" : "a_beta_gun_emitter";
+        const Vec3 from = emitter(boss.enemy[b], part, 350);
+        Gun gun;
+        gun.damage = boss.mind.shot_damage;
+        gun.plasma(boss.mind.shot_speed, boss.mind.shot_speed, 0);
+        const float across = boss.mind.scatter_across, up = boss.mind.scatter_up;
+        const Vec3 at = {player.position().x + between(-across, across), player.position().y,
+                         player.position().z + kPlayerHeight / 2 + between(-up, up)};
+        shoot("w_boss3_plasmarepeater_bullet", from, at, gun, false);
+        noise(named("zBoss3", "Plasma Fire Sound"), from);
+    }
+}
+
 void Battle::sangonar(const World& world, const Player& player, Boss2& boss) {
     Enemy& enemy = enemies_[boss.enemy];
     Mind& mind = minds_[boss.enemy];
@@ -1765,6 +1844,11 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
         if (flyer.mind.dead()) enemy.dead = 0;
         return;
     }
+    for (Boss3& three : bosses3_) {
+        for (int b = 0; b < Revenant::kBodies; ++b)
+            if (three.enemy[b] == index && enemy.there()) three.mind.hit(b, amount);
+    }
+    if (enemy.script == "zboss3") return;
     const bool boss = enemy.script == "ztitan";
     if (enemy.tumbles()) {
         enemy.away = true;
@@ -2270,12 +2354,18 @@ void Battle::end_arms(Player& player) {
 }
 
 // The scripts' orders to all: whoever waits for a number that came sets out.
-void Battle::hear(const Player& player) {
+void Battle::hear(Player& player) {
     const Vec3 feet = player.position();
     for (const uint32_t number : messages_.step(dead() ? nullptr : &feet)) {
         if (number == 0) continue;
         numbers_.push_back(number);
         if (number == level_.ends) next_level_ = level_.next;
+        // zPlayer.dll 0x10002970: a fall to death, as the pits under the upper city send it.
+        if (number == kPlayerFell && !dead()) {
+            dead_ = 0;
+            arms_.health = 0;
+            player.act("slave0_fall_to_death", static_cast<float>(kStayDead * 4));
+        }
         if (outcome_ == Outcome::Playing && number == kMissionWon) outcome_ = Outcome::Won;
         if (outcome_ == Outcome::Playing && number == kMissionLost) outcome_ = Outcome::Lost;
         for (Prop& prop : props_) {
@@ -2295,6 +2385,18 @@ void Battle::hear(const Player& player) {
         for (Door& door : doors_) door.door.receive(number);
         for (Boss& boss : bosses_) boss.mind.receive(number);
         for (Boss2& boss : bosses2_) boss.mind.receive(number);
+        for (Boss3& boss : bosses3_)
+            boss.mind.receive(number, [this](float low, float high) { return between(low, high); });
+        for (const DarkTarget& target : dark_targets_) {
+            if (target.number != number) continue;
+            explode(target.explosion, target.at, -1e9f);
+            noise(target.sound, target.at);
+            Prop blast;
+            blast.at = target.at;
+            blast.blast_radius = target.radius;
+            blast.blast_damage = target.damage;
+            hurt_around(blast, player);
+        }
         for (Cruiser& cruiser : cruisers_) {
             const bool lived = cruiser.script.alive();
             cruiser.script.receive(number);
@@ -2704,6 +2806,14 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     mind.time += 4;
     mind.since_shot += 4;
     if (mind.hauled) return;
+    if (enemy.script == "zboss3") {
+        for (Boss3& boss : bosses3_) {
+            if (boss.enemy[0] != index) continue;
+            boss.mind.step([this](float low, float high) { return between(low, high); });
+            revenant(player, boss);
+        }
+        return;
+    }
     if (enemy.script == "zboss2") {
         if (enemy.dead >= 0) ++enemy.dead;
         for (Boss2& boss : bosses2_)
@@ -3635,6 +3745,8 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
         } else if (shot.model == "w_boss2_rocket_bullet") {
             noise(named("zGuidedRocket", "Explosion Sound") + under, end);
+        } else if (shot.model == "w_boss3_plasmarepeater_bullet") {
+            noise(named("zBoss3", "Plasma Hit Sound"), end);
         } else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0) {
             noise(named("zTitanCluster", "ExplosionSound"), end);
         } else if (shot.model == "w_torpedo_bullet") {
@@ -4278,7 +4390,8 @@ void Battle::visor(const World& world, const Player& player) {
 void Battle::lasting_noises() {
     for (Shot& shot : shots_) {
         const bool plasma = shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
-                            shot.model == "w_boss2_plasma_bullet" || shot.model == "w_arbiter_bullet",
+                            shot.model == "w_boss2_plasma_bullet" || shot.model == "w_arbiter_bullet" ||
+                            shot.model == "w_boss3_plasmarepeater_bullet",
                    guided = shot.model == "w_stonedog_bullet" || shot.model == "w_boss2_rocket_bullet";
         if (shot.as || (!plasma && !guided && shot.model != "w_shrieker_bullet" && shot.model != "w_valhalla_bullet"))
             continue;
@@ -4480,6 +4593,7 @@ std::set<uint32_t> Battle::can_send() const {
     messages_.can_send(out);
     for (const Prop& prop : props_) out.insert(prop.sends);
     for (const Door& door : doors_) door.door.can_send(out);
+    for (const Boss3& boss : bosses3_) boss.mind.can_send(out);
     std::vector<std::string> events;
     for (const Mind& mind : minds_) {
         out.insert(mind.last_words);

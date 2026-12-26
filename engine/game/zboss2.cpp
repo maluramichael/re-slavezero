@@ -37,13 +37,6 @@ constexpr const char* kAnims[] = {"a_boss2_hover",
                                   "a_boss2_takehit_light",
                                   "a_boss2_takehit_heavy"};
 
-const Model* child(const Model& model, const char* name) {
-    if (model.name == name) return &model;
-    for (const Model& part : model.children)
-        if (const Model* found = child(part, name)) return found;
-    return nullptr;
-}
-
 }  // namespace
 
 Sangonar::Sangonar(const Dat& dat, const Model* model, const ZPath& first, const ZPath& second, const ZPath& third)
@@ -352,7 +345,7 @@ void Sangonar::step(const Vec3& player, float surface, const Chance& chance) {
         return;
     }
     if (state_ == State::Path) {
-        const Model* part = model_ ? child(*model_, kDivePart) : nullptr;
+        const Model* part = model_ ? part_named(*model_, kDivePart) : nullptr;
         const auto track = part ? part->tracks.find(kDiveTrack) : std::map<std::string, Track>::const_iterator{};
         walked_ += kTicks;
         if (part && track != part->tracks.end()) {

@@ -405,6 +405,7 @@ struct Stage {
         for (const std::string& blast : battle.fma().blast_models()) blasts.insert(blast);
         for (const sz::Prop& prop : battle.props())
             if (!prop.explosion.empty()) blasts.insert(prop.explosion);
+        for (const sz::DarkTarget& target : battle.dark_targets()) blasts.insert(target.explosion);
         for (const std::string& blast : blasts)
             for (const sz::Model* part : explosions.parts(blast, models())) scene.load(*part);
     }

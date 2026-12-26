@@ -13,6 +13,8 @@ public:
     ZPath() = default;  // no route
     // `model` of the path object; it has to outlive the route.
     ZPath(const Instance& path, const Model& model);
+    // A flight of its own: the track `animation` of a part, from `place`.
+    ZPath(const Matrix& place, const Model& part, const std::string& animation);
     explicit operator bool() const { return part_ != nullptr; }
     float length() const { return track_->length; }
     // Where the route is `ticks` after its start, in the world.
@@ -28,5 +30,8 @@ private:
     std::string animation_;
     Matrix place_;
 };
+
+// The part of this name, the model itself included; nullptr: none.
+const Model* part_named(const Model& model, const std::string& name);
 
 }  // namespace sz

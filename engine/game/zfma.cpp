@@ -235,6 +235,14 @@ void ZFma::can_send(std::set<uint32_t>& out) const {
                 for (const Event& event : track->events) out.insert(event_number(event.name));
 }
 
+bool ZFma::leads(uint32_t starts, uint32_t number) const {
+    for (const Director& director : directors_)
+        if (director.starts == starts && director.play)
+            for (const Event& event : director.play->events)
+                if (event_number(event.name) == number) return true;
+    return false;
+}
+
 std::vector<std::string> ZFma::blast_models() const {
     std::vector<std::string> out;
     for (const Part& actor : actors_)
