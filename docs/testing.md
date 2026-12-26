@@ -25,8 +25,9 @@ You do not have to finish a mission. Ten minutes in one level, looked at closely
 | 6 Escort Run, the boss | `m06_a` | [31:46](https://www.youtube.com/watch?v=knR6zvpDl_0&t=1906s) |
 | 7 Trainwreck | `m07_a`, `m07_b`, `m07_c` | [36:16](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2176s) |
 | 8 Embryos | `m08_a`, `m08_b`, `m08_c` | [43:17](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2597s) |
+| 9 High Climb | `m09_a`, `m09_b`, `m09_c` | [48:45](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2925s) |
 
-The missions from nine on cannot be played to the end yet. You need release 0.3.0 or newer, older ones only have the first two.
+The missions after nine load, but cannot be played to the end yet. Mission 9 and the teleporter need a release after 0.3.0.
 
 ## What to look at
 
