@@ -275,7 +275,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     const std::vector<Enemy>& enemies = battle.enemies();
     std::vector<size_t> order;
     for (size_t i = 0; i < enemies.size(); ++i)
-        if (enemies[i].there() && !enemies[i].carried) order.push_back(i);
+        if (enemies[i].there() && !enemies[i].carried && !enemies[i].friendly) order.push_back(i);
     // Against Sangonar only he counts: a way back to what was left behind costs the fight.
     bool duel = false;
     for (const Boss2& b : battle.bosses2())
@@ -453,15 +453,15 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     const bool energy = arms.plasma && arms.ammo[kEnergy] >= arms.energy_round();
     // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
     // So it does against a wolf spider at hand: it lets ghost spiders out as long as it lives.
-    const bool boss =
-        stronghold(battle, feet) ||
-        std::any_of(battle.bosses().begin(), battle.bosses().end(),
-                    [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
-        std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
-                    [&](const Boss2& b) { return battle.enemies()[b.enemy].there(); }) ||
-        std::any_of(battle.enemies().begin(), battle.enemies().end(), [&](const Enemy& e) {
-            return e.script == "zwolfspider" && e.there() && e.awake && flat(e.position, feet) < kWolfNear;
-        });
+    const bool boss = stronghold(battle, feet) ||
+                      std::any_of(battle.bosses().begin(), battle.bosses().end(),
+                                  [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
+                      std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
+                                  [&](const Boss2& b) { return battle.enemies()[b.enemy].there(); }) ||
+                      std::any_of(battle.enemies().begin(), battle.enemies().end(), [&](const Enemy& e) {
+                          return (e.script == "zshiva" && e.there()) || (e.script == "zwolfspider" && e.there() &&
+                                                                         e.awake && flat(e.position, feet) < kWolfNear);
+                      });
     if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || arms.ammo[kSlug] == 0)) &&
         steps_ % 2)
         pad.held.insert('C');
@@ -476,7 +476,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     // The nearest enemy it can hit from here.
     int target = -1;
     for (size_t i = 0; !jumping_ && player.state() != Player::State::Air && i < battle.enemies().size(); ++i)
-        if (battle.enemies()[i].there() && !battle.enemies()[i].carried && can_hit(world, feet, i, battle) &&
+        if (battle.enemies()[i].there() && !battle.enemies()[i].carried && !battle.enemies()[i].friendly &&
+            can_hit(world, feet, i, battle) &&
             (target < 0 || flat(feet, battle.enemies()[i].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
             target = static_cast<int>(i);

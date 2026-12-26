@@ -65,7 +65,6 @@ Combat | Titans drop from above and land | battle_titan_drops_and_lands
 Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
 Combat | Boss Argilus of the third mission | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Combat | Boss Sangonar in the shaft with the rising acid | battle_sangonar_flies_dives_and_dies,battle_autopilot_plays_the_sixth_mission
-Missions | Mission 7: the city of the trains | battle_autopilot_plays_the_seventh_mission
 Combat | Bosses of the later missions | -
 Combat | Difficulty levels | -
 
@@ -89,8 +88,9 @@ Missions | Mission 4: Sewer War | battle_autopilot_plays_the_fourth_mission
 Missions | Mission 5: Escort Run | battle_autopilot_plays_the_fifth_mission
 Missions | Mission 6: the escape through the sewers | battle_autopilot_plays_the_sixth_mission,battle_sangonar_flies_dives_and_dies
 Combat | Valhalla launcher with its splitting missile | battle_the_valhalla_missile_splits
-Missions | Mission 7: Trainwreck | -
-Missions | Mission 8: Embryos | -
+Missions | Mission 7: Trainwreck | battle_autopilot_plays_the_seventh_mission
+Missions | Mission 8: Embryos | battle_autopilot_plays_the_eighth_mission,battle_a_lost_embryo_tank_loses_the_mission
+Combat | White giant (Shiva), flying gunners, flak and the PS-400 | battle_the_white_giant_fights_and_leaves_the_ps400,battle_autopilot_plays_the_eighth_mission
 Missions | Mission 9: High Climb | -
 Missions | Mission 11: Dropships | -
 Missions | Mission 12: Exo Rescue | -

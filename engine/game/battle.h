@@ -1,9 +1,9 @@
 // The fighting of a mission: the player's weapons and melee, the enemies, their shots, damage and pickups. Stands for
 // the scripts zavenger, zshrieker, zironroar, zplasma200, zstonedog, zbullet, zpickup, zpiranha, zsentinel1, ztank,
-// zapc, zcommando, zfirefly, zhyena, ztitan, zturret, zexplosion and zdestructible, and drives zdoor, zbuilding,
-// zanimplayer, zlevel, wgamescript, zwalker, ztraffic, zhover, zsds and zcruiser; values from SlaveZero.dat and the
-// level, behaviour simplified (docs/exploration.md). Who waits for a number of the level (game/messages.h) acts when it
-// comes.
+// zapc, zcommando, zfirefly, zhyena, ztitan, zturret, zraider, zshiva, zembryo, zplasma400, zexplosion and
+// zdestructible, and drives zdoor, zbuilding, zanimplayer, zlevel, wgamescript, zwalker, ztraffic, zhover, zsds and
+// zcruiser; values from SlaveZero.dat and the level, behaviour simplified (docs/exploration.md). Who waits for a number
+// of the level (game/messages.h) acts when it comes.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -27,13 +27,16 @@
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
 #include "game/zdoor.h"
+#include "game/zembryo.h"
 #include "game/zexplosion.h"
 #include "game/zhyena.h"
 #include "game/zjammer.h"
 #include "game/zlevel.h"
 #include "game/zpath.h"
 #include "game/zplayer.h"
+#include "game/zraider.h"
 #include "game/zsds.h"
+#include "game/zshiva.h"
 #include "game/ztank.h"
 #include "game/ztitan.h"
 #include "game/ztrain.h"
@@ -69,6 +72,7 @@ struct Arms {
     bool plasma = false;          // has an energy gun
     bool burst = false;           // that one is the PS(7) in place of the Plasma 200
     bool rail = false;            // that one is the XGR-90 Hellspike in place of both
+    bool beam = false;            // that one is the PS-400 in place of both
     bool energy_in_hand = false;  // without an energy gun: the hand is empty, the other gun on the back
     bool shoulder = true;         // carries a rocket launcher; in the intro it was not given one
     bool slug_gun = true;         // has the Avenger or the Iron Roar; a camera scene can take them away
@@ -78,7 +82,11 @@ struct Arms {
     }
     // The model of the weapon in the hand and of the one on the back; empty: none.
     const char* energy() const {
-        return !plasma ? "" : rail ? "w_plasmarail_gun" : burst ? "w_plasmaburst_gun" : "w_plasma200_gun";
+        return !plasma ? ""
+               : beam  ? "w_plasma400_gun"
+               : rail  ? "w_plasmarail_gun"
+               : burst ? "w_plasmaburst_gun"
+                       : "w_plasma200_gun";
     }
     const char* gun() const { return !energy_in_hand ? ballistic() : energy(); }
     const char* stowed() const { return energy_in_hand ? ballistic() : energy(); }
@@ -106,6 +114,7 @@ struct Enemy {
     float full = 1;         // the health it starts with
     HealthMeter meter;      // the bar of a boss
     bool shielded = false;  // nothing hurts it: the titan in its shell
+    bool friendly = false;  // freight: nothing to shoot at
     bool carried = false;   // a ghost spider on its wolf spider or clinging to the mech: nothing hits it
     int skin = -1;          // the picture of its textures the script holds, -1: they run with the clock
     float aim_at = 0;       // where to shoot it over its feet, 0: at its middle
@@ -532,6 +541,7 @@ private:
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
     struct Mind {
         Gun gun;
+        Gun other;                      // the rockets of zShiva
         bool hauled = false;            // a titan under its manta: it does nothing
         float dash = 0, dash_from = 0;  // zArbiter: its speed from this far off, units a step
         const char* shot = "";
@@ -574,6 +584,10 @@ private:
         Vec3 spin;          // of a shot gunship: degrees a step about pitch (x), roll (y) and yaw (z)
         ZTitan titan;
         ZTank tank;
+        ZRaider raider;
+        ZShiva shiva;
+        ZEmbryo embryo;
+        float debounce = 0;  // ticks until the beam of zShiva hurts again
         // A zTurret: the number that lets it up and down, how long it still moves (ticks), how far it fires (0: any).
         uint32_t toggles = 0;
         bool up = false;
@@ -624,7 +638,7 @@ private:
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
     // The arm's animations have a type by the gun's level (zPlayer.dll 0x1000de90): 1, 2 or 3.
-    bool heavy() const { return arms_.energy_in_hand ? arms_.rail : arms_.cyclone; }
+    bool heavy() const { return arms_.energy_in_hand ? arms_.rail || arms_.beam : arms_.cyclone; }
     bool two_handed() const { return heavy() || (arms_.energy_in_hand ? arms_.burst : arms_.iron_roar); }
     const char* gun_pose() const;
     void hum(bool firing, const Vec3& at);
@@ -644,6 +658,8 @@ private:
     void unload(const World& world, size_t index);
     void fly(const World& world, const Player& player, size_t index);
     void titan(const World& world, const Player& player, size_t index);
+    void raid(const World& world, const Player& player, size_t index);
+    void giant(const World& world, const Player& player, size_t index);
     void drive(const World& world, const Player& player, size_t index);
     void destroy(Mover& mover);
     void hover(const World& world, const Player& player, size_t index);
@@ -751,9 +767,11 @@ private:
     bool played_ = false;                           // a camera scene has the guns
     bool removed_ = false;                          // and took the player's away
     std::vector<std::pair<size_t, float>> struck_;  // enemies a splitting missile hurts, once the shots have flown
-    Gun avenger_, iron_roar_, cyclone_, plasma_, burst_, rail_gun_, shrieker_, stone_dog_, valhalla_, pieces_;
+    Gun avenger_, iron_roar_, cyclone_, plasma_, burst_, rail_gun_, beam_gun_, shrieker_, stone_dog_, valhalla_,
+        pieces_;
     const Gun& held_gun() const {
-        if (arms_.energy_in_hand) return arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
+        if (arms_.energy_in_hand)
+            return arms_.beam ? beam_gun_ : arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
         return arms_.cyclone ? cyclone_ : arms_.iron_roar ? iron_roar_ : avenger_;
     }
     // The seven bolts of the PS(7): one along the aim, six in a cone around it.

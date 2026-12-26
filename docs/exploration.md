@@ -310,8 +310,7 @@ Sprache (`zVoiceOver`):
 
 | Level | Absender, der in der Engine fehlt |
 |---|---|
-| `m05_a`, `m05_b`, `m09_b`, `m09_c`, `m11_a` bis `m13_b`, `m03_b` | Ereignisse auf Wegen (`zPath`) von Fahrzeugen und Gegnern, die es noch nicht gibt (Konvoi, Manta, Shiva, UmberKnight, Landeschiff, Nemesis) |
-| `m08_c` | Tod der Shiva (`zShiva`) |
+| `m05_a`, `m05_b`, `m09_b`, `m09_c`, `m11_a` bis `m13_b`, `m03_b` | Ereignisse auf Wegen (`zPath`) von Fahrzeugen und Gegnern, die es noch nicht gibt (Konvoi, Manta, UmberKnight, Landeschiff, Nemesis) |
 | `m15_c` | Phasen des Endgegners (`zBoss5`) |
 
 In `m01_a` und `m01_b` fehlt kein Absender. Gegen das Tonprotokoll des Originals (`sound_m01_a`) setzen alle sechs Funksprüche der Eröffnung höchstens ein Bild versetzt ein und sind gleich laut (Test `app_radio_like_original`).
@@ -412,8 +411,8 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | Gruppe | Grund |
 |---|---|
 | `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
-| `b_boss1_*` bis `b_boss5_*`, `a_jammer_*`, `a_raider_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_shiva_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
-| `w_dmat_*`, `w_p400_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_flakgun_fire`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
+| `b_boss1_*` bis `b_boss5_*`, `a_jammer_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
+| `w_dmat_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
 | `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_truck_*`, `v_cruiser_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`) |
 | `a_wolf_step`, `a_ghost_step_water_loop`, `w_plasmaburst_bullet_hit` | geladen, im Original ohne Anlass: die Animationen der Wolfsspinne haben kein Ereignis, die anderen liest kein Code (belegt) |
 | `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
@@ -720,6 +719,22 @@ Belegt aus den Skript-DLLs (Adressen im Ghidra-Repo), gebaut in `engine/game/ztr
 M07_C ist gewonnen, wenn die Verladeanlage `train_array` fällt (ein Zerstörbares mit 1425 Leben, eigener Balken `i_hud_trainarray`, kein Umkreisschaden): sie sendet 27, das die Abschlussszene startet.
 
 Vereinfacht: Die Geschütze der Träger fehlen (in Mission 7 reichen sie eine Einheit weit), Zeppeline lassen sich nicht abschießen, Züge stoßen die Figur nicht weg, die beiden neuen Waffen verschießen schnelle Geschosse statt Strahlen. Beim Arbiter ist die Zuordnung der vier Abstände vermutet; er weicht nicht seitlich aus, sondern geht auf die Figur zu und schlägt mit dem Schild.
+
+### Mission 8: Fracht, fliegende Schützen, der weiße Riese
+
+Belegt aus den Skript-DLLs (Adressen im Ghidra-Repo), gebaut in `engine/game/` (`zraider`, `zshiva`, `zembryo.h`) und `battle`.
+
+| Skript | Wörter und Verhalten |
+|---|---|
+| `zRaider` (`0x100012b0`) | fliegender Schütze. 0 Sorte (0 Police, sonst Military), 1 Zahl, die ihn weckt, 2 Zahl beim Tod, 3 gleich 0: er fliegt erst seinen Weg herein, 13 Schussweite (Float), 20 was er hergibt. Er bewegt sich nur auf seinem Weg vor und zurück, bremst vor dem Schuss und dem Wenden ab und feuert bei jedem Ereignis `fire` seiner Animation eine Rakete |
+| `zShiva` (`0x100012b0`) | 0 Sorte (0 Military, sonst Sovkhan), 1 bis 4 und 8, 9 Abstände für Plasmaschuss, Strahl und Raketen, 5 bis 7 wie der Strahl nachführt, 13 ab wo er hinterherläuft, 14 bis wohin, 15 Zahl, die ihn weckt, 16 Zahl beim Tod, 27 was er hergibt, 28 und 29 Zahlen seines Balkens (mit Balken ist er Zwischenboss und hat `Mini Boss Health`). Angriffe reihum Raketen, Strahl, Plasmaschuss je nach Abstand, aus der Nähe ein Faustschlag; ein Treffer ab `Big Hit Damage` wirft ihn zurück |
+| `zEmbryo` (`0x100012b0`) | Tank der Fracht. 0 Zahl, die ihn losschickt, 1 sein Weg, 9 Leben (Float), 11 Zahl bei Zerstörung, 12 gleich 0: am Ende des Wegs verschwindet er. Zerstört spielt er nur `e_explosion_big_04`, an seine Stelle tritt das Wrack `a_slaveembryotank2_dead` (`0x10001500`) |
+| `zTurret` (`0x100012b0`), Wort 0 ungleich 0 | Flak: 1 bis 3 wie sie nachführt, 4 Sichtweite, 5 Schussweite, Werte `Flak *` aus `[zTurret]`; ihre Funken fallen mit `Flak Shot Gravity` |
+| `zPlasma400` (`0x10001590`) | PS-400, die der Riese fallen lässt (Gegenstand 14, `DispenseItem` `slavezero.exe` `0x004092e0`): Dauerstrahl, `BeamDamage` je `DamageDelay` Ticks |
+
+Die vier Tanks in `m08_c` senden bei Zerstörung 4500 bis 4503. Die Kameraszenen darauf senden 17002, die Mission ist verloren.
+
+Vereinfacht oder vermutet: Die Faust des Riesen stößt die Figur nicht zurück, seine Raketen drehen mit gesetzter Rate nach, die PS-400 des Spielers verschießt alle zwei Bilder ein schnelles Geschoss mit dem Schaden dieser Zeit statt eines Strahls.
 
 ### Vermutet oder vereinfacht
 

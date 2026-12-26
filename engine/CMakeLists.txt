@@ -34,6 +34,8 @@ add_library(slavezero_engine STATIC
   game/ztimer.cpp
   game/zjammer.cpp
   game/ztitan.cpp
+  game/zraider.cpp
+  game/zshiva.cpp
   game/ztrigger.cpp
   game/zvoiceover.cpp
   gfx/canvas.cpp

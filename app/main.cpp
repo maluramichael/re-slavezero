@@ -72,7 +72,7 @@ constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
 // ponytail: the last mission that plays through; each mission card raises it.
-constexpr char kLastMission[] = "m06";
+constexpr char kLastMission[] = "m08";
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;
@@ -338,7 +338,7 @@ struct Stage {
         jets = scene.spawn("a_slave0_jets");
         for (const char* gun :
              {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun", "w_plasmaburst_gun",
-              "w_plasmarail_gun", "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
+              "w_plasmarail_gun", "w_plasma400_gun", "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
             guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) {
             // The titan's glows are tiny until the scale keys of its animations blow them up, as is a turret's
@@ -359,7 +359,10 @@ struct Stage {
             scene.tint(things.back(), car_light(mover), false);
         }
         for (const sz::Enemy& enemy : battle.enemies())
-            if (enemy.script == "zblackwidow") things.push_back(scene.spawn("a_blackwidow_turret"));
+            if (enemy.script == "zblackwidow")
+                things.push_back(scene.spawn("a_blackwidow_turret"));
+            else if (enemy.script == "zembryo")
+                things.push_back(scene.spawn("a_slaveembryotank2_dead"));
         // Buildings stand in the scene already, blockers are not seen.
         for (const sz::Prop& prop : battle.props()) {
             const sz::Instance& instance = scene.moving()[prop.moving];

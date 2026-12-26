@@ -77,7 +77,11 @@ bool Save::write(const std::string& path) const {
             << (carried_.valhalla    ? 2
                 : carried_.stone_dog ? 1
                                      : 0)
-            << ' ' << (carried_.rail ? 3 : carried_.plasma + carried_.burst) << ' ' << carried_.energy_in_hand << '\n';
+            << ' '
+            << (carried_.beam   ? 4
+                : carried_.rail ? 3
+                                : carried_.plasma + carried_.burst)
+            << ' ' << carried_.energy_in_hand << '\n';
         out << end_.x << ' ' << end_.y << ' ' << end_.z << ' ' << end_health_ << '\n' << steps_.size() << '\n';
         for (const Step& step : steps_) out << step.keys << ' ' << step.yaw << ' ' << step.pitch << '\n';
         out.flush();
@@ -105,6 +109,7 @@ bool Save::read(const std::string& path) {
     save.carried_.plasma = energy_gun > 0;
     save.carried_.burst = energy_gun == 2;
     save.carried_.rail = energy_gun == 3;
+    save.carried_.beam = energy_gun == 4;
     in >> save.end_.x >> save.end_.y >> save.end_.z >> save.end_health_ >> count;
     if (!in || count > kMostSteps) return false;
     // The name of the section becomes part of a file name.

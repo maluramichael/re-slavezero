@@ -1050,6 +1050,125 @@ RE_TEST_DATA(battle_autopilot_plays_the_seventh_mission) {
     pilot_mission(game_dir, "m07_a", {"m07_b", "m07_c", "m08_a"}, true, nullptr, true, 0, 2);
 }
 
+// The embryo tanks: the freight through the train yards, the flying gunners and the white giant.
+RE_TEST_DATA(battle_autopilot_plays_the_eighth_mission) {
+    std::set<std::string> heard;
+    pilot_mission(game_dir, "m08_a", {"m08_b", "m08_c", "m09_a"}, true, &heard);
+#if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
+    for (const char* sound : {"a_raider_fly_loop", "w_flakgun_fire", "a_titan_gun_missile_fire"})
+        check(heard.count(sound) == 1, std::string("heard: ") + sound);
+#endif
+}
+
+// Nothing fells the player of this mission any more, and its guns do not run dry. Before the first step: the dead
+// stay dead.
+void harden(Mission& mission) {
+    sz::Arms arms = mission.battle.arms();
+    arms.health = 1e6f;
+    arms.plasma = true;
+    arms.ammo[sz::kSlug] = arms.ammo[sz::kMissile] = arms.ammo[sz::kEnergy] = 100000;
+    mission.battle.carry(arms);
+}
+
+// The player on a floor this far from an enemy, with a clear view of it.
+sz::Player facing(Mission& mission, const std::string& name, float away) {
+    const sz::Enemy& enemy = mission.enemy(name);
+    for (int side = 0; side < 16; ++side) {
+        const float radians = static_cast<float>(side) * 22.5f * 3.14159265f / 180;
+        sz::Vec3 at = {enemy.position.x + std::cos(radians) * away, enemy.position.y + std::sin(radians) * away, 0};
+        float floor = 0;
+        if (!mission.world.floor(at.x, at.y, enemy.position.z + 200, 4, floor)) continue;
+        at.z = floor;
+        if (mission.world.ray({at.x, at.y, at.z + 60}, enemy.middle()) >= 1)
+            return sz::Player(at, static_cast<float>(side) * 22.5f + 180);
+    }
+    throw std::runtime_error("nowhere to see " + name + " from");
+}
+
+// Fires at an enemy, gun and rockets, until it falls or a minute has passed.
+void shoot_down(Mission& mission, sz::Player& player, const std::string& name) {
+    for (int i = 0; i < 30 * 60 && mission.enemy(name).dead < 0; ++i) {
+        aim_at(mission.world, player, mission.enemy(name).mark());
+        sz::Keys keys;
+        keys.fire = keys.rockets = true;
+        player.step(mission.world, keys);
+        mission.battle.step(mission.world, player, keys);
+    }
+}
+
+// The white giant of m08_c: unseen before its number, then rockets, beam and bolt, and dead it leaves the PS-400.
+RE_TEST_DATA(battle_the_white_giant_fights_and_leaves_the_ps400) {
+    Mission mission(game_dir, "m08_c");
+    harden(mission);
+    sz::Player start = at_start(mission);
+    mission.skip_opening(start);
+    check(!mission.enemy("h_shiva_01").there(), "not before its number");
+    mission.battle.send(1120);
+    listen(mission, start, {}, 30 * 20);  // along its path
+    check(mission.enemy("h_shiva_01").there(), "it has come");
+    sz::Player player = facing(mission, "h_shiva_01", 300);
+    const std::vector<sz::Noise> heard = listen(mission, player, {}, 30 * 30);
+    check(times(heard, "a_titan_gun_missile_fire") > 0, "rockets");
+    check(times(heard, "a_titan_gun_arm_charge") > 0, "the beam gets ready");
+    check(times(heard, "a_shiva_fire_loop") > 0, "and burns");
+    check(times(heard, "w_plasma200_gun_fire") > 0, "a bolt");
+    shoot_down(mission, player, "h_shiva_01");
+    check(mission.enemy("h_shiva_01").dead >= 0, "it dies");
+    const auto gun = std::find_if(mission.battle.pickups().begin(), mission.battle.pickups().end(),
+                                  [](const sz::Pickup& p) { return p.model == "w_plasma400_gun" && !p.held; });
+    check(gun != mission.battle.pickups().end(), "and gives up the PS-400");
+    if (gun == mission.battle.pickups().end()) return;
+    sz::Player on_it(gun->position, player.yaw());
+    listen(mission, on_it, {}, 60);
+    check(mission.battle.arms().beam, "taken");
+    sz::Keys keys;
+    if (!mission.battle.arms().energy_in_hand) {
+        keys.switch_weapon = true;
+        listen(mission, on_it, keys, 1);
+        keys.switch_weapon = false;
+        listen(mission, on_it, keys, 60);
+    }
+    keys.fire = true;
+    const int before = mission.battle.arms().ammo[sz::kEnergy];
+    const std::vector<sz::Noise> fired = listen(mission, on_it, keys, 90);
+    check(times(fired, "a_shiva_fire_loop") > 0, "its beam sounds");
+    check(mission.battle.arms().ammo[sz::kEnergy] < before, "and takes energy");
+}
+
+// A tank of the freight shot to pieces loses the eighth mission.
+RE_TEST_DATA(battle_a_lost_embryo_tank_loses_the_mission) {
+    Mission mission(game_dir, "m08_c");
+    harden(mission);
+    sz::Player start = at_start(mission);
+    mission.skip_opening(start);
+    mission.battle.send(16005);  // the freight sets off
+    listen(mission, start, {}, 30);
+    check(mission.enemy("h_embryo_ingame_01").there(), "the tank is on its way");
+    sz::Player player = facing(mission, "h_embryo_ingame_01", 200);
+    const auto lost = [&] {
+        return std::any_of(mission.battle.enemies().begin(), mission.battle.enemies().end(),
+                           [](const sz::Enemy& e) { return e.friendly && e.dead >= 0; });
+    };
+    for (int i = 0; i < 30 * 60 && !lost(); ++i) {
+        aim_at(mission.world, player, mission.enemy("h_embryo_ingame_01").mark());
+        sz::Keys keys;
+        keys.fire = keys.rockets = true;
+        player.step(mission.world, keys);
+        mission.battle.step(mission.world, player, keys);
+    }
+    check(lost(), "a tank goes to pieces");
+    check(!mission.battle.dead(), "with the player alive");
+    for (size_t i = 0; i < mission.battle.enemies().size(); ++i) {
+        const sz::Enemy& tank = mission.battle.enemies()[i];
+        if (tank.friendly && tank.dead >= 0)
+            check(!mission.battle.visuals()[i].shown, "the tank gives way to its wreck: " + tank.name);
+    }
+    check(mission.scene.model("a_slaveembryotank2_dead") != nullptr, "which the game has");
+    for (int i = 0; i < 30 * 60 && mission.battle.outcome() == sz::Outcome::Playing; ++i)
+        mission.battle.step(mission.world, player, {});
+    check(mission.battle.outcome() == sz::Outcome::Lost, "the mission is lost");
+}
+
 // The first carrier of the seventh mission: unseen until its trigger, then it flies its titan in and lets go.
 RE_TEST_DATA(battle_a_carrier_brings_its_titan) {
     Mission mission(game_dir, "m07_a");

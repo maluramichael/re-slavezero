@@ -5,13 +5,13 @@
 <!-- links:end -->
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP and later. Play the first seven missions of the 60-foot mech game on a current PC, with the data of your own copy. It contains no code from the original programs and no game data.
+An own engine for Slave Zero (Infogrames, 1999), written in C++ for Windows XP and later. Play the first eight missions of the 60-foot mech game on a current PC, with the data of your own copy. It contains no code from the original programs and no game data.
 
 **[Download the latest release](https://github.com/maluramichael/re-slavezero/releases/latest)**
 
 What it does today, best first:
 
-- **The first seven missions from start to end**: the intro, Comm Tower, Lower City, Lab Attack, Sewer War, Escort Run, the escape through the sewers and Trainwreck with their camera scenes, triggers, doors, lifts, spawn hatches, collapsing buildings, generators, the mini boss, the Nemesis, Argilus, the wolf spider, the defence of the rebel base, the escort of the boats, Sangonar in the shaft the acid fills and the trains, carriers and arbiters on the way to the Train Array, up to the screen for victory or death.
+- **The first eight missions from start to end**: the intro, Comm Tower, Lower City, Lab Attack, Sewer War, Escort Run, the escape through the sewers, Trainwreck and Embryos with their camera scenes, triggers, doors, lifts, spawn hatches, collapsing buildings, generators, the mini boss, the Nemesis, Argilus, the wolf spider, the defence of the rebel base, the escort of the boats, Sangonar in the shaft the acid fills and the trains, carriers and arbiters on the way to the Train Array, the freight of embryo tanks and the white giant, up to the screen for victory or death.
 - **Fighting**: machine gun, energy weapon, shoulder rockets, fist and stomp, enemies that shoot back, pickups, buildings and cars that blow up, and the HUD, with the values from your copy of the game.
 - **The mech moves like the original's**: walking, strafing, jumping and the follow camera, with speed and jump height measured against the original.
 - **Modern screens and controls**: higher resolutions than the original (up to 1920x1440 in the menu, any size on the command line), an optional widescreen view that shows more to the sides, windowed or fullscreen, mouse and keyboard controls, or the original bindings from your `szOptions.ini`.
@@ -29,7 +29,7 @@ What it does today, best first:
 
 What does not work yet:
 
-- Only the first seven missions are playable. The levels of the other missions load (`-level m09_a`), their missions cannot be finished yet.
+- Only the first eight missions are playable. The levels of the other missions load (`-level m09_a`), their missions cannot be finished yet.
 - No multiplayer.
 - Enemy behaviour is simplified, there is no missile lock-on and nothing can be picked up and thrown.
 - The sound has had one comparison with the original: own shots, steps and landing match, the music is louder and the radio messages are quieter than there ([details](docs/exploration.md), German).
