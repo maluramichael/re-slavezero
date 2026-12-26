@@ -34,7 +34,7 @@ Do you remember how Slave Zero felt? Play a level next to the original and tell 
 ## Status
 
 <!-- status:start -->
-**Features: 82 of 100 (82 %).** Data 4/4, Graphics 18/19, Interface 9/11, Player 5/6, Combat 21/25, Missions 19/26, Sound 5/6, Multiplayer 0/1, Extras 1/2. As of 2026-12-26 05:34, details in [docs/progress.md](docs/progress.md).
+**Features: 84 of 101 (83 %).** Data 4/4, Graphics 18/19, Interface 9/11, Player 5/6, Combat 22/26, Missions 20/26, Sound 5/6, Multiplayer 0/1, Extras 1/2. As of 2026-12-26 16:50, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
