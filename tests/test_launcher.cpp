@@ -215,13 +215,11 @@ RE_TEST(launcher_command_line) {
           "set switches only, no settings:" + listed(args));
 }
 
-RE_TEST_DATA(launcher_shows_the_start_screen_of_the_game) {
-    Rig rig;
-    check(rig.launcher.title_picture().empty(), "the built-in screenshot without the game's");
-    rig.launcher.set("game_dir", game_dir);
-    check(rig.launcher.folder_state().ok, "the game folder of the tests: " + rig.launcher.folder_state().text);
-    const Picture picture = rig.launcher.title_picture();
-    check(picture.width == 190 && picture.height == 560 && !picture.empty(), "the head from the player's data");
+RE_TEST(launcher_pictures) {
+    const ui::Theme theme = sz::launcher::theme();
+    check(theme.title.height > theme.title.width, "the title picture stands upright");
+    check(!theme.lettering.empty() && !theme.spine.empty() && !theme.icon.empty(), "name, spine and icon are there");
+    check((theme.lettering.argb.front() >> 24) == 0, "the name has a transparent ground");
 }
 
 // The rest starts the launcher.

@@ -1,4 +1,4 @@
-# Gallery of the README: name | caption | engine arguments. Taken again with: pwsh -File tools/shots.ps1
+# Gallery of the README: name | caption | engine arguments. Taken again with: uv run --no-project --with pillow python -I tools/shots.py
 # -autopilot <seconds> lets the engine play the first mission itself and takes the picture at that second.
 combat     | The mech under fire in Comm Tower                  | -level m01_a -autopilot 40
 miniboss   | The mini boss of the first mission                 | -level m01_b -autopilot 88

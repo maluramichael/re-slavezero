@@ -6,6 +6,8 @@ target_compile_options(slavezero_launcher_model PRIVATE ${SLAVEZERO_WARNINGS})
 target_compile_definitions(slavezero_launcher_model PRIVATE SLAVEZERO_VERSION="${PROJECT_VERSION}")
 target_link_libraries(slavezero_launcher_model PUBLIC anvil::launcher_ui slavezero_engine)
 anvil_embed(slavezero_launcher_model slavezero_title art/title.png)
+anvil_embed(slavezero_launcher_model slavezero_lettering art/lettering.png)
+anvil_embed(slavezero_launcher_model slavezero_spine art/spine.png)
 anvil_embed(slavezero_launcher_model slavezero_icon art/icon.png)
 
 if(WIN32)

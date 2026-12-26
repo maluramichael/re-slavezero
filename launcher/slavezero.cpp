@@ -4,12 +4,8 @@
 #include <windows.h>
 #endif
 
-#include <algorithm>
 #include <cstdio>
-#include <exception>
 
-#include "assets/menu_data.h"
-#include "assets/zip.h"
 #include "game/controls.h"
 #include "game/settings.h"
 #include "game_files.h"
@@ -17,8 +13,8 @@
 #include "game_dir.h"
 #endif
 
-extern const unsigned char slavezero_title[], slavezero_icon[];
-extern const unsigned int slavezero_title_size, slavezero_icon_size;
+extern const unsigned char slavezero_title[], slavezero_lettering[], slavezero_spine[], slavezero_icon[];
+extern const unsigned int slavezero_title_size, slavezero_lettering_size, slavezero_spine_size, slavezero_icon_size;
 
 namespace sz::launcher {
 
@@ -81,8 +77,9 @@ Info info() {
 ui::Theme theme() {
     ui::Theme t = colours();
     ui::decode_png(slavezero_title, slavezero_title_size, &t.title);
+    ui::decode_png(slavezero_lettering, slavezero_lettering_size, &t.lettering);
+    ui::decode_png(slavezero_spine, slavezero_spine_size, &t.spine);
     ui::decode_png(slavezero_icon, slavezero_icon_size, &t.icon);
-    t.title_focus_x = 0.57f;  // the head on the screen of the game, the robot on our screenshot
     t.name = "Slave Zero";
     t.folder_hint = "Choose the folder with Data and Missions.";
     return t;
@@ -293,38 +290,6 @@ bool Launcher::write_value(const Control& control, IniFile& ini, const std::stri
     }
     ini.parse(with_values(ini.text(), lines));
     return true;
-}
-
-Picture Launcher::title_picture() {
-    // The start screen is 640 x 512 in six tiles of at most 256 x 256. This part of it has the face and no lettering;
-    // it stands on a taller dark ground, or the narrow front of the box would show one eye only.
-    constexpr int kLeft = 45, kTop = 100, kWidth = 190, kFace = 312, kTile = 256;
-    constexpr int kAbove = 120, kHeight = 560, kFade = 48;
-    try {
-        ZipArchive textures(ansi(folder()) + "/Data/textures.zip");
-        std::vector<Texture> tiles;
-        for (const char* name : {"1a", "1b", "1c", "2a", "2b", "2c"})
-            tiles.push_back(read_tex(textures.read("i_pimpscreen_" + std::string(name) + ".tex")));
-        const uint32_t ground = colours().dark;
-        Picture picture{kWidth, kHeight, std::vector<uint32_t>(kWidth * kHeight, ground)};
-        for (int y = 0; y < kFace; ++y) {
-            const int edge = (std::min)(y, kFace - 1 - y);
-            const uint32_t share = static_cast<uint32_t>((std::min)(edge, kFade));
-            for (int x = 0; x < kWidth; ++x) {
-                const int sx = x + kLeft, sy = y + kTop;
-                const Texture& tile = tiles.at(static_cast<size_t>(sy / kTile * 3 + sx / kTile));
-                const uint32_t pixel = tile.pixels.at(static_cast<size_t>((sy % kTile) * tile.width + sx % kTile));
-                uint32_t mixed = 0xFF000000u;
-                for (int shift = 0; shift < 24; shift += 8)
-                    mixed |= (((pixel >> shift & 0xFF) * share + (ground >> shift & 0xFF) * (kFade - share)) / kFade)
-                             << shift;
-                picture.argb[static_cast<size_t>((y + kAbove) * kWidth + x)] = mixed;
-            }
-        }
-        return picture;
-    } catch (const std::exception&) {
-        return {};  // no game there, or another release without this screen: the screenshot
-    }
 }
 
 }  // namespace sz::launcher

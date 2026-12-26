@@ -40,11 +40,20 @@ Still missing: the missions from nine on, multiplayer, missile lock-on, and pick
 ## Screenshots
 
 <!-- gallery:start -->
-| | |
-|---|---|
-| ![The mech under fire in Comm Tower](docs/images/combat.jpg)<br>The mech under fire in Comm Tower | ![The mini boss of the first mission](docs/images/miniboss.jpg)<br>The mini boss of the first mission |
-| ![A generator to destroy, with its health bar](docs/images/generator.jpg)<br>A generator to destroy, with its health bar | ![A camera scene of the opening](docs/images/scene.jpg)<br>A camera scene of the opening |
-| ![Main menu in front of its 3D scene](docs/images/menu.jpg)<br>Main menu in front of its 3D scene | ![Embryos, the eighth mission](docs/images/m08.jpg)<br>Embryos, the eighth mission |
+<table>
+<tr>
+<td width="50%"><img src="docs/images/combat.jpg" alt="The mech under fire in Comm Tower"><br>The mech under fire in Comm Tower</td>
+<td width="50%"><img src="docs/images/miniboss.jpg" alt="The mini boss of the first mission"><br>The mini boss of the first mission</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/generator.jpg" alt="A generator to destroy, with its health bar"><br>A generator to destroy, with its health bar</td>
+<td width="50%"><img src="docs/images/scene.jpg" alt="A camera scene of the opening"><br>A camera scene of the opening</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/menu.jpg" alt="Main menu in front of its 3D scene"><br>Main menu in front of its 3D scene</td>
+<td width="50%"><img src="docs/images/m08.jpg" alt="Embryos, the eighth mission"><br>Embryos, the eighth mission</td>
+</tr>
+</table>
 <!-- gallery:end -->
 
 The pictures are from the engine itself and show data of the original game.
@@ -59,7 +68,7 @@ It is made for Windows XP and later. It is developed against the CD version; oth
 
 ## Documentation
 
-| | |
+| Document | What is in it |
 |---|---|
 | [Manual](docs/manual.md) | setup, launcher, keys, options, saves |
 | [Building](docs/building.md) | tools, command line, tests, folders |

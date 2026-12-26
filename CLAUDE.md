@@ -36,7 +36,7 @@ Die Analyse des Originals liegt in einem eigenen, privaten Repo `re-slavezero-gh
 | Welcher Ton wann, je Level mit Absender | `tools/sound_triggers.py [--silent] [Level]`, `docs/exploration.md` "Ton" |
 | Funktionsliste | `progress/features.txt` |
 | Fortschritt im README | `tools/progress.py` (`--record` nach einem vollen Testlauf; der Pre-Push-Hook tut das und hält an, wenn sich etwas ändert) |
-| Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `pwsh -File tools/shots.ps1` |
+| Galerie im README | `docs/images/shots.txt`, neu aufnehmen mit `uv run --no-project --with pillow python -I tools/shots.py` (läuft auch auf dem Mac) |
 | Menü | `engine/menu/`, Maße in `docs/exploration.md` |
 | Sprachen der CD | `engine/assets/language.*`, `docs/exploration.md` "Sprachen"; ein neuer Text, den nur die Engine hat, bekommt dort im selben Commit die vier Übersetzungen |
 | Setup, Zip, Release | `setup/`, `docs/installer.md`; Release: Version in `CMakeLists.txt`, dann `pwsh -File tools/release.ps1` |

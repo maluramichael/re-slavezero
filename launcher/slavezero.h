@@ -26,9 +26,6 @@ class Launcher : public re::launcher::Launcher {
 public:
     using re::launcher::Launcher::Launcher;
 
-    // The head of the mech from the start screen of the player's data, empty without it.
-    re::launcher::Picture title_picture() override;
-
 protected:
     void declare() override;
     void loaded() override;

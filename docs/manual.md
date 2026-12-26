@@ -12,9 +12,9 @@ The GOG and Steam releases are not tested, the engine is developed against the C
 
 ## Launcher
 
-![The launcher: the box of the game with Play, its five pieces and the game folder](images/launcher.png)
+![The launcher: the title picture with Play, five groups of settings and the game folder](images/launcher.png)
 
-`re-slavezero-launcher.exe` is the box of the game: the front with Play, and one piece for each group of settings (Game, Picture, Sound, Controls, and Workshop with the switches for one start). It has a control for every setting, key and command line switch. It looks for an installed copy (GOG, Steam, the CD's default folder), and "Browse" names another folder with `Data` and `Missions`. With your game found, the front shows the face from a screen of the game, read from your files; without it a screenshot of the game. Keys and mouse buttons are bound by pressing them, Backspace clears one.
+`re-slavezero-launcher.exe` shows the title picture with Play and one card for each group of settings (Game, Picture, Sound, Controls, and Workshop with the switches for one start). It has a control for every setting, key and command line switch. It looks for an installed copy (GOG, Steam, the CD's default folder), and "Browse" names another folder with `Data` and `Missions`. Beside an open group of settings stands the spine of the game's case: a click on it, "Back" or Esc leads back. Keys and mouse buttons are bound by pressing them, Backspace clears one.
 
 "Play" and "Save" write what was changed to `slavezero.ini` next to the program, where the game's own options menu keeps its settings too. Keys changed here win over those of `szOptions.ini`, which stays as it is. The launcher remembers the game folder; every Workshop switch is for one start.
 
