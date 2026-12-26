@@ -22,7 +22,7 @@ What it does today, best first:
 ## Status
 
 <!-- status:start -->
-**Features: 80 of 99 (81 %).** Data 4/4, Graphics 18/19, Interface 9/10, Player 5/6, Combat 20/24, Missions 18/27, Sound 5/6, Multiplayer 0/1, Extras 1/2. As of 2026-12-26 00:58, details in [docs/progress.md](docs/progress.md).
+**Features: 82 of 99 (83 %).** Data 4/4, Graphics 18/19, Interface 9/10, Player 5/6, Combat 21/25, Missions 19/26, Sound 5/6, Multiplayer 0/1, Extras 1/2. As of 2026-12-26 05:34, details in [docs/progress.md](docs/progress.md).
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
