@@ -69,6 +69,8 @@ struct Arms {
     int ammo_max[kAmmoKinds] = {};
     bool iron_roar = false;       // in place of the Avenger
     bool cyclone = false;         // the CR-80 in place of both
+    bool siege = false;           // the SGS-3A siege cannon in place of all three
+    bool zulu = false;            // its guided rockets (MEMS) in place of the others
     bool stone_dog = false;       // its missiles in place of the Shrieker's
     bool valhalla = false;        // the splitting missile of zValhalla, in place of both
     bool plasma = false;          // has an energy gun
@@ -80,7 +82,11 @@ struct Arms {
     bool slug_gun = true;         // has the Avenger or the Iron Roar; a camera scene can take them away
     bool empty_handed() const { return !*gun(); }
     const char* ballistic() const {
-        return !slug_gun ? "" : cyclone ? "w_cyclone_gun" : iron_roar ? "w_ironroar_gun" : "w_avenger_gun";
+        return !slug_gun   ? ""
+               : siege     ? "w_siegecannon_gun"
+               : cyclone   ? "w_cyclone_gun"
+               : iron_roar ? "w_ironroar_gun"
+                           : "w_avenger_gun";
     }
     // The model of the weapon in the hand and of the one on the back; empty: none.
     const char* energy() const {
@@ -94,18 +100,22 @@ struct Arms {
     const char* stowed() const { return energy_in_hand ? ballistic() : energy(); }
     // What a shot of an energy gun takes: the PS(7) lets go of seven bolts, the Hellspike's ray takes four.
     int energy_round() const { return rail ? 4 : burst ? 7 : 1; }
-    int round() const { return energy_in_hand ? energy_round() : 1; }
+    // A shell of the siege cannon takes ten slugs (zSiegeCannon "AmmoUsed").
+    int round() const { return energy_in_hand ? energy_round() : siege ? 10 : 1; }
     // The model of the rocket launcher on the left shoulder.
     const char* launcher() const {
-        return valhalla ? "w_valhalla_gun" : stone_dog ? "w_stonedog_gun" : "w_shrieker_gun";
+        return zulu ? "w_zulu_gun" : valhalla ? "w_valhalla_gun" : stone_dog ? "w_stonedog_gun" : "w_shrieker_gun";
     }
     // The launcher's section in SlaveZero.dat.
-    const char* missiles() const { return valhalla ? "zValhalla" : stone_dog ? "zStoneDog" : "zShrieker"; }
+    const char* missiles() const {
+        return zulu ? "zZulu" : valhalla ? "zValhalla" : stone_dog ? "zStoneDog" : "zShrieker";
+    }
 };
 
 struct Enemy {
     std::string model, name, script;
-    Vec3 position, velocity;  // the feet; velocity per step
+    std::vector<std::string> hides;  // parts of its model that are not drawn (the guns a zSlave1 does not hold)
+    Vec3 position, velocity;         // the feet; velocity per step
     float yaw = 0, health = 0, radius = 16, height = 40;
     float pitch = 0, roll = 0;  // a shot gunship tumbles
     int dead = -1;              // steps since it died, -1: alive
@@ -330,6 +340,7 @@ struct Shot {
     struct Seek {
         float yaw = 0, pitch = 0;
         int limit = 0, missed = 0, life = 0;
+        int enemy = -1;  // a rocket of the player: the enemy it turns after
     } seek = {};
 };
 
@@ -561,11 +572,34 @@ private:
         int slot = 0;                                               // which of the mech's three points it holds
     };
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
+    // zSlave1: its two guns by their number (1 Iron Roar, 2 Plasma 200, 3 Plasma Burst, 4 Plasma Rail, 0: none), its
+    // rockets (1 Shrieker, 2 Stone Dog) and when they next leave.
+    struct ZSlave {
+        int guns[2] = {0, 0}, rockets = 0;
+        float ranges[7] = {};  // by gun number, then 5 the Shrieker and 6 the Stone Dog
+        bool second = false;   // the zSlave2 sort, with parts and animations of its own
+        int swap = 0, left = 4, wait = 0;
+        uint32_t doom = 0;  // the number that kills it
+        bool doomed = false;
+    };
+    // zUmberKnight and its shield.
+    struct ZKnight {
+        enum class Does { Stand, Plant, Aim, Fire, Back };
+        Does does = Does::Stand;
+        bool planted = false, behind = false, fired = false;
+        float front = 0, turn = 1.5f * 4;  // of the shield, degrees; how far the body turns a step
+        float chase = 0;                   // it runs up to this near before it plants it, 0: it stays
+        Vec3 shield;
+    };
     struct Mind {
         Gun gun;
-        Gun other;                      // the rockets of zShiva
-        bool hauled = false;            // a titan under its manta: it does nothing
-        float dash = 0, dash_from = 0;  // zArbiter: its speed from this far off, units a step
+        ZSlave slave;
+        ZKnight knight;
+        const char* bang = "Fire Sound";             // the key of its gun's sound
+        const char* run = "a_arbiter_slideforward";  // the animation while it dashes
+        Gun other;                                   // the rockets of zShiva
+        bool hauled = false;                         // a titan under its manta: it does nothing
+        float dash = 0, dash_from = 0;               // zArbiter: its speed from this far off, units a step
         const char* shot = "";
         float delay_min = 1, delay_max = 2, burst_delay_min = 0, burst_delay_max = 0;
         int burst_min = 1, burst_max = 1;
@@ -593,6 +627,8 @@ private:
         int holds = -1;           // of a wolf spider: the ghost it unloads, in enemies_
         uint32_t last_words = 0;  // the number it sends when it dies, 0: none
         uint32_t besieges = 0;    // the group of buildings it goes for instead of the player, 0: none
+        std::string quarry;       // the object it goes after instead of the player, empty: the player
+        int prey = -1;            // that object, in trains_
         ZHyena hyena;
         ZJammer jammer;
         // A black widow: how she takes her path (0: to its end, 1: off it once she has seen the player, 2: to its end,
@@ -660,9 +696,10 @@ private:
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
     // The arm's animations have a type by the gun's level (zPlayer.dll 0x1000de90): 1, 2 or 3.
-    bool heavy() const { return arms_.energy_in_hand ? arms_.rail || arms_.beam : arms_.cyclone; }
+    bool heavy() const { return arms_.energy_in_hand ? arms_.rail || arms_.beam : arms_.cyclone || arms_.siege; }
     bool two_handed() const { return heavy() || (arms_.energy_in_hand ? arms_.burst : arms_.iron_roar); }
     const char* gun_pose() const;
+    const Gun& rocket_gun() const;  // of the launcher on the shoulder
     void hum(bool firing, const Vec3& at);
     void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
     void fire_rocket(const Vec3& shoulder, const Vec3& to);
@@ -714,7 +751,7 @@ private:
     void rail_traffic(const Player& player);
     void haul(Train& train, std::vector<uint32_t>& out);
     // The train whose balls the way from `from` to `to` meets first, -1: none; `first` as for boat_met.
-    int train_met(const Vec3& from, const Vec3& to, float& first) const;
+    int train_met(const Vec3& from, const Vec3& to, float& first, bool only_hunted = false) const;
     // The boat a shot from -> to meets before `first` (share of the way, moved up to where it does); -1: none.
     int boat_met(const Vec3& from, const Vec3& to, float& first) const;
     void hurt_boats(const Vec3& at, float damage, float radius, int not_this = -1);
@@ -731,6 +768,11 @@ private:
     // The wolf spider lets out ghost spiders (Mind::inside); they run at the player, jump and cling to the mech.
     void litter(const Player& player, size_t index);
     void release(size_t slot, const Vec3& at);
+    void equip(size_t index);
+    void arsenal(size_t index, const Vec3& target, bool sees, float distance);
+    void knight(const World& world, const Player& player, size_t index);
+    void let_out(Train& ship);
+    void hurt_ships(const Vec3& at, const Shot& shot);
     void crawl(const World& world, const Player& player, size_t index);
     // The ghost in the wolf spider's hold rides its path part, until it is let go.
     void carry(size_t mother);
@@ -794,8 +836,8 @@ private:
     bool played_ = false;                           // a camera scene has the guns
     bool removed_ = false;                          // and took the player's away
     std::vector<std::pair<size_t, float>> struck_;  // enemies a splitting missile hurts, once the shots have flown
-    Gun avenger_, iron_roar_, cyclone_, plasma_, burst_, rail_gun_, beam_gun_, shrieker_, stone_dog_, valhalla_,
-        pieces_;
+    Gun avenger_, iron_roar_, cyclone_, siege_, zulu_, plasma_, burst_, rail_gun_, beam_gun_, shrieker_, stone_dog_,
+        valhalla_, pieces_;
     const Gun& held_gun() const {
         if (arms_.energy_in_hand)
             return arms_.beam ? beam_gun_ : arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
@@ -817,7 +859,7 @@ private:
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;       // the player's template
     std::map<std::string, Vec3> tips_;  // the end of each gun's barrel in its own space, by Arms::gun()
-    Vec3 mouths_[3];                    // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla
+    Vec3 mouths_[4];                    // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla
     std::string heard_;                 // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;

@@ -148,6 +148,8 @@ void Hud::draw_events(Image& out, const Battle& battle) {
         if (prop.meter.shown && !prop.gone) bar(prop.meter, prop.health / prop.full);
     for (const Enemy& enemy : battle.enemies())
         if (enemy.meter.shown && enemy.dead < 0) bar(enemy.meter, enemy.health / enemy.full);
+    for (const Train& train : battle.trains())
+        if (train.meter.shown && !train.gone) bar(train.meter, train.health / train.full);
     for (const Base& base : battle.bases())
         if (base.meter.shown) bar(base.meter, battle.share(base));
     if (!battle.dead()) return;

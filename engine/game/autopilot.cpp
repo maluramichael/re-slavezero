@@ -20,8 +20,13 @@ constexpr int kTries = 40;                                     // plans for one 
 constexpr float kOnTheWay = 300;                               // this close, what is lying about is taken
 constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;              // VK_LBUTTON, VK_RBUTTON
 
+// Not a shot left for the slug gun: a shell of the siege cannon takes ten.
+bool no_slugs(const Arms& arms) {
+    return arms.ammo[kSlug] < (arms.siege ? 10 : 1);
+}
+
 bool armed(const Arms& arms) {
-    return arms.ammo[kSlug] > 0 || arms.ammo[kMissile] > 0 || (arms.plasma && arms.ammo[kEnergy] > 0);
+    return !no_slugs(arms) || arms.ammo[kMissile] > 0 || (arms.plasma && arms.ammo[kEnergy] > 0);
 }
 // ponytail: thresholds tuned on the first mission; fetching far sooner drags it to pickups it cannot come back from.
 bool is_hurt(const Arms& arms) {
@@ -311,8 +316,12 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     // With nothing left to fight, an untouched trigger close by comes before breaking things (18): a drop to those
     // may have no way back. Next to the way out will do (20): its ball may be too small for any node, and from there
     // it walks in.
-    for (const int wish : {16, 0, 14, 6, 12, 1, 18, 2, 4, 20, 8, 3, 10}) {
+    // A dropship that waits on its legs: the trigger close by, which lets it go, comes before its guards (22).
+    const bool ship_waits = std::any_of(battle.trains().begin(), battle.trains().end(),
+                                        [](const Train& train) { return train.dropship && !train.rides; });
+    for (const int wish : {16, 0, 14, 6, 12, 22, 1, 18, 2, 4, 20, 8, 3, 10}) {
         if (wish == 16 && !climbing_) continue;
+        if (wish == 22 && !ship_waits) continue;
         if (wish == 18 && battle.alive() > 0) continue;
         // Nor does it then break things open or set off for triggers: it ends up across the shaft.
         if (duel && (wish == 2 || wish == 4 || wish == 8 || wish == 10)) continue;
@@ -361,7 +370,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             for (const ZTrigger& trigger : battle.triggers())
                 if (found < 0 && at != path_from_ && trigger.holds(feet) &&
                     ((wish == 4 && trigger.unused()) || (wish == 12 && by_convoy(trigger)) ||
-                     (wish == 18 && trigger.unused() && flat(player.position(), feet) < kOnTheWay &&
+                     ((wish == 18 || wish == 22) && trigger.unused() && flat(player.position(), feet) < kOnTheWay &&
                       std::fabs(player.position().z - feet.z) < 100 && leads_on(world, at))))
                     found = at;
             for (const ZTrigger& trigger : battle.triggers())
@@ -628,7 +637,15 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         }
     // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
     // So it does against a wolf spider at hand: it lets ghost spiders out as long as it lives.
-    const bool boss = stronghold(battle, feet) ||
+    // A dropship in the air with its meter up, in sight: what the eleventh mission is about.
+    const Train* dropship = nullptr;
+    for (const Train& train : battle.trains()) {
+        if (!train.dropship || !train.meter.shown || train.gone) continue;
+        const Vec3 eye = {feet.x, feet.y, feet.z + 60}, to = train.middle();
+        const float reach = std::max(std::hypot(flat(eye, to), to.z - eye.z), 1.0f);
+        if (world.ray(eye, to) * reach > reach - 200) dropship = &train;  // its own balls are what the ray ends on
+    }
+    const bool boss = dropship || stronghold(battle, feet) ||
                       std::any_of(battle.bosses().begin(), battle.bosses().end(),
                                   [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
                       std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
@@ -637,8 +654,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
                           return (e.script == "zshiva" && e.there()) || (e.script == "zwolfspider" && e.there() &&
                                                                          e.awake && flat(e.position, feet) < kWolfNear);
                       });
-    if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || arms.ammo[kSlug] == 0)) &&
-        steps_ % 2)
+    if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || no_slugs(arms))) && steps_ % 2)
         pad.held.insert('C');
 
     // Acid that rises: up while there is time, and no fighting on the way.
@@ -694,6 +710,19 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
             no_ammo_ = true;
     }
 
+    if (dropship && armed(arms) && !jumping_ && player.state() != Player::State::Air &&
+        (target < 0 || flat(feet, battle.enemies()[static_cast<size_t>(target)].position) > 200)) {
+        path_.clear();
+        const Camera camera = steady_camera(world, player, feet);
+        const Vec3 to = dropship->middle();
+        const float yaw = heading(camera.position, to);
+        look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
+        if (std::fabs(turn_of(yaw - player.yaw())) < 8 && player.overlay().weight == 0)
+            pad.held.insert({kKeyFire, kKeyRocket});
+        dodge(pad, world, player, 60);
+        return pad;
+    }
+
     if (target >= 0) {
         const size_t index = static_cast<size_t>(target);
         const Enemy& enemy = battle.enemies()[index];
@@ -717,7 +746,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
             pad.held.insert(kKeyFire);
             // Missiles for what is tough, or with plenty of them; the rest goes down by the gun.
             const bool worth = distance > 90 && (enemy.health + enemy.armour >= kTough || arms.ammo[kMissile] > 30);
-            if (worth || (arms.ammo[kSlug] == 0 && !energy)) pad.held.insert(kKeyRocket);
+            if (worth || (no_slugs(arms) && !energy)) pad.held.insert(kKeyRocket);
         }
         // The arm takes its time: it comes up while the crosshair is still on the way.
         if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);

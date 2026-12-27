@@ -67,14 +67,17 @@ bool Save::write(const std::string& path) const {
         out << kMagic << ' ' << kVersion << '\n' << level_ << ' ' << first_person_ << '\n';
         out << carried_.health;
         for (int i = 0; i < kAmmoKinds; ++i) out << ' ' << carried_.ammo[i] << ' ' << carried_.ammo_max[i];
-        // The slug gun: 0 the Avenger, 1 the Iron Roar, 2 the Cyclone. The launcher: 0 the Shrieker, 1 the Stone Dog, 2
-        // the Valhalla. The energy gun: 0 none, 1 the Plasma 200, 2 the PS(7), 3 the Hellspike.
+        // The slug gun: 0 the Avenger, 1 the Iron Roar, 2 the Cyclone, 3 the siege cannon. The launcher: 0 the
+        // Shrieker, 1 the Stone Dog, 2 the Valhalla, 3 the Zulu. The energy gun: 0 none, 1 the Plasma 200, 2 the PS(7),
+        // 3 the Hellspike.
         out << ' '
-            << (carried_.cyclone     ? 2
+            << (carried_.siege       ? 3
+                : carried_.cyclone   ? 2
                 : carried_.iron_roar ? 1
                                      : 0)
             << ' '
-            << (carried_.valhalla    ? 2
+            << (carried_.zulu        ? 3
+                : carried_.valhalla  ? 2
                 : carried_.stone_dog ? 1
                                      : 0)
             << ' '
@@ -106,6 +109,8 @@ bool Save::read(const std::string& path) {
     save.carried_.cyclone = slug_gun == 2;
     save.carried_.stone_dog = launcher == 1;
     save.carried_.valhalla = launcher == 2;
+    save.carried_.siege = slug_gun == 3;
+    save.carried_.zulu = launcher == 3;
     save.carried_.plasma = energy_gun > 0;
     save.carried_.burst = energy_gun == 2;
     save.carried_.rail = energy_gun == 3;

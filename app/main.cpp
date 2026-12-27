@@ -361,7 +361,9 @@ struct Stage {
             scene.tint(things.back(), car_light(mover), false);
         }
         for (const sz::Enemy& enemy : battle.enemies())
-            if (enemy.script == "zblackwidow")
+            if (enemy.script == "zumberknight")
+                things.push_back(scene.spawn("a_umbershield"));
+            else if (enemy.script == "zblackwidow")
                 things.push_back(scene.spawn("a_blackwidow_turret"));
             else if (enemy.script == "zembryo")
                 things.push_back(scene.spawn("a_slaveembryotank2_dead"));
@@ -451,6 +453,8 @@ struct Stage {
                 if (v.animation != "a_arbiter_slideforward") dark.push_back("a_arbiter_plasmashield");
                 scene.without(things[i], dark);
             }
+            if (i < battle.enemies().size() && !battle.enemies()[i].hides.empty())
+                scene.without(things[i], battle.enemies()[i].hides);
             if (v.shown)
                 scene.pose(things[i], v.place ? *v.place : sz::standing(v.position, v.yaw, v.pitch, v.roll),
                            v.animation, v.time, v.loop, {}, v.over);
@@ -459,10 +463,10 @@ struct Stage {
         }
         // The enemies come first among the visuals, the turrets of the spiders last and lit as their spider is.
         const std::vector<sz::Enemy>& enemies = battle.enemies();
-        size_t turret = visuals.size() -
-                        static_cast<size_t>(std::count_if(enemies.begin(), enemies.end(), [](const sz::Enemy& enemy) {
-                            return enemy.script == "zblackwidow";
-                        }));
+        const auto with_extra = [](const sz::Enemy& enemy) {
+            return enemy.script == "zblackwidow" || enemy.script == "zumberknight" || enemy.script == "zembryo";
+        };
+        size_t turret = visuals.size() - static_cast<size_t>(std::count_if(enemies.begin(), enemies.end(), with_extra));
         for (size_t i = 0; i < enemies.size(); ++i) {
             const sz::Enemy& enemy = enemies[i];
             sz::FigureLight as = battle.figure_light(enemy.script);
@@ -470,7 +474,11 @@ struct Stage {
             // as it is in sight, the others once they are awake. Before that they have the level's base light.
             const bool stands = enemy.awake || enemy.script == "ztank" || enemy.script == "zturret";
             if (visuals[i].shown) light(things[i], as, visuals[i].position, stands);
-            if (enemy.script != "zblackwidow") continue;
+            if (!with_extra(enemy)) continue;
+            if (enemy.script != "zblackwidow") {
+                ++turret;
+                continue;
+            }
             as.camera = false;  // the turret is a thing of its own, without that flag
             if (visuals[turret].shown) light(things[turret], as, visuals[i].position, stands);
             ++turret;

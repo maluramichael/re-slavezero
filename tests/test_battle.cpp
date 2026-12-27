@@ -1069,6 +1069,22 @@ RE_TEST_DATA(battle_autopilot_plays_the_ninth_mission) {
     pilot_mission(game_dir, "m09_c", {"m11_a"}, true, nullptr, true, 2);
 }
 
+// The dropships and the endoskeletons.
+// ponytail: the pilot is boosted. Each section starts with two or four full loads of health and ammunition and with a
+// start value it wins with: with a normal load it dies in the sections of M11 and in M12_C. These prove that the way
+// through the missions and their saved games hold, not that a player's load is enough.
+RE_TEST_DATA(battle_autopilot_plays_the_eleventh_mission) {
+    pilot_mission(game_dir, "m11_a", {"m11_b"}, true, nullptr, true, 1, 4);
+    pilot_mission(game_dir, "m11_b", {"m11_c"}, true, nullptr, true, 4, 2);
+    pilot_mission(game_dir, "m11_c", {"m12_a"}, true, nullptr, true, 2, 2);
+}
+
+RE_TEST_DATA(battle_autopilot_plays_the_twelfth_mission) {
+    pilot_mission(game_dir, "m12_a", {"m12_b"}, true, nullptr, true, 1, 2);
+    pilot_mission(game_dir, "m12_b", {"m12_c"}, true, nullptr, true, 3, 4);
+    pilot_mission(game_dir, "m12_c", {"m13_a"}, true, nullptr, true, 1, 4);
+}
+
 // Nothing fells the player of this mission any more, and its guns do not run dry. Before the first step: the dead
 // stay dead.
 void harden(Mission& mission) {
@@ -3833,4 +3849,38 @@ RE_TEST_DATA(battle_a_car_hoots_at_who_is_in_its_way) {
                      std::hypot(noise.at.x - before.position.x, noise.at.y - before.position.y) < 60;
     }
     check(hoots == 1, "once: " + std::to_string(hoots));
+}
+
+// A player who stands still beside an enemy of the eleventh mission does not get out.
+RE_TEST_DATA(battle_the_eleventh_mission_can_be_lost) {
+    Mission mission(game_dir, "m11_a");
+    sz::Player opening = at_start(mission);
+    mission.skip_opening(opening);
+    sz::Player player = at_start(mission);
+    check(beside(mission, 200, player) < mission.battle.enemies().size(), "an enemy to stand beside");
+    for (int i = 0; i < 30 * 600 && !mission.battle.dead(); ++i) listen(mission, player, {}, 1);
+    check(mission.battle.dead(), "the enemy shoots the player down");
+    listen(mission, player, {}, 30 * 10);  // the wreck lies a while before a key counts
+    sz::Keys fire;
+    fire.fire = true;
+    listen(mission, player, fire, 1);
+    check(mission.battle.outcome() == sz::Outcome::Lost, "the mission is lost");
+}
+
+// Nobody guards the endoskeleton: the sentinels sent after it shoot it to pieces.
+RE_TEST_DATA(battle_a_lost_endoskeleton_loses_the_twelfth_mission) {
+    Mission mission(game_dir, "m12_a");
+    harden(mission);
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    mission.battle.send(4710);  // h_slaveskeleton07 sets off
+    mission.battle.send(200);   // and the two sentinels sent after it wake
+    mission.battle.send(201);
+    for (int i = 0; i < 30 * 600 && mission.battle.outcome() == sz::Outcome::Playing; ++i) {
+        player.step(mission.world, {});
+        mission.battle.step(mission.world, player, {});
+    }
+    check(came(mission.battle, 2345), "the endoskeleton is destroyed");
+    check(mission.battle.outcome() == sz::Outcome::Lost, "the mission is lost");
+    check(!mission.battle.dead(), "with the player alive");
 }

@@ -94,8 +94,8 @@ Missions | Mission 8: Embryos | battle_autopilot_plays_the_eighth_mission,battle
 Combat | White giant (Shiva), flying gunners, flak and the PS-400 | battle_the_white_giant_fights_and_leaves_the_ps400,battle_autopilot_plays_the_eighth_mission
 Missions | Mission 9: High Climb | battle_autopilot_plays_the_ninth_mission
 Combat | Revenant Prime merges and brings the towers down | battle_autopilot_plays_the_ninth_mission
-Missions | Mission 11: Dropships | -
-Missions | Mission 12: Exo Rescue | -
+Missions | Mission 11: Dropships | battle_autopilot_plays_the_eleventh_mission
+Missions | Mission 12: Exo Rescue | battle_autopilot_plays_the_twelfth_mission
 Missions | Mission 13: Dmat Rifle | -
 Missions | Mission 14: Upper City | -
 Missions | Mission 15: Apocalypse and ending | -

@@ -131,7 +131,7 @@ Die Buchstaben sind die Abschnitte laut Dateiliste. Die Cheat-Liste von [CB] ken
 - **Funde:** eine neue Kanone und ein neuer Raketenwerfer in A *(1: [PS] ohne Namen, vermutlich Siege Cannon und Zulu)*.
 
 ### M12 (A, B, C): Exo Rescue
-- **Ziel:** die Endoskelette sichern *(2: Tafel in [V1] und [V3])*. Mehrere Plattformen haben einen eigenen Balken "Endoskeleton" *(2: [V1], [V3])*: Schützen dort zuerst ausschalten. [PS] erklärt es so, dass die eigenen Mantas anfliegen können. Ob der Verlust eines Skeletts die Mission beendet, ist offen.
+- **Ziel:** die Endoskelette sichern *(2: Tafel in [V1] und [V3])*. Mehrere Plattformen haben einen eigenen Balken "Endoskeleton" *(2: [V1], [V3])*: Schützen dort zuerst ausschalten. [PS] erklärt es so, dass die eigenen Mantas anfliegen können. Der Verlust eines Skeletts beendet die Mission *(aus den Missionsdaten, [exploration.md](exploration.md))*.
 - **Weg:** A Halle, Tunnel und die erste Plattform, B Tore, grüner Gang, Grube und Aufzüge, C Rampe, Halle mit Toren, Grube, Tunnel, Aufzug und letzte Welle aus Fliegern.
 - **Kein Boss** *(2: [PS], [V1])*.
 - **Funde:** Zulu und danach Siege Cannon *(1: [V3] bei 1:45:06 und 1:49:46)*.
@@ -296,6 +296,6 @@ Quellen: https://classic-games.net/dreamcast/slave-zero/ , https://en.wikipedia.
 
 1. Deutsche Missionstexte: aus `GermanStrings.dat` der eigenen Kopie lesen, sobald der `.dat`-Leser steht.
 2. Welche Waffe wo liegt, Gegner je Abschnitt: aus den Missionsdaten lesen. Das bestätigt oder widerlegt auch die Funde mit *(1)*.
-3. Offen aus den Missionen: ob ein verlorenes Endoskelett M12 beendet, was die Lichtsäulen in M15 tun, ob M13 und M15 die Tafeln 12 und 14 zeigen.
+3. Offen aus den Missionen: was die Lichtsäulen in M15 tun, ob M13 und M15 die Tafeln 12 und 14 zeigen.
 4. Zuordnung `zBoss1` bis `zBoss5` zu den Bossen: per Skriptanalyse.
 5. Werte (Schaden, Leben, Munition): aus `slavezero.dat`.

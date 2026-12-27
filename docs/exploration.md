@@ -757,6 +757,23 @@ Ein Springer (`zJammer`) der Engine setzt mit seinen Düsen nicht mehr über Abg
 
 Vereinfacht oder vermutet: Die Plasmaschüsse fliegen gerade mit zufälliger Streuung, die Blitze und Strahlen des Sturms sind nur die Effekte des Levels.
 
+### Missionen 11 und 12: Dropships, Endoskelette
+
+Belegt aus den Skript-DLLs (Adressen im Ghidra-Repo) und den Leveldateien, gebaut in `engine/game/ztrain.h` und `battle`.
+
+| Skript | Wörter und Verhalten |
+|---|---|
+| `zDropShip` (`0x100012b0`, Ereignisse `0x10001ba0`, Schritt `0x10001dc0`) | Truppenschiff auf Beinen. 0 Zahl, die es losschickt, 1 Zahl beim Abschuss, 2 sein Weg, 10 der Slave, dessen Kopien es absetzt, 18 Zahl, die einen absetzt (an einem seiner Teile `a_m11_emit01` bis `04`), 19 und 20 Zahlen seines Balkens, 22 Beschriftung des Balkens. `Health` aus `[zDropShip]` (2000). Am Ende des Wegs bleibt es stehen |
+| `zTrain` mit Balken (`0x100012b0`) | die Endoskelette: 14 und 15 Zahlen des Balkens `i_hud_endoskeleton`, 16 Leben, 11 Zahl bei Zerstörung. `zSentinel1` (Wörter 2, 3) und `zPiranha` (33, 34) gehen auf das genannte Objekt statt auf die Figur |
+| `zSlave1` (`0x100012b0`, Schritt `0x10005140`) | 0 Sorte (sonst `zSlave2`), 1 wartet, 2 und 3 Waffen (1 Iron Roar, 2 Plasma 200, 3 Plasma Burst, 4 Plasma Rail), 4 Raketen (1 Shrieker, 2 Stone Dog), 6 läuft, 8 und 9 Abstände, 10 Weckzahl, 11 Zahl beim Tod, 32 bis 37 Reichweiten je Waffe, 38 Gegenstand, 39 Zahl, die ihn tötet. Er wechselt alle 10 s die Waffe |
+| `zUmberKnight` (`0x100012b0`, Schritt `0x10003be0`) | 12 Reichweite, 13 und 14 Streuung, 15 bis 17 Verfolgen, 18 Weckzahl, 19 Zahl beim Tod, 20 Wegart, 21 Weg, 30 Gegenstand, 31 Schild. Er stellt bei der ersten Gelegenheit seinen Schild ab (`a_umbershield`), lehnt sich zum Schuss daneben hinaus oder tritt heraus, wenn die Figur mehr als 60 Grad seitlich steht, und schießt mit `w_siegecannon_bullet` |
+| `zSiegeCannon` (`0x10001330`) | SGS-3A: schwere Granate im Bogen (`BulletGravity`), 10 Ballistikmunition je Schuss, Explosion |
+| `zZuluMEMS` (`0x10001400`, Rakete `0x10002360`) | gelenkte Raketen auf der Schulter. Solange die Taste gehalten wird, merkt es bis zu 14 Ziele und schickt jedem eine Rakete |
+
+Verlust eines Skeletts beendet die Mission: in `m12_a` startet seine Zahl 2345 den Timer `h_timer_2345` und dessen Kameraszene sendet 17002, in `m12_b` schickt `h_slaveskeleton27` 17002 selbst. `h_manta_51` in `m12_b` sendet beim Abschuss ebenfalls 17002.
+
+Vereinfacht oder vermutet: Ein Slave weicht nicht aus und zuckt nicht, sein Waffenwechsel hat keine Armbewegung, er verfolgt geradeaus statt einer Fährte. Der Schildträger hat weder Lanze noch Armschild, sein abgestellter Schild ist kein eigener Körper: er hält von vorn (60 Grad) alles ab, solange der Ritter dahinter steht. Die Zulu schickt je Schuss eine Rakete auf das anvisierte Ziel. Feindliche Schüsse treffen nur Züge, auf die ein Gegner angesetzt ist. Explosionen verletzen außer Booten nur das Dropship, andere Züge nicht. Das zerstörte Schiff hinterlässt kein Wrack.
+
 ### Vermutet oder vereinfacht
 
 - Nur der Spieler löst aus. Er zählt als stehender Zylinder gegen die Kugel, das Original prüft die Kugeln seines Modells.
