@@ -397,7 +397,6 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             expand(world, at);
             for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
                 if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
-                    !left_behind(nodes_[static_cast<size_t>(edge.to)].at) &&
                     (nodes_[static_cast<size_t>(edge.to)].at.z > acid_ + kWet ||  // not into the acid, but out of it
                      nodes_[static_cast<size_t>(edge.to)].at.z > feet.z - 10) &&
                     (wish != 14 || flat(player.position(), nodes_[static_cast<size_t>(edge.to)].at) < 2 * kOnTheWay) &&
@@ -424,12 +423,6 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         return true;
     }
     return false;
-}
-
-bool Autopilot::left_behind(const Vec3& at) const {
-    return std::any_of(behind_.begin(), behind_.end(), [&](const auto& door) {
-        return (at.x - door.first.x) * door.second.x + (at.y - door.first.y) * door.second.y < 0;
-    });
 }
 
 void Autopilot::forget_net() {
@@ -776,21 +769,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
     size_t gone = battle.changes();
     for (const Enemy& enemy : battle.enemies())
         gone += enemy.dead >= 0 && (enemy.script == "ztank" || enemy.script == "zapc" || enemy.script == "zfirefly");
-    // Nor after a door has shut, as the first of mission 14 behind the player: the net still leads through it.
-    bool shut = false;
-    shut_.resize(battle.doors().size(), true);
-    for (size_t i = 0; i < shut_.size(); ++i) {
-        const Door& door = battle.doors()[i];
-        const bool blocks = door.door.blocks();
-        if (blocks && !shut_[i]) {
-            // What lies beyond it, seen from here, is left behind for good.
-            const Vec3 middle = door.middle();
-            behind_.push_back({middle, {player.position().x - middle.x, player.position().y - middle.y, 0}});
-            shut = true;
-        }
-        shut_[i] = blocks;
-    }
-    if (gone != broken_ || rode_ || shut) {
+    if (gone != broken_ || rode_) {
         broken_ = gone;
         rode_ = false;
         forget_net();

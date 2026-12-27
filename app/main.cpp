@@ -413,6 +413,7 @@ struct Stage {
         for (const sz::Prop& prop : battle.props())
             if (!prop.explosion.empty()) blasts.insert(prop.explosion);
         for (const sz::DarkTarget& target : battle.dark_targets()) blasts.insert(target.explosion);
+        for (const sz::Blast& fire : battle.fires()) blasts.insert(fire.model);
         for (const std::string& blast : blasts)
             for (const sz::Model* part : explosions.parts(blast, models())) scene.load(*part);
     }
@@ -426,6 +427,7 @@ struct Stage {
         std::vector<sz::Puff> puffs;
         for (const sz::Blast& mark : battle.marks()) explosions.puffs(mark, camera, models(), puffs);
         for (const sz::Blast& blast : battle.blasts()) explosions.puffs(blast, camera, models(), puffs);
+        for (const sz::Blast& fire : battle.fires()) explosions.puffs(fire, camera, models(), puffs);
         for (const sz::Streak& streak : battle.streaks()) explosions.puffs(streak, camera, models(), puffs);
         scene.raindrops(share, puffs);
         scene.puffs(puffs);

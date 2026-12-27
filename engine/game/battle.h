@@ -481,6 +481,7 @@ public:
     const std::vector<Streak>& streaks() const { return streaks_; }
     // Scorch marks on the walls, the oldest first; drawn like blasts that do not age.
     const std::vector<Blast>& marks() const { return marks_; }
+    const std::vector<Blast>& fires() const { return fires_; }
     // Ticks since the gun in hand fired, while its muzzle flash shows; -1: it does not.
     float muzzle() const;
     const std::vector<ZTrigger>& triggers() const { return messages_.triggers(); }
@@ -853,7 +854,8 @@ private:
     World hull_{{}};                     // the ship's walls in its own coordinates, only shots meet them
     size_t changes_ = 0;
     std::vector<Shot> shots_;
-    std::vector<Blast> blasts_, marks_;
+    static constexpr int kFireWarm = 60;  // steps after which a placed effect burns in full
+    std::vector<Blast> blasts_, marks_, fires_;
     World water_{{}};  // only shots meet it
     std::vector<Streak> streaks_;
     int fired_ = -100;  // step of the last shot of the gun in hand

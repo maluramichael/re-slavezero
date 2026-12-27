@@ -461,6 +461,16 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         texts_.push_back({ZBuilding::text(instance, 0), word(instance, 8), word(instance, 9) != 0});
     }
     if (level_.starts) messages_.send(level_.starts);
+    // zSpecialEffect.dll: one that lies in the level goes on for as long as the level does, as the fire pot of m14_c.
+    for (const auto* list : {&placed, &moving})
+        for (const Instance& instance : *list)
+            if (instance.script == "zspecialeffect")
+                fires_.push_back({instance.name,
+                                  {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]},
+                                  -1e9f,
+                                  static_cast<uint32_t>(fires_.size()),
+                                  kFireWarm,
+                                  {}});
     avenger_.damage = number(dat, "zAvenger", "BulletDamage");
     avenger_.bullet(number(dat, "zAvenger", "BulletSpeed"));
     avenger_.delay = number(dat, "zAvenger", "FireDelayS");
@@ -5306,6 +5316,9 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
     later_.erase(std::remove_if(later_.begin(), later_.end(), [](const auto& one) { return one.first <= 0; }),
                  later_.end());
     for (Blast& blast : blasts_) ++blast.steps;
+    // ponytail: a placed effect runs round and round between two ages of a blast; the flames jump once a round.
+    for (Blast& fire : fires_)
+        if (++fire.steps >= ZExplosion::kSteps) fire.steps = kFireWarm;
     for (Streak& streak : streaks_) ++streak.steps;
     streaks_.erase(std::remove_if(streaks_.begin(), streaks_.end(), [](const Streak& s) { return s.opacity() <= 0; }),
                    streaks_.end());

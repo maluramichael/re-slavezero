@@ -1416,6 +1416,21 @@ RE_TEST_DATA(battle_maloar_fights_in_its_room) {
           "a small spider is out");
 }
 
+// zSpecialEffect.dll: the fire pot at the top of m14_c burns for as long as the level does.
+RE_TEST_DATA(battle_a_placed_fire_burns_on) {
+    Mission mission(game_dir, "m14_c");
+    if (mission.battle.fires().size() != 1) return check(false, "there is one");
+    const sz::ZExplosion explosions(game_dir);
+    const sz::ZExplosion::Find find = [&](const std::string& name) { return mission.scene.model(name); };
+    for (const sz::Model* part : explosions.parts(mission.battle.fires().front().model, find)) mission.scene.load(*part);
+    sz::Player player = at_start(mission);
+    for (int step = 0; step < 400; ++step) mission.battle.step(mission.world, player, {});
+    const sz::Blast& fire = mission.battle.fires().front();
+    std::vector<sz::Puff> puffs;
+    explosions.puffs(fire, sz::camera_at({fire.at.x, fire.at.y - 200, fire.at.z + 50}, 90, 0), find, puffs);
+    check(!puffs.empty(), "after 400 steps: " + std::to_string(puffs.size()) + " particles");
+}
+
 // The wolf spider of m04_a unloads a ghost spider: it rides out under it, jumps at the mech with its beep, holds on to
 // one of three points and goes off five seconds later (zGhostSpider.dll 0x100021a0).
 RE_TEST_DATA(battle_a_ghost_spider_rides_jumps_and_clings) {
