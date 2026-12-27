@@ -373,8 +373,7 @@ std::vector<std::string> Battle::effect_models() {
                                     "w_titan_railcore",
                                     "e_explosion_sds",
                                     "e_sds_fire",
-                                    "e_boss3_joinfx",
-                                    "e_explosion_big_04"};
+                                    "e_boss3_joinfx"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
@@ -4264,9 +4263,10 @@ void Battle::rail_traffic(const Player& player) {
             train.struck = false;
             train.gone = true;
             const Vec3 at = train.position();
-            const char* const blast = train.dropship ? "e_explosion_big_04" : "e_explosion_core";
-            explode(blast, at, -1e9f);
-            blast_noise(random_explosion(train.section), blast, at);
+            explode("e_explosion_core", at, -1e9f);
+            // The troop ship's bang is its own (zDropShip.dll 0x10001910), the picture its "Explosion Template".
+            blast_noise(train.dropship ? "e_explosion_big_04" : random_explosion(train.section), "e_explosion_core",
+                        at);
             if (!dead() && length(minus(feet, at)) < train.blast_radius) arms_.health -= train.blast_damage;
             messages_.send(train.sends);
             if (train.cargo >= 0 && train.carries) {
