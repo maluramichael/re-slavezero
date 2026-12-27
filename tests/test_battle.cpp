@@ -33,6 +33,16 @@
 #include "re/test.h"
 #include "scene/scene.h"
 
+// Under AddressSanitizer and on the debug heap a step takes many times as long. clang tells of the sanitizer only
+// through __has_feature, MSVC and gcc through the macro.
+#if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
+#define SZ_SLOW_BUILD
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define SZ_SLOW_BUILD
+#endif
+#endif
+
 using re::test::check;
 
 namespace {
@@ -843,7 +853,7 @@ RE_TEST_DATA(battle_noises) {
     check(heard, "the level's numbers are kept for the music");
 }
 
-#if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
+#ifdef SZ_SLOW_BUILD
 // Under AddressSanitizer and on the debug heap a step takes many times as long, and the whole mission runs past the
 // time limit of a case. These builds play the first ten seconds of each section, saved and played again.
 RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
@@ -980,7 +990,7 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
             return !mission.battle.next_level().empty() || mission.battle.outcome() != sz::Outcome::Playing ||
                    mission.battle.dead();
         };
-#if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
+#ifdef SZ_SLOW_BUILD
         pilot_through(mission, player, save, 30 * 10, 300, done, [] {});
 #else
         pilot_through(mission, player, save, 30 * 60 * 20, 30 * 120, done, [&] {
@@ -1020,7 +1030,7 @@ RE_TEST_DATA(battle_the_intro_of_argilus_sounds) {
 RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
     std::set<std::string> heard;
     pilot_mission(game_dir, "m03_a", {"m03_b", "m03_c", "m04_a"}, true, &heard);
-#if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
+#ifndef SZ_SLOW_BUILD
     for (const char* sound : {"v_nemesis_move_idle", "v_nemesis_move_loop", "v_nemesis_die", "a_turret_plasma200_turn",
                               "w_shrieker_gun_fire", "b_boss1_hit_armor", "b_boss1_hit_meat", "b_boss1_phase2_roar"})
         check(heard.count(sound) == 1, std::string("heard: ") + sound);
@@ -1055,7 +1065,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_seventh_mission) {
 RE_TEST_DATA(battle_autopilot_plays_the_eighth_mission) {
     std::set<std::string> heard;
     pilot_mission(game_dir, "m08_a", {"m08_b", "m08_c", "m09_a"}, true, &heard);
-#if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
+#ifndef SZ_SLOW_BUILD
     for (const char* sound : {"a_raider_fly_loop", "w_flakgun_fire", "a_titan_gun_missile_fire"})
         check(heard.count(sound) == 1, std::string("heard: ") + sound);
 #endif
