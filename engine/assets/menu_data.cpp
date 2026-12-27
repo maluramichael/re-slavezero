@@ -26,8 +26,10 @@ Texture read_tex(const std::vector<uint8_t>& data, int frame) {
         h = h > 1 ? h / 2 : 1;
         step += w * h * bytes;
     }
-    if (frame < 0 || (frame > 0 && (static_cast<uint32_t>(frame) >= std::min(frames, kMaxFrames) ||
-                                    data.size() - kHeader < frame * step + width * height * bytes)))
+    // By division: frame * step does not fit 32 bits for large frames.
+    if (frame < 0 ||
+        (frame > 0 && (static_cast<uint32_t>(frame) >= std::min(frames, kMaxFrames) ||
+                       static_cast<size_t>(frame) > (data.size() - kHeader - width * height * bytes) / step)))
         throw std::runtime_error("no such .tex frame");
     Texture out;
     out.width = static_cast<int>(width);
