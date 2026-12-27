@@ -62,6 +62,7 @@ private:
     // The world the way net is made in: that of the level, or a copy without the doors a shot opens.
     const World& walkable(const World& world) const { return open_ ? *open_ : world; }
     void forget_net();
+    bool left_behind(const Vec3& at) const;
     // The shut door a shot opens between the feet and the next place on the way; nullptr: none.
     static const Door* door_ahead(const World& world, const Vec3& feet, const Vec3& to, const Battle& battle);
     bool plan(const World& world, const Player& player, const Battle& battle);
@@ -96,6 +97,8 @@ private:
     int after_ = -1;                                     // the enemy the path leads to, -1: something else
     std::unordered_map<size_t, int> lost_;               // by enemy: how often a way to it did not work
     size_t broken_ = 0;                                  // props gone when the way net was made
+    std::vector<bool> shut_;  // which doors stood shut at the step before
+    std::vector<std::pair<Vec3, Vec3>> behind_;  // of doors that shut: their middle and the way to the player's side
     int firing_ = 0;                                     // steps at the target without hurting it
     int missed_ = 0;                                     // steps with the crosshair beside what it wants to break
     std::unordered_map<const ZTrigger*, int> opened_;    // times it was gone to for the door it opens

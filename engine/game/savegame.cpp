@@ -69,7 +69,7 @@ bool Save::write(const std::string& path) const {
         for (int i = 0; i < kAmmoKinds; ++i) out << ' ' << carried_.ammo[i] << ' ' << carried_.ammo_max[i];
         // The slug gun: 0 the Avenger, 1 the Iron Roar, 2 the Cyclone, 3 the siege cannon. The launcher: 0 the
         // Shrieker, 1 the Stone Dog, 2 the Valhalla, 3 the Zulu. The energy gun: 0 none, 1 the Plasma 200, 2 the PS(7),
-        // 3 the Hellspike.
+        // 3 the Hellspike, 4 the PS-400, 5 the Dark Matter rifle.
         out << ' '
             << (carried_.siege       ? 3
                 : carried_.cyclone   ? 2
@@ -81,7 +81,8 @@ bool Save::write(const std::string& path) const {
                 : carried_.stone_dog ? 1
                                      : 0)
             << ' '
-            << (carried_.beam   ? 4
+            << (carried_.dmat   ? 5
+                : carried_.beam ? 4
                 : carried_.rail ? 3
                                 : carried_.plasma + carried_.burst)
             << ' ' << carried_.energy_in_hand << '\n';
@@ -115,6 +116,7 @@ bool Save::read(const std::string& path) {
     save.carried_.burst = energy_gun == 2;
     save.carried_.rail = energy_gun == 3;
     save.carried_.beam = energy_gun == 4;
+    save.carried_.dmat = energy_gun == 5;
     in >> save.end_.x >> save.end_.y >> save.end_.z >> save.end_health_ >> count;
     if (!in || count > kMostSteps) return false;
     // The name of the section becomes part of a file name.

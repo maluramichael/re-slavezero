@@ -25,6 +25,7 @@
 #include "game/zboss1.h"
 #include "game/zboss2.h"
 #include "game/zboss3.h"
+#include "game/zboss4.h"
 #include "game/zconvoy.h"
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
@@ -77,6 +78,7 @@ struct Arms {
     bool burst = false;           // that one is the PS(7) in place of the Plasma 200
     bool rail = false;            // that one is the XGR-90 Hellspike in place of both
     bool beam = false;            // that one is the PS-400 in place of both
+    bool dmat = false;            // the Dark Matter rifle in place of every energy gun
     bool energy_in_hand = false;  // without an energy gun: the hand is empty, the other gun on the back
     bool shoulder = true;         // carries a rocket launcher; in the intro it was not given one
     bool slug_gun = true;         // has the Avenger or the Iron Roar; a camera scene can take them away
@@ -91,6 +93,7 @@ struct Arms {
     // The model of the weapon in the hand and of the one on the back; empty: none.
     const char* energy() const {
         return !plasma ? ""
+               : dmat  ? "w_dmat_gun"
                : beam  ? "w_plasma400_gun"
                : rail  ? "w_plasmarail_gun"
                : burst ? "w_plasmaburst_gun"
@@ -98,8 +101,9 @@ struct Arms {
     }
     const char* gun() const { return !energy_in_hand ? ballistic() : energy(); }
     const char* stowed() const { return energy_in_hand ? ballistic() : energy(); }
-    // What a shot of an energy gun takes: the PS(7) lets go of seven bolts, the Hellspike's ray takes four.
-    int energy_round() const { return rail ? 4 : burst ? 7 : 1; }
+    // What a shot of an energy gun takes: the PS(7) lets go of seven bolts, the Hellspike's ray takes four and the
+    // Dark Matter rifle ten with each step of its charge (zDmatRifle "Ammo Used").
+    int energy_round() const { return dmat ? 10 : rail ? 4 : burst ? 7 : 1; }
     // A shell of the siege cannon takes ten slugs (zSiegeCannon "AmmoUsed").
     int round() const { return energy_in_hand ? energy_round() : siege ? 10 : 1; }
     // The model of the rocket launcher on the left shoulder.
@@ -419,6 +423,16 @@ struct Boss3 {
     std::array<size_t, Revenant::kBodies> enemy = {};  // indices in Battle::enemies()
 };
 
+// Maloar of m13_c: the mind is zBoss4's, what is to be seen beside the body is here.
+struct Boss4 {
+    Maloar mind;
+    size_t enemy = 0, moving = 0;       // index in Battle::enemies() and Scene::moving()
+    std::vector<size_t> recluses = {};  // the enemies that wait to come out of its gun
+    bool placed = false, beam = false;
+    float cooldown = 0;  // ticks until the beam hurts again
+    Vec3 muzzle, end;    // of the beam while it burns
+};
+
 // A zDarkTarget: it blows up when its number comes, as the storm of Revenant Prime brings a tower down.
 struct DarkTarget {
     uint32_t number = 0;
@@ -486,6 +500,7 @@ public:
     const std::vector<Boss>& bosses() const { return bosses_; }
     // Sangonar likewise.
     const std::vector<Boss2>& bosses2() const { return bosses2_; }
+    const std::vector<Boss4>& bosses4() const { return bosses4_; }
     // Revenant Prime likewise.
     const std::vector<Boss3>& bosses3() const { return bosses3_; }
     const std::vector<DarkTarget>& dark_targets() const { return dark_targets_; }
@@ -523,6 +538,7 @@ public:
     // For the autopilot test of mission 6: Sangonar with less than his health.
     void weaken_bosses(float health) {
         for (Boss2& boss : bosses2_) boss.mind.health = health;
+        for (Boss4& boss : bosses4_) boss.mind.weaken(health);
     }
     // What was to be heard in the last step, and every number of the level that has come so far, oldest first.
     const std::vector<Noise>& noises() const { return noises_; }
@@ -702,7 +718,7 @@ private:
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
     // The arm's animations have a type by the gun's level (zPlayer.dll 0x1000de90): 1, 2 or 3.
-    bool heavy() const { return arms_.energy_in_hand ? arms_.rail || arms_.beam : arms_.cyclone || arms_.siege; }
+    bool heavy() const { return arms_.energy_in_hand ? arms_.rail || arms_.beam || arms_.dmat : arms_.cyclone || arms_.siege; }
     bool two_handed() const { return heavy() || (arms_.energy_in_hand ? arms_.burst : arms_.iron_roar); }
     const char* gun_pose() const;
     const Gun& rocket_gun() const;  // of the launcher on the shoulder
@@ -767,6 +783,7 @@ private:
     void steer();
     void argilus(const World& world, const Player& player, Boss& boss);
     void sangonar(const World& world, const Player& player, Boss2& boss);
+    void maloar(const World& world, const Player& player, Boss4& boss);
     // Puts the bodies of Revenant Prime where its mind has them and does what it asks for.
     void revenant(const Player& player, Boss3& boss);
     void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
@@ -829,6 +846,7 @@ private:
     std::vector<Cruiser> cruisers_;
     std::vector<Boss> bosses_;
     std::vector<Boss2> bosses2_;
+    std::vector<Boss4> bosses4_;
     std::vector<Boss3> bosses3_;
     std::vector<DarkTarget> dark_targets_;
     std::vector<Brood> cruiser_broods_;  // by the bays
@@ -844,11 +862,11 @@ private:
     bool played_ = false;                           // a camera scene has the guns
     bool removed_ = false;                          // and took the player's away
     std::vector<std::pair<size_t, float>> struck_;  // enemies a splitting missile hurts, once the shots have flown
-    Gun avenger_, iron_roar_, cyclone_, siege_, zulu_, plasma_, burst_, rail_gun_, beam_gun_, shrieker_, stone_dog_,
-        valhalla_, pieces_;
+    Gun avenger_, iron_roar_, cyclone_, siege_, zulu_, plasma_, burst_, rail_gun_, beam_gun_, dmat_, shrieker_,
+        stone_dog_, valhalla_, pieces_;
     const Gun& held_gun() const {
         if (arms_.energy_in_hand)
-            return arms_.beam ? beam_gun_ : arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
+            return arms_.dmat ? dmat_ : arms_.beam ? beam_gun_ : arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
         return arms_.cyclone ? cyclone_ : arms_.iron_roar ? iron_roar_ : avenger_;
     }
     // The seven bolts of the PS(7): one along the aim, six in a cone around it.
@@ -856,6 +874,7 @@ private:
     float punch_damage_ = 0, punch_range_ = 0, stomp_damage_ = 0, stomp_radius_ = 0;
     int ammo_pickup_[kAmmoKinds] = {};
     int hand_wait_ = 0, rocket_wait_ = 0, stomp_wait_ = 0, recoils_ = 0;
+    int charge_ = 0, charge_steps_ = 0;  // the Dark Matter rifle: what it has taken, and for how many steps
     int dead_ = -1, steps_ = 0, message_steps_ = 0;
     ZLevel level_;
     Outcome outcome_ = Outcome::Playing;

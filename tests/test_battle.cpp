@@ -1085,6 +1085,12 @@ RE_TEST_DATA(battle_autopilot_plays_the_twelfth_mission) {
     pilot_mission(game_dir, "m12_c", {"m13_a"}, true, nullptr, true, 1, 4);
 }
 
+// The upper city with its BloodKnights, the two sections the pilot gets through with a normal load.
+RE_TEST_DATA(battle_autopilot_plays_the_fourteenth_mission) {
+    pilot_mission(game_dir, "m14_a", {"m14_b"}, true, nullptr, true, 1);
+    pilot_mission(game_dir, "m14_b", {"m14_c"}, true, nullptr, true, 5);
+}
+
 // Nothing fells the player of this mission any more, and its guns do not run dry. Before the first step: the dead
 // stay dead.
 void harden(Mission& mission) {
@@ -1322,6 +1328,92 @@ RE_TEST_DATA(battle_a_blood_knight_jumps_and_sucks) {
     for (; knight.there() && held < 300; ++held) battle.step(mission.world, player, {});
     check(held > 140 && held <= 151, "for five seconds: " + std::to_string(held));
     check(before - battle.arms().health >= 18, "and drains: " + std::to_string(before - battle.arms().health));
+}
+
+// zDMATRifle.dll (0x100019b0): held, it takes ten energy a step of its charge; let go, it fires a ball as strong as
+// all it took.
+RE_TEST_DATA(battle_the_dark_matter_rifle_charges_and_fires) {
+    Mission mission(game_dir, "m01_a");
+    sz::Battle& battle = mission.battle;
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    sz::Arms arms = battle.arms();
+    arms.plasma = arms.dmat = arms.energy_in_hand = true;
+    arms.ammo[sz::kEnergy] = 100;
+    battle.carry(arms);
+    sz::Keys fire;
+    fire.fire = true;
+    for (int step = 0; step < 90; ++step) player.step(mission.world, {}), battle.step(mission.world, player, fire);
+    const int taken = 100 - battle.arms().ammo[sz::kEnergy];
+    check(taken >= 30 && taken <= 80 && taken % 10 == 0, "it takes ten at a time: " + std::to_string(taken));
+    battle.step(mission.world, player, {});
+    float damage = 0, blast = 0;
+    for (const sz::Shot& shot : battle.shots())
+        if (shot.model == "w_dmat_bullet") damage = shot.damage, blast = shot.splash;
+    check(damage == static_cast<float>(taken) && blast == damage,
+          "as strong as its charge: " + std::to_string(damage) + ", " + std::to_string(blast));
+}
+
+// zBoss4.dll: it shoots dark matter until its gun breaks at half its health; hurt that far, a shot at it sends it to
+// one of its four points, and every such shift ends in the beam.
+RE_TEST(battle_maloar_shoots_breaks_shifts_and_burns) {
+    sz::Dat dat;
+    dat["zBoss4"] = {{"Health", "100"},         {"DMAT Health", "50"},      {"Phase Health", "60"},
+                     {"Start Trigger", "1"},    {"Attack Range", "1000"},   {"Approach Distance", "200"},
+                     {"Movement Radius", "425"}, {"Phase Distance", "180"}, {"Shot Delay Min", "1"},
+                     {"Shot Delay Max", "1"},   {"Beam Duration Min", "1"}, {"Beam Duration Max", "1"}};
+    std::array<sz::Matrix, 4> points{};
+    for (int i = 0; i < 4; ++i) points[i].m[12] = i % 2 ? 250.0f : -250.0f, points[i].m[13] = i < 2 ? 250.0f : -250.0f;
+    sz::Maloar mind(dat, {0, 0, 0}, points);
+    const auto walk = [](const sz::Vec3&, const sz::Vec3& to) { return to; };
+    const auto chance = [](float low, float) { return low; };
+    const sz::Vec3 player = {400, 0, 0};
+    mind.step(player, walk, chance);
+    check(mind.waits(), "it waits for its number");
+    mind.receive(1);
+    bool shot = false;
+    for (int step = 0; step < 600 && !shot; ++step) mind.step(player, walk, chance), shot = mind.take().shot;
+    check(shot, "it shoots");
+    mind.hit(50);
+    check(mind.take().broke && !mind.has_gun(), "its gun breaks at half");
+    for (int step = 0; step < 600 && std::string(mind.animation()) != "a_boss4_idle"; ++step)
+        mind.step(player, walk, chance);
+    mind.dodge({400, 0, 50}, {-1, 0, 0});
+    check(std::string(mind.animation()) == "a_boss4_shift_out", std::string("it shifts away: ") + mind.animation());
+    for (int step = 0; step < 300 && !mind.beam(); ++step) mind.step(player, walk, chance);
+    check(mind.beam() && std::abs(mind.position().x) == 250, "and burns from one of its points");
+    mind.hit(60);
+    check(mind.dead() && mind.take().died, "it dies");
+}
+
+// In m13_c it stands up on its number, shoots, and lets a small spider out of its gun on each 9120.
+RE_TEST_DATA(battle_maloar_fights_in_its_room) {
+    Mission mission(game_dir, "m13_c");
+    sz::Battle& battle = mission.battle;
+    if (battle.bosses4().empty()) return check(false, "it is there");
+    const sz::Boss4& boss = battle.bosses4().front();
+    const sz::Vec3 home = battle.enemies()[boss.enemy].position;
+    float floor = home.z;
+    mission.world.floor(home.x + 300, home.y, home.z + 20, 4, floor);
+    sz::Player player({home.x + 300, home.y, floor}, 180);
+    mission.skip_opening(player);
+    player.put({home.x + 300, home.y, floor}, 180);
+    sz::Arms arms = battle.arms();
+    arms.health = 1000;
+    battle.carry(arms);
+    battle.send(9100);
+    for (int step = 0; step < 3; ++step) battle.step(mission.world, player, {});
+    check(!boss.mind.waits(), "it starts on 9100");
+    battle.send(9120);
+    bool shot = false;
+    for (int step = 0; step < 600 && !shot; ++step) {
+        battle.step(mission.world, player, {});
+        for (const sz::Shot& ball : battle.shots()) shot |= ball.model == "w_dmat_bullet";
+    }
+    check(shot, "it shoots dark matter");
+    check(std::any_of(boss.recluses.begin(), boss.recluses.end(),
+                      [&](size_t slot) { return !battle.enemies()[slot].away; }),
+          "a small spider is out");
 }
 
 // The wolf spider of m04_a unloads a ghost spider: it rides out under it, jumps at the mech with its beep, holds on to

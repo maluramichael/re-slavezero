@@ -98,6 +98,11 @@ Missions | Mission 11: Dropships | battle_autopilot_plays_the_eleventh_mission
 Missions | Mission 12: Exo Rescue | battle_autopilot_plays_the_twelfth_mission
 Missions | Mission 13: Dmat Rifle | -
 Missions | Mission 14: Upper City | -
+Enemies | Blood Knight: runs up, jumps on the mech and drains it | battle_a_blood_knight_jumps_and_sucks
+Enemies | Maloar, the boss of mission 13 | battle_maloar_shoots_breaks_shifts_and_burns,battle_maloar_fights_in_its_room
+Weapons | Dark Matter rifle: charges while held, fires on release | battle_the_dark_matter_rifle_charges_and_fires
+Missions | Mission 13: Dmat Rifle | -
+Missions | Mission 14: Upper City | -
 Missions | Mission 15: Apocalypse and ending | -
 Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mission,app_autopilot_new_game_and_quit,menu_screens
 
