@@ -561,7 +561,7 @@ private:
     };
     // A ghost spider (zGhostSpider.dll): what it does, and its times in ticks.
     struct Ghost {
-        enum class Does { Ride, Scatter, Wait, Run, Jump, Cling };
+        enum class Does { Ride, Scatter, Wait, Run, Jump, Cling, Dodge };
         Does does = Does::Wait;
         float rest_min = 0, rest_max = 0, attach = 0, scatter = 0;  // of its section; scatter in units a step
         float fuse = 0;                                             // then it jumps, wherever the player is
@@ -570,6 +570,11 @@ private:
         float flown = 0;                                            // of its jump
         Vec3 from;                                                  // where it took off
         int slot = 0;                                               // which of the mech's three points it holds
+    };
+    // zBloodKnight besides what it shares with the ghost spider.
+    struct Parasite {
+        bool loose = false;  // it leaves its path once it has seen the player
+        float dodge = 0;     // ticks until it may step aside again
     };
     // How a kind of enemy behaves; times in seconds, speeds in units a step.
     // zSlave1: its two guns by their number (1 Iron Roar, 2 Plasma 200, 3 Plasma Burst, 4 Plasma Rail, 0: none), its
@@ -624,6 +629,7 @@ private:
         std::vector<size_t> inside;
         const char* act = nullptr;  // an animation that goes before the ones for moving and firing
         Ghost ghost;
+        Parasite parasite;
         int holds = -1;           // of a wolf spider: the ghost it unloads, in enemies_
         uint32_t last_words = 0;  // the number it sends when it dies, 0: none
         uint32_t besieges = 0;    // the group of buildings it goes for instead of the player, 0: none
@@ -780,6 +786,8 @@ private:
     // How far a ghost's jump has taken it, this many ticks into it.
     Vec3 leapt(size_t index, float ticks) const;
     void cling_on(const Player& player, size_t index);
+    void parasite(const World& world, const Player& player, size_t index);
+    int free_point() const;
     void ride(World& world, Player& player);
     // `height` of the hit over the feet, for who is armoured in parts; below 0: unknown, on the body.
     void damage(size_t enemy, float amount, const Player& player, float height = -1);

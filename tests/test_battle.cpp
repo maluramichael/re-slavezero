@@ -1292,6 +1292,38 @@ RE_TEST_DATA(battle_the_valhalla_missile_splits) {
     }
 }
 
+// A BloodKnight of m14_a runs up, jumps at the mech, holds on, hurts it in turns and goes off five seconds later
+// (zBloodKnight.dll 0x10002cb0, 0x10002a10).
+RE_TEST_DATA(battle_a_blood_knight_jumps_and_sucks) {
+    Mission mission(game_dir, "m14_a");
+    sz::Battle& battle = mission.battle;
+    const sz::Enemy& knight = mission.enemy("h_bloodknight_01");
+    sz::Player player({knight.position.x, knight.position.y, knight.position.z + 2000}, 0);
+    mission.skip_opening(player);
+    for (int turn = 0; turn < 16; ++turn) {
+        const float angle = static_cast<float>(turn) * 0.393f;
+        const sz::Vec3 to = {knight.position.x + 150 * std::cos(angle), knight.position.y + 150 * std::sin(angle),
+                             knight.position.z};
+        float floor = 0;
+        if (mission.world.floor(to.x, to.y, to.z + 20, 4, floor) && std::abs(floor - to.z) < 10 &&
+            mission.world.ray(knight.middle(), {to.x, to.y, floor + 35}) >= 1) {
+            player = sz::Player({to.x, to.y, floor}, 0);
+            break;
+        }
+    }
+    int steps = 0;
+    for (; !knight.carried && knight.there() && steps < 900; ++steps) battle.step(mission.world, player, {});
+    if (!knight.carried) return check(false, "it gets hold of the mech");
+    check(std::hypot(knight.position.x - player.position().x, knight.position.y - player.position().y) < 60 &&
+              knight.position.z > player.position().z + 10,
+          "up on it: " + std::to_string(knight.position.z - player.position().z));
+    const float before = battle.arms().health;
+    int held = 0;
+    for (; knight.there() && held < 300; ++held) battle.step(mission.world, player, {});
+    check(held > 140 && held <= 151, "for five seconds: " + std::to_string(held));
+    check(before - battle.arms().health >= 18, "and drains: " + std::to_string(before - battle.arms().health));
+}
+
 // The wolf spider of m04_a unloads a ghost spider: it rides out under it, jumps at the mech with its beep, holds on to
 // one of three points and goes off five seconds later (zGhostSpider.dll 0x100021a0).
 RE_TEST_DATA(battle_a_ghost_spider_rides_jumps_and_clings) {

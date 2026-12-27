@@ -80,6 +80,10 @@ constexpr int kGunLoop = 1, kStrafeLoop = 2, kWarnLoop = 4, kLockLoop = 5, kEngi
 // zGhostSpider.dll: the wolf spider hands it 200 to jump from, ten seconds make it jump anyway, and its jump is
 // the track "ghostspider_jump_path" of its own model. The unload of the wolf spider and the ride on it, in ticks.
 constexpr float kGhostJumpAt = 200, kGhostFuse = 1200, kGhostJump = 109, kUnload = 197, kGhostRide = 71;
+// zBloodKnight.dll (0x10001920, 0x10001ba0, 0x10004330): its jump and dodge animations, the rest after a dodge and
+// how long it goes on without sight of the player.
+constexpr float kBloodJump = 101, kBloodDodge = 21, kBloodDodgeRest = 120, kBloodLost = 300;
+constexpr float kBloodSight = 600;  // it sees as far as the walls let it: assumed
 constexpr int kBrood = 2;  // of one hatch at a time: the one before may still live
 // Noise::channel: a new sound on it cuts off the last one.
 constexpr int kLeftFoot = 1, kRightFoot = 2, kHit = 3, kWhiff = 4, kShotChannel = 5;
@@ -174,7 +178,8 @@ bool is_enemy(const std::string& script) {
     return script == "zjammer" || script == "zblackwidow" || script == "zpiranha" || script == "zsentinel1" ||
            script == "ztank" || script == "zapc" || script == "zfirefly" || script == "zhyena" || script == "ztitan" ||
            script == "zturret" || script == "zwolfspider" || script == "zarbiter" || script == "zraider" ||
-           script == "zshiva" || script == "zembryo" || script == "zslave1" || script == "zumberknight";
+           script == "zshiva" || script == "zembryo" || script == "zslave1" || script == "zumberknight" ||
+           script == "zbloodknight";
 }
 
 bool is_pickup(const std::string& script) {
@@ -982,6 +987,26 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.backward = slave.second ? "slave2_walk_backwards" : "slave1_walk_backwards";
             mind.run = slave.second ? "slave2_run" : "slave1_run";
             mind.death = slave.second ? "slave2_death" : "slave1_death";
+        } else if (instance.script == "zbloodknight") {
+            // zBloodKnight.dll (0x100012b0): word 0 nothing for one that hides until the number in word 5 comes,
+            // word 1 how it takes its path (1 loose), words 2 to 4 whether, from how far on and up to where it runs
+            // after the player, word 6 the number it sends when it dies. It never fires: it jumps on the mech.
+            const char* s = "zBloodKnight";
+            mind.section = s;
+            enemy.health = read(s, "Health");
+            wakes = word(instance, 0) == 0 ? 5 : 0, dies = 6;
+            enemy.away = word(instance, 0) == 0;
+            mind.parasite.loose = word(instance, 1) == 1;
+            if (word(instance, 2) != 0) mind.keep_far = field(instance, 3, 100);
+            mind.keep_near = field(instance, 4, 100);
+            mind.speed = between(read(s, "Pursuit Speed Min"), read(s, "Pursuit Speed Max")) / kStepsPerSecond;
+            mind.ghost.rest_min = read(s, "Jump Delay Min") * Player::kTicks * kStepsPerSecond;
+            mind.ghost.rest_max = read(s, "Jump Delay Max") * Player::kTicks * kStepsPerSecond;
+            mind.ghost.attach = read(s, "Weld Timeout") * Player::kTicks * kStepsPerSecond;
+            mind.ghost.rest = between(mind.ghost.rest_min, mind.ghost.rest_max);
+            mind.idle = "a_bloodknight_idle";
+            mind.forward = mind.backward = "a_bloodknight_run_forward";
+            mind.death = "a_bloodknight_idle";  // it goes to pieces at once
         } else if (instance.script == "zumberknight") {
             // zUmberKnight.dll (0x100012b0): 32 words, see docs/exploration.md.
             const char* s = word(instance, 0) == 0 ? "zUmberKnight (Military)" : "zUmberKnight (Sovkhan)";
@@ -1167,6 +1192,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                             : instance.script == "zpiranha"     ? 49
                             : instance.script == "zslave1"      ? 38
                             : instance.script == "zumberknight" ? 30
+                            : instance.script == "zbloodknight" ? 30
                             : instance.script == "zjammer"      ? 20
                             : instance.script == "zarbiter"     ? 20
                             : instance.script == "zwolfspider"  ? 20
@@ -2049,7 +2075,7 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
         enemy.velocity = {};
     }
     enemy.coming = false;
-    if (enemy.script == "zghostspider") enemy.away = true;  // it is gone in the blast
+    if (enemy.script == "zghostspider" || enemy.script == "zbloodknight") enemy.away = true;  // gone in the blast
     if (enemy.script == "zwolfspider") {
         let_go(index);
         // Five more come out of the dead one and run apart, unless the shot blew it apart.
@@ -2082,7 +2108,7 @@ void Battle::blow_up(const Enemy& enemy) {
     float floor = enemy.position.z;
     if (enemy.script == "zpiranha" || enemy.script == "ztitan" || enemy.script == "zjammer" ||
         enemy.script == "zblackwidow" || enemy.script == "zwolfspider" || enemy.script == "zghostspider" ||
-        enemy.script == "zarbiter") {
+        enemy.script == "zarbiter" || enemy.script == "zbloodknight") {
         blast = "e_explosion_core";
     } else if (enemy.script == "zembryo") {
         // zEmbryo.dll (0x10001500): only the sound, no explosion; the wreck takes the tank's place (visuals()).
@@ -3040,6 +3066,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
         return;
     }
     if (enemy.script == "zghostspider") return crawl(world, player, index);
+    if (enemy.script == "zbloodknight") return parasite(world, player, index);
     unload(world, index);
     const Vec3 eye = enemy.above(enemy.height * 0.8f);
     // Who besieges a base goes for its nearest building and only for the player once none stands (zSentinel1.dll
@@ -3469,9 +3496,14 @@ Vec3 Battle::leapt(size_t index, float ticks) const {
     const Mind& mind = minds_[index];
     const Matrix at = standing({}, enemies_[index].yaw);
     Matrix from, now;
-    if (!mind.body ||
-        !part_world(*mind.body, at, "a_ghostspider_path", "ghostspider_jump_path", 0, false, {}, {}, from) ||
-        !part_world(*mind.body, at, "a_ghostspider_path", "ghostspider_jump_path", ticks, false, {}, {}, now))
+    const bool blood = enemies_[index].script == "zbloodknight";
+    const char* part = blood ? "a_bloodknight_path" : "a_ghostspider_path";
+    const char* way = !blood                                    ? "ghostspider_jump_path"
+                      : mind.ghost.does != Ghost::Does::Dodge   ? "a_bloodknight_jump_path"
+                      : mind.animation[std::strlen("a_bloodknight_dodge_")] == 'l' ? "a_bloodknight_path_dodge_left"
+                                                                                   : "a_bloodknight_path_dodge_right";
+    if (!mind.body || !part_world(*mind.body, at, part, way, 0, false, {}, {}, from) ||
+        !part_world(*mind.body, at, part, way, ticks, false, {}, {}, now))
         return {};
     return minus(transform({}, now), transform({}, from));
 }
@@ -3516,11 +3548,7 @@ void Battle::crawl(const World& world, const Player& player, size_t index) {
     const Vec3 to = player.position();
     if (!dead() && flat(enemy.position, to) < kPlayerRadius + enemy.radius + 4 &&
         std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
-        bool taken[3] = {};
-        for (size_t i = 0; i < enemies_.size(); ++i)
-            if (enemies_[i].there() && enemies_[i].script == "zghostspider" && minds_[i].ghost.does == Does::Cling)
-                taken[minds_[i].ghost.slot] = true;
-        const int slot = !taken[0] ? 0 : !taken[1] ? 1 : !taken[2] ? 2 : -1;
+        const int slot = free_point();
         if (slot < 0) {
             damage(index, enemy.health, player);
             return;
@@ -3592,6 +3620,140 @@ void Battle::crawl(const World& world, const Player& player, size_t index) {
     const Vec3 move = {(to.x - before.x) / gap * mind.speed, (to.y - before.y) / gap * mind.speed, 0};
     enemy.yaw = std::atan2(move.y, move.x) / kRadians;
     run(move);
+}
+
+// Which of the mech's three points nothing holds, -1: none (zPlayer.dll 0x100028f0, messages 0x40e and 0x40f).
+int Battle::free_point() const {
+    bool taken[3] = {};
+    for (size_t i = 0; i < enemies_.size(); ++i)
+        if (enemies_[i].there() && minds_[i].ghost.does == Ghost::Does::Cling) taken[minds_[i].ghost.slot] = true;
+    return !taken[0] ? 0 : !taken[1] ? 1 : !taken[2] ? 2 : -1;
+}
+
+// zBloodKnight.dll (0x10002cb0): it runs after the player, jumps once it is near, and what touches the mech on the way
+// holds on, hurts it in turns and after "Weld Timeout" goes off. It steps aside when the reticule is on it (0x10001ba0).
+// ponytail: it runs straight at the player; the original follows their scent round corners.
+void Battle::parasite(const World& world, const Player& player, size_t index) {
+    using Does = Ghost::Does;
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    Ghost& ghost = mind.ghost;
+    ghost.rest -= Player::kTicks;
+    ghost.left -= Player::kTicks;
+    ghost.fuse -= Player::kTicks;
+    mind.parasite.dodge -= Player::kTicks;
+    enemy.velocity = {};
+    const auto show = [&](const char* animation, bool loops = true) {
+        if (mind.animation == animation) return;
+        mind.animation = animation;
+        mind.time = 0;
+        mind.loop = loops;
+    };
+    if (ghost.does == Does::Cling) {
+        static const char* const kWeld[] = {"a_bloodknight_weld1", "a_bloodknight_weld2", "a_bloodknight_weld3"};
+        cling_on(player, index);
+        if (mind.time >= 11) show(kWeld[ghost.slot]);
+        if (--mind.wait <= 0) {
+            arms_.health -= number(dat_, mind.section, "Weld Damage");
+            mind.wait = static_cast<int>(number(dat_, mind.section, "Weld Delay") * kStepsPerSecond);
+        }
+        if (ghost.left > 0) return;
+        enemy.carried = false;
+        damage(index, enemy.health, player);
+        return;
+    }
+
+    const Vec3 to = player.position();
+    const Vec3 before = enemy.position;
+    const Vec3 eye = enemy.above(enemy.height * 0.8f);
+    const Vec3 target = {to.x, to.y, to.z + kPlayerHeight / 2};
+    const float gap = std::max(flat(enemy.position, to), 1.0f);
+    const bool sees = !dead() && length(minus(target, eye)) < kBloodSight && world.ray(eye, target) >= 1;
+    if (sees) enemy.awake = true, ghost.fuse = kBloodLost;
+    const float wanted = std::atan2(to.y - before.y, to.x - before.x) / kRadians;
+
+    if (ghost.does == Does::Jump || ghost.does == Does::Dodge) {
+        const bool jumps = ghost.does == Does::Jump;
+        const float length_of_it = jumps ? kBloodJump : kBloodDodge;
+        ghost.flown = std::min(ghost.flown + Player::kTicks, length_of_it);
+        const Vec3 next = plus(ghost.from, leapt(index, ghost.flown));
+        const Vec3 middle = {0, 0, enemy.height / 2};
+        const bool wall = world.ray(plus(enemy.position, middle), plus(next, middle)) < 1;
+        if (!wall) enemy.position = next;
+        enemy.velocity = minus(enemy.position, before);
+        if (jumps && !dead() && flat(enemy.position, to) < kPlayerRadius + enemy.radius + 4 &&
+            std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
+            const int slot = free_point();
+            if (slot < 0) return damage(index, enemy.health, player);
+            static const char* const kGrab[] = {"a_bloodknight_grab1", "a_bloodknight_grab2", "a_bloodknight_grab3"};
+            ghost.does = Does::Cling;
+            ghost.slot = slot;
+            ghost.left = ghost.attach;
+            mind.wait = 0;
+            enemy.carried = true;
+            show(kGrab[slot], false);
+            cling_on(player, index);
+            return;
+        }
+        if (wall || ghost.flown >= length_of_it) {
+            ghost.does = Does::Wait;
+            if (jumps) ghost.rest = between(ghost.rest_min, ghost.rest_max);
+        }
+        return;
+    }
+    if (enemy.coming) {
+        walk(world, player, index);
+        if (mind.parasite.loose) {
+            mind.seen = sees ? mind.seen + 4 : 0;
+            if (mind.seen >= kWidowSeen) enemy.coming = false;
+        }
+        return;
+    }
+    if (!settle(world, index)) return;
+    if (!enemy.awake || dead()) {
+        show(mind.idle);
+        return;
+    }
+    if (ghost.fuse <= 0) {
+        enemy.awake = false;
+        ghost.does = Does::Wait;
+        return;
+    }
+    enemy.yaw += std::max(-kEnemyTurn, std::min(kEnemyTurn, turn_of(wanted - enemy.yaw)));
+
+    const bool jump = sees && ghost.rest < 0 && length(minus(target, enemy.position)) <= kGhostJumpAt;
+    const bool dodge = sees && aimed_ == static_cast<int>(index) && mind.parasite.dodge < 0 &&
+                       std::fabs(turn_of(wanted - enemy.yaw)) < 46;
+    if (jump || dodge) {
+        ghost.does = jump ? Does::Jump : Does::Dodge;
+        ghost.from = before;
+        ghost.flown = 0;
+        if (jump) {
+            enemy.yaw = wanted;
+            show("a_bloodknight_jump", false);
+        } else {
+            mind.parasite.dodge = kBloodDodge + kBloodDodgeRest;
+            show(between(0, 1) < 0.5f ? "a_bloodknight_dodge_left" : "a_bloodknight_dodge_right", false);
+        }
+        mind.time = 0;
+        return;
+    }
+
+    // It runs from words 3 on, up to word 4 and in sight again.
+    if (sees && mind.keep_far > 0 && gap >= mind.keep_far) ghost.does = Does::Run;
+    if (sees && gap <= mind.keep_near) ghost.does = Does::Wait;
+    if (ghost.does != Does::Run) {
+        show(mind.idle);
+        return;
+    }
+    show(mind.forward);
+    const float body = std::min(enemy.radius, 16.0f);
+    const Vec3 move = {(to.x - before.x) / gap * mind.speed, (to.y - before.y) / gap * mind.speed, 0};
+    const Vec3 next = world.slide(enemy.position, move, {body + 2}, body);
+    float height = 0;
+    if (world.floor(next.x, next.y, enemy.position.z + kEnemyStepUp, 4, height) && height > enemy.position.z - kEnemyDrop)
+        enemy.position = {next.x, next.y, height};
+    enemy.velocity = minus(enemy.position, before);
 }
 
 // As zTitan.dll (0x10005ed0): a titan above the floor falls, one that waited in the air when its number comes.
