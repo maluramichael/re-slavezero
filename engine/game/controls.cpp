@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 
@@ -99,7 +100,11 @@ Controls::Controls(const std::string& ini, bool modern) {
     for (const auto& [name, value] : values) {
         if (name == "Invert Mouse") inverted = value != "0";
         if (name == "Fly Mode") first_person_ = value == "3";
-        if (name == "Mouse Sensitivity") sensitivity_ = 0.25f * static_cast<float>(std::atof(value.c_str()));
+        if (name == "Mouse Sensitivity") {
+            const float number = static_cast<float>(std::atof(value.c_str()));
+            // "nan" or "inf" here would turn the player to nowhere with the first move of the mouse.
+            if (std::isfinite(number)) sensitivity_ = 0.25f * number;
+        }
     }
     const std::vector<Binding> bindings = key_bindings(ini);
     for (size_t i = 0; i < bindings.size(); ++i) {

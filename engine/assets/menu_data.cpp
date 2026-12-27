@@ -120,7 +120,12 @@ Font read_font(const std::vector<uint8_t>& text) {
         }
         ++number;
     }
-    if (font.height <= 0 || font.space <= 0) throw std::runtime_error("broken font table");
+    // Texels of a texture; the drawing turns sums of them into integers.
+    static constexpr int kMostTexels = 4096;
+    const auto texels = [](int value) { return value >= 0 && value <= kMostTexels; };
+    bool sane = font.height > 0 && texels(font.height) && font.space > 0 && texels(font.space);
+    for (const Glyph& glyph : font.glyphs) sane = sane && texels(glyph.x) && texels(glyph.y) && texels(glyph.width);
+    if (!sane) throw std::runtime_error("broken font table");
     return font;
 }
 

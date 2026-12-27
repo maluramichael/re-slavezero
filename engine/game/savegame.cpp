@@ -15,6 +15,8 @@ constexpr const char* kMagic = "slavezero-save";
 constexpr int kVersion = 1;
 constexpr size_t kMostSteps = 30 * 60 * 60 * 10;  // ten hours in one section
 constexpr int kMostSlots = 99;
+// Far above what a mech can carry; more would overflow on the next pickup or in the display.
+constexpr int kMostCarried = 1000000;
 
 std::string slot_path(const std::string& folder, int number) {
     char name[32];
@@ -117,6 +119,10 @@ bool Save::read(const std::string& path) {
     save.carried_.beam = energy_gun == 4;
     in >> save.end_.x >> save.end_.y >> save.end_.z >> save.end_health_ >> count;
     if (!in || count > kMostSteps) return false;
+    const auto carried = [](int value) { return value >= 0 && value <= kMostCarried; };
+    if (!(save.carried_.health >= 0 && save.carried_.health <= kMostCarried)) return false;
+    for (int i = 0; i < kAmmoKinds; ++i)
+        if (!carried(save.carried_.ammo[i]) || !carried(save.carried_.ammo_max[i])) return false;
     // The name of the section becomes part of a file name.
     for (const char c : save.level_)
         if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') return false;

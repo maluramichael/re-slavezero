@@ -19,6 +19,7 @@
 #include "game/battle.h"
 #include "game/collision.h"
 #include "game/messages.h"
+#include "made_up.h"
 #include "platform.h"
 #include "platform/window.h"
 #include "re/test.h"
@@ -29,29 +30,8 @@ using re::test::check;
 
 namespace {
 
-using Bytes = std::vector<uint8_t>;
-
-void add32(Bytes& out, uint32_t v) {
-    for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
-}
-
-void add_float(Bytes& out, float v) {
-    uint32_t bits;
-    std::memcpy(&bits, &v, 4);
-    add32(out, bits);
-}
-
-void add_name(Bytes& out, const std::string& name) {
-    const size_t end = out.size() + 32;
-    out.insert(out.end(), name.begin(), name.end());
-    out.resize(end);
-}
-
-void add_record(Bytes& out, uint32_t type, const Bytes& data) {
-    add32(out, type);
-    add32(out, static_cast<uint32_t>(data.size()));
-    out.insert(out.end(), data.begin(), data.end());
-}
+using made_up::Bytes, made_up::add32, made_up::add_float, made_up::add_name, made_up::add_record;
+using made_up::one_region, made_up::one_template;
 
 template <class F>
 bool throws(F&& f) {
@@ -61,56 +41,6 @@ bool throws(F&& f) {
         return true;
     }
     return false;
-}
-
-// One template "Wall" with one triangle.
-Bytes one_template() {
-    Bytes name, polygon, vertices, corners, texture, model, block = {'C', 'H', 'C', 'H'};
-    add_name(name, "Wall");
-    for (const float v : {0.0f, 0.0f, 1.0f, 0.0f}) add_float(polygon, v);
-    polygon.insert(polygon.end(), {0x14, 3, 0, 0});
-    add32(polygon, 0);
-    polygon.resize(40);
-    for (int i = 0; i < 3; ++i) {
-        for (const float v : {static_cast<float>(i), 2.0f, 3.0f, 0.0f, 0.0f, 1.0f}) add_float(vertices, v);
-        add_float(corners, 0.5f);
-        add_float(corners, static_cast<float>(i));
-        add32(corners, static_cast<uint32_t>(i));
-    }
-    add_name(texture, "Brick");
-    add_record(model, 102, name);
-    add_record(model, 117, polygon);
-    add_record(model, 118, vertices);
-    add_record(model, 119, corners);
-    add_record(model, 120, texture);
-    add32(block, static_cast<uint32_t>(16 + model.size()));
-    add_record(block, 100, model);
-    return block;
-}
-
-// One static instance of "Wall" with a 4x2 light map for its first polygon.
-Bytes one_region() {
-    Bytes instance(12, 0), conref(16, 0), header, texels(16, 0x7F), body, out = {'C', 'H', 'C', 'H'};
-    add32(instance, 0x40);  // flags
-    add_name(instance, "Wall");
-    for (int i = 0; i < 16; ++i) add_float(instance, i == 12 ? 5.0f : i % 5 == 0 ? 1.0f : 0.0f);
-    instance.resize(124, 0xFF);
-    add32(instance, 0);  // conref
-    instance.resize(132);
-    add32(conref, 0);  // its first light map
-    conref.resize(32);
-    add32(header, 0);
-    for (int i = 0; i < 8; ++i) add_float(header, static_cast<float>(i) / 8);
-    header.resize(44);
-    header.insert(header.end(), {0x21, 1});
-    header.resize(52);
-    add_record(body, 200, instance);
-    add_record(body, 202, conref);
-    add_record(body, 209, header);
-    add_record(body, 210, texels);
-    add32(out, static_cast<uint32_t>(8 + body.size()));
-    out.insert(out.end(), body.begin(), body.end());
-    return out;
 }
 
 std::vector<std::string> missions(const std::string& game) {

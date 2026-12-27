@@ -1,6 +1,7 @@
 #include "game/settings.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -75,6 +76,7 @@ Settings Settings::read(const std::string& text, Settings out) {
     for (const auto& [key, value] : ini_values(text)) {
         const bool on = std::atof(value.c_str()) != 0;
         const float number = static_cast<float>(std::atof(value.c_str()));
+        if (std::isnan(number)) continue;  // "nan" passes every clamp
         if (key == "Audio On") out.audio = on;
         if (key == "Music On") out.music = on;
         if (key == "Ambient On") out.ambient = on;

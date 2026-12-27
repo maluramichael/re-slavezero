@@ -26,6 +26,8 @@ constexpr int kSteps[89] = {7,     8,     9,     10,    11,    12,    13,    14,
 constexpr int kIndex[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 // The game reads so many bytes at a time; of a stereo file the first half of them is left, the second right.
 constexpr size_t kChunk = 500;
+// The files have 11025 to 44100; the mixer adds to the rate as a signed number.
+constexpr int kMostRate = 192000;
 
 struct Adpcm {
     int value = 0, index = 0;
@@ -41,6 +43,11 @@ struct Adpcm {
     }
 };
 
+// Without the samples of a last moment that lacks a channel: the mixer reads all channels of each.
+size_t whole_frames(size_t samples, int channels) {
+    return samples - samples % static_cast<size_t>(channels);
+}
+
 Sound read_wv2(const std::vector<uint8_t>& data) {
     constexpr size_t kHeader = 28;
     constexpr uint32_t kAdpcm = 0xC0000001;
@@ -48,7 +55,7 @@ Sound read_wv2(const std::vector<uint8_t>& data) {
     Sound out;
     out.channels = u16(&data[12]);
     out.rate = static_cast<int>(u32(&data[16]));
-    if (out.channels < 1 || out.channels > 2 || u16(&data[14]) != 16 || out.rate <= 0)
+    if (out.channels < 1 || out.channels > 2 || u16(&data[14]) != 16 || out.rate <= 0 || out.rate > kMostRate)
         throw std::runtime_error("unknown .wv2 format");
     const size_t most = std::min<size_t>(u32(&data[8]) / 2, (data.size() - kHeader) * 2);
     out.samples.resize(most);
@@ -64,7 +71,7 @@ Sound read_wv2(const std::vector<uint8_t>& data) {
         }
         at += bytes * 2 * static_cast<size_t>(out.channels);
     }
-    out.samples.resize(std::min(at, most));
+    out.samples.resize(whole_frames(std::min(at, most), out.channels));
     return out;
 }
 
@@ -78,16 +85,16 @@ Sound read_wav(const std::vector<uint8_t>& data) {
             out.channels = u16(body + 2);
             out.rate = static_cast<int>(u32(body + 4));
             bits = u16(body + 14);
-            if (u16(body) != 1 || out.channels < 1 || out.channels > 2 || out.rate <= 0 || (bits != 8 && bits != 16))
+            if (u16(body) != 1 || out.channels < 1 || out.channels > 2 || out.rate <= 0 || out.rate > kMostRate ||
+                (bits != 8 && bits != 16))
                 throw std::runtime_error("unknown .wav format");
         } else if (std::memcmp(&data[at], "data", 4) == 0 && bits) {
-            if (bits == 16) {
-                out.samples.resize(size / 2);
+            out.samples.resize(whole_frames(bits == 16 ? size / 2 : size, out.channels));
+            if (bits == 8)
+                for (size_t i = 0; i < out.samples.size(); ++i)
+                    out.samples[i] = static_cast<int16_t>((body[i] - 128) * 256);
+            else if (!out.samples.empty())  // memcpy wants a pointer even for nothing
                 std::memcpy(out.samples.data(), body, out.samples.size() * 2);
-            } else {
-                out.samples.resize(size);
-                for (size_t i = 0; i < size; ++i) out.samples[i] = static_cast<int16_t>((body[i] - 128) * 256);
-            }
             return out;
         }
         at += 8 + size + (size & 1);
