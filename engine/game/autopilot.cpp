@@ -355,7 +355,10 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
             for (size_t i = 0; wish % 2 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 8 && i < rank;
                  ++i)
                 // Who the net only believes a way leads to is left for later: past the triggers, down a pit and all.
-                if ((wish == 3 || lost_[order[i]] < 6) && can_hit(world, feet, order[i], battle) &&
+                // A BloodKnight far down comes up by itself: a drop after it may have no way back (the pit of m14_c).
+                if ((wish == 3 || (lost_[order[i]] < 6 && !(enemies[order[i]].script == "zbloodknight" &&
+                                                             enemies[order[i]].position.z < player.position().z - 500))) &&
+                    can_hit(world, feet, order[i], battle) &&
                     (wish == 3 || leads_on(world, at))) {
                     found = at;
                     rank = i;
@@ -593,6 +596,15 @@ bool Autopilot::deadly(const World& world, const Player& player, const Battle& b
     return false;
 }
 
+Vec3 Autopilot::landing(const World& world, Player ahead) {
+    Keys keys;
+    keys.forward = keys.jump = true;
+    ahead.step(world, keys);
+    keys.jump = false;
+    for (int i = 0; i < 200 && ahead.state() == Player::State::Air && !ahead.hanging(); ++i) ahead.step(world, keys);
+    return ahead.position();
+}
+
 Pad Autopilot::step(const World& world, const Player& player, const Battle& battle) {
     Pad pad = decide(world, player, battle);
     const auto pit = [](const ZTrigger& t) { return t.sends() == kPlayerFell; };
@@ -602,8 +614,11 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     if (!moves || player.state() == Player::State::Air || player.hanging() || !deadly(world, player, battle, pad))
         return pad;
     for (const int key : std::initializer_list<int>{'W', 'A', 'S', 'D', 'E'}) pad.held.erase(key);
-    // The way led there, so it is one that does not work: or the next plan takes it again, for ever.
-    if (!path_.empty()) ++nodes_[static_cast<size_t>(path_.front().to)].failures;
+    // Refused again and again, the way is one that does not work: or every plan takes it, for ever (m14).
+    if (!path_.empty()) {
+        Node& next = nodes_[static_cast<size_t>(path_.front().to)];
+        if (++next.refused > 30) ++next.failures;
+    }
     path_.clear();  // another way from here
     jumping_ = false;
     hop_ = 0;
@@ -915,6 +930,8 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
             }
             look(pad, player, edge.yaw, 0);
             if (std::fabs(turn_of(edge.yaw - player.yaw())) > 1) return pad;
+            // Tried from a spot close by: from this one the same jump may miss and drop it for good (lift shaft of m13_c).
+            if (landing(world, player).z < std::min(from.z, to.z) - 100) return forget();
             jumping_ = true;
             pad.held = {'W', 'E'};
             return pad;
