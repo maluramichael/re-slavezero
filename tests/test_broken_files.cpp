@@ -417,6 +417,25 @@ RE_TEST(broken_files_found) {
     halved[40] = 6;  // a left sample without its right one
     check(sz::read_sound(halved).samples.size() == 2, "a sound ends between two channels");
 
+    // 192 frames of the largest picture are a little less than 4 GB: the sum of a 32 bit build started over.
+    Bytes many;
+    for (const uint32_t v : {2048u, 2048u, 256u, 0x208u}) made_up::add32(many, v);
+    many.resize(16 + size_t{2048} * 2048 * 4);
+    refused("a frame far behind the end of the picture", [&] { sz::read_tex(many, 192); });
+
+    // "dir/b.txt" claims 200 MB for its 16 packed bytes.
+    Bytes swollen(std::begin(made_up::kZip), std::end(made_up::kZip));
+    const size_t second = 0x84 + 46 + 5 + 24;  // the directory, its first entry, the size of the second
+    swollen[second + 3] = 0x0C;
+    std::string said;
+    try {
+        sz::ZipArchive archive(temp_file("broken.zip", swollen));
+        archive.read("dir/b.txt");
+    } catch (const std::runtime_error& error) {
+        said = error.what();
+    }
+    check(said.find("oversized") != std::string::npos, "a size no deflate stream reaches: " + said);
+
     sz::Save save;
     check(save.read(temp_file("broken.sav", small_save())), "the made-up saved game loads");
     for (const std::string arms :

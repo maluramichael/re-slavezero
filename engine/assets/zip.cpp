@@ -18,6 +18,7 @@ constexpr uint32_t kEndSignature = 0x06054b50, kCentralSignature = 0x02014b50, k
 constexpr size_t kEndSize = 22, kCentralSize = 46, kLocalSize = 30, kMaxComment = 0xFFFF;
 constexpr uint16_t kStored = 0, kDeflated = 8;
 constexpr uint32_t kMaxEntry = 256u << 20;  // far above any file of the game, stops a broken size field
+constexpr uint64_t kMostDeflate = 1032;     // the most bytes one byte of a deflate stream can stand for
 
 std::vector<uint8_t> inflate_raw(const std::vector<uint8_t>& packed, size_t size) {
     std::vector<uint8_t> out(size);
@@ -89,7 +90,8 @@ std::vector<uint8_t> ZipArchive::read(const ZipEntry& entry) {
     const std::string where = path_ + ": " + entry.name;
     const std::vector<uint8_t> local = bytes(entry.header, kLocalSize);
     if (u32(local.data()) != kLocalSignature) throw std::runtime_error("broken ZIP entry " + where);
-    if (entry.packed > kMaxEntry || entry.size > kMaxEntry) throw std::runtime_error("oversized entry " + where);
+    if (entry.packed > kMaxEntry || entry.size > kMaxEntry || entry.size > (entry.packed + 1) * kMostDeflate)
+        throw std::runtime_error("oversized entry " + where);
     // Name and extra field of the local header can differ in length from the central directory.
     const uint64_t data_at = uint64_t{entry.header} + kLocalSize + u16(&local[26]) + u16(&local[28]);
     std::vector<uint8_t> data = bytes(data_at, entry.packed);
