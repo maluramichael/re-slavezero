@@ -39,8 +39,6 @@ public:
 
 private:
     Pad decide(const World& world, const Player& player, const Battle& battle);
-    // Where a jump with forward held takes `ahead`.
-    static Vec3 landing(const World& world, Player ahead);
     // Whether the keys and the turn of `pad`, held on, drop the player to their death.
     bool deadly(const World& world, const Player& player, const Battle& battle, const Pad& pad) const;
     struct Edge {
@@ -53,7 +51,6 @@ private:
         std::vector<Edge> edges;
         bool expanded = false;
         int failures = 0;  // ways into it that did not work when walked
-        int refused = 0;   // steps towards it that would have been its death
         int leads_on = 0;  // 1: the way goes on from here, -1: a pit or a yard without a way out, 0: not tried
         int sought = 0;    // times it was gone to for an enemy: one that never shows from there is given up
     };
