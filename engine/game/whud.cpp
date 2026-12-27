@@ -135,11 +135,12 @@ void Hud::draw_events(Image& out, const Battle& battle) {
             ZipArchive textures(game_ + "/Data/textures.zip");
             label = meters_.emplace(meter.texture, read_tex(textures.read(meter.texture + ".tex"))).first;
         }
-        const float width = static_cast<float>(label->second.width), left = (static_cast<float>(out.width) - width) / 2;
+        // As the original draws it: the label top left, the bar under it across the screen. Places measured on PC
+        // footage of 480 lines.
         share = std::max(0.0f, share);
-        icon(out, label->second, left, 12, kWhite);
-        draw_texture(out, bar_, 0, 0, static_cast<float>(bar_.width), static_cast<float>(bar_.height), left,
-                     12 + static_cast<float>(label->second.height), width * share, static_cast<float>(bar_.height),
+        icon(out, label->second, 13, 8, kWhite);
+        draw_texture(out, bar_, 0, 0, static_cast<float>(bar_.width), static_cast<float>(bar_.height), 44, 28,
+                     (static_cast<float>(out.width) - 63) * share, 7,
                      share < 0.333f   ? kLow
                      : share < 0.667f ? kHalf
                                       : kFullBar);
