@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace sz {
 namespace {
 
 constexpr float kCell = 256;    // side of a grid cell
 constexpr float kLevel = 0.7f;  // a face whose normal is this upright is floor or ceiling, else wall
+// Far beyond the real levels: a face outside would fill the grid with more cells than there is memory.
+constexpr float kFar = 1e7f, kWidest = 1 << 18;
 
 Vec3 minus(const Vec3& a, const Vec3& b) {
     return {a.x - b.x, a.y - b.y, a.z - b.z};
@@ -22,8 +25,9 @@ Vec3 cross(const Vec3& a, const Vec3& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
+// A broken level can put a face, a start or a ball anywhere, also nowhere (not a number): the end of the grid then.
 int cell(float v) {
-    return static_cast<int>(std::floor(v / kCell));
+    return static_cast<int>(std::floor((v > -kFar ? std::min(v, kFar) : -kFar) / kCell));
 }
 uint64_t key(int x, int y) {
     return static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32 | static_cast<uint32_t>(y);
@@ -70,18 +74,15 @@ int World::add(const std::vector<Vec3>& corners) {
         if (length < 1e-4f) continue;  // a line, nothing to stand on or to run into
         normal = {normal.x / length, normal.y / length, normal.z / length};
         const uint32_t at = static_cast<uint32_t>(triangles_.size());
-        const Triangle t = {a,
-                            b,
-                            c,
-                            normal,
-                            part,
-                            std::min({a.x, b.x, c.x}),
-                            std::min({a.y, b.y, c.y}),
-                            std::max({a.x, b.x, c.x}),
-                            std::max({a.y, b.y, c.y})};
-        triangles_.push_back(t);
-        for (int x = cell(t.low_x); x <= cell(t.high_x); ++x)
-            for (int y = cell(t.low_y); y <= cell(t.high_y); ++y) cells_[key(x, y)].push_back(at);
+        const float low_x = std::min({a.x, b.x, c.x}), high_x = std::max({a.x, b.x, c.x});
+        const float low_y = std::min({a.y, b.y, c.y}), high_y = std::max({a.y, b.y, c.y});
+        // Also what is no number fails here.
+        if (!(low_x >= -kFar && high_x <= kFar && low_y >= -kFar && high_y <= kFar && high_x - low_x <= kWidest &&
+              high_y - low_y <= kWidest))
+            throw std::runtime_error("broken level: a face too large or too far out");
+        triangles_.push_back({a, b, c, normal, part, low_x, low_y, high_x, high_y});
+        for (int x = cell(low_x); x <= cell(high_x); ++x)
+            for (int y = cell(low_y); y <= cell(high_y); ++y) cells_[key(x, y)].push_back(at);
     }
     ends_.push_back(triangles_.size());
     return part;

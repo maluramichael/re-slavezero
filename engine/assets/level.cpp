@@ -132,7 +132,11 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
     }
 }
 
-Model model(const uint8_t* data, size_t size) {
+// The parts of the real models lie at most 18 deep; the walks over a model recurse.
+constexpr int kMostNesting = 64;
+
+Model model(const uint8_t* data, size_t size, int depth = 0) {
+    if (depth > kMostNesting) throw std::runtime_error("models nested too deep");
     Model out;
     const uint8_t* textures = nullptr;
     size_t textures_size = 0;
@@ -141,7 +145,7 @@ Model model(const uint8_t* data, size_t size) {
     for (const Record& record : records(data, size)) {
         const uint8_t* at = record.data;
         if (record.type == kStatic || record.type == kAnimated) {
-            out.children.push_back(model(at, record.size));
+            out.children.push_back(model(at, record.size, depth + 1));
         } else if (record.type == 102) {
             out.name = name(at, std::min(record.size, kName));
         } else if (record.type == 103 && record.size >= kMatrix) {
