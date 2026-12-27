@@ -12,13 +12,17 @@ constexpr float kStep = 4, kDegrees = 57.29578f;
 constexpr float kShift = 121, kAntic = 81, kFire = 181, kWindup = 221, kShotAt = 93;
 constexpr float kStrafeTime = 240, kHeadMost = 89;
 
-float turn_of(float degrees) { return std::remainder(degrees, 360.0f); }
+float turn_of(float degrees) {
+    return std::remainder(degrees, 360.0f);
+}
 
 float apart(const Vec3& a, const Vec3& b) {
     return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
 }
 
-float toward(const Vec3& from, const Vec3& to) { return std::atan2(to.y - from.y, to.x - from.x) * kDegrees; }
+float toward(const Vec3& from, const Vec3& to) {
+    return std::atan2(to.y - from.y, to.x - from.x) * kDegrees;
+}
 
 }  // namespace
 
@@ -219,7 +223,8 @@ void Maloar::step(const Vec3& player, const Walk& walk, const Chance& chance) {
                 rest();
             }
             break;
-        default: break;
+        default:
+            break;
     }
 }
 
@@ -259,17 +264,26 @@ void Maloar::dodge(const Vec3& from, const Vec3& way) {
 const char* Maloar::animation() const {
     switch (state_) {
         case State::Walk:
-        case State::Strafe: return walking_;
-        case State::ShiftOut: return "a_boss4_shift_out";
-        case State::ShiftIn: return "a_boss4_shift_in";
+        case State::Strafe:
+            return walking_;
+        case State::ShiftOut:
+            return "a_boss4_shift_out";
+        case State::ShiftIn:
+            return "a_boss4_shift_in";
         case State::Windup:
-        case State::Beam: return "a_boss4_mouthbeam";
-        case State::Antic: return "a_boss4_fire_dmat_antic";
-        case State::Fire: return "a_boss4_fire_dmat_fire";
-        default: return "a_boss4_idle";
+        case State::Beam:
+            return "a_boss4_mouthbeam";
+        case State::Antic:
+            return "a_boss4_fire_dmat_antic";
+        case State::Fire:
+            return "a_boss4_fire_dmat_fire";
+        default:
+            return "a_boss4_idle";
     }
 }
 
-bool Maloar::loops() const { return state_ == State::Idle || state_ == State::Walk || state_ == State::Strafe; }
+bool Maloar::loops() const {
+    return state_ == State::Idle || state_ == State::Walk || state_ == State::Strafe;
+}
 
 }  // namespace sz

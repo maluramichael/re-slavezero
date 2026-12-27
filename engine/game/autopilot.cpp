@@ -356,10 +356,10 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
                  ++i)
                 // Who the net only believes a way leads to is left for later: past the triggers, down a pit and all.
                 // A BloodKnight far down comes up by itself: a drop after it may have no way back (the pit of m14_c).
-                if ((wish == 3 || (lost_[order[i]] < 6 && !(enemies[order[i]].script == "zbloodknight" &&
-                                                             enemies[order[i]].position.z < player.position().z - 500))) &&
-                    can_hit(world, feet, order[i], battle) &&
-                    (wish == 3 || leads_on(world, at))) {
+                if ((wish == 3 ||
+                     (lost_[order[i]] < 6 && !(enemies[order[i]].script == "zbloodknight" &&
+                                               enemies[order[i]].position.z < player.position().z - 500))) &&
+                    can_hit(world, feet, order[i], battle) && (wish == 3 || leads_on(world, at))) {
                     found = at;
                     rank = i;
                 }
@@ -930,7 +930,8 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
             }
             look(pad, player, edge.yaw, 0);
             if (std::fabs(turn_of(edge.yaw - player.yaw())) > 1) return pad;
-            // Tried from a spot close by: from this one the same jump may miss and drop it for good (lift shaft of m13_c).
+            // Tried from a spot close by: from this one the same jump may miss and drop it for good (lift shaft of
+            // m13_c).
             if (landing(world, player).z < std::min(from.z, to.z) - 100) return forget();
             jumping_ = true;
             pad.held = {'W', 'E'};

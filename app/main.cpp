@@ -338,9 +338,9 @@ struct Stage {
           explosions(game) {
         player = scene.spawn(kActor);
         jets = scene.spawn("a_slave0_jets");
-        for (const char* gun :
-             {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun", "w_plasmaburst_gun",
-              "w_plasmarail_gun", "w_plasma400_gun", "w_dmat_gun", "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
+        for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun",
+                                "w_plasmaburst_gun", "w_plasmarail_gun", "w_plasma400_gun", "w_dmat_gun",
+                                "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
             guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) {
             // The titan's glows are tiny until the scale keys of its animations blow them up, as is a turret's
@@ -666,8 +666,7 @@ struct Stage {
         scene.pose(actor, place, boss.mind.animation(), boss.mind.time(), boss.mind.loops());
         light(actor, battle.figure_light(enemy.script), enemy.position);
         // ponytail: the glows at the height of its face, its head is not turned after the player.
-        if (boss.mind.winding())
-            scene.pose(boss4_effects[1], place, "face_muzzle", boss.mind.charged(), false);
+        if (boss.mind.winding()) scene.pose(boss4_effects[1], place, "face_muzzle", boss.mind.charged(), false);
         if (!boss.beam) return;
         const sz::Vec3 way = {boss.end.x - boss.muzzle.x, boss.end.y - boss.muzzle.y, boss.end.z - boss.muzzle.z};
         const float flat = std::hypot(way.x, way.y);

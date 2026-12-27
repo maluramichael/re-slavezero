@@ -18,9 +18,9 @@ class Maloar {
 public:
     // What came of it since the last take().
     struct Deed {
-        bool shot = false;                // a ball of dark matter
-        bool recluse = false;             // one more small spider
-        bool broke = false;               // the gun is gone, the rifle falls
+        bool shot = false;     // a ball of dark matter
+        bool recluse = false;  // one more small spider
+        bool broke = false;    // the gun is gone, the rifle falls
         bool died = false;
         std::vector<const char*> sounds;  // keys of [zBoss4]
     };
@@ -85,11 +85,11 @@ private:
     std::array<Matrix, 4> points_;
     Lag lag_;
     float yaw_ = 0, head_ = 0, pitch_ = 0;
-    float time_ = 0;                                                        // ticks into the state's animation
-    float attack_wait_ = 0, strafe_wait_ = 0, move_wait_ = 0, burn_ = 0;    // ticks
-    float forward_ = 0, side_ = 0;                                          // of a strafe, units a tick
-    float gun_ = 0;                                                         // what is left of the gun on its arm
-    const char* walking_ = "a_boss4_idle";                                  // while it strafes or walks
+    float time_ = 0;                                                      // ticks into the state's animation
+    float attack_wait_ = 0, strafe_wait_ = 0, move_wait_ = 0, burn_ = 0;  // ticks
+    float forward_ = 0, side_ = 0;                                        // of a strafe, units a tick
+    float gun_ = 0;                                                       // what is left of the gun on its arm
+    const char* walking_ = "a_boss4_idle";                                // while it strafes or walks
 
     float move_delay_ = 0, approach_ = 0, tolerance_ = 0, leash_ = 0, speed_ = 0, turn_ = 0, close_ = 0, clear_ = 0;
     float phase_health_ = 0, delay_min_ = 0, delay_max_ = 0, range_ = 0;

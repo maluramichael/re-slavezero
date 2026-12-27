@@ -719,7 +719,9 @@ private:
     const char* in_hand() const;  // its section in the tables
     bool raise(Player& player);
     // The arm's animations have a type by the gun's level (zPlayer.dll 0x1000de90): 1, 2 or 3.
-    bool heavy() const { return arms_.energy_in_hand ? arms_.rail || arms_.beam || arms_.dmat : arms_.cyclone || arms_.siege; }
+    bool heavy() const {
+        return arms_.energy_in_hand ? arms_.rail || arms_.beam || arms_.dmat : arms_.cyclone || arms_.siege;
+    }
     bool two_handed() const { return heavy() || (arms_.energy_in_hand ? arms_.burst : arms_.iron_roar); }
     const char* gun_pose() const;
     const Gun& rocket_gun() const;  // of the launcher on the shoulder
@@ -868,7 +870,11 @@ private:
         stone_dog_, valhalla_, pieces_;
     const Gun& held_gun() const {
         if (arms_.energy_in_hand)
-            return arms_.dmat ? dmat_ : arms_.beam ? beam_gun_ : arms_.rail ? rail_gun_ : arms_.burst ? burst_ : plasma_;
+            return arms_.dmat    ? dmat_
+                   : arms_.beam  ? beam_gun_
+                   : arms_.rail  ? rail_gun_
+                   : arms_.burst ? burst_
+                                 : plasma_;
         return arms_.cyclone ? cyclone_ : arms_.iron_roar ? iron_roar_ : avenger_;
     }
     // The seven bolts of the PS(7): one along the aim, six in a cone around it.

@@ -432,8 +432,9 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     if (model) mech_ = model("a_slave0_live");
     if (model) {
         float end = 0;
-        for (const char* name : {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun",
-                                 "w_plasmaburst_gun", "w_plasmarail_gun", "w_plasma400_gun", "w_siegecannon_gun", "w_dmat_gun"})
+        for (const char* name :
+             {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun", "w_plasmaburst_gun",
+              "w_plasmarail_gun", "w_plasma400_gun", "w_siegecannon_gun", "w_dmat_gun"})
             if (const Model* gun = model(name)) {
                 const Vec3 emitter = emitter_of(*gun, end);
                 tips_[name] = {emitter.x, emitter.y, end};
@@ -862,7 +863,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.climbs = static_cast<int>(word(instance, 4));
             // Word 1 makes her a recluse, with its own settings (zBlackWidow.dll 0x100016e0).
             const char* s = word(instance, 1) != 0 && dat.count("zBlackWidow (Recluse)") ? "zBlackWidow (Recluse)"
-                                                                                        : "zBlackWidow (Industrial)";
+                                                                                         : "zBlackWidow (Industrial)";
             mind.section = s;
             enemy.health = read(s, "Health");
             mind.gun.damage = read(s, "Shot Damage");
@@ -1953,7 +1954,8 @@ void Battle::maloar(const World& world, const Player& player, Boss4& boss) {
     // The intro's actor brings it out of the jail, and there it stays.
     if (!boss.placed) {
         if (const Matrix* place = messages_.fma().stayed(enemy.name)) {
-            boss.mind.place({place->m[12], place->m[13], place->m[14]}, std::atan2(place->m[1], place->m[0]) / kRadians);
+            boss.mind.place({place->m[12], place->m[13], place->m[14]},
+                            std::atan2(place->m[1], place->m[0]) / kRadians);
             boss.placed = true;
         }
     }
@@ -1997,7 +1999,8 @@ void Battle::maloar(const World& world, const Player& player, Boss4& boss) {
         gun.damage = boss.mind.shot_damage;
         const Vec3 from = emitter(boss.enemy, "a_b4_dmat_shotemitter", 120);
         const float across = boss.mind.scatter_across, up = boss.mind.scatter_up;
-        shoot("w_dmat_bullet", from, {body.x + between(-across, across), body.y, body.z + between(-up, up)}, gun, false);
+        shoot("w_dmat_bullet", from, {body.x + between(-across, across), body.y, body.z + between(-up, up)}, gun,
+              false);
         shots_.back().gravity = boss.mind.shot_gravity * Player::kTicks;  // and no lead for it
     }
     if (deed.recluse) {
@@ -2168,8 +2171,7 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     // Maloar hears of a projectile let loose (zBoss4.dll 0x10001cf0); the chain gun, the CR-80 and the PS-400 tell
     // nobody.
     if (mine && model != "w_ironroar_bullet" && model != "w_cyclone_bullet" && model != "w_plasma400_railcore")
-        for (Boss4& boss : bosses4_)
-            boss.mind.dodge(from, {way.x / distance, way.y / distance, way.z / distance});
+        for (Boss4& boss : bosses4_) boss.mind.dodge(from, {way.x / distance, way.y / distance, way.z / distance});
 }
 
 void Battle::damage(size_t index, float amount, const Player& player, float height) {
@@ -3727,8 +3729,8 @@ Vec3 Battle::leapt(size_t index, float ticks) const {
     Matrix from, now;
     const bool blood = enemies_[index].script == "zbloodknight";
     const char* part = blood ? "a_bloodknight_path" : "a_ghostspider_path";
-    const char* way = !blood                                    ? "ghostspider_jump_path"
-                      : mind.ghost.does != Ghost::Does::Dodge   ? "a_bloodknight_jump_path"
+    const char* way = !blood                                                       ? "ghostspider_jump_path"
+                      : mind.ghost.does != Ghost::Does::Dodge                      ? "a_bloodknight_jump_path"
                       : mind.animation[std::strlen("a_bloodknight_dodge_")] == 'l' ? "a_bloodknight_path_dodge_left"
                                                                                    : "a_bloodknight_path_dodge_right";
     if (!mind.body || !part_world(*mind.body, at, part, way, 0, false, {}, {}, from) ||
@@ -3860,8 +3862,8 @@ int Battle::free_point() const {
 }
 
 // zBloodKnight.dll (0x10002cb0): it runs after the player, jumps once it is near, and what touches the mech on the way
-// holds on, hurts it in turns and after "Weld Timeout" goes off. It steps aside when the reticule is on it (0x10001ba0).
-// ponytail: it runs straight at the player; the original follows their scent round corners.
+// holds on, hurts it in turns and after "Weld Timeout" goes off. It steps aside when the reticule is on it
+// (0x10001ba0). ponytail: it runs straight at the player; the original follows their scent round corners.
 void Battle::parasite(const World& world, const Player& player, size_t index) {
     using Does = Ghost::Does;
     Enemy& enemy = enemies_[index];
@@ -3980,7 +3982,8 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
     const Vec3 move = {(to.x - before.x) / gap * mind.speed, (to.y - before.y) / gap * mind.speed, 0};
     const Vec3 next = world.slide(enemy.position, move, {body + 2}, body);
     float height = 0;
-    if (world.floor(next.x, next.y, enemy.position.z + kEnemyStepUp, 4, height) && height > enemy.position.z - kEnemyDrop)
+    if (world.floor(next.x, next.y, enemy.position.z + kEnemyStepUp, 4, height) &&
+        height > enemy.position.z - kEnemyDrop)
         enemy.position = {next.x, next.y, height};
     enemy.velocity = minus(enemy.position, before);
 }
@@ -4749,7 +4752,7 @@ int Battle::carried_item(uint32_t number) {
         {1, "w_ironroar_gun"},   {2, "w_shrieker_gun"},  {3, "p_ammo_slug"},        {4, "p_ammo_missile"},
         {5, "p_health_partial"}, {6, "p_health_full"},   {7, "w_plasma200_gun"},    {8, "p_ammo_energy"},
         {9, "w_avenger_gun"},    {10, "w_cyclone_gun"},  {12, "w_plasmaburst_gun"}, {13, "w_plasmarail_gun"},
-        {14, "w_plasma400_gun"}, {15, "w_valhalla_gun"}, {16, "w_stonedog_gun"}, {18, "w_dmat_gun"}};
+        {14, "w_plasma400_gun"}, {15, "w_valhalla_gun"}, {16, "w_stonedog_gun"},    {18, "w_dmat_gun"}};
     const auto found = kItems.find(number);
     if (found == kItems.end()) return -1;
     Pickup pickup;
@@ -5121,7 +5124,8 @@ void Battle::collect(const Player& player) {
         if (pickup.model == "w_plasma200_gun" || pickup.model == "w_plasmaburst_gun" ||
             pickup.model == "w_plasmarail_gun" || pickup.model == "w_plasma400_gun")
             arms_.dmat = false;
-        if (pickup.model == "w_dmat_gun") arms_.plasma = arms_.dmat = true, arms_.burst = arms_.rail = arms_.beam = false;
+        if (pickup.model == "w_dmat_gun")
+            arms_.plasma = arms_.dmat = true, arms_.burst = arms_.rail = arms_.beam = false;
         if (pickup.model == "w_plasma200_gun") arms_.plasma = true, arms_.burst = arms_.rail = arms_.beam = false;
         if (pickup.model == "w_plasmaburst_gun") arms_.plasma = arms_.burst = true, arms_.rail = arms_.beam = false;
         if (pickup.model == "w_plasmarail_gun") arms_.plasma = arms_.rail = true, arms_.burst = arms_.beam = false;

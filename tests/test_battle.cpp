@@ -1358,10 +1358,10 @@ RE_TEST_DATA(battle_the_dark_matter_rifle_charges_and_fires) {
 // one of its four points, and every such shift ends in the beam.
 RE_TEST(battle_maloar_shoots_breaks_shifts_and_burns) {
     sz::Dat dat;
-    dat["zBoss4"] = {{"Health", "100"},         {"DMAT Health", "50"},      {"Phase Health", "60"},
-                     {"Start Trigger", "1"},    {"Attack Range", "1000"},   {"Approach Distance", "200"},
-                     {"Movement Radius", "425"}, {"Phase Distance", "180"}, {"Shot Delay Min", "1"},
-                     {"Shot Delay Max", "1"},   {"Beam Duration Min", "1"}, {"Beam Duration Max", "1"}};
+    dat["zBoss4"] = {{"Health", "100"},          {"DMAT Health", "50"},      {"Phase Health", "60"},
+                     {"Start Trigger", "1"},     {"Attack Range", "1000"},   {"Approach Distance", "200"},
+                     {"Movement Radius", "425"}, {"Phase Distance", "180"},  {"Shot Delay Min", "1"},
+                     {"Shot Delay Max", "1"},    {"Beam Duration Min", "1"}, {"Beam Duration Max", "1"}};
     std::array<sz::Matrix, 4> points{};
     for (int i = 0; i < 4; ++i) points[i].m[12] = i % 2 ? 250.0f : -250.0f, points[i].m[13] = i < 2 ? 250.0f : -250.0f;
     sz::Maloar mind(dat, {0, 0, 0}, points);
@@ -1422,7 +1422,8 @@ RE_TEST_DATA(battle_a_placed_fire_burns_on) {
     if (mission.battle.fires().size() != 1) return check(false, "there is one");
     const sz::ZExplosion explosions(game_dir);
     const sz::ZExplosion::Find find = [&](const std::string& name) { return mission.scene.model(name); };
-    for (const sz::Model* part : explosions.parts(mission.battle.fires().front().model, find)) mission.scene.load(*part);
+    for (const sz::Model* part : explosions.parts(mission.battle.fires().front().model, find))
+        mission.scene.load(*part);
     sz::Player player = at_start(mission);
     for (int step = 0; step < 400; ++step) mission.battle.step(mission.world, player, {});
     const sz::Blast& fire = mission.battle.fires().front();
