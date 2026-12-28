@@ -38,6 +38,7 @@ public:
     explicit D3d9Renderer(HWND window) : window_(window) {}
     ~D3d9Renderer() override {
         textures_.clear();
+        slopes_.clear();
         overlay_.reset();
         ramp_.reset();
         copy_.reset();
@@ -77,6 +78,9 @@ public:
         }
         if (FAILED(result)) return error = failed("CreateDevice", result), false;
         device_.reset(device);
+        D3DCAPS9 caps = {};
+        bumps_possible_ = SUCCEEDED(device_->GetDeviceCaps(&caps)) && (caps.TextureOpCaps & D3DTEXOPCAPS_BUMPENVMAP) &&
+                          caps.MaxTextureBlendStages >= 3 && caps.MaxSimultaneousTextures >= 3;
         return true;
     }
 
@@ -124,7 +128,7 @@ public:
         device_->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
         device_->SetRenderState(D3DRS_DITHERENABLE, FALSE);
         device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        for (DWORD stage = 0; stage < 2; ++stage) {
+        for (DWORD stage = 0; stage < 3; ++stage) {
             const DWORD address = stage == 0 ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP;
             device_->SetSamplerState(stage, D3DSAMP_ADDRESSU, address);
             device_->SetSamplerState(stage, D3DSAMP_ADDRESSV, address);
@@ -134,9 +138,17 @@ public:
         device_->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
         device_->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
         device_->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
-        device_->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
-        device_->SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_TEXTURE);
         device_->SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_CURRENT);
+        // The third stage is the shine of bump mapping, read where the slopes of the second push it.
+        device_->SetTextureStageState(2, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        device_->SetTextureStageState(2, D3DTSS_COLORARG2, D3DTA_CURRENT);
+        device_->SetTextureStageState(2, D3DTSS_ALPHAARG1, D3DTA_CURRENT);
+        device_->SetTextureStageState(2, D3DTSS_TEXCOORDINDEX, 1);
+        constexpr DWORD kOne = 0x3F800000;  // the bits of 1.0f
+        device_->SetTextureStageState(1, D3DTSS_BUMPENVMAT00, kOne);
+        device_->SetTextureStageState(1, D3DTSS_BUMPENVMAT01, 0);
+        device_->SetTextureStageState(1, D3DTSS_BUMPENVMAT10, 0);
+        device_->SetTextureStageState(1, D3DTSS_BUMPENVMAT11, kOne);
         device_->SetFVF(kPointFormat);
         return true;
     }
@@ -167,9 +179,29 @@ public:
         return static_cast<int>(textures_.size()) - 1;
     }
 
+    int add_slopes(int width, int height, const int8_t* pairs, int levels) override {
+        IDirect3DTexture9* raw = nullptr;
+        if (!bumps_possible_ ||
+            FAILED(device_->CreateTexture(width, height, levels, 0, D3DFMT_V8U8, D3DPOOL_MANAGED, &raw, nullptr)))
+            return -1;
+        slopes_.emplace_back(raw);
+        for (int i = 0; i < levels; ++i) {
+            D3DLOCKED_RECT locked = {};
+            if (FAILED(raw->LockRect(i, &locked, nullptr, 0))) break;
+            const size_t line = static_cast<size_t>(width) * 2;
+            for (int row = 0; row < height; ++row)
+                std::memcpy(static_cast<uint8_t*>(locked.pBits) + row * locked.Pitch, pairs + row * line, line);
+            raw->UnlockRect(i);
+            pairs += height * line;
+            width = std::max(1, width / 2);
+            height = std::max(1, height / 2);
+        }
+        return static_cast<int>(slopes_.size()) - 1;
+    }
+
     void drop_textures() override {
-        device_->SetTexture(0, nullptr);
-        device_->SetTexture(1, nullptr);
+        for (DWORD stage = 0; stage < 3; ++stage) device_->SetTexture(stage, nullptr);
+        slopes_.clear();
         textures_.clear();
         batch_.clear();
     }
@@ -186,7 +218,8 @@ public:
             points[i] = {snap16(v.x) - 0.5f, snap16(v.y) - 0.5f, 1.0f - v.depth, v.depth, color, v.u, v.v, v.lu, v.lv};
         }
         if (surface.texture != batched_.texture || surface.light != batched_.light || surface.blend != batched_.blend ||
-            surface.depth != batched_.depth || batch_.size() >= kMaxBatch)
+            surface.depth != batched_.depth || surface.slopes != batched_.slopes || surface.shine != batched_.shine ||
+            batch_.size() >= kMaxBatch)
             flush();
         batched_ = surface;
         for (int i = 2; i < count; ++i) batch_.insert(batch_.end(), {points[0], points[i - 1], points[i]});
@@ -246,6 +279,7 @@ private:
         if (batch_.empty()) return;
         state(textures_[batched_.texture].get(), batched_.light >= 0 ? textures_[batched_.light].get() : nullptr,
               batched_.blend, batched_.depth, D3DTEXF_LINEAR);
+        if (batched_.slopes >= 0) bump_state(slopes_[batched_.slopes].get(), textures_[batched_.shine].get());
         device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(batch_.size() / 3), batch_.data(),
                                  sizeof(Point));
         batch_.clear();
@@ -288,7 +322,8 @@ private:
                D3DTEXTUREFILTERTYPE filter) {
         device_->SetTexture(0, first);
         device_->SetTexture(1, light);
-        for (DWORD stage = 0; stage < 2; ++stage) {
+        device_->SetTexture(2, nullptr);
+        for (DWORD stage = 0; stage < 3; ++stage) {
             device_->SetSamplerState(stage, D3DSAMP_MAGFILTER, filter);
             device_->SetSamplerState(stage, D3DSAMP_MINFILTER, filter);
             // The nearest level, as the original without its trilinear option.
@@ -296,6 +331,13 @@ private:
         }
         device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
         device_->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+        device_->SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+        device_->SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+        device_->SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 1);
+        device_->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
+        device_->SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_TEXTURE);
+        device_->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        device_->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
         device_->SetTextureStageState(1, D3DTSS_COLOROP, light ? D3DTOP_MODULATE : D3DTOP_DISABLE);
         device_->SetTextureStageState(1, D3DTSS_ALPHAOP, light ? D3DTOP_SELECTARG1 : D3DTOP_DISABLE);
         device_->SetRenderState(D3DRS_ALPHABLENDENABLE, blend != Blend::Opaque);
@@ -303,6 +345,22 @@ private:
         device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
         device_->SetRenderState(D3DRS_ZENABLE, depth == Depth::Off ? D3DZB_FALSE : D3DZB_TRUE);
         device_->SetRenderState(D3DRS_ZWRITEENABLE, depth == Depth::TestAndWrite);
+    }
+
+    // After state(): bump mapping as d3d.dll sets it up for cards that can do it (0x100044d0, its style 1).
+    void bump_state(IDirect3DTexture9* slopes, IDirect3DTexture9* shine) {
+        device_->SetTexture(1, slopes);
+        device_->SetTexture(2, shine);
+        device_->SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+        device_->SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+        device_->SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, 0);
+        device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        device_->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        device_->SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
+        device_->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_BUMPENVMAP);
+        device_->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        device_->SetTextureStageState(2, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        device_->SetTextureStageState(2, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
     }
 
     // Copies the finished frame into a texture and draws it back through the ramp. Inside the scene.
@@ -381,7 +439,8 @@ private:
     Com<IDirect3D9> d3d_;
     Com<IDirect3DDevice9> device_;
     D3DPRESENT_PARAMETERS parameters_ = {};
-    std::vector<Com<IDirect3DTexture9>> textures_;
+    std::vector<Com<IDirect3DTexture9>> textures_, slopes_;
+    bool bumps_possible_ = false;
     std::vector<Point> batch_;
     Surface batched_;
     Com<IDirect3DTexture9> overlay_;

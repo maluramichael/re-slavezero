@@ -32,7 +32,7 @@ The options menu sets the resolution under Video: "auto" draws the picture as la
 
 F10 opens a small settings menu anywhere, in the main menu and in a mission, which stands still meanwhile. Arrows or the mouse change a value, Page Up and Page Down the tab, Esc or F10 closes it. Another F key can be chosen there or in the launcher. With "Teleporter for testers" on (launcher, Workshop) it has one more tab, which takes you into every section of every mission. A jump does not write the quick save, the next section you reach by playing does. Missions after nine load, but cannot be played to the end yet.
 
-Everything the launcher sets can also be changed while the game runs, from the main menu and from the menu of a mission, and counts at once: Video has Gamma and Renderer (Direct3D 9 or software) next to the settings above, and Controls > Configure Controls binds the keys (select an action, then press the new key; a key does one thing only, Esc keeps the old one). `-renderer` and `-controls` win over the menu's settings for one start.
+Everything the launcher sets can also be changed while the game runs, from the main menu and from the menu of a mission, and counts at once: Video has Gamma, Bump Mapping and Renderer (Direct3D 9 or software) next to the settings above, and Controls > Configure Controls binds the keys (select an action, then press the new key; a key does one thing only, Esc keeps the old one). `-renderer` and `-controls` win over the menu's settings for one start.
 
 `-controls modern` (the default) adds Space to jump and makes mouse up look up; `-controls classic` keeps the file as it is, including its `Invert Mouse` setting.
 

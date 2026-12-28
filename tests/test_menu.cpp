@@ -192,12 +192,12 @@ RE_TEST(settings_files) {
     changed.reverb = changed.invert_mouse = changed.first_person = changed.fullscreen = true;
     changed.modern = changed.skip_movies = false;
     changed.resolution = 960;
-    changed.widescreen = changed.cheats = true;
+    changed.widescreen = changed.cheats = changed.bump_mapping = true;
     changed.menu_key = 7;
     const sz::Settings again = sz::Settings::read(changed.text());
     check(!again.audio && std::fabs(again.music_volume - 0.3f) < 0.001f && again.mouse_speed == 1.75f && again.reverb &&
               again.invert_mouse && again.first_person && again.fullscreen && !again.modern && !again.skip_movies &&
-              again.resolution == 960 && again.widescreen && again.cheats && again.menu_key == 7,
+              again.resolution == 960 && again.widescreen && again.cheats && again.menu_key == 7 && again.bump_mapping,
           "what is written reads back");
     // The same text steers the keys: the sensitivity, the mouse direction and the view of the mech.
     const sz::Controls controls(original + changed.text(), changed.modern);
@@ -400,6 +400,11 @@ RE_TEST_DATA(menu_options_pages) {
     check(line("Gamma") == "1.800000", "gamma a step down: " + line("Gamma"));
     menu.adjust(1);
     check(line("Gamma") == "1.866667", "and back to the original's: " + line("Gamma"));
+    menu.select(1);
+    at(sz::Screen::Video, "Bump Mapping");
+    check(!menu.settings().bump_mapping, "off as the original ships it");
+    menu.adjust(1);
+    check(line("Master Bumpmapping") == "1", "written under the original's key");
     menu.select(1);
     at(sz::Screen::Video, "Renderer");
     menu.adjust(-1);

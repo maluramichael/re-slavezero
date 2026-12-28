@@ -12,6 +12,7 @@
 #include "assets/zip.h"
 #include "game/zfma.h"
 #include "scene/flare.h"
+#include "scene/relief.h"
 
 namespace sz {
 namespace {
@@ -127,7 +128,21 @@ struct Scene::Loader {
         scene.images_.push_back(read_tex(data));
         const int frames = scene.images_.back().frames;
         for (int i = 1; i < frames; ++i) scene.images_.push_back(read_tex(data, i));  // the frames stand in a row
-        return images[name] = first;
+        images[name] = first;
+        if (scene.images_[first].flags & kTexBump) add_relief(name, first);
+        return first;
+    }
+
+    // The original's pictures for cards with environment bump mapping (d3d.dll 0x10007140, slavezero.exe 0x00438ba0):
+    // the colour without painted light, the heights, and the light by the direction a corner faces. Only the player's
+    // mech has them. Without all three the texture is drawn as ever.
+    void add_relief(const std::string& name, int of) {
+        std::vector<uint8_t> color, heights, shine;
+        if (!textures.read(name + "_bump1.tex", color) || !textures.read(name + "_bump2.tex", heights) ||
+            !textures.read("grad256.tex", shine))
+            return;
+        const int first = image(name + "_bump1");
+        scene.reliefs_[of] = {first, image("grad256"), read_tex(heights)};
     }
 
     // The mission brings most templates, the rest lies in the gallery.
@@ -1052,6 +1067,11 @@ void Scene::upload(Renderer& renderer) {
         chain.insert(chain.end(), image.smaller.begin(), image.smaller.end());
         handles_.push_back(renderer.add_texture(image.width, image.height, chain.data(), image.levels));
     }
+    for (auto& [image, relief] : reliefs_) {
+        const std::vector<int8_t> slopes = slopes_of(relief.heights);
+        relief.slopes =
+            renderer.add_slopes(relief.heights.width, relief.heights.height, slopes.data(), relief.heights.levels);
+    }
 }
 
 void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds) const {
@@ -1163,6 +1183,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                 flash_light = wide(flash.x) << 16 | wide(flash.y) << 8 | wide(flash.z);
             }
         }
+        const bool bumped = renderer.bump_mapping() && face.light < 0 && reliefs_.count(face.texture);
         for (size_t i = face.first; i < face.first + face.count; ++i) {
             Point p = points_[i];
             if (face.strip >= 0) {
@@ -1170,6 +1191,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                 p.normal = turned(p.normal);
             }
             const Vec3 to = minus(p.at, camera.position);
+            if (bumped) shine_at(p.normal, camera.right, camera.up, p.lu, p.lv);
             // The original adds max(0, -x) of the normal in view space to each vertex of the player's figure.
             const float beside = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;
             // In a flash the base light is the flash, at least half; what looks up gets three times that instead.
@@ -1224,6 +1246,15 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                 surface.shade = 0x010101u * (((surface.shade & 0xFF) + 1) / 2);
             surface.blend = Blend::Alpha;
             if (surface.depth == Depth::TestAndWrite) surface.depth = Depth::Test;
+        }
+        const auto relief = renderer.bump_mapping() ? reliefs_.find(face.texture) : reliefs_.end();
+        if (relief != reliefs_.end() && relief->second.slopes >= 0 && surface.light < 0) {
+            surface.texture = handles_[relief->second.color];
+            // What shows through keeps its ordinary light, as in the original (d3d.dll 0x10003a90 is for the rest).
+            if (surface.blend == Blend::Opaque) {
+                surface.slopes = relief->second.slopes;
+                surface.shine = handles_[relief->second.shine];
+            }
         }
         if (flashed || struck) surface.shade = 0;  // the corners carry all of the light
         if (struck) {

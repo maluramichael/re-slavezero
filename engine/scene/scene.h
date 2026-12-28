@@ -238,6 +238,13 @@ private:
     std::vector<Matrix> strips_;  // where the parts stand that turn to the camera, as the last pose() left them
     std::vector<Texture> images_;
     std::vector<int> handles_;  // of images_, in the renderer
+    // What bump mapping draws in place of a texture, by its index in images_ (see scene/relief.h).
+    struct Relief {
+        int color, shine;  // in images_
+        Texture heights;
+        int slopes = -1;  // in the renderer, -1: it cannot do it
+    };
+    std::map<int, Relief> reliefs_;
     std::vector<std::string> missing_;
     std::vector<Vec3> solid_, water_;
     std::vector<Actor> actors_;

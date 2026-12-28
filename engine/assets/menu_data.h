@@ -10,7 +10,8 @@ namespace sz {
 
 // How a surface with this texture is drawn. 0x4 asks for adding, the original's Direct3D driver blends it by alpha.
 // 0x40 halves the opacity only while "Use True Color Textures" is off: with it on, as shipped, loading clears the flag.
-constexpr uint32_t kTexAlpha = 0x1, kTexAdditive = 0x4;
+// 0x20: there is a relief to it, see scene/relief.h.
+constexpr uint32_t kTexAlpha = 0x1, kTexAdditive = 0x4, kTexBump = 0x20;
 
 struct Texture {
     int width = 0, height = 0;

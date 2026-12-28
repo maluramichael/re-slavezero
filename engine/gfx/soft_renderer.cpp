@@ -156,7 +156,27 @@ public:
         return static_cast<int>(textures_.size()) - 1;
     }
 
-    void drop_textures() override { textures_.clear(); }
+    int add_slopes(int width, int height, const int8_t* pairs, int levels) override {
+        std::vector<Pixels> map;
+        for (int i = 0; i < levels; ++i) {
+            const size_t size = static_cast<size_t>(width) * height;
+            Pixels level{width, height, std::vector<uint32_t>(size)};
+            for (uint32_t& texel : level.argb) {  // as red and green, 128 is flat
+                texel = static_cast<uint32_t>(pairs[0] + 128) << 16 | static_cast<uint32_t>(pairs[1] + 128) << 8;
+                pairs += 2;
+            }
+            map.push_back(std::move(level));
+            width = std::max(1, width / 2);
+            height = std::max(1, height / 2);
+        }
+        slopes_.push_back(std::move(map));
+        return static_cast<int>(slopes_.size()) - 1;
+    }
+
+    void drop_textures() override {
+        textures_.clear();
+        slopes_.clear();
+    }
 
     void polygon(const Vertex* vertices, int count, const Surface& surface) override {
         for (int i = 2; i < count; ++i) textured(vertices[0], vertices[i - 1], vertices[i], surface);
@@ -220,6 +240,8 @@ private:
         const float x[3] = {a.x, b.x, c.x}, y[3] = {a.y, b.y, c.y};
         const std::vector<Pixels>& texture = textures_[surface.texture];
         const Pixels* light = surface.light >= 0 ? &textures_[surface.light].front() : nullptr;
+        const std::vector<Pixels>* slopes = surface.slopes >= 0 ? &slopes_[surface.slopes] : nullptr;
+        const Pixels* shine = slopes ? &textures_[surface.shine].front() : nullptr;
         // u/w, v/w and 1/w change evenly over the screen: their slopes along x and y tell how many texels a step of
         // one pixel crosses, and with that the level.
         float slope[3][2] = {};
@@ -282,13 +304,21 @@ private:
                 for (float from = 2; level + 1 < texture.size() && crossed >= from; from *= 4) ++level;
             }
             sample(texture[level], u * distance, v * distance, true, argb);
-            const float tint[3] = {red, green, blue};
-            for (int i = 1; i < 4; ++i)
-                argb[i] = (argb[i] * std::min(static_cast<int>(tint[i - 1] * distance), 255) + 127) / 255;
-            if (light) {
+            const auto times = [&](const Pixels& map, float at_u, float at_v) {
                 int lit[4];
-                sample(*light, lu * distance, lv * distance, false, lit);
+                sample(map, at_u, at_v, false, lit);
                 for (int i = 1; i < 4; ++i) argb[i] = (argb[i] * lit[i] + 127) / 255;
+            };
+            if (slopes) {
+                int push[4];
+                sample((*slopes)[std::min(level, slopes->size() - 1)], u * distance, v * distance, true, push);
+                times(*shine, lu * distance + static_cast<float>(push[1] - 128) / 127,
+                      lv * distance + static_cast<float>(push[2] - 128) / 127);
+            } else {
+                const float tint[3] = {red, green, blue};
+                for (int i = 1; i < 4; ++i)
+                    argb[i] = (argb[i] * std::min(static_cast<int>(tint[i - 1] * distance), 255) + 127) / 255;
+                if (light) times(*light, lu * distance, lv * distance);
             }
             uint32_t& out = frame_.pixels[at];
             const int alpha = (argb[0] * surface.alpha + 127) / 255;
@@ -308,7 +338,7 @@ private:
     std::array<uint8_t, 256> ramp_ = {};
     bool ramp_on_ = false;
     std::vector<float> depth_;
-    std::vector<std::vector<Pixels>> textures_;  // the levels of each, the largest first
+    std::vector<std::vector<Pixels>> textures_, slopes_;  // the levels of each, the largest first
 };
 
 }  // namespace

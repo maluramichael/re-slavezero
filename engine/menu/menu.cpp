@@ -165,6 +165,7 @@ Menu::Menu(const std::string& game) {
            true},
           // In steps of a fifteenth, so that the original's 1.866667 is one of them.
           {"Gamma", nullptr, nullptr, kSlide, 1, 3, 1.0f / 15, false},
+          {"Bump Mapping", "bump mapping", "the armour of your mech gets a relief", kSwitch, 0, 1, 1, true},
           {"Renderer", "renderer", "direct3d 9 or the software renderer", kSwitch, 0, 1, 1, true},
           {"Skip Movies", "skip movies", "a new game starts in the first mission, without the intro", kSwitch, 0, 1, 1,
            true}});
@@ -543,6 +544,7 @@ const bool* Menu::flag_at(const Entry& entry) const {
     if (entry.label == "Reverb") return &settings_.reverb;
     if (entry.label == "Fullscreen") return &settings_.fullscreen;
     if (entry.label == "Widescreen") return &settings_.widescreen;
+    if (entry.label == "Bump Mapping") return &settings_.bump_mapping;
     if (entry.label == "Skip Movies") return &settings_.skip_movies;
     if (entry.label == "Invert Mouse") return &settings_.invert_mouse;
     if (entry.label == "First Person View") return &settings_.first_person;

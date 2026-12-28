@@ -89,6 +89,7 @@ Settings Settings::read(const std::string& text, Settings out) {
         if (key == "Resolution") out.resolution = std::clamp(std::atoi(value.c_str()), 0, 4320);
         if (key == "Widescreen") out.widescreen = on;
         if (key == "Gamma") out.gamma = std::clamp(number, 0.1f, 20.0f);  // the original takes 0 to 20
+        if (key == "Master Bumpmapping") out.bump_mapping = on;
         if (key == "Skip Movies") out.skip_movies = on;
         if (key == "Renderer") out.renderer = value == "d3d9" || value == "gdi" ? value : "auto";
         if (key == "Menu Key") out.menu_key = std::clamp(std::atoi(value.c_str()), 1, 12);
@@ -114,10 +115,11 @@ std::string Settings::text() const {
                   "[Controls]\r\nMouse Sensitivity=%f\r\nInvert Mouse=%d\r\nFly Mode=%d\r\nModern Controls=%d\r\n"
                   "Menu Key=%d\r\n"
                   "[Video]\r\nFullscreen=%d\r\nResolution=%d\r\nWidescreen=%d\r\nSkip Movies=%d\r\nGamma=%f\r\n"
+                  "Master Bumpmapping=%d\r\n"
                   "[Testing]\r\nCheats=%d\r\n[Video]\r\n",
                   audio, music, ambient, music_volume, sfx_volume, reverb, mouse_speed, invert_mouse,
                   first_person ? 3 : 0, modern, menu_key, fullscreen, resolution, widescreen, skip_movies, gamma,
-                  cheats);
+                  bump_mapping, cheats);
     // Behind the fixed lines: the renderer is a word, the keys are as many as the file has.
     std::string all = out;
     all += "Renderer=" + renderer + "\r\n";

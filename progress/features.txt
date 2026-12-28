@@ -27,6 +27,7 @@ Graphics | Effects: shots, impacts and other destroyed objects | battle_hits_sho
 Graphics | Smoke trails of rockets, splashes of shots into water | battle_rockets_leave_their_trail,battle_water_splashes,battle_water_stops_shots_from_outside,zexplosion_water_ring_lies_and_grows
 Graphics | Any resolution, scaling, fullscreen | gfx_frame_and_window_sizes,gfx_resolution_stretches_the_picture_in_both_renderers,app_level_shot_higher_resolution
 Graphics | Widescreen: more to the sides instead of black bars | gfx_frame_and_window_sizes,gfx_widescreen_centres_the_picture_in_both_renderers,app_level_shot_widescreen
+Graphics | Bump mapping of the player's mech, off as in the original | gfx_bumps_push_the_light,gfx_bumps_d3d9_match_soft
 
 Interface | Main menu and new game | menu_screens,menu_picture_like_original,app_autopilot_new_game_and_quit
 Interface | Texts, speech and prologue in the language of the CD | language_files,language_of_the_installation

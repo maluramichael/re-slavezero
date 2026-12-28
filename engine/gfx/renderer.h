@@ -60,6 +60,10 @@ struct Surface {
     uint8_t alpha = 255;        // of the whole polygon, used unless the blend is opaque
     Blend blend = Blend::Opaque;
     Depth depth = Depth::TestAndWrite;
+    // Bump mapping, both or neither (-1): the slopes from add_slopes() lie over the texture and push the place where
+    // `shine` is read, a texture that takes the place of the light: the colour is texture * shine, without `shade`,
+    // `Vertex::add` and `light`. lu, lv of the corners are the place in `shine` (clamped).
+    int slopes = -1, shine = -1;
 };
 
 // The table of the original's Gamma setting, as d3d.dll builds it for the display: 255 * (c/255)^(1/gamma), cut off.
@@ -159,6 +163,12 @@ public:
     // With `levels` above 1 the smaller ones follow in `pixels`, each side halved down to 1: what is drawn smaller
     // than the texture takes the nearest of them (mipmaps).
     virtual int add_texture(int width, int height, const uint32_t* pixels, int levels = 1) = 0;
+    // A map of slopes for Surface::slopes: two values a texel, how far it pushes along u and v in 127ths of the shine
+    // texture. Counts apart from add_texture(); -1: this renderer cannot do it.
+    virtual int add_slopes(int /*width*/, int /*height*/, const int8_t* /*pairs*/, int /*levels*/) { return -1; }
+    // Whether the scene draws with bump mapping what has a map of slopes; off at the start.
+    void bump_mapping(bool on) { bumps_ = on; }
+    bool bump_mapping() const { return bumps_; }
     virtual void drop_textures() = 0;
     // Convex polygon, textures filtered bilinearly within a level.
     virtual void polygon(const Vertex* vertices, int count, const Surface& surface) = 0;
@@ -196,7 +206,7 @@ protected:
     int fit_width_ = 0, fit_height_ = 0;
     int lines_ = kAsFitted, width_ = 0, height_ = 0;
     int base_width_ = 0;  // of the frame without widescreen
-    bool wide_ = false;
+    bool wide_ = false, bumps_ = false;
 };
 
 enum class RendererKind { Auto, D3d9, Gdi };

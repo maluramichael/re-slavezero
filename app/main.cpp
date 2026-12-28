@@ -323,6 +323,7 @@ Gfx make_gfx(sz::Window& window, const sz::Settings& settings) {
     renderer->gamma(settings.gamma);
     renderer->resolution(settings.resolution);
     renderer->widescreen(settings.widescreen);
+    renderer->bump_mapping(settings.bump_mapping);
     return renderer;
 }
 
@@ -343,6 +344,7 @@ bool settings_changed(sz::Menu& menu, const sz::Settings& before, sz::Window& wi
         shown.upload(*renderer);
     }
     renderer->gamma(now.gamma);
+    renderer->bump_mapping(now.bump_mapping);
     // Only when it changed (or the window comes back from fullscreen): one the player has sized keeps its size.
     if (now.resolution != before.resolution || now.widescreen != before.widescreen ||
         (left_fullscreen && now.resolution)) {

@@ -436,3 +436,82 @@ RE_TEST_WINDOWS(gfx_widescreen_centres_the_picture_in_both_renderers) {
         }
     }
 }
+
+// Bump mapping: a dome of slopes on a flat texture under a round light, tilted in depth, small and large.
+sz::Image bumps_drawn(sz::Renderer& renderer) {
+    constexpr int kSide = 64;
+    std::vector<uint32_t> color, light;
+    std::vector<int8_t> slopes;
+    for (int y = 0; y < kSide; ++y)
+        for (int x = 0; x < kSide; ++x) {
+            color.push_back(x < kSide / 2 ? 0xFF80C0FFu : 0xFFFFFFFFu);
+            const int dx = x - kSide / 2, dy = y - kSide / 2;
+            light.push_back(0xFF000000u |
+                            static_cast<uint32_t>(std::max(0, 255 - (dx * dx + dy * dy) / 4)) * 0x010101u);
+            slopes.push_back(static_cast<int8_t>(dx));
+            slopes.push_back(static_cast<int8_t>(dy));
+        }
+    const int texture = renderer.add_texture(kSide, kSide, color.data());
+    const int shine = renderer.add_texture(kSide, kSide, light.data());
+    sz::Surface surface{texture};
+    surface.slopes = renderer.add_slopes(kSide, kSide, slopes.data(), 1);
+    surface.shine = shine;
+    surface.shade = 0;  // the light takes its place
+    sz::Image image;
+    if (surface.slopes < 0 || !renderer.begin_frame(sz::kTestBackground)) return image;
+    const sz::Vertex near_by[4] = {{10, 10, 1, 0, 0, 0.5f, 0.5f},
+                                   {138, 10, 1, 1, 0, 0.5f, 0.5f},
+                                   {138, 138, 1, 1, 1, 0.5f, 0.5f},
+                                   {10, 138, 1, 0, 1, 0.5f, 0.5f}};
+    renderer.polygon(near_by, 4, surface);
+    // What follows must not keep the third texture.
+    const sz::Vertex plain[4] = {{10, 160, 1, 0, 0}, {74, 160, 1, 1, 0}, {74, 224, 1, 1, 1}, {10, 224, 1, 0, 1}};
+    renderer.polygon(plain, 4, {texture, shine});
+    const sz::Vertex tilted[4] = {{180, 40, 0.3f, 0, 0, 0.3f, 0.3f},
+                                  {240, 40, 0.3f, 1, 0, 0.7f, 0.3f},
+                                  {300, 220, 1, 1, 1, 0.7f, 0.7f},
+                                  {120, 220, 1, 0, 1, 0.3f, 0.7f}};
+    renderer.polygon(tilted, 4, surface);
+    renderer.end_frame(&image);
+    return image;
+}
+
+RE_TEST(gfx_bumps_push_the_light) {
+    sz::Window window(L"test", 320, 240);
+    const auto soft = sz::make_soft_renderer(window.handle());
+    const sz::Image image = bumps_drawn(*soft);
+    check(image.width == 320, "picture");
+    if (image.width != 320) return;
+    const auto at = [&](int x, int y) { return image.pixels[static_cast<size_t>(y) * 320 + x]; };
+    check((at(76, 74) & 255) > 245, "flat in the middle: the brightest light");
+    check((at(130, 74) & 255) < (at(100, 74) & 255), "a slope looks at darker light");
+    check((at(76, 130) & 255) < (at(76, 100) & 255), "up and down as well");
+    check((at(20, 74) >> 16 & 255) < (at(20, 74) & 255), "the colour of the texture stays");
+}
+
+RE_TEST_WINDOWS(gfx_bumps_d3d9_match_soft) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    sz::Image hard;
+    {
+        std::string error;
+        const auto d3d9 = sz::make_d3d9_renderer(window.handle(), error);
+        check(d3d9 != nullptr, "Direct3D 9 device " + error);
+        if (!d3d9) return;
+        hard = bumps_drawn(*d3d9);
+    }
+    const sz::Image image = bumps_drawn(*sz::make_soft_renderer(window.handle()));
+    check(image.width == 320 && hard.width == 320, "two pictures");
+    if (image.width != 320 || hard.width != 320) return;
+    size_t off = 0, far_off = 0;
+    for (size_t i = 0; i < image.pixels.size(); ++i) {
+        int worst = 0;
+        for (int shift = 0; shift <= 16; shift += 8)
+            worst = std::max(worst, std::abs(static_cast<int>(image.pixels[i] >> shift & 255) -
+                                             static_cast<int>(hard.pixels[i] >> shift & 255)));
+        off += worst > 8;
+        far_off += worst > 48;
+    }
+    check(off * 100 <= image.pixels.size() && far_off * 1000 <= image.pixels.size(),
+          "nearly the same picture, pixels off " + std::to_string(off) + ", far off " + std::to_string(far_off));
+}

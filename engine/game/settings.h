@@ -34,6 +34,8 @@ struct Settings {
     bool widescreen = false;
     // [Video] "Gamma", the original's: see Renderer::gamma().
     float gamma = 1.866667f;
+    // [Video] "Master Bumpmapping", the original's, off as shipped: see Renderer::bump_mapping().
+    bool bump_mapping = false;
     bool skip_movies = true;
     // [Video] "Renderer", the engine's own: "auto" (Direct3D 9 where there is one), "d3d9" or "gdi".
     std::string renderer = "auto";

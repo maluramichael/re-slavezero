@@ -137,6 +137,8 @@ void Launcher::declare() {
     setting("picture", Kind::Number, "Gamma", "Gamma", "Video")
         .with_range(0.1, 20, 0.1)
         .with_help("1 is off, the original has 1.866667.");
+    setting("picture", Kind::Check, "Master Bumpmapping", "Bump mapping", "Video")
+        .with_help("The armour of your mech gets a relief. The original has this switched off.");
     setting("picture", Kind::Choice, "Renderer", "Renderer", "Video")
         .with_choices({{"auto", "Automatic"}, {"d3d9", "Direct3D 9"}, {"gdi", "Software (GDI)"}});
 
