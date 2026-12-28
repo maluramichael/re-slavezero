@@ -17,6 +17,8 @@ std::map<std::string, std::string> game_texts(const std::string& game);
 std::string speech_archive(const std::string& game);
 // The path of the prologue's text: the language's file if it is there, else prologue.txt.
 std::string prologue_file(const std::string& game);
+// Likewise that of the end credits, credits.txt.
+std::string credits_file(const std::string& game);
 // Words of this engine's menu, which the original's tables do not have: `english` in the language, in the Latin-1 of
 // the game's font; as it is where there is none.
 std::string own_word(int language, const std::string& english);

@@ -23,6 +23,7 @@ add_library(slavezero_engine STATIC
   game/zboss2.cpp
   game/zboss3.cpp
   game/zboss4.cpp
+  game/zboss5.cpp
   game/zconvoy.cpp
   game/zcounter.cpp
   game/zdestructible.cpp

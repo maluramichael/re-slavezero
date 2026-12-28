@@ -14,11 +14,11 @@
 namespace sz::setup {
 
 const Language kLanguages[5] = {
-    {L"english", L"English", L"ENGLISH", L"vo.zip", L"prologue.txt", LANG_ENGLISH},
-    {L"german", L"Deutsch", L"GERMAN", L"vo_gr.zip", L"GermanPrologue.txt", LANG_GERMAN},
-    {L"french", L"Fran\u00e7ais", L"FRENCH", L"vo_fr.zip", L"FrenchPrologue.txt", LANG_FRENCH},
-    {L"italian", L"Italiano", L"ITALIAN", L"vo_it.zip", L"ItalianPrologue.txt", LANG_ITALIAN},
-    {L"spanish", L"Espa\u00f1ol", L"SPANISH", L"vo_sp.zip", L"SpanishPrologue.txt", LANG_SPANISH},
+    {L"english", L"English", L"ENGLISH", L"vo.zip", L"prologue.txt", L"credits.txt", LANG_ENGLISH},
+    {L"german", L"Deutsch", L"GERMAN", L"vo_gr.zip", L"GermanPrologue.txt", L"GermanCredits.txt", LANG_GERMAN},
+    {L"french", L"Fran\u00e7ais", L"FRENCH", L"vo_fr.zip", L"FrenchPrologue.txt", L"FrenchCredits.txt", LANG_FRENCH},
+    {L"italian", L"Italiano", L"ITALIAN", L"vo_it.zip", L"ItalianPrologue.txt", L"ItalianCredits.txt", LANG_ITALIAN},
+    {L"spanish", L"Espa\u00f1ol", L"SPANISH", L"vo_sp.zip", L"SpanishPrologue.txt", L"SpanishCredits.txt", LANG_SPANISH},
 };
 namespace {
 
@@ -128,7 +128,8 @@ std::wstring copy_disc(const std::wstring& data, int language, const std::wstrin
     add_folder(join(common, L"Missions"), L"Missions", files);
     files.emplace_back(join(data, L"MUSIC\\data\\music.zip"), L"Data\\music.zip");
     files.emplace_back(speech_of(data, kLanguages[language]), std::wstring(L"Data\\") + kLanguages[language].speech);
-    files.emplace_back(join(common, kLanguages[language].prologue), kLanguages[language].prologue);
+    for (const wchar_t* text : {kLanguages[language].prologue, kLanguages[language].credits})
+        files.emplace_back(join(common, text), text);
     files.emplace_back(join(common, L"szOptions.ini"), L"szOptions.ini");
 
     for (const wchar_t* folder : {L"", L"Data", L"Missions"}) CreateDirectoryW(join(target, folder).c_str(), nullptr);

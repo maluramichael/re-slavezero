@@ -26,6 +26,7 @@
 #include "game/zboss2.h"
 #include "game/zboss3.h"
 #include "game/zboss4.h"
+#include "game/zboss5.h"
 #include "game/zconvoy.h"
 #include "game/zcruiser.h"
 #include "game/zdestructible.h"
@@ -433,6 +434,16 @@ struct Boss4 {
     Vec3 muzzle, end;    // of the beam while it burns
 };
 
+// The SovKhan of m15_c: the mind is zBoss5's, what is to be seen beside the body is here.
+struct Boss5 {
+    SovKhan mind;
+    size_t enemy = 0, moving = 0;  // index in Battle::enemies() and Scene::moving()
+    bool beam = false;
+    int rockets = 0;     // fired so far, four launchers in turn
+    float cooldown = 0;  // ticks until the beam hurts again
+    Vec3 muzzle, end;    // of the beam while it burns
+};
+
 // A zDarkTarget: it blows up when its number comes, as the storm of Revenant Prime brings a tower down.
 struct DarkTarget {
     uint32_t number = 0;
@@ -502,6 +513,7 @@ public:
     // Sangonar likewise.
     const std::vector<Boss2>& bosses2() const { return bosses2_; }
     const std::vector<Boss4>& bosses4() const { return bosses4_; }
+    const std::vector<Boss5>& bosses5() const { return bosses5_; }
     // Revenant Prime likewise.
     const std::vector<Boss3>& bosses3() const { return bosses3_; }
     const std::vector<DarkTarget>& dark_targets() const { return dark_targets_; }
@@ -540,6 +552,7 @@ public:
     void weaken_bosses(float health) {
         for (Boss2& boss : bosses2_) boss.mind.health = health;
         for (Boss4& boss : bosses4_) boss.mind.weaken(health);
+        for (Boss5& boss : bosses5_) boss.mind.weaken(health);
     }
     // What was to be heard in the last step, and every number of the level that has come so far, oldest first.
     const std::vector<Noise>& noises() const { return noises_; }
@@ -787,6 +800,7 @@ private:
     void argilus(const World& world, const Player& player, Boss& boss);
     void sangonar(const World& world, const Player& player, Boss2& boss);
     void maloar(const World& world, const Player& player, Boss4& boss);
+    void sovkhan(const World& world, const Player& player, Boss5& boss);
     // Puts the bodies of Revenant Prime where its mind has them and does what it asks for.
     void revenant(const Player& player, Boss3& boss);
     void boss_sounds(const std::vector<const char*>& keys, const Vec3& at);
@@ -850,6 +864,7 @@ private:
     std::vector<Boss> bosses_;
     std::vector<Boss2> bosses2_;
     std::vector<Boss4> bosses4_;
+    std::vector<Boss5> bosses5_;
     std::vector<Boss3> bosses3_;
     std::vector<DarkTarget> dark_targets_;
     std::vector<Brood> cruiser_broods_;  // by the bays

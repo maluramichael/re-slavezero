@@ -28,6 +28,7 @@ struct Language {
     const wchar_t* folder;    // below GameData
     const wchar_t* speech;    // in <folder>\data
     const wchar_t* prologue;  // in COMMON, the text of the intro
+    const wchar_t* credits;   // there too, that of the end
     unsigned short windows;   // primary language id
 };
 extern const Language kLanguages[5];  // English first

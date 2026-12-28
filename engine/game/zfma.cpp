@@ -15,6 +15,7 @@ constexpr float kTicksASecond = 120;  // of the level's animations
 // ponytail: measured, not read: in three recordings of the original its 16794 ticks are over after about 70 s, the city
 // after it runs at the usual speed; where the original doubles it is not found (docs/exploration.md, "Vorspann").
 constexpr char kPrologue[] = "trigger_17500";
+constexpr char kCredits[] = "trigger_17502";  // the director of the level "credits"
 constexpr char kExplosion[] = "explosion_";
 constexpr char kSkip[] = "skip_fma_anim";
 
@@ -47,7 +48,10 @@ ZFma::ZFma(const std::vector<Instance>& placed, const std::function<const Model*
                     director.play = &track.second;
             }
             if (!director.play) continue;
-            for (const Event& event : director.play->events) director.text |= event.name == kPrologue;
+            for (const Event& event : director.play->events) {
+                director.prologue |= event.name == kPrologue;
+                director.credits |= event.name == kCredits;
+            }
             directors_.push_back(director);
             continue;
         }
@@ -86,7 +90,7 @@ void ZFma::step(std::vector<uint32_t>& sent) {
         if (!directors_[i].done && directors_[i].startup) start(i);
     if (!running()) return;
     const Director& director = directors_[static_cast<size_t>(running_)];
-    const float ticks = director.text ? 2 * kTicks : kTicks;
+    const float ticks = director.prologue ? 2 * kTicks : kTicks;
     std::vector<std::string> events;
     for (const Part& actor : actors_) {
         if (actor.scene != director.scene) continue;
@@ -164,9 +168,15 @@ bool ZFma::camera(Matrix& out) const {
     return false;
 }
 
-float ZFma::prologue() const {
-    if (!running() || !directors_[static_cast<size_t>(running_)].text) return -1;
-    return time_ / (2 * kTicksASecond);
+float ZFma::scrolled() const {
+    if (!running()) return -1;
+    const Director& director = directors_[static_cast<size_t>(running_)];
+    if (director.prologue) return time_ / (2 * kTicksASecond);
+    return director.credits ? time_ / kTicksASecond : -1;
+}
+
+bool ZFma::credits() const {
+    return running() && directors_[static_cast<size_t>(running_)].credits;
 }
 
 std::vector<FmaPose> ZFma::actors() const {

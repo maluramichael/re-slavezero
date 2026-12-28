@@ -73,8 +73,7 @@ constexpr char kActor[] = "a_slave0_live";  // the player mech
 constexpr char kStart[] = "player_start_1";
 // The first mission, and the camera scenes a new game shows before it unless "Skip Movies" is on.
 constexpr char kFirstMission[] = "m01_a", kIntro[] = "m00_intro";
-// ponytail: the last mission that plays through; each mission card raises it.
-constexpr char kLastMission[] = "m09";
+constexpr char kCredits[] = "credits";  // the level after the last mission; it has no start for a player
 
 std::string new_game(const sz::Settings& settings) {
     return settings.skip_movies ? kFirstMission : kIntro;
@@ -402,6 +401,11 @@ struct Stage {
             for (const char* model :
                  {"w_boss4_facebeam_railcore", "w_boss4_facebeam_muzzle", "w_boss4_face_muzzle_idle"})
                 boss4_effects.push_back(scene.spawn(model, true));
+        // The SovKhan: the beam from its mouth and what glows at both ends of it.
+        if (!battle.bosses5().empty())
+            for (const char* model : {"w_boss5_mouthbeam_beam", "w_boss5_mouthbeam_muzzlefx",
+                                      "w_boss5_mbeam_contactspark"})
+                boss5_effects.push_back(scene.spawn(model, true));
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
         // Its bubbles and their trails show under water only (zTorpedo.dll 0x100012b0).
@@ -512,6 +516,7 @@ struct Stage {
         for (const sz::Boss& boss : battle.bosses()) argilus(boss);
         for (const sz::Boss2& boss : battle.bosses2()) sangonar(boss);
         for (const sz::Boss4& boss : battle.bosses4()) maloar(boss);
+        for (const sz::Boss5& boss : battle.bosses5()) sovkhan(boss);
         for (size_t i = 0; i < boats.size(); ++i) sail(battle.boats()[i], boats[i]);
         for (size_t i = 0; i < trains.size(); ++i) {
             const sz::Train& train = battle.trains()[i];
@@ -676,6 +681,26 @@ struct Stage {
         scene.pose(boss4_effects[2], aimed, "shazaaam", 0, true);
     }
 
+    // The SovKhan where its mind has it. Waiting or dead it is the scenes', which bring their own.
+    void sovkhan(const sz::Boss5& boss) {
+        for (const int effect : boss5_effects) scene.hide(effect);
+        if (battle.fma().running() || boss.mind.dead()) return;
+        const int actor = things[boss.enemy];  // the enemies come first among the things
+        const sz::Enemy& enemy = battle.enemies()[boss.enemy];
+        if (boss.mind.waits()) return;
+        scene.pose(actor, sz::standing(enemy.position, enemy.yaw), boss.mind.animation(), boss.mind.time(),
+                   boss.mind.loops());
+        light(actor, battle.figure_light(enemy.script), enemy.position);
+        if (!boss.beam) return;
+        const sz::Vec3 way = {boss.end.x - boss.muzzle.x, boss.end.y - boss.muzzle.y, boss.end.z - boss.muzzle.z};
+        const float flat = std::hypot(way.x, way.y);
+        const sz::Matrix aimed =
+            sz::standing(boss.muzzle, std::atan2(way.y, way.x) * 57.29578f, std::atan2(way.z, flat) * 57.29578f);
+        scene.pose(boss5_effects[0], aimed, "a_plasma_rail_scale", std::max(std::hypot(flat, way.z), 1.0f), false);
+        scene.pose(boss5_effects[1], aimed, "fire_mouthbeam", 0, true);
+        scene.pose(boss5_effects[2], sz::standing(boss.end, 0), "", 0, true);
+    }
+
     uint32_t car_light(const sz::Mover& mover) const {
         return battle.figure_light(mover.hover ? "zhover" : "ztraffic").fixed;
     }
@@ -740,6 +765,7 @@ struct Stage {
     std::vector<int> boss_effects;          // the beam, the charge and the ring of Argilus
     std::vector<int> boss2_effects;         // of Sangonar
     std::vector<int> boss4_effects;         // of Maloar
+    std::vector<int> boss5_effects;         // of the SovKhan
     std::vector<std::array<int, 4>> boats;  // the boat, its wake patch and its two sprays
     std::vector<int> trains;
     std::vector<int> lamps;  // one for each zWarningLights
@@ -893,16 +919,17 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                  const Options& options, float& autopilot, const std::string& game, Session& session) {
     std::unique_ptr<sz::Save>& load = session.load;
     const sz::Instance* start = stage.scene.find(kStart);
-    if (!start) throw std::runtime_error("the mission has no start for the player");
+    const bool credits = level == kCredits;
+    if (!start && !credits) throw std::runtime_error("the mission has no start for the player");
     sz::World world(stage.scene.solid());
     stage.battle.enter(
         world, [&](size_t object) { return stage.scene.solid_of(object); },
         [&](const std::string& model) { return stage.scene.balls(model); },
         [&](size_t object) { return stage.scene.ruin_of(object); }, stage.scene.water());
     sz::Controls controls = read_controls(game, options);
-    sz::Player player(start->matrix);
-    const bool intro = level == kIntro;  // nobody plays it: it is watched or skipped
-    const bool first_person = !intro && (load ? load->first_person() : controls.first_person());
+    sz::Player player(start ? start->matrix : sz::Matrix{});
+    const bool film = credits || level == kIntro;  // nobody plays it: it is watched or skipped
+    const bool first_person = !film && (load ? load->first_person() : controls.first_person());
     player.set_first_person(first_person);
     player.step(world, {});  // onto the floor
     sz::Save save(level, stage.battle.arms(), first_person);
@@ -981,7 +1008,8 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
     };
     // What follows: the intro leads into a new game, whatever its zLevel names.
     const auto onward = [&](const char* how) {
-        if (!intro) return stage.battle.next_level();
+        if (credits) return std::string();  // back to the menu, as the original to its start
+        if (!film) return stage.battle.next_level();
         re::log_line("intro %s", how);
         session.fresh = true;
         return std::string(kFirstMission);
@@ -993,7 +1021,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
         advance(controls.keys(pad.held));
     };
     if (autopilot >= 0) {
-        if (!intro) pilot.reset(new sz::Autopilot(controls));
+        if (!film) pilot.reset(new sz::Autopilot(controls));
         for (; autopilot >= sz::Player::kStepSeconds && !left() && !over(); autopilot -= sz::Player::kStepSeconds) {
             if (pilot)
                 piloted();
@@ -1044,8 +1072,8 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
         const bool watching = stage.battle.fma().running();
         const int width = picture_width(window, *renderer);
         if (menu_over) {
-        } else if (watching || intro) {
-            stage.hud.draw_scene(overlay, stage.battle.fma().prologue(), width);
+        } else if (watching || film) {
+            stage.hud.draw_scene(overlay, stage.battle.fma().scrolled(), width, stage.battle.fma().credits());
         } else if (over()) {
             stage.hud.draw_end(overlay, level, stage.battle.outcome() == sz::Outcome::Won, width);
         } else {
@@ -1057,7 +1085,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
         stage.scene.flares(camera,
                            [&](const sz::Vec3& eye, const sz::Vec3& lamp) { return world.ray(eye, lamp) >= 1; });
         // Between two scenes of the intro there is nothing to see.
-        return draw_frame(*renderer, intro && !watching ? nullptr : &stage.scene, camera,
+        return draw_frame(*renderer, film && !watching ? nullptr : &stage.scene, camera,
                           menu_over ? menu_over : &overlay, capture);
     };
     if (!options.shot.empty()) {
@@ -1108,7 +1136,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                 if (was_open && !session.internal->is_open() && !paused) resume();
                 continue;
             }
-            if (intro) {
+            if (film) {
                 if (input.kind == sz::Input::Kind::Key && (input.key == VK_ESCAPE || controls.keys({input.key}).fire))
                     return onward("skipped");
             } else if (paused) {
@@ -1199,7 +1227,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
         if (!pilot) {
             int dx = 0, dy = 0;
             window.mouse_delta(dx, dy);
-            if (!intro && !stage.battle.fma().running()) player.look(controls.yaw(dx), controls.pitch(dy));
+            if (!film && !stage.battle.fma().running()) player.look(controls.yaw(dx), controls.pitch(dy));
         }
         const auto now = std::chrono::steady_clock::now();
         owed += std::min(std::chrono::duration<float>(now - last).count(), 0.2f);
@@ -1213,13 +1241,14 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                 advance(controls.keys(held));
             if (!over()) sound(stage.battle.noises());
             scene_sound.watch(stage.battle.fma().running());
-            if (!stage.battle.next_level().empty()) return onward("over");
+            // The credits name no mission to follow: their scene is all there is.
+            const bool shown = credits && stage.battle.steps() > 30 && !stage.battle.fma().running();
+            if (!stage.battle.next_level().empty() || shown) return onward("over");
             if (left()) return {};
             if (ended >= 1 << 20) {
                 // Here zEndText sends 99999, on which zLevel loads the mission that follows.
                 const std::string& next = stage.battle.level_after();
-                const bool more = stage.battle.outcome() == sz::Outcome::Won && next.compare(0, 3, kLastMission) <= 0;
-                return more ? next : std::string();
+                return stage.battle.outcome() == sz::Outcome::Won ? next : std::string();
             }
         }
         if (!draw(owed / sz::Player::kStepSeconds, nullptr)) sz::sleep_ms(5);  // as in fly()
@@ -1237,7 +1266,8 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
     while (!level.empty()) {
         if (load) carried = std::make_unique<sz::Arms>(load->carried());
         sz::Scene scene(game, level, "", sz::battle_moves, sz::held_frame);
-        if (!scene.find(kStart)) throw std::runtime_error("the mission has no start for the player");
+        if (!scene.find(kStart) && level != kCredits)
+            throw std::runtime_error("the mission has no start for the player");
         Stage stage(scene, game);
         const bool jumped = session.jumped;
         session.jumped = false;
@@ -1255,7 +1285,13 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
         for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
         // Reached by playing: saved, so that death or Esc do not lead back to the first section. Not after a jump, the
         // quick save may be the player's real game.
-        if (carried && !load && !jumped) {
+        if (level == kCredits) {
+            // The campaign is through: a line of its own in the engine's settings says so. The quick save stays the one
+            // of the last section.
+            const std::string own = settings_path(), text = sz::with_values(sz::file_text(own), {{"Campaign Finished", "1"}});
+            if (!std::ofstream(own, std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size())))
+                re::log_line("cannot write %s", own.c_str());
+        } else if (carried && !load && !jumped) {
             const sz::Controls controls = read_controls(game, options);
             write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
         }

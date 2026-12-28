@@ -1367,6 +1367,46 @@ RE_TEST_DATA(battle_maloar_fights_in_its_room) {
           "a small spider is out");
 }
 
+// zBoss5.dll: the SovKhan round its tower in m15_c, hurt in the head alone, through its three stages to the end.
+RE_TEST_DATA(battle_sovkhan_walks_shoots_breaks_and_dies) {
+    Mission mission(game_dir, "m15_c");
+    sz::Battle& battle = mission.battle;
+    if (battle.bosses5().empty()) return check(false, "it is there");
+    const sz::Boss5& boss = battle.bosses5().front();
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    sz::Arms arms = battle.arms();
+    arms.health = 1e6f;
+    battle.carry(arms);
+    bool shot = false;
+    sz::Vec3 from = {};
+    for (int step = 0; step < 30 * 40; ++step) {
+        battle.step(mission.world, player, {});
+        if (step == 0) from = boss.mind.position();
+        shot |= boss.beam;
+        for (const sz::Shot& one : battle.shots()) shot |= one.model.rfind("w_boss5", 0) == 0;
+    }
+    check(!boss.mind.waits(), "it starts after the opening");
+    check(std::hypot(boss.mind.position().x - from.x, boss.mind.position().y - from.y) > 50, "it walks");
+    check(shot, "it attacks");
+    sz::SovKhan mind = boss.mind;
+    mind.take();
+    std::vector<uint32_t> sent;
+    for (int blow = 0; blow < 100 && !mind.dead(); ++blow) {
+        mind.hit(mind.full / 40);
+        const sz::SovKhan::Deed deed = mind.take();
+        sent.insert(sent.end(), deed.sends.begin(), deed.sends.end());
+    }
+    check(sent == std::vector<uint32_t>{667, 668, mind.dies}, "two stages end, then it dies");
+}
+
+// The last mission to the end credits. The SovKhan is weakened like Sangonar.
+RE_TEST_DATA(battle_autopilot_plays_the_fifteenth_mission) {
+    pilot_mission(game_dir, "m15_a", {"m15_b"}, true, nullptr, true, 3, 30);
+    pilot_mission(game_dir, "m15_b", {"m15_c"}, true, nullptr, true, 1, 4);
+    pilot_mission(game_dir, "m15_c", {"credits"}, true, nullptr, true, 1, 30, 600);
+}
+
 // zSpecialEffect.dll: the fire pot at the top of m14_c burns for as long as the level does.
 RE_TEST_DATA(battle_a_placed_fire_burns_on) {
     Mission mission(game_dir, "m14_c");
@@ -3139,7 +3179,7 @@ RE_TEST_DATA(intro_plays_to_its_end) {
     float text = 0;
     for (; steps < 6000 && mission.battle.next_level().empty(); ++steps) {
         mission.battle.step(mission.world, player, {});
-        text = std::max(text, mission.battle.fma().prologue());
+        text = std::max(text, mission.battle.fma().scrolled());
     }
     check(mission.battle.next_level() == "m00", "ends: " + mission.battle.next_level());
     check(text > 65 && text < 72, "the prologue: " + std::to_string(text));

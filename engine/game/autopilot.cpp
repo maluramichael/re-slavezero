@@ -223,7 +223,8 @@ bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, cons
     // A hyena flies off at the end of its path: shot at from farther.
     // With the Nemesis out, its guards fire from as far as the ship hangs.
     // A tank does from far out too: walked past under its fire, it costs more than it takes to break it.
-    const bool far_out = enemy.script == "zhyena" || enemy.script == "ztank" || enemy.script == "zboss2";
+    const bool far_out = enemy.script == "zhyena" || enemy.script == "ztank" || enemy.script == "zboss2" ||
+                         enemy.script == "zboss5";
     // Revenant Prime rises round the roofs, from where it shoots: from as far as it shows.
     const float usual = battle.ship() || enemy.script == "zboss3" ? 6 * kRange : far_out ? 2 * kRange : kRange;
     const float range = found == range_.end() ? usual : found->second;
@@ -746,7 +747,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         // Four seconds without a hit: something is in the way, go closer.
         if (++firing_ > 120) {
             // Sangonar flies: closer does not help, and unhit he gets his beam ready.
-            if (enemy.script != "zboss2") range_[index] = flat(feet, enemy.position) * 0.6f;
+            if (enemy.script != "zboss2" && enemy.script != "zboss5") range_[index] = flat(feet, enemy.position) * 0.6f;
             firing_ = 0;
         }
         const Camera camera = steady_camera(world, player, feet);

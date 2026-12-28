@@ -21,6 +21,8 @@ constexpr const char* kStrings[kLanguages] = {"strings.dat", "GermanStrings.dat"
 constexpr const char* kSpeech[kLanguages] = {"vo.zip", "vo_gr.zip", "vo_fr.zip", "vo_it.zip", "vo_sp.zip"};
 constexpr const char* kPrologue[kLanguages] = {"prologue.txt", "GermanPrologue.txt", "FrenchPrologue.txt",
                                                "ItalianPrologue.txt", "SpanishPrologue.txt"};
+constexpr const char* kCredits[kLanguages] = {"credits.txt", "GermanCredits.txt", "FrenchCredits.txt",
+                                             "ItalianCredits.txt", "SpanishCredits.txt"};
 
 // English, German, French, Italian, Spanish; in the letter case the original's tables of each language have.
 constexpr const char* kWords[][kLanguages] = {
@@ -163,6 +165,11 @@ std::string speech_archive(const std::string& game) {
 std::string prologue_file(const std::string& game) {
     const std::string own = game + "/" + kPrologue[language_of(game)];
     return std::ifstream(re::ci_path(own)) ? own : game + "/" + kPrologue[0];
+}
+
+std::string credits_file(const std::string& game) {
+    const std::string own = game + "/" + kCredits[language_of(game)];
+    return std::ifstream(re::ci_path(own)) ? own : game + "/" + kCredits[0];
 }
 
 std::string own_word(int language, const std::string& english) {

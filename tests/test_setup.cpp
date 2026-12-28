@@ -90,6 +90,8 @@ void make_disc(const std::string& root, const File& file) {
                              "Missions\\m01_b.zip", "szOptions.ini", "Data\\ambient.zip"})
         file(data + "COMMON\\" + name, std::string(name));
     file(data + "COMMON\\prologue.txt", std::string("prologue.txt"));
+    file(data + "COMMON\\credits.txt", std::string("credits.txt"));
+    file(data + "COMMON\\GermanCredits.txt", std::string("GermanCredits.txt"));
     file(data + "COMMON\\GermanPrologue.txt", std::string("GermanPrologue.txt"));
     file(data + "MUSIC\\data\\music.zip", std::string("Data\\music.zip"));
     file(data + "ENGLISH\\data\\vo.zip", std::string("Data\\vo.zip"));

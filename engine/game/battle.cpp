@@ -260,7 +260,7 @@ bool battle_moves(const Instance& instance) {
     return is_enemy(s) || is_pickup(s) || s == "zdestructible" || s == "ztrigger" || s == "zdoor" || s == "zbuilding" ||
            s == "zwalker" || s == "ztraffic" || s == "zhover" || s == "zanimplayer" || s == "zsds" || s == "zconvoy" ||
            s == "zwarninglights" || s == "ztrain" || s == "zdropship" || s == "zmanta" || s == "zzeppelin" ||
-           s == "zboss3" || s == "zboss4" || s == "zdarktarget";
+           s == "zboss3" || s == "zboss4" || s == "zboss5" || s == "zdarktarget";
 }
 
 namespace {
@@ -382,7 +382,8 @@ std::vector<std::string> Battle::effect_models() {
                                     "w_titan_railcore",
                                     "e_explosion_sds",
                                     "e_sds_fire",
-                                    "e_boss3_joinfx"};
+                                    "e_boss3_joinfx",
+                                    "w_boss5_siesmicwave"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);
@@ -418,7 +419,9 @@ const std::vector<std::string>& Battle::shot_models() {
                                                      "w_boss3_plasmarepeater_bullet",
                                                      "w_siegecannon_bullet",
                                                      "w_zulu_bullet",
-                                                     "w_dmat_bullet"};
+                                                     "w_dmat_bullet",
+                                                     "w_boss5_slug_bullet",
+                                                     "w_boss5_homingmissle_bullet"};
     return kModels;
 }
 
@@ -1425,6 +1428,34 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         }
         bosses4_.push_back(boss);
     }
+    for (size_t i = 0; i < moving.size() && find_model_; ++i) {
+        const Instance& instance = moving[i];
+        const Model* body = instance.script == "zboss5" ? find_model_(instance.name) : nullptr;
+        if (!body) continue;
+        Boss5 boss;
+        boss.mind = SovKhan(dat, *body, instance);
+        boss.enemy = enemies_.size();
+        boss.moving = i;
+        Enemy enemy;
+        enemy.model = instance.name;
+        enemy.name = lower(instance.object);
+        enemy.script = instance.script;
+        enemy.position = boss.mind.position();
+        enemy.health = enemy.full = boss.mind.health;
+        // ponytail: one upright cylinder, wide enough for the head that leans forward; hits below the head do nothing.
+        enemy.radius = 80;
+        enemy.height = 420;
+        enemy.aim_at = 390;
+        enemy.meter.on = boss.mind.bar_on;
+        enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.texture = "i_hud_boss5";
+        enemies_.push_back(enemy);
+        Mind mind;
+        mind.body = body;
+        mind.section = "zBoss5";
+        minds_.push_back(mind);
+        bosses5_.push_back(boss);
+    }
     std::array<const Instance*, Revenant::kBodies> shapes = {};
     for (const Instance& instance : moving) {
         if (instance.script == "zboss3" && word(instance, 0) < shapes.size()) shapes[word(instance, 0)] = &instance;
@@ -2049,6 +2080,85 @@ void Battle::maloar(const World& world, const Player& player, Boss4& boss) {
     noise(named("zBoss4", "Mouth Loop Sound"), middle, false, kBossLoop);
 }
 
+// zBoss5.dll (0x10003030): its mind walks and picks, here it is seen to, shoots, kicks and burns.
+void Battle::sovkhan(const World& world, const Player& player, Boss5& boss) {
+    Enemy& enemy = enemies_[boss.enemy];
+    Mind& mind = minds_[boss.enemy];
+    boss.beam = false;
+    boss.cooldown -= 4;
+    if (enemy.dead >= 0 || boss.mind.waits()) return;
+    enemy.awake = true;
+    const Vec3 feet = player.position();
+    const Vec3 body = {feet.x, feet.y, feet.z + kPlayerHeight / 2};
+    if (!dead()) boss.mind.step(feet, [this](float low, float high) { return between(low, high); });
+    enemy.position = boss.mind.position();
+    enemy.yaw = boss.mind.yaw();
+    mind.animation = boss.mind.animation();
+    mind.time = boss.mind.time();
+    mind.loop = boss.mind.loops();
+    // Its head is what is aimed at and all that can be hurt.
+    enemy.aim_at = emitter(boss.enemy, "a_boss5_head", 390).z - enemy.position.z;
+    enemy.height = enemy.aim_at + 40;
+    if (dead()) return;
+
+    const SovKhan::Deed deed = boss.mind.take();
+    const Vec3 middle = enemy.mark();
+    for (const char* key : deed.sounds) noise(named("zBoss5", key), middle);
+    for (const uint32_t number : deed.sends) messages_.send(number);
+    // Under its feet there is no living (0x10004160).
+    if (std::strcmp(boss.mind.animation(), "boss5_walk_forward") == 0)
+        for (const char* foot : {"a_boss5_lf_foot_emit", "a_boss5_rt_foot_emit"})
+            if (length(minus(body, emitter(boss.enemy, foot, 0))) < boss.mind.foot_range)
+                arms_.health -= boss.mind.foot_damage;
+    if (deed.slug) {
+        Gun gun;
+        gun.bullet(boss.mind.slug_speed);
+        gun.damage = boss.mind.slug_damage;
+        const float across = boss.mind.scatter_across, up = boss.mind.scatter_up;
+        shoot("w_boss5_slug_bullet", emitter(boss.enemy, "a_boss5_weapon_emitter", 250),
+              {body.x + between(-across, across), body.y, body.z + between(-up, up)}, gun, false);
+        shots_.back().gravity = boss.mind.slug_gravity * Player::kTicks;  // and no lead for it
+    }
+    if (deed.rocket) {
+        Gun gun;
+        gun.bullet(boss.mind.rocket_speed);
+        gun.damage = boss.mind.rocket_damage;
+        gun.splash = boss.mind.rocket_splash;
+        gun.splash_radius = boss.mind.rocket_radius;
+        const std::string launcher = "a_boss5_rocket_emitter" + std::to_string(1 + boss.rockets++ % 4);
+        shoot("w_boss5_homingmissle_bullet", emitter(boss.enemy, launcher.c_str(), 300), body, gun, false);
+        shots_.back().seek = {boss.mind.rocket_yaw, boss.mind.rocket_pitch,
+                              static_cast<int>(boss.mind.rocket_limit / 4), 0,
+                              static_cast<int>(boss.mind.rocket_life / 4)};
+    }
+    if (deed.wave) {
+        const Vec3 at = emitter(boss.enemy, "boss5_siesmicwave_anchor", 0);
+        explode("w_boss5_siesmicwave", at, -1e9f);
+        // ponytail: hurts at once all round; the original also throws the mech back.
+        if (length(minus(body, at)) < boss.mind.wave_radius) arms_.health -= boss.mind.wave_damage;
+    }
+    if (boss.mind.fires()) noise(named("zBoss5", "FM1 Sound"), middle, false, kBossLoop);
+    if (!boss.mind.beam()) return;
+    const Vec3 from = emitter(boss.enemy, "a_boss5_mouthbeam_emitter", 330);
+    boss.mind.aim(from, body);
+    const float yaw = boss.mind.head() * kRadians, pitch = boss.mind.pitch() * kRadians;
+    const Vec3 reach =
+        plus(from, {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)}, 1000);
+    Vec3 end = plus(from, minus(reach, from), world.ray(from, reach));
+    const float met = meets(from, end, body, kPlayerRadius, kPlayerHeight);
+    if (met <= 1) {
+        end = plus(from, minus(end, from), met);
+        if (boss.cooldown <= 0) {
+            arms_.health -= boss.mind.beam_damage;
+            boss.cooldown = 12;
+        }
+    }
+    boss.muzzle = from;
+    boss.end = end;
+    boss.beam = true;
+    noise(named("zBoss5", "FM4 Loop Sound"), middle, false, kBossLoop + 1);
+}
+
 // The same numbers in every run: a fight can be repeated.
 float Battle::between(float low, float high) {
     random_ = random_ * 1664525u + 1013904223u;
@@ -2200,6 +2310,19 @@ void Battle::damage(size_t index, float amount, const Player& player, float heig
         if (flyer.mind.dead()) enemy.dead = 0;
         return;
     }
+    for (Boss5& giant : bosses5_) {
+        // Only its head takes hits (zBoss5.dll 0x10001c70); a blast beside it does nothing.
+        if (giant.enemy != index || !enemy.there() || height < enemy.aim_at - 60) continue;
+        giant.mind.hit(amount);
+        enemy.health = giant.mind.health;
+        if (!giant.mind.dead()) return;
+        enemy.dead = 0;
+        enemy.away = true;  // the outro has its own of it
+        messages_.send(giant.mind.dies);
+        return;
+    }
+    for (const Boss5& giant : bosses5_)
+        if (giant.enemy == index) return;
     for (Boss4& walker : bosses4_) {
         if (walker.enemy != index || !enemy.there()) continue;
         walker.mind.hit(amount);
@@ -2806,6 +2929,7 @@ void Battle::hear(Player& player) {
         for (Boss& boss : bosses_) boss.mind.receive(number);
         for (Boss2& boss : bosses2_) boss.mind.receive(number);
         for (Boss4& boss : bosses4_) boss.mind.receive(number);
+        for (Boss5& boss : bosses5_) boss.mind.receive(number);
         for (Boss3& boss : bosses3_)
             boss.mind.receive(number, [this](float low, float high) { return between(low, high); });
         for (const DarkTarget& target : dark_targets_) {
@@ -3239,6 +3363,11 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     if (enemy.script == "zboss4") {
         for (Boss4& boss : bosses4_)
             if (boss.enemy == index) maloar(world, player, boss);
+        return;
+    }
+    if (enemy.script == "zboss5") {
+        for (Boss5& boss : bosses5_)
+            if (boss.enemy == index) sovkhan(world, player, boss);
         return;
     }
     if (enemy.script == "zboss2") {
@@ -5431,6 +5560,7 @@ std::set<uint32_t> Battle::can_send() const {
     for (const Door& door : doors_) door.door.can_send(out);
     for (const Boss3& boss : bosses3_) boss.mind.can_send(out);
     for (const Boss4& boss : bosses4_) out.insert(boss.mind.dies);
+    for (const Boss5& boss : bosses5_) out.insert(boss.mind.dies);
     std::vector<std::string> events;
     for (const Mind& mind : minds_) {
         out.insert(mind.last_words);
@@ -5514,7 +5644,7 @@ std::vector<Visual> Battle::visuals() const {
                        // A boss that still waits is not there to be seen: a scene brings it in.
                        !enemy.away && !(enemy.script == "ztitan" && enemy.waits && !mind.hauled) &&
                            !(enemy.script == "zembryo" && enemy.dead >= 0) && enemy.script != "zboss1" &&
-                           enemy.script != "zboss2" && enemy.script != "zboss4" &&
+                           enemy.script != "zboss2" && enemy.script != "zboss4" && enemy.script != "zboss5" &&
                            (enemy.dead < 0 || mind.corpse || enemy.dead < kCorpse || enemy.script == "zhyena"),
                        enemy.pitch, enemy.roll});
         if (enemy.stance) out.back().place = enemy.place();

@@ -64,28 +64,36 @@ Hud::Hud(const std::string& game) : game_(game) {
         read(kLows[i], ammo_low_[i]);
     }
 
-    // "#scrollspeed v", "#fontscale v", "#blanks n" (lines left empty), other "#" say nothing; empty lines are not.
-    std::ifstream file(prologue_file(game));
-    float line = 0;  // lines so far
+    prologue_ = load_scroll(prologue_file(game));
+    credits_ = load_scroll(credits_file(game));
+}
+
+// "#scrollspeed v", "#fontscale v", "#blanks n" (lines left empty), other "#" say nothing; empty lines are not.
+// ponytail: the "#trigger" of a line is not sent; in the shipped files the director ends the scene itself.
+Hud::Scroll Hud::load_scroll(const std::string& path) const {
+    Scroll out;
+    std::ifstream file(path);
+    float scale = 1, down = 0;  // in heights of the screen, from the first line
     for (std::string text; std::getline(file, text);) {
         while (!text.empty() && (text.back() == '\r' || text.back() == ' ')) text.pop_back();
         std::istringstream in(text);
         std::string word;
         in >> word;
+        const float height = static_cast<float>(font_.height) / 480 * scale * 1.4f;
         if (word == "#scrollspeed") {
-            in >> scroll_;
+            in >> out.speed;
         } else if (word == "#fontscale") {
-            in >> prologue_scale_;
+            in >> scale;
         } else if (word == "#blanks") {
             int blanks = 0;
             in >> blanks;
-            line += static_cast<float>(blanks);
+            down += static_cast<float>(blanks) * height;
         } else if (!text.empty() && text[0] != '#') {
-            prologue_.push_back({text, line++});
+            out.lines.push_back({text, 0.75f + static_cast<float>(font_.height) / 480 * scale + down, scale});
+            down += height;
         }
     }
-    const float height = static_cast<float>(font_.height) / 480 * prologue_scale_;
-    for (Line& each : prologue_) each.top = 0.75f + height * (1 + 1.4f * each.top);
+    return out;
 }
 
 void Hud::draw(Image& out, const Arms& arms, bool target, int width) const {
@@ -159,27 +167,31 @@ void Hud::draw_events(Image& out, const Battle& battle) {
         line(out, texts_[kLines[i]], 190.0f + static_cast<float>(i) * 40, i ? 0.6f : 1.2f, i ? kWhite : kLow);
 }
 
-void Hud::draw_scene(Image& out, float prologue, int width) const {
+void Hud::draw_scene(Image& out, float seconds, int width, bool credits) const {
     out.width = width;
     out.height = 480;
     out.pixels.assign(static_cast<size_t>(out.width) * out.height, kClear);
     fill_rect(out, 0, 0, out.width, kBarTop, 0);
     fill_rect(out, 0, kBarBottom, out.width, out.height - kBarBottom, 0);
-    if (prologue < 0) return;
-    const float height = static_cast<float>(font_.height) / 480 * prologue_scale_;
-    for (const Line& each : prologue_) {
-        const float top = each.top - prologue * scroll_ * kScrollDoubled;
+    if (seconds < 0) return;
+    const Scroll& scroll = credits ? credits_ : prologue_;
+    // Only the recordings of the prologue show twice the speed of its file.
+    const float gone = seconds * scroll.speed * (credits ? 1 : kScrollDoubled);
+    for (const Line& each : scroll.lines) {
+        const float height = static_cast<float>(font_.height) / 480 * each.scale;
+        const float top = each.top - gone;
         if (top >= 0.97f || top < -height / 2) continue;
         // Comes up out of the dark below and goes back into it above.
         const float near = top < 0.53f ? (top - 0.05f) * 2.0833f : 1 - (top - 0.53f) * 2.2727f;
         const float opacity = std::pow(std::clamp(near, 0.0f, 1.0f), 4.0f);
         float length = 0;
         for (const char c : each.text)
-            length += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width) *
-                      prologue_scale_;
-        draw_text(out, glyphs_, font_, each.text, (static_cast<float>(out.width) - length) / 2,
-                  (top + height * 2 / 3) * static_cast<float>(out.height), prologue_scale_, prologue_scale_ * 4 / 3,
-                  kPrologueColor, opacity);
+            length += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width);
+        // Some lines are longer than the screen is wide.
+        const float scale = std::min(each.scale, static_cast<float>(out.width - 20) / std::max(1.0f, length));
+        draw_text(out, glyphs_, font_, each.text, (static_cast<float>(out.width) - length * scale) / 2,
+                  (top + height * 2 / 3) * static_cast<float>(out.height), scale, scale * 4 / 3, kPrologueColor,
+                  opacity);
     }
 }
 

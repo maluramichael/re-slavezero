@@ -76,8 +76,10 @@ public:
     bool running() const { return running_ >= 0; }
     // World matrix of the camera that is switched to, row 0 ahead and row 2 up; false: none.
     bool camera(Matrix& out) const;
-    // Seconds the running scene has scrolled its text, the prologue of the intro (prologue.txt); below 0: it has none.
-    float prologue() const;
+    // Seconds the running scene has scrolled its text, the prologue of the intro (prologue.txt) or the end credits
+    // (credits.txt); below 0: it has none.
+    float scrolled() const;
+    bool credits() const;  // which of the two
     std::vector<FmaPose> actors() const;
     // The events for the player since the last call, in their order, also those of a skipped scene's short version.
     std::vector<std::string> take_orders() { return std::exchange(orders_, {}); }
@@ -103,7 +105,8 @@ private:
     };
     struct Director {
         uint32_t scene = 0, starts = 0;
-        bool startup = false, done = false, text = false;  // text: the prologue
+        bool startup = false, done = false;
+        bool prologue = false, credits = false;  // the text it brings up
         const Track *play = nullptr, *cut = nullptr;       // cut: the short one for skipping, nullptr: none
     };
 
