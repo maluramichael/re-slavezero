@@ -139,3 +139,10 @@ RE_TEST_DATA(assets_missions_all) {
           "read " + std::to_string(entries) + " entries, " + std::to_string(containers) + " chunk containers");
     re::test::progress("mission_archives", static_cast<long long>(archives.size()) - failed, 51);
 }
+
+// Editions without a picture the menu can do without (GitHub #1).
+RE_TEST(assets_zip_find) {
+    sz::ZipArchive archive(temp_file({std::begin(kZip), std::end(kZip)}));
+    check(archive.find("A.TXT") == &archive.entries()[0], "found without regard to case");
+    check(!archive.find("i_legal.tex"), "absent entry");
+}

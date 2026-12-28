@@ -102,15 +102,20 @@ std::vector<uint8_t> ZipArchive::read(const ZipEntry& entry) {
     return data;
 }
 
-std::vector<uint8_t> ZipArchive::read(const std::string& name) {
+const ZipEntry* ZipArchive::find(const std::string& name) const {
     for (const ZipEntry& entry : entries_)
-        if (entry.name == name) return read(entry);
+        if (entry.name == name) return &entry;
     // As the original: a script's "i_hud_boss2" is the file i_hud_Boss2.tex.
     const auto same = [](char a, char b) {
         return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
     };
     for (const ZipEntry& entry : entries_)
-        if (std::equal(entry.name.begin(), entry.name.end(), name.begin(), name.end(), same)) return read(entry);
+        if (std::equal(entry.name.begin(), entry.name.end(), name.begin(), name.end(), same)) return &entry;
+    return nullptr;
+}
+
+std::vector<uint8_t> ZipArchive::read(const std::string& name) {
+    if (const ZipEntry* entry = find(name)) return read(*entry);
     throw std::runtime_error("missing in the game data: " + name);
 }
 

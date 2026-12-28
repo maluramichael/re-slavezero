@@ -69,8 +69,13 @@ Menu::Menu(const std::string& game) {
     ZipArchive tables(game + "/Data/dat.zip");
     ZipArchive startup(game + "/Missions/m00_startup.zip");
     glyphs_ = read_tex(textures.read("i_font_menu.tex"));
-    logo_ = read_tex(textures.read("i_logo_infogrames_small.tex"));
-    legal_ = read_tex(textures.read("i_legal.tex"));
+    // The publisher's logo and legal line: not every edition has them (GitHub #1). An empty picture draws nothing.
+    const auto branding = [&](const char* name) {
+        const ZipEntry* entry = textures.find(name);
+        return entry ? read_tex(textures.read(*entry)) : Texture{};
+    };
+    logo_ = branding("i_logo_infogrames_small.tex");
+    legal_ = branding("i_legal.tex");
     panel_ = read_tex(textures.read("i_menu_dialogback.tex"));
     font_ = read_font(read_file(game + "/Data/i_font_menu.txt"));
     language_ = language_of(game);

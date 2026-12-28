@@ -48,7 +48,7 @@ void fill_rect(Image& target, int x, int y, int width, int height, uint32_t colo
 
 void draw_texture(Image& target, const Texture& texture, float u, float v, float uw, float vh, float x, float y,
                   float w, float h, uint32_t color, float opacity) {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || texture.pixels.empty()) return;
     const int left = std::max(0, static_cast<int>(std::ceil(x)));
     const int right = std::min(target.width, static_cast<int>(std::ceil(x + w)));
     const int top = std::max(0, static_cast<int>(std::ceil(y)));

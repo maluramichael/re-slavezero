@@ -116,8 +116,13 @@ struct Scene::Loader {
         const auto found = images.find(name);
         if (found != images.end()) return found->second;
         std::vector<uint8_t> data;
-        if (!textures.read(name + ".tex", data) && !textures.read("phoney64.tex", data))
-            throw std::runtime_error("missing texture: " + name);
+        const bool loaded = textures.read(name + ".tex", data);
+        // The publisher's marks of the menu scene, which not every edition has (GitHub #1): clear, no placeholder.
+        if (!loaded && (name == "i_logo_infogrames_small" || name == "i_legal")) {
+            scene.images_.push_back({1, 1, {0}, kTexAlpha});
+            return images[name] = static_cast<int>(scene.images_.size()) - 1;
+        }
+        if (!loaded && !textures.read("phoney64.tex", data)) throw std::runtime_error("missing texture: " + name);
         const int first = static_cast<int>(scene.images_.size());
         scene.images_.push_back(read_tex(data));
         const int frames = scene.images_.back().frames;

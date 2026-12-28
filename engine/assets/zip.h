@@ -25,7 +25,8 @@ public:
     const std::vector<ZipEntry>& entries() const { return entries_; }
     // Unpacked content, checked against the stored CRC.
     std::vector<uint8_t> read(const ZipEntry& entry);
-    // The entry of exactly this name.
+    // The entry of this name, else one that differs only in case; nullptr: none.
+    const ZipEntry* find(const std::string& name) const;
     std::vector<uint8_t> read(const std::string& name);
 
 private:
