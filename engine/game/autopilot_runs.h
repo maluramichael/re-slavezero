@@ -56,9 +56,9 @@ inline const std::vector<AutopilotRun>& autopilot_runs() {
         {"m08_c", "m09_a", false, true, true, 0, 1, 0},
         {"m09_a", "m09_b", true, true, true, 1, 1, 0},
         {"m09_b", "m09_c", true, true, true, 8, 1, 0},
-        // Revenant Prime brings the towers down as he loses health, and no start value was found with which the pilot
-        // outlives all of that: he gets 600 of his health, as Sangonar.
-        {"m09_c", "m11_a", true, true, true, 5, 1, 600},
+        // Revenant Prime brings the towers down as he loses health, down to the last one: with the usual chances the
+        // pilot does not outlive that.
+        {"m09_c", "m11_a", true, true, true, 13, 1, 0},
         // Each section of the dropships and endoskeletons starts with two or four loads and a start value it wins with.
         {"m11_a", "m11_b", true, true, true, 1, 4, 0},
         {"m11_b", "m11_c", true, true, true, 4, 2, 0},

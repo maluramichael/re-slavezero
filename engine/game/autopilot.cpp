@@ -489,7 +489,8 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     if (std::none_of(battle.triggers().begin(), battle.triggers().end(), pit)) return pad;
     const bool moves = pad.held.count('W') || pad.held.count('A') || pad.held.count('D') || pad.held.count('S');
     // In the air there is nothing left to hold back.
-    if (!moves || player.state() == Player::State::Air || player.hanging() || !deadly(world, player, battle, pad))
+    if (!moves || tried_way_ || player.state() == Player::State::Air || player.hanging() ||
+        !deadly(world, player, battle, pad))
         return pad;
     for (const int key : std::initializer_list<int>{'W', 'A', 'S', 'D', 'E'}) pad.held.erase(key);
     // The way led there, so it is one that does not work: or the next plan takes it again, for ever (m14). Only where
@@ -505,6 +506,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
 
 Pad Autopilot::decide(const World& world, const Player& player, const Battle& battle) {
     Pad pad;
+    tried_way_ = false;
     if (battle.fma().running()) return pad;  // watches; the scene does not count as time on the way
     if (steps_++ == 0) start_ = player.position();
     ++age_;
@@ -526,7 +528,8 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
     const bool energy = arms.plasma && arms.ammo[kEnergy] >= arms.energy_round();
     for (const Boss3& b : battle.bosses3())
         if (b.mind.fighting()) {
-            if (arms.plasma && !player.swapping() && arms.energy_in_hand != energy && steps_ % 2) pad.held.insert('C');
+            if (arms.plasma && !player.swapping() && arms.energy_in_hand != energy && roof_steps_ % 2)
+                pad.held.insert('C');
             roofs(pad, world, player, battle, b);
             return pad;
         }

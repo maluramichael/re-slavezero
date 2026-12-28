@@ -67,7 +67,20 @@ private:
     bool plan(const World& world, const Player& player, const Battle& battle);
     // Against Revenant Prime there is no way to plan: off the roof the storm is for, and shooting at what shows.
     void roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
+    // Sets walk_ and leap_yaw_ to a run-up from where the player stands whose jump comes down on a roof nearer to `to`
+    // than to `from`: tried with the player's own physics. false: there is none from here.
+    bool plan_leap(const World& world, const Player& player, const Vec3& from, const Vec3& to);
+    void run_up(Pad& pad, const Player& player);
+    void keep_moving(Pad& pad, const World& world, const Player& player);
+    // Over to the roof at `to`, from here or from a spot it walks to first. `pair` names the two roofs. false: it knows
+    // no such spot.
+    bool leap_across(Pad& pad, const World& world, const Player& player, int pair, const Vec3& from, const Vec3& to);
+    // Short legs over the roof round `from`, round what stands on it, to a spot with such a leap. Empty: none found.
+    std::vector<Vec3> way_to_takeoff(const World& world, const Player& player, const Vec3& from, const Vec3& to);
     void look(Pad& pad, const Player& player, float yaw, float pitch) const;
+    // One step of a leg over a roof: towards `spot`, jumping when pressing on does not get it anywhere. `last` and
+    // `still` are where it last got on and the steps since.
+    Pad leg(const Player& player, const Vec3& spot, Vec3& last, int& still) const;
     // `steps`: how long to one side.
     void dodge(Pad& pad, const World& world, const Player& player, int steps = 24) const;
     bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
@@ -87,6 +100,16 @@ private:
     bool jumping_ = false, given_up_ = false, breaking_ = false, fresh_ = false, rode_ = false;
     static constexpr int kHops = 16;  // without anything killed in between, then it gives up
     int stuck_ = 0, hop_ = 0, homing_ = 0, leap_ = 0;
+    int walk_ = -1;       // steps of the run-up still to go before a tried leap, -1: none
+    float leap_yaw_ = 0;  // and the heading it was tried with
+    float strafe_ = 1;    // the side it moves to on the roofs, 1: right
+    // Steps on the roofs. Its own count and nothing carried over from the way up there: the fight goes the same when a
+    // fresh pilot takes over a saved game at its start.
+    int roof_steps_ = 0;
+    std::vector<Vec3> legs_;  // still to walk to the takeoff for the pair of roofs legs_pair_
+    Vec3 leg_last_;
+    int legs_pair_ = -1, legs_step_ = 0, leg_still_ = 0, search_at_ = 0;
+    bool tried_way_ = false;         // this step follows a way tried out with the player's physics: no pit guard
     const ZTrigger* out_ = nullptr;  // the way out it set out for, when no node is inside it
     int hops_ = 0;                   // of stuck_, since an enemy fell
     size_t alive_ = 0;
