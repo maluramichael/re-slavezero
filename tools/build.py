@@ -32,15 +32,19 @@ def cmake_exe():
 
 def heavy_build_slot():
     """At most two heavy builds on this machine at a time, across all projects. Freed when the handle closes."""
+    # Mutexes, not a semaphore: the slot of a killed process passes on as "abandoned" instead of being lost.
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateSemaphoreW.restype = wintypes.HANDLE
-    kernel.CreateSemaphoreW.argtypes = [ctypes.c_void_p, wintypes.LONG, wintypes.LONG, wintypes.LPCWSTR]
-    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    kernel.ReleaseSemaphore.argtypes = [wintypes.HANDLE, wintypes.LONG, ctypes.c_void_p]
-    slot = kernel.CreateSemaphoreW(None, 2, 2, "re-build")
-    if not slot or kernel.WaitForSingleObject(slot, 30 * 60 * 1000) != 0:
+    kernel.CreateMutexW.restype = wintypes.HANDLE
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    kernel.WaitForMultipleObjects.restype = wintypes.DWORD
+    kernel.WaitForMultipleObjects.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL,
+                                              wintypes.DWORD]
+    kernel.ReleaseMutex.argtypes = [wintypes.HANDLE]
+    slots = (wintypes.HANDLE * 2)(*(kernel.CreateMutexW(None, False, f"re-build-slot-{n}") for n in (1, 2)))
+    got = kernel.WaitForMultipleObjects(2, slots, False, 30 * 60 * 1000) if all(slots) else 0xFFFFFFFF
+    if got not in (0, 1, 0x80, 0x81):  # 0x80 and up: abandoned by a dead process, ours now
         raise SystemExit("two other builds are still running after 30 minutes, try again later")
-    return lambda: kernel.ReleaseSemaphore(slot, 1, None)
+    return lambda: kernel.ReleaseMutex(slots[got & 1])
 
 
 def main():
