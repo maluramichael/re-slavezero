@@ -761,6 +761,8 @@ Ein Springer (`zJammer`) der Engine setzt mit seinen Düsen nicht mehr über Abg
 
 Vereinfacht oder vermutet: Die Plasmaschüsse fliegen gerade mit zufälliger Streuung, die Blitze und Strahlen des Sturms sind nur die Effekte des Levels.
 
+The autopilot test of mission 9 gives Revenant Prime 600 health instead of 1400 (`autopilot_runs.h`): it covers the way through the mission and the saved game, not that the pilot wins the fight as a player has to.
+
 ### Missionen 11 und 12: Dropships, Endoskelette
 
 Belegt aus den Skript-DLLs (Adressen im Ghidra-Repo) und den Leveldateien, gebaut in `engine/game/ztrain.h` und `battle`.

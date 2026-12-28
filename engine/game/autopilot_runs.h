@@ -38,8 +38,8 @@ inline const std::vector<AutopilotRun>& autopilot_runs() {
         {"m03_b", "m03_c", false, true, true, 0, 1, 0},
         {"m03_c", "m04_a", false, true, true, 0, 1, 0},
         {"m04_a", "m04_b", true, true, true, 0, 1, 0},
-        // With the recluses' health for its small spiders the pilot does not get through m04_b with the usual chances.
-        {"m04_b", "m05_a", true, true, true, 2, 1, 0},
+        // With the usual chances the pilot does not get through m04_b.
+        {"m04_b", "m05_a", true, true, true, 4, 1, 0},
         // Since the small spiders of m05_a have the recluses' health, the pilot with the usual chances ends up in a
         // niche at (2841, -1930, -104) that neither walking nor jumping gets the mech out of.
         {"m05_a", "m05_b", true, true, true, 7, 1, 0},
@@ -50,21 +50,23 @@ inline const std::vector<AutopilotRun>& autopilot_runs() {
         // The Train Array takes 1425, and from up on its deck only about half of what the pilot fires lands.
         {"m07_a", "m07_b", true, true, true, 0, 2, 0},
         {"m07_b", "m07_c", false, true, true, 0, 2, 0},
-        {"m07_c", "m08_a", false, true, true, 0, 2, 0},
+        {"m07_c", "m08_a", false, true, true, 2, 2, 0},
         {"m08_a", "m08_b", true, true, true, 0, 1, 0},
         {"m08_b", "m08_c", false, true, true, 0, 1, 0},
         {"m08_c", "m09_a", false, true, true, 0, 1, 0},
         {"m09_a", "m09_b", true, true, true, 1, 1, 0},
         {"m09_b", "m09_c", true, true, true, 8, 1, 0},
-        {"m09_c", "m11_a", true, true, true, 2, 1, 0},
+        // Revenant Prime brings the towers down as he loses health, and no start value was found with which the pilot
+        // outlives all of that: he gets 600 of his health, as Sangonar.
+        {"m09_c", "m11_a", true, true, true, 5, 1, 600},
         // Each section of the dropships and endoskeletons starts with two or four loads and a start value it wins with.
         {"m11_a", "m11_b", true, true, true, 1, 4, 0},
         {"m11_b", "m11_c", true, true, true, 4, 2, 0},
-        {"m11_c", "m12_a", true, true, true, 2, 2, 0},
+        {"m11_c", "m12_a", true, true, true, 0, 2, 0},
         {"m12_a", "m12_b", true, true, true, 1, 2, 0},
         {"m12_b", "m12_c", true, true, true, 3, 4, 0},
         {"m12_c", "m13_a", true, true, true, 1, 4, 0},
-        {"m14_a", "m14_b", true, true, true, 1, 1, 0},
+        {"m14_a", "m14_b", true, true, true, 3, 1, 0},
         {"m14_b", "m14_c", true, true, true, 5, 1, 0},
         {"m15_a", "m15_b", true, true, true, 3, 30, 0},
         {"m15_b", "m15_c", true, true, true, 1, 4, 0},

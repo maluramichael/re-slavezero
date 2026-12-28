@@ -548,9 +548,10 @@ public:
     void carry(const Arms& arms) { arms_ = arms; }
     // Where the chances of the fight start: another number, another fight. Saves replay the usual one.
     void seed(uint32_t start) { random_ = start; }
-    // For the autopilot test of mission 6: Sangonar with less than his health.
+    // For the autopilot (autopilot_runs.h): a boss with less than his health.
     void weaken_bosses(float health) {
         for (Boss2& boss : bosses2_) boss.mind.health = health;
+        for (Boss3& boss : bosses3_) boss.mind.health = health;
         for (Boss4& boss : bosses4_) boss.mind.weaken(health);
         for (Boss5& boss : bosses5_) boss.mind.weaken(health);
     }

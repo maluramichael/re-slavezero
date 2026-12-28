@@ -2904,6 +2904,29 @@ RE_TEST(battle_rockets_speed_up_as_in_the_original) {
     }
 }
 
+// zSentinel1.dll: "Shot Delay" lies between two salvos (0x10005a10), "Shot Delay2" between the shots of one
+// (0x10005572).
+RE_TEST(battle_sentinel_salvos) {
+    Duel duel("zsentinel1", "zSentinel1 (Industrial)", {},
+              {{"Shot Delay Min", "3"},
+               {"Shot Delay Max", "3"},
+               {"Shot Delay2 Min", "0.5"},
+               {"Shot Delay2 Max", "0.5"},
+               {"Num Shots Min", "2"},
+               {"Num Shots Max", "2"}});
+    std::vector<int> fired;
+    for (int step = 0; step < 600 && fired.size() < 5; ++step) {
+        duel.step();
+        for (const sz::Shot& shot : duel.battle->shots())
+            if (!shot.mine && shot.age == 1) fired.push_back(step);
+    }
+    if (fired.size() < 5) return check(false, "the sentinel fires");
+    // The first salvo has one shot, then two belong together.
+    std::string gaps;
+    for (int i = 1; i < 5; ++i) gaps += std::to_string(fired[i] - fired[i - 1]) + " ";
+    check(gaps == "90 15 90 15 ", "steps between the shots: " + gaps);
+}
+
 // Speeds in the file are units a tick, four ticks a step. A bullet keeps its speed. The streaks of a firefly have that
 // of [zFirestreak], whatever its own section says: its script never hands Shot Speed over.
 RE_TEST(battle_bullets_fly_in_units_a_tick) {

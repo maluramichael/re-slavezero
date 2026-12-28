@@ -853,8 +853,14 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
 
     // Stuck where no way leads anywhere: off in a new direction, and look again from there.
     if (hop_ > 0) {
+        const float yaw = 45.0f * static_cast<float>(stuck_);
+        look(pad, player, yaw, 0);
+        // On the roofs of Revenant Prime it faces the way first: a jump that still turns comes down elsewhere than the
+        // pit guard foresaw, off the tower. Only there, the proven ways through the other missions stay as they are.
+        if (!battle.bosses3().empty() && player.state() != Player::State::Air &&
+            std::fabs(turn_of(yaw - player.yaw())) > 1)
+            return pad;
         --hop_;
-        look(pad, player, 45.0f * static_cast<float>(stuck_), 0);
         pad.held = {'W', 'E'};
         return pad;
     }
