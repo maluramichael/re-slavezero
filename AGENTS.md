@@ -14,11 +14,25 @@ re-slavezero is a new engine in C++ for Slave Zero (1999). It reads the data fil
 
 | System | Command |
 |---|---|
-| Windows | `uv run --no-project python -I tools/build.py [test name]` builds and tests |
+| Windows | `uv run --no-project python -I tools/build.py [test name]` builds and tests what your change can reach |
 | macOS | `tools/build-mac.sh -t [test name]`, with AddressSanitizer: `-a -t` |
 | Before a pull request | Windows `pwsh -File tools/check.ps1`, macOS `tools/check.sh`; everywhere `uv run --no-project python -I tools/check_files.py` |
 
-Requirements: [docs/building.md](docs/building.md), [docs/macos.md](docs/macos.md). Tests that need game data skip themselves without it, so "passed" with many skipped cases says little about the game: report the number of skipped cases. The full run with data plays whole missions and takes long; run the tests of your module first.
+Requirements: [docs/building.md](docs/building.md), [docs/macos.md](docs/macos.md). Tests that need game data skip themselves without it, so "passed" with many skipped cases says little about the game: report the number of skipped cases.
+
+### Which tests a change needs (Windows)
+
+`tools/test.py` picks them from the files you changed since `origin/master`, `--list` shows them. It runs each case in a process of its own, on at most half of the cores.
+
+| Change | Run |
+|---|---|
+| anything | `uv run --no-project python -I tools/test.py` (build first, `tools/build.py` does both) |
+| movement, enemies, weapons, level flow | the same: the `replay_*` cases play recorded runs of every mission section again, in seconds |
+| the autopilot (`engine/game/autopilot.*`) | no replay, they do not plan. Record the missions it can reach: `tools/test.py --record m05` |
+| behaviour changed on purpose and a replay differs | record that mission again, commit the files in `tests/replays` |
+| before a release | `tools/build.py --all`: every case, with all autopilot missions |
+
+A replay names the first state that differs, every 900 steps (30 seconds of play). Recordings are made on Windows with the Release build and are not replayed elsewhere: other compilers round otherwise. They hold keys, mouse and end states, no game data.
 
 See a change without opening a window (needs game data):
 
@@ -80,6 +94,6 @@ Write simple, direct code that reads from top to bottom, and leave every place y
 - Windows, tests and `-shot` run unseen and silent (`SLAVEZERO_BACKGROUND=1`). A test never opens a visible window.
 - Only `tools/oracle/` attaches to the running original. The engine has no hooks and loads no original DLL.
 - Linux and macOS build with warnings as errors, also for implicit int to float conversions that MSVC accepts.
-- After a change to player movement run all mission tests (`battle_autopilot`), the autopilot then takes other ways.
+- A change to player movement ends the replays elsewhere and sends the autopilot other ways: record all missions again (`tools/test.py --record`).
 - Code, comments, commit messages and new documentation in English. `docs/progress.*` and the status block in the README are generated, do not edit them.
 - One topic per pull request. Clean-up of the code you touch belongs to it as its own commit, other clean-up does not ([Code quality](#code-quality)). Fill in the template, with screenshots when something can be seen.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <deque>
 #include <thread>
 #include <unordered_set>
@@ -144,12 +145,19 @@ std::vector<Autopilot::Walk> walks_from(const World& world, const Vec3& start) {
     return walks;
 }
 
+// SLAVEZERO_THREADS: the test runner plays several missions at once and gives each its share of the cores.
+size_t planner_threads() {
+    const char* share = std::getenv("SLAVEZERO_THREADS");
+    const int threads = share ? std::atoi(share) : 0;
+    return threads > 0 ? static_cast<size_t>(threads) : std::max(1u, std::thread::hardware_concurrency());
+}
+
 }  // namespace
 
 // The walks are physics and nothing else: those of the nodes next in line are worked out ahead, on every core. What
 // comes of them is the same as one by one.
 void Autopilot::look_ahead(const World& world, const std::deque<int>& open) {
-    const size_t cores = std::max(1u, std::thread::hardware_concurrency());
+    static const size_t cores = planner_threads();
     std::vector<std::pair<const Vec3, std::vector<Walk>*>> work;
     for (size_t i = 0; i < open.size() && work.size() < 4 * cores; ++i) {
         const Node& node = nodes_[static_cast<size_t>(open[i])];
@@ -158,7 +166,7 @@ void Autopilot::look_ahead(const World& world, const std::deque<int>& open) {
     std::vector<std::thread> threads;
     const World& net = walkable(world);
     for (size_t t = 0; t < std::min(cores, work.size()); ++t)
-        threads.emplace_back([&work, &world = net, t, cores] {
+        threads.emplace_back([&work, &world = net, t] {
             for (size_t i = t; i < work.size(); i += cores) *work[i].second = walks_from(world, work[i].first);
         });
     for (std::thread& thread : threads) thread.join();

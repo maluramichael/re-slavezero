@@ -44,7 +44,8 @@ void Save::step(World& world, Player& player, Battle& battle, const Keys& held) 
     end_health_ = battle.arms().health;
 }
 
-bool Save::replay(World& world, Player& player, Battle& battle) const {
+bool Save::replay(World& world, Player& player, Battle& battle, const std::function<bool(size_t)>& after) const {
+    size_t done = 0;
     for (const Step& step : steps_) {
         Keys held;
         for (size_t i = 0; i < std::size(kKeys); ++i) held.*kKeys[i] = (step.keys >> i & 1) != 0;
@@ -52,6 +53,7 @@ bool Save::replay(World& world, Player& player, Battle& battle) const {
         player.face(step.yaw, step.pitch);
         player.step(world, battle.takes_keys() ? held : Keys{});
         battle.step(world, player, held);
+        if (after && !after(++done)) return false;
     }
     if (steps_.empty()) return true;
     const Vec3& at = player.position();

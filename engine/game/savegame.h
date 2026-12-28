@@ -4,6 +4,7 @@
 // ponytail: loading plays the section again (a second or so for ten minutes of play), and after a change of the rules
 // it no longer ends where it did: then the section starts anew. Write the state itself once either hurts.
 #pragma once
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -28,7 +29,8 @@ public:
         reheard_ = true;
     }
     // The steps again, on a player and a fight as they were before the first. False: they did not end where they had.
-    bool replay(World& world, Player& player, Battle& battle) const;
+    // `after` gets the number of steps played after each one, and ends the replay with false.
+    bool replay(World& world, Player& player, Battle& battle, const std::function<bool(size_t)>& after = {}) const;
 
     const std::string& level() const { return level_; }
     const Arms& carried() const { return carried_; }

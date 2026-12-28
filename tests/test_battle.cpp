@@ -27,65 +27,17 @@
 #include "game/zdestructible.h"
 #include "game/zendtext.h"
 #include "game/zexplosion.h"
+#include "mission.h"
 #include "platform.h"
 #include "platform/system.h"
 #include "platform/window.h"
 #include "re/test.h"
+#include "replay.h"
 #include "scene/scene.h"
 
 using re::test::check;
 
 namespace {
-
-// A level of the first mission as the engine plays it, without a window.
-struct Mission {
-    // `change` makes up what no level has, in the data the battle then reads.
-    using Change = std::function<void(sz::Scene&, std::vector<sz::Instance>&)>;
-    explicit Mission(const std::string& game_dir, const std::string& level = "m01_a", const Change& change = {})
-        : scene(game_dir, level, "", sz::battle_moves),
-          world(scene.solid()),
-          moving(changed(scene, change)),
-          battle(
-              sz::battle_tables(game_dir), moving, [this](const std::string& model) { return scene.box(model); },
-              [this](const std::string& name) { return scene.find(name); }, scene.placed(),
-              [this](const std::string& name) { return scene.model(name); }, sz::sound_seconds(game_dir)) {
-        battle.enter(
-            world, [this](size_t object) { return scene.solid_of(object); },
-            [this](const std::string& model) { return scene.balls(model); },
-            [this](size_t object) { return scene.ruin_of(object); }, scene.water());
-    }
-    const sz::Enemy& enemy(const std::string& name) const {
-        for (const sz::Enemy& e : battle.enemies())
-            if (e.name == name) return e;
-        throw std::runtime_error("no enemy " + name);
-    }
-    // Past the scene the level starts with, as a player who presses fire is.
-    void skip_opening(sz::Player& player) {
-        sz::Keys fire;
-        fire.fire = true;
-        battle.step(world, player, {});
-        if (battle.fma().running()) battle.step(world, player, fire);
-    }
-    // The player is put into the ball of a trigger and stays there for that many steps.
-    void walk_in(const std::string& trigger, int steps) {
-        const sz::Instance* at = scene.find(trigger);
-        if (!at) throw std::runtime_error("no trigger " + trigger);
-        sz::Player player({at->matrix.m[12], at->matrix.m[13], at->matrix.m[14]}, 0);
-        skip_opening(player);
-        for (int i = 0; i < steps; ++i) battle.step(world, player, {});
-    }
-
-    static std::vector<sz::Instance> changed(sz::Scene& scene, const Change& change) {
-        std::vector<sz::Instance> out = scene.moving();
-        if (change) change(scene, out);
-        return out;
-    }
-
-    sz::Scene scene;
-    sz::World world;
-    std::vector<sz::Instance> moving;
-    sz::Battle battle;
-};
 
 // The autopilot plays a section as the game does, every step written down, until `done` or until it has had nothing
 // to do for `patience` steps.
@@ -111,15 +63,6 @@ void pilot_through(Mission& mission, sz::Player& player, sz::Save& save, int mos
             std::fflush(stdout);
         }
     }
-}
-
-// A player at the start of a level, as the game puts them there.
-sz::Player at_start(Mission& mission) {
-    const sz::Instance* start = mission.scene.find("player_start_1");
-    if (!start) throw std::runtime_error("no start of the player");
-    sz::Player player(start->matrix);
-    player.step(mission.world, {});
-    return player;
 }
 
 // Saved, read back and played again, a section is where it was, down to every enemy.
@@ -909,6 +852,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     check(battle.next_level() == "m01_b", "m01_b follows: '" + battle.next_level() + "'");
     if (battle.next_level().empty()) return;
     check_saved(game_dir, first, mission, player);
+    record_replay(game_dir, first);
 
     // What the player carries comes along.
     Mission next(game_dir, battle.next_level());
@@ -931,6 +875,7 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     check(next.battle.outcome() == sz::Outcome::Won, "the mission is won");
     check(next.battle.level_after() == "m02_a", "and the second follows: " + next.battle.level_after());
     check_saved(game_dir, second, next, there);
+    if (next.battle.outcome() == sz::Outcome::Won) record_replay(game_dir, second);
 }
 
 // With other chances the fight runs another way. At this start the pilot once stood under fire, aiming at the open air
@@ -988,8 +933,9 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
             for (const sz::Noise& noise : mission.battle.noises()) heard->insert(noise.name);
         });
         const bool won = mission.battle.outcome() == sz::Outcome::Won;
-        check(mission.battle.next_level() == follows || (won && mission.battle.level_after() == follows),
-              level + " ends and " + follows + " follows");
+        const bool ends = mission.battle.next_level() == follows || (won && mission.battle.level_after() == follows);
+        check(ends, level + " ends and " + follows + " follows");
+        if (ends) record_replay(game_dir, save, seed, boss);
         if (!done()) return;
 #endif
         check_saved(game_dir, save, mission, player, seed, boss);

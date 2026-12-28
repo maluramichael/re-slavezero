@@ -13,7 +13,7 @@ uv run --no-project python -I tools/build.py
 ```
 
 The first command needs 7-Zip and unpacks the game data to `.local/game`. The second builds
-`.local/build/bin/Release/slavezero.exe` with the launcher `re-slavezero-launcher.exe`, `re-slavezero-setup.exe` and the portable zip next to it and runs the tests. Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
+`.local/build/bin/Release/slavezero.exe` with the launcher `re-slavezero-launcher.exe`, `re-slavezero-setup.exe` and the portable zip next to it and runs the tests your change can reach (`--all` runs every one, [which tests a change needs](../AGENTS.md#which-tests-a-change-needs-windows)). Without arguments the program starts in the main menu and expects the game's `Data` and `Missions` folders next to it; `-data` names another folder:
 
 ```
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]

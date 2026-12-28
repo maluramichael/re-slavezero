@@ -1,6 +1,8 @@
 """Build with Visual Studio 2022 for Windows XP (Win32, v141_xp) and run the tests.
 
-uv run --no-project python -I tools/build.py [--no-test] [test name filter]
+uv run --no-project python -I tools/build.py [--no-test] [what tools/test.py takes]
+
+Without a name it runs the cases the change since origin/master can reach, with --all every case.
 
 Everything lands in .local/build; the program is .local/build/bin/slavezero.exe.
 """
@@ -15,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # -I leaves the script folder out
 import guard  # noqa: E402
 import setup  # noqa: E402
+import test  # noqa: E402
 
 ROOT = setup.ROOT
 BUILD = ROOT / ".local" / "build"
@@ -42,8 +45,7 @@ def heavy_build_slot():
 
 def main():
     arguments = sys.argv[1:]
-    test = "--no-test" not in arguments
-    names = [a for a in arguments if a != "--no-test"]
+    build_only = "--no-test" in arguments
     guard.limit()
     cmake = cmake_exe()
     subprocess.run([cmake, "-S", str(ROOT), "-B", str(BUILD), "-G", "Visual Studio 17 2022", "-A", "Win32",
@@ -55,10 +57,7 @@ def main():
                         "/p:XPDeprecationWarning=false", "/v:minimal", "/nologo"], check=True)
     finally:
         release()
-    if not test:
-        return 0
-    return subprocess.run([str(BUILD / "bin" / "Release" / "slavezero_test.exe"), str(setup.game_dir()), *names],
-                          cwd=ROOT).returncode
+    return 0 if build_only else test.main(arguments)
 
 
 if __name__ == "__main__":

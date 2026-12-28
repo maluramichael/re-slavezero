@@ -38,7 +38,7 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 | `engine/platform` | `window`: the window, its mouse and keys, background mode (`SLAVEZERO_BACKGROUND`); `speaker`: the sound card on its own thread, silent in background mode; `system`: files, clock, dialog; `keys`: the `VK_*` codes. One implementation for Windows (Win32) and one for macOS (SDL2 through `anvil::sdl`), chosen by CMake: [macos.md](macos.md) |
 | `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]` |
 | `launcher` | `re-slavezero-launcher.exe` is the launcher of anvil (`anvil::launcher`, `anvil::launcher_ui`); `slavezero.cpp` adds one control per setting, key action and command line switch, the ini files as the game reads them, the game folder, the key names and the box art. `test_launcher.cpp` reads `app/main.cpp` and `settings.cpp` and fails when a switch or setting has no control |
-| `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it |
+| `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it. `tests/replays` are recorded runs of the missions, played again by `test_replay.cpp` |
 
 ## A mission step
 
@@ -95,5 +95,5 @@ everywhere.
 | read another file format | `engine/assets/` |
 | change what something sounds like | `engine/game/battle.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, the reverb of the modern mode in `engine/audio/reverb.cpp`, tested by `tests/test_audio.cpp` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
-| build and test | `tools/build.py`, on macOS `tools/build-mac.sh -t`; format, lint, AddressSanitizer: `tools/check.ps1` |
+| build and test | `tools/build.py` and `tools/test.py` (runs cases in parallel), on macOS `tools/build-mac.sh -t`; format, lint, AddressSanitizer: `tools/check.ps1` |
 | update the pictures and the progress chart of the README | `tools/shots.py` with `docs/images/shots.txt`, `tools/progress.py` |

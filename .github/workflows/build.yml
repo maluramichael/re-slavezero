@@ -59,7 +59,7 @@ jobs:
 
       - name: Build and test without game data
         shell: pwsh
-        run: python -I tools/build.py
+        run: python -I tools/build.py --all
 
       # The setup and the programs inside it: x86, at most 5.1, only imports Windows XP SP3 exports.
       - name: Check for Windows XP
