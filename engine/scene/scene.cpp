@@ -194,11 +194,12 @@ struct Scene::Loader {
             face.hidden = false;
             face.strip = -1;
             face.frame = frame;
-            face.sprite = (model.flags & (kPartStrip | kPartSprite)) == kPartSprite;
-            if (model.flags & (kPartStrip | kPartSprite)) {
+            face.glare = (model.flags & (kPartStrip | kPartGlare)) == kPartGlare;
+            face.sprite = (model.flags & (kPartStrip | kPartGlare | kPartSprite)) == kPartSprite;
+            if (model.flags & (kPartStrip | kPartGlare | kPartSprite)) {
                 if (strip < 0) {
                     strip = static_cast<int>(scene.strips_.size());
-                    scene.strips_.push_back(frame_of(place));
+                    scene.strips_.push_back(place);
                 }
                 face.strip = strip;
             }
@@ -584,7 +585,7 @@ void Scene::pose(int actor, const Matrix& place, const std::string& animation, f
                 Face& face = faces_[face_at++];
                 face.hidden = flash;
                 face.area = self.area;
-                if (face.strip >= 0) strips_[static_cast<size_t>(face.strip)] = frame_of(world);
+                if (face.strip >= 0) strips_[static_cast<size_t>(face.strip)] = world;
                 if (face.lamp_lit) {
                     face.lamp_lit = false;
                     face.surface.shade = face.surface.blend == Blend::Opaque ? 0x010101u * kUnlit : kBaseLight;
@@ -844,6 +845,7 @@ void Scene::load(const Model& model) {
 void Scene::puffs(const std::vector<Puff>& list) {
     faces_.resize(level_faces_);
     points_.resize(level_points_);
+    strips_.resize(level_strips_);
     for (const Puff& puff : list) {
         const Actor& self = actors_[loaded_.at(puff.model)];
         // The rain falls about the camera; everything else is filed where it is, like any thing that moves.
@@ -865,6 +867,11 @@ void Scene::puffs(const std::vector<Puff>& list) {
             face.hidden = false;
             face.area = area;
             if (face.sprite) face.strip = -1;  // whoever makes the puff turns it
+            if (face.strip >= 0) {             // it turns where the puff is, not where its template stands
+                const Matrix at = multiply(strips_[static_cast<size_t>(face.strip)], puff.place);
+                face.strip = static_cast<int>(strips_.size());
+                strips_.push_back(at);
+            }
             face.two_sided = true;
             face.shaded = false;  // no lightning on it
             face.surface.shade = 0x010101u * puff.light;
@@ -1035,6 +1042,7 @@ void Scene::upload(Renderer& renderer) {
     if (!level_faces_) {  // a second call may find puffs behind them
         level_faces_ = faces_.size();
         level_points_ = points_.size();
+        level_strips_ = strips_.size();
     }
     renderer.drop_textures();
     handles_.clear();
@@ -1109,10 +1117,10 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     const auto paint = [&](const Face& face) {
         const int alpha = opacity(face);
         if (face.hidden || alpha == 0) return;
-        // A strip or a sprite stands where its part would, turned to the camera.
+        // A strip, a glare or a sprite stands where its part would, turned to the camera.
         Frame was, now;
         if (face.strip >= 0) {
-            was = strips_[static_cast<size_t>(face.strip)];
+            was = frame_of(strips_[static_cast<size_t>(face.strip)]);
             if (face.sprite) {
                 // Its z goes down the screen, as on the original's flames.
                 const Vec3 &f = camera.forward, &u = camera.up;
@@ -1121,7 +1129,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
                        {u.y * f.z - u.z * f.y, u.z * f.x - u.x * f.z, u.x * f.y - u.y * f.x},
                        {-u.x, -u.y, -u.z}};
             } else {
-                now = strip_frame(was, camera.position);
+                now = face.glare ? glare_frame(was, camera.position) : strip_frame(was, camera.position);
             }
         }
         const auto turned = [&](const Vec3& offset) { return face.strip < 0 ? offset : reframe(offset, was, now); };

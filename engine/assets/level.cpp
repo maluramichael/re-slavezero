@@ -413,6 +413,19 @@ Frame strip_frame(const Frame& frame, const Vec3& camera) {
     return {frame.at, x, {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x}, z};
 }
 
+Frame glare_frame(const Frame& frame, const Vec3& camera) {
+    const Vec3 to = {camera.x - frame.at.x, camera.y - frame.at.y, camera.z - frame.at.z};
+    const Vec3& z = frame.z;
+    const float along = to.x * z.x + to.y * z.y + to.z * z.z;
+    Vec3 x = {to.x - z.x * along, to.y - z.y * along, to.z - z.z * along};
+    const float length = std::sqrt(x.x * x.x + x.y * x.y + x.z * x.z);
+    x = length < 1 ? Vec3{1, 0, 0} : Vec3{x.x / length, x.y / length, x.z / length};
+    Vec3 y = {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+    const float side = std::sqrt(y.x * y.x + y.y * y.y + y.z * y.z);
+    if (side > 0) y = {y.x / side, y.y / side, y.z / side};
+    return {frame.at, x, y, z};
+}
+
 Vec3 reframe(const Vec3& offset, const Frame& from, const Frame& to) {
     const auto dot = [](const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
     const float a = dot(offset, from.x), b = dot(offset, from.y), c = dot(offset, from.z);

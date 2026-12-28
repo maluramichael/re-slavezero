@@ -177,8 +177,11 @@ Vec3 rotate(const Vec3& direction, const Matrix& matrix);
 // A part with this flag turns round its own x axis so that its z axis looks at the camera, as it moves: the beams of
 // the hovercars, tracers, flashes (slavezero.exe TurnStripToCamera 0x428d50, called for the object flag 0x100000).
 constexpr uint32_t kPartStrip = 0x2000;
+// A part with this flag turns round its own z axis so that its x axis looks at the camera: the glows of street lamps,
+// flares and sparks of explosions, muzzle cores (slavezero.exe 0x00428f20, called by 0x00431fc0 without kPartStrip).
+constexpr uint32_t kPartGlare = 0x4000;
 // A part that takes the camera's rotation as it is drawn, keeping its place and size: flames, flares, lamps and other
-// flat sprites with their face at +x (slavezero.exe 0x00431fc0, only without kPartStrip).
+// flat sprites with their face at +x (slavezero.exe 0x00431fc0, only without kPartStrip and kPartGlare).
 constexpr uint32_t kPartSprite = 0x100;
 // The unit axes of a part in the world and where it stands.
 struct Frame {
@@ -188,6 +191,9 @@ Frame frame_of(const Matrix& world);
 // The same part turned to look at `camera`: x stays, z is the part of the way to the camera that is across x, y
 // follows.
 Frame strip_frame(const Frame& frame, const Vec3& camera);
+// The same for a glare: z stays, x is the part of the way to the camera that is across z (the world's x within one
+// unit of that axis, as the original), y follows.
+Frame glare_frame(const Frame& frame, const Vec3& camera);
 // A vector (or a point relative to `from.at`) of the frame `from`, as it lies in the frame `to`.
 Vec3 reframe(const Vec3& offset, const Frame& from, const Frame& to);
 

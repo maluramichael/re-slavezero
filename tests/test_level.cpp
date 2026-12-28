@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <set>
 #include <sstream>
@@ -992,6 +993,89 @@ RE_TEST(level_strip_turns_to_the_camera) {
     // Straight at it, along x, there is nothing to turn to.
     const sz::Frame same = sz::strip_frame(was, {50, 0, 0});
     check(same.z.z == 1 && same.y.y == 1, "on the axis it stays");
+}
+
+// A part flagged as a glare turns round its own z axis until its x axis, the face of a flat sprite, looks at the
+// camera (slavezero.exe 0x00428f20).
+RE_TEST(level_glare_turns_to_the_camera) {
+    sz::Matrix part;  // a disc with its face at +x, at (5, 0, 0)
+    part.m[12] = 5;
+    const sz::Frame was = sz::frame_of(part);
+    const sz::Frame turned =
+        sz::glare_frame(was, {8, 3, 7});  // 45 degrees to the side and up, the height does not count
+    const float side = std::sqrt(0.5f);
+    check(turned.z.z == 1 && std::abs(turned.x.x - side) < 1e-6f && std::abs(turned.x.y - side) < 1e-6f,
+          "x looks at the camera across z");
+    check(std::abs(turned.y.x + side) < 1e-6f && std::abs(turned.y.y - side) < 1e-6f, "y follows (z x x)");
+    const sz::Frame above = sz::glare_frame(was, {5, 0.5f, 50});
+    check(above.x.x == 1 && above.y.y == 1, "within one unit of its axis it looks along the world's x");
+}
+
+// The glows and posts of the street lamps of the first mission are glares: seen along the street they stand edge on
+// without the turn (mean colour error of these four lamps 7.1) and are all there with it (0.27).
+RE_TEST_CASE_(level_m01_a_lamps_like_original, true, SLAVEZERO_ORACLE) {
+    const std::string run = std::string(SLAVEZERO_ORACLE) + "/m01_a-1";
+    const sz::Image original = read_bmp(run + "/start.bmp");
+    sz::Camera camera;
+    if (original.pixels.empty() || !logged_camera(run, "start", camera))
+        return check(false, "picture of the original (tools/oracle.py m01_a)");
+    sz::Window window(L"test", 640, 480);
+    window.pump();
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    sz::Scene scene(game_dir, "m01_a");
+    scene.upload(*renderer);
+    sz::Image engine;
+    if (renderer->begin_frame(0)) {
+        scene.draw(*renderer, camera, 640, 480, 0);
+        renderer->end_frame(&engine);
+    }
+    if (engine.width != 640) return check(false, "no picture");
+    constexpr int kLamps[][4] = {
+        {152, 303, 170, 347}, {482, 303, 500, 347}, {212, 281, 228, 309}, {423, 281, 439, 309}};
+    double error = 0;
+    int pixels = 0;
+    for (const auto& [left, top, right, bottom] : kLamps)
+        for (int y = top; y < bottom; ++y)
+            for (int x = left; x < right; ++x, ++pixels) {
+                const uint32_t p = engine.pixels[static_cast<size_t>(y) * 640 + x];
+                const uint32_t q = original.pixels[static_cast<size_t>(y) * 640 + x];
+                for (int shift = 0; shift <= 16; shift += 8)
+                    error += std::abs(static_cast<int>(p >> shift & 255) - static_cast<int>(q >> shift & 255));
+            }
+    error /= 3.0 * pixels;
+    std::printf("  street lamps: mean colour error %.3f\n", error);
+    check(error < 1, "lamps: " + std::to_string(error));
+}
+
+// A strip or glare among the parts of an effect turns where the effect is, not about the place of its template (the
+// origin of the world, which carried it far out of the picture).
+RE_TEST_DATA(level_turned_puffs_stay_where_they_are) {
+    sz::Scene scene(game_dir, "m01_a");
+    const sz::Model* beam = nullptr;
+    const std::function<void(const sz::Model&)> find = [&](const sz::Model& part) {
+        if (part.name == "beam" && (part.flags & sz::kPartStrip)) beam = &part;
+        for (const sz::Model& child : part.children) find(child);
+    };
+    if (const sz::Model* whole = scene.model("a_boss1_beam")) find(*whole);
+    if (!beam) return check(false, "no strip in a_boss1_beam");
+    scene.load(*beam);
+    Recorder empty;
+    scene.upload(empty);
+    const sz::Vec3 eye = {1247, -2975, 298};
+    const sz::Camera camera = sz::camera_at(eye, 90, 0);
+    sz::Puff puff;
+    puff.model = beam;
+    puff.place.m[12] = eye.x;
+    puff.place.m[13] = eye.y + 200;
+    puff.place.m[14] = eye.z;
+    const auto drawn = [&] {
+        Recorder recorder = empty;
+        scene.draw(recorder, camera, 640, 480, 0);
+        return recorder.alphas.size();
+    };
+    const size_t without = drawn();
+    scene.puffs({puff});
+    check(drawn() > without, "the beam is not in the picture");
 }
 
 // The hovercars of the menu carry their headlight beams as strips; their body does not turn.

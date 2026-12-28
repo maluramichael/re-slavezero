@@ -167,7 +167,9 @@ Der Satz 103 jedes Modellteils trägt nach der Matrix (Byte 64) ein `u32` Flags 
 
 Die Funktion `0x00431fc0` prüft die Teilflags selbst, in dieser Reihenfolge: `0x2000` (Streifen), `0x4000` (Drehung um die eigene z-Achse, `FUN_00428f20`), `0x100`. Ein Teil mit `0x100` bekommt statt seiner Drehung die der Kamera und behält Ort und Maßstäbe. So stehen die flachen Scheinflächen mit Fläche in +x da: Flammen, Lichter, Halos, Blutspritzer. Belegt an den brennenden Bäumen von `M07_A` (`p_tree_fire`, Orakel `tree_m07_a`): ungedreht wäre die Flamme von einer Seite unsichtbar und von der anderen zu schmal; gedreht brennen 359 Pixel statt 346 im Original, 345 an derselben Stelle. Die z-Achse des gedrehten Teils zeigt dabei im Bild nach unten. Explosionen richtet die Engine weiter selbst aus (`ZExplosion`).
 
-Die Flamme liegt im Original über den Ästen ihres Baums. In welcher Reihenfolge das Original durchsichtige Flächen zeichnet, ist nicht bekannt; die Engine zeichnet gedrehte Scheinflächen mit Texturflag `0x4` zuletzt. Nicht gebaut: `0x4000` (etwa `sparkkite`, `gunchargeglare`, `tank_flare`).
+Die Flamme liegt im Original über den Ästen ihres Baums. In welcher Reihenfolge das Original durchsichtige Flächen zeichnet, ist nicht bekannt; die Engine zeichnet gedrehte Scheinflächen mit Texturflag `0x4` zuletzt.
+
+Glares (part flag `0x4000`, `slavezero.exe` `0x00428f20`): the part turns about its own z axis until its x axis, the face of a flat sprite, points at the camera; scales and place stay, and within one unit of the axis x is the world's x. The street lamps of most missions carry it (posts and glows), as do flares, sparks and fire of explosions and muzzle cores. Without the turn the lamps of `m01_a` stand edge on as a few white dots; with it the four nearest are all but identical to the original (mean colour error 0.27 instead of 7.1, oracle `m01_a`, test `level_m01_a_lamps_like_original`). Strips and glares among the parts of effects turn at the place of the effect (`Scene::puffs`); until SLZ-6224 they turned about the origin of the world and were thrown out of the picture (beams of `a_boss1_beam`, `a_raider_beam`).
 
 ### Linsenreflexe
 
