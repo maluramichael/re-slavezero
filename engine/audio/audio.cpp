@@ -90,8 +90,8 @@ void Audio::apply(const Settings& settings) {
     if (settings.music_volume != slider_) halved_ = false;  // a moved slider ends what a scene left behind
     slider_ = settings.music_volume;
     audio_on_ = settings.audio;
-    music_on_ = settings.music;
-    ambient_ = settings.audio && settings.ambient && !settings.music;  // only without music (0x10004bd0)
+    music_on_ = settings.music && !music_muted_;
+    ambient_ = settings.audio && settings.ambient && !music_on_;  // only without music (0x10004bd0)
     const bool reverb = settings.modern && settings.reverb;
     if (reverb != reverb_on_) mixer_.reverb(reverb ? reverb_preset(environment_) : nullptr);
     reverb_on_ = reverb;
@@ -117,7 +117,7 @@ void Audio::scene(bool running) {
 }
 
 float Audio::music() const {
-    if (!audio_on_ || (!music_on_ && !scene_)) return 0;
+    if (!audio_on_ || music_muted_ || (!music_on_ && !scene_)) return 0;
     return scene_ || halved_ ? std::min(slider_, 0.5f) : slider_;
 }
 

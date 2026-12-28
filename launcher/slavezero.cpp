@@ -221,6 +221,26 @@ void Launcher::declare() {
     shot.in_group(files).as_switch("-shot");
     shot.path_kind = PathKind::SaveFile;
     shot.filter = "Picture|*.bmp";
+    const char* const video = "Video of the autopilot";
+    Control& record = model.add("workshop", Kind::Path, "-showcase-record", "Record the autopilot to");
+    record.in_group(video).as_switch("-showcase-record");
+    record.path_kind = PathKind::SaveFile;
+    record.filter = "Video|*.mp4";
+    record.with_help("From the mission above (m01_a) on, unseen, 1920x1080 with sound. Needs ffmpeg in the PATH.");
+    model.add("workshop", Kind::Number, "-showcase-speed", "Video speed")
+        .in_group(video)
+        .with_help("2 takes every second step into the video. 1 is as it is played.")
+        .with_range(1, 100, 0.5)
+        .as_switch("-showcase-speed");
+    model.add("workshop", Kind::Number, "-showcase-seconds", "Video length in seconds")
+        .in_group(video)
+        .with_help("Ends the video after that long, 0: when the run does.")
+        .with_range(0, 100000, 10)
+        .as_switch("-showcase-seconds");
+    model.add("workshop", Kind::Check, "-showcase-nomusic", "Video without music")
+        .in_group(video)
+        .with_help("Effects, ambience and speech stay.")
+        .as_flag({"-showcase-nomusic"});
     Control& scenario = model.add("workshop", Kind::Path, "-scenario", "Play an oracle scenario");
     scenario.in_group(files).as_switch("-scenario").with_check([](const re::launcher::Model& m, const std::string& v) {
         // The game plays it unseen: what would not let it end, or end it without a word, is refused here.

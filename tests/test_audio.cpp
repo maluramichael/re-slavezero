@@ -418,6 +418,15 @@ RE_TEST_DATA(audio_level) {
     check(audio.music() == 0.5f, "a scene plays it all the same");
     level.duck(false);
     check(audio.music() == 0, "and off again");
+    // The video without music: not even a scene plays it, and the ambience takes its place.
+    audio.mute_music(true);
+    audio.apply(sz::Settings{});
+    level.duck(true);
+    check(audio.music() == 0, "muted, also in a scene");
+    level.duck(false);
+    audio.mute_music(false);
+    audio.apply(sz::Settings{});
+    check(audio.music() > 0, "and back");
     audio.apply(sz::Settings{});
     run(5901, 1);
     check(level.music() == "aircitymix", "the mission's music: " + level.music());

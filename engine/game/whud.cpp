@@ -123,6 +123,17 @@ void Hud::draw(Image& out, const Arms& arms, bool target, int width) const {
          static_cast<float>(out.height - sight_.height) / 2, target ? kLow : kWhite);
 }
 
+void Hud::draw_caption(Image& out, const std::string& text) const {
+    constexpr float kScale = 0.45f, kMargin = 10;
+    float width = 0;
+    for (const char c : text)
+        width += static_cast<float>(c == ' ' ? font_.space : font_.glyphs[static_cast<uint8_t>(c)].width);
+    width *= kScale;
+    const float height = static_cast<float>(font_.height) * kScale * 4 / 3;
+    draw_text(out, glyphs_, font_, text, static_cast<float>(out.width) - kMargin - width, kMargin + height / 2, kScale,
+              kScale * 4 / 3, kWhite);
+}
+
 void Hud::line(Image& out, const std::string& text, float y, float scale, uint32_t color) const {
     float width = 0;
     for (const char c : text)

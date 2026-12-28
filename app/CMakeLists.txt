@@ -1,4 +1,4 @@
-add_executable(slavezero WIN32 main.cpp)
+add_executable(slavezero WIN32 main.cpp showcase.cpp)
 target_compile_options(slavezero PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SLAVEZERO_WARNINGS}>")
 target_link_libraries(slavezero PRIVATE slavezero_engine)
 if(WIN32)

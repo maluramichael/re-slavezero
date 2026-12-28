@@ -48,6 +48,9 @@ public:
     // The sound options, at once.
     void apply(const Settings& settings);
     float effects() const { return effects_; }
+    // No music at all, not even in a camera scene: effects, ambience and speech stay. Counts from the next apply() on,
+    // and for every one after it.
+    void mute_music(bool muted) { music_muted_ = muted; }
     // The music slider as it counts now, 0: off.
     float music() const;
     // The same as a gain, on the original's curve.
@@ -76,7 +79,7 @@ private:
     int environment_ = -1;
     bool reverb_on_ = false;
     float base_ = 0, pan_skew_ = 30, effects_ = 1, slider_ = 1;
-    bool ambient_ = true, audio_on_ = true, music_on_ = true, scene_ = false, halved_ = false;
+    bool ambient_ = true, audio_on_ = true, music_on_ = true, scene_ = false, halved_ = false, music_muted_ = false;
     Mixer mixer_;
     std::unique_ptr<Speaker> speaker_;  // after mixer_: ends before it
 };

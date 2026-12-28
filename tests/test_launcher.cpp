@@ -73,7 +73,7 @@ struct Rig {
 }  // namespace
 
 RE_TEST(launcher_every_switch_has_a_control) {
-    const std::set<std::string> read = in_source("app/main.cpp", "arg == L\"(-[a-z]+)\"");
+    const std::set<std::string> read = in_source("app/main.cpp", "arg == L\"(-[a-z-]+)\"");
     // -background: the launcher hands it on by itself and a control for it would leave a hidden game behind.
     std::vector<std::string> switches(read.begin(), read.end());
     switches.erase(std::remove(switches.begin(), switches.end(), "-background"), switches.end());

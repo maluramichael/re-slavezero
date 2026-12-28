@@ -1,6 +1,8 @@
 // slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic] [-background]
 //               [-shot <file.bmp>] [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
 //               [-skipintro] [-res <width>x<height>] [-level <mission> -scenario <file> -soundlog <file>]
+//               [-showcase-record <file.mp4> [-level <mission>] [-showcase-speed <n>] [-showcase-seconds <s>]
+//               [-showcase-nomusic]]
 // Starts in the main menu. The game folder is the one holding Data and Missions; without -data it is the program's
 // folder. -level starts in a mission (m01_a) as the player: keys as in szOptions.ini and the mouse, Enter logs where
 // the player is, Esc ends. In a mission the enemies fight: left mouse fires (or punches what is right in front), right
@@ -14,6 +16,10 @@
 // (or one frame with -shot), through every section of the first mission. -controls classic takes the file as it is;
 // modern (default, or as the options menu has it) also jumps with space and looks up when the mouse goes up. With
 // -scenario plays a scenario of the oracle without drawing and writes what is heard to -soundlog (docs/oracle.md).
+// -showcase-record writes a video of the autopilot to the file: the sections it gets through from -level (default m01_a)
+// on, in order, drawn unseen in 1920x1080 with the step in the top right corner and the sound mixed without a device
+// (needs ffmpeg in the PATH). -showcase-speed 2 or more takes only every so many steps into the video, -showcase-seconds
+// ends it after that long, -showcase-nomusic leaves out the music and keeps effects, ambience and speech.
 // -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change
 // the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
 // Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls with the keys) keeps its
@@ -48,6 +54,7 @@
 #include "assets/zip.h"
 #include "audio/soundscape.h"
 #include "game/autopilot.h"
+#include "game/autopilot_runs.h"
 #include "game/battle.h"
 #include "game/collision.h"
 #include "game/controls.h"
@@ -66,6 +73,7 @@
 #include "re/log.h"
 #include "scenario.h"
 #include "scene/scene.h"
+#include "showcase.h"
 
 namespace {
 
@@ -99,6 +107,7 @@ struct Options {
     View view;
     bool placed = false;   // by -camera
     float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
+    sz::ShowcaseOptions showcase;
 };
 
 Options parse(const std::vector<std::wstring>& argv) {
@@ -127,6 +136,17 @@ Options parse(const std::vector<std::wstring>& argv) {
             if (std::swscanf(argv[++i].c_str(), L"%dx%d", &options.width, &options.height) != 2 || options.width < 1 ||
                 options.height < 1)
                 throw std::runtime_error("-res needs <width>x<height>");
+        } else if (arg == L"-showcase-record" && i + 1 < argc) {
+            options.showcase.file = sz::narrow(argv[++i], "-showcase-record");
+            options.background = true;
+        } else if (arg == L"-showcase-speed" && i + 1 < argc) {
+            options.showcase.speed = std::wcstod(argv[++i].c_str(), nullptr);
+            if (!(options.showcase.speed >= 1)) throw std::runtime_error("-showcase-speed needs 1 or more");
+        } else if (arg == L"-showcase-seconds" && i + 1 < argc) {
+            options.showcase.seconds = std::wcstod(argv[++i].c_str(), nullptr);
+            if (!(options.showcase.seconds > 0)) throw std::runtime_error("-showcase-seconds needs more than 0");
+        } else if (arg == L"-showcase-nomusic") {
+            options.showcase.no_music = true;
         } else if (arg == L"-skipintro") {
             options.skip_intro = true;
         } else if (arg == L"-background") {
@@ -151,6 +171,14 @@ Options parse(const std::vector<std::wstring>& argv) {
     // A scenario runs unseen: the menu and the free camera would never end.
     if (!options.scenario.empty() && (options.level.empty() || options.placed))
         throw std::runtime_error("-scenario needs -level and no -camera");
+    const sz::ShowcaseOptions& video = options.showcase;
+    if (video.file.empty() && (video.speed != 1 || video.seconds > 0 || video.no_music))
+        throw std::runtime_error("-showcase-speed, -showcase-seconds and -showcase-nomusic need -showcase-record");
+    if (!video.file.empty() && (options.placed || options.autopilot >= 0 || !options.shot.empty() ||
+                                !options.scenario.empty()))
+        throw std::runtime_error("-showcase-record takes no -camera, -autopilot, -shot or -scenario");
+    // The video is a full HD picture, drawn wide.
+    if (!video.file.empty()) options.width = sz::Showcase::kWidth, options.height = sz::Showcase::kHeight;
     return options;
 }
 
@@ -158,12 +186,14 @@ bool write_image(const std::wstring& path, const sz::Image& image) {
     return sz::write_bmp(path, image.width, image.height, image.pixels.data());
 }
 
-// The scene, if any, with a picture over it, if any.
+// The scene, if any, with a picture over it, if any. `seconds` is the clock of the animations: below 0 the wall clock,
+// but a picture taken for a file shows them at their start, so that it can be repeated.
 bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera& camera, const sz::Image* over,
-                sz::Image* capture) {
+                sz::Image* capture, double seconds = -1) {
     if (!renderer.begin_frame(0)) return false;
-    // A picture taken for a file shows the animations at their start, so that it can be repeated.
-    if (scene) scene->draw(renderer, camera, renderer.width(), renderer.height(), capture ? 0 : sz::ticks() * 0.001);
+    if (scene)
+        scene->draw(renderer, camera, renderer.width(), renderer.height(),
+                    seconds >= 0 ? seconds : capture ? 0 : sz::ticks() * 0.001);
     if (over) renderer.picture(*over);
     renderer.end_frame(capture);
     return true;
@@ -885,6 +915,7 @@ struct Session {
     bool fresh = false;                            // the menu asked for a new game: nothing is carried into it
     sz::InternalMenu* internal = nullptr;          // comes up on F10
     bool jumped = false;                           // the teleporter of that menu leads to the next section
+    sz::Showcase* showcase = nullptr;              // the video of the autopilot, nobody plays
 };
 
 // Says in the log what each camera scene let hear: the seconds of it in which the mixer made more than silence.
@@ -918,6 +949,7 @@ struct SceneSound {
 std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& stage, const std::string& level,
                  const Options& options, float& autopilot, const std::string& game, Session& session) {
     std::unique_ptr<sz::Save>& load = session.load;
+    sz::Showcase* const showcase = session.showcase;
     const sz::Instance* start = stage.scene.find(kStart);
     const bool credits = level == kCredits;
     if (!start && !credits) throw std::runtime_error("the mission has no start for the player");
@@ -926,7 +958,8 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
         world, [&](size_t object) { return stage.scene.solid_of(object); },
         [&](const std::string& model) { return stage.scene.balls(model); },
         [&](size_t object) { return stage.scene.ruin_of(object); }, stage.scene.water());
-    sz::Controls controls = read_controls(game, options);
+    // The video is played with the keys of the tests.
+    sz::Controls controls = showcase ? sz::Controls("", true) : read_controls(game, options);
     sz::Player player(start ? start->matrix : sz::Matrix{});
     const bool film = credits || level == kIntro;  // nobody plays it: it is watched or skipped
     const bool first_person = !film && (load ? load->first_person() : controls.first_person());
@@ -955,11 +988,15 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                               [&](const std::string& name) { return stage.scene.find(name); });
     stage.scene.sky(false);  // until a weather object of the level switches it on
     size_t heard = 0;        // numbers of the battle the soundscape has had
+    // What the animations and the weather go by: the steps of the section for the video, else the wall clock.
+    const auto clock = [&] {
+        return showcase ? static_cast<double>(stage.battle.steps()) * sz::Player::kStepSeconds : sz::ticks() * 0.001;
+    };
     const auto new_numbers = [&] {
         const std::vector<uint32_t>& all = stage.battle.numbers();
         const std::vector<uint32_t> out(all.begin() + static_cast<std::ptrdiff_t>(heard), all.end());
         heard = all.size();
-        for (const uint32_t number : out) stage.scene.hear(number, sz::ticks() * 0.001);  // the clock of draw_frame()
+        for (const uint32_t number : out) stage.scene.hear(number, clock());  // the clock of draw_frame()
         return out;
     };
     // The screen after a mission: after a victory, or a failure that is not the player's death (that one has the words
@@ -971,7 +1008,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
     const auto sound = [&](std::vector<sz::Noise> noises) {
         const sz::Camera ear = stage.battle.view(world, player, player.position());
         const std::vector<uint32_t> numbers = new_numbers();  // first: they may switch the storm on
-        stage.scene.weather_noises(sz::ticks() * 0.001, noises);
+        stage.scene.weather_noises(clock(), noises);
         if (!over()) rainfall(ear);
         soundscape.duck(stage.battle.fma().running());
         soundscape.speak(stage.battle.voice());
@@ -1080,13 +1117,14 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
             stage.hud.draw(overlay, stage.battle.arms(), stage.battle.aim(world, player).enemy >= 0, width);
             stage.hud.draw_events(overlay, stage.battle);
         }
+        if (showcase && !menu_over) stage.hud.draw_caption(overlay, showcase->caption());
         const sz::Camera camera = stage.battle.view(world, player, at, share);
         stage.flash(camera, share);
         stage.scene.flares(camera,
                            [&](const sz::Vec3& eye, const sz::Vec3& lamp) { return world.ray(eye, lamp) >= 1; });
         // Between two scenes of the intro there is nothing to see.
         return draw_frame(*renderer, film && !watching ? nullptr : &stage.scene, camera,
-                          menu_over ? menu_over : &overlay, capture);
+                          menu_over ? menu_over : &overlay, capture, showcase ? clock() : -1);
     };
     if (!options.shot.empty()) {
         sz::Image image;
@@ -1097,6 +1135,57 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
     }
     window.hide_cursor();
     SceneSound scene_sound(audio.mixer());
+    if (showcase) {
+        // As the loop below, but the steps come as fast as the pilot plays them, as in the tests, and each one that is a
+        // picture of the video is drawn and mixed at once, no window, no clock. Whatever the pilot cannot get through
+        // ends the video; a section it wins leads to the next one of the run.
+        showcase->section(level);
+        const sz::AutopilotRun* run = sz::autopilot_run(level);
+        if (!film) pilot.reset(new sz::Autopilot(controls));
+        constexpr int kMostSteps = 30 * 60 * 20, kPatience = 30 * 120;
+        int given_up = 0, shown_after = 0, steps = 0;
+        const char* how = nullptr;
+        for (; steps < kMostSteps && !showcase->over(); ++steps) {
+            const bool finished = film ? stage.battle.steps() > 30 && !stage.battle.fma().running()
+                                       : left() || over() || stage.battle.dead();
+            // What is seen after the last step: the screen of a won mission, the end of the credits, or where the pilot
+            // died.
+            const int hold = over() && stage.battle.outcome() == sz::Outcome::Won ? 90 : film ? 60 : 150;
+            if (finished && (++shown_after > hold || (!film && !stage.battle.next_level().empty()))) break;
+            if (!finished && pilot && pilot->given_up() && ++given_up > kPatience) {
+                how = "pilot gave up";
+                break;
+            }
+            if (finished || !pilot || pilot->given_up()) {
+                advance({});
+            } else {
+                piloted();
+            }
+            if (showcase->due(film || !stage.battle.voice().line.empty())) {
+                if (!over()) sound(stage.battle.noises());
+                scene_sound.watch(stage.battle.fma().running());
+                sz::Image picture;
+                if (!draw(1, &picture)) throw std::runtime_error("cannot draw the picture, is the screen awake?");
+                showcase->add(picture, audio.mixer());
+            }
+        }
+        const bool won = stage.battle.outcome() == sz::Outcome::Won || !stage.battle.next_level().empty();
+        if (!how)
+            how = showcase->over()                        ? "video length reached"
+                    : steps >= kMostSteps                   ? "time limit of the section"
+                    : film                                  ? "credits over"
+                    : won                                   ? "won"
+                    : stage.battle.dead()                   ? "player died"
+                                                            : "failed";
+        // The tests compare this with the same steps played without a video.
+        const sz::Vec3& at = player.position();
+        re::log_line("showcase %s: %s, %d steps, health %.0f, %zu enemies left, at %.1f %.1f %.1f", level.c_str(), how,
+                     steps, static_cast<double>(stage.battle.arms().health), stage.battle.alive(),
+                     static_cast<double>(at.x), static_cast<double>(at.y), static_cast<double>(at.z));
+        if (!won || film || !run || showcase->over()) return {};
+        const sz::AutopilotRun* after = sz::autopilot_run_after(level);
+        return after ? after->level : run->follows;
+    }
     std::set<int> held;
     float owed = 0;  // seconds not yet stepped
     auto last = std::chrono::steady_clock::now();
@@ -1329,6 +1418,42 @@ sz::Settings start_settings(const Options& options, const std::string& game) {
     return settings;
 }
 
+// The sections of the video one after the other, from `level`, each as autopilot_runs.h starts it. Nothing is saved:
+// the saved games and the settings of the player stay as they are.
+void record_campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string level, const Options& options,
+                     const std::string& game, sz::Showcase& showcase) {
+    Session session;
+    session.showcase = &showcase;
+    float autopilot = -1;
+    std::unique_ptr<sz::Arms> carried;
+    while (!level.empty() && !showcase.over()) {
+        sz::Scene scene(game, level, "", sz::battle_moves, sz::held_frame);
+        Stage stage(scene, game);
+        if (const sz::AutopilotRun* run = sz::autopilot_run(level))
+            sz::start_run(stage.battle, *run, run->fresh ? nullptr : carried.get());
+        scene.upload(*renderer);
+        re::log_line("level %s: %zu faces", level.c_str(), scene.faces());
+        level = play(window, renderer, audio, stage, level, options, autopilot, game, session);
+        carried = std::make_unique<sz::Arms>(stage.battle.arms());
+    }
+}
+
+// -showcase-record: the video of the autopilot from the section of -level (m01_a) on.
+void record(const Options& options, const std::string& game) {
+    const std::string first = options.level.empty() ? kFirstMission : options.level;
+    if (!sz::autopilot_run(first)) throw std::runtime_error("the autopilot does not play " + first);
+    sz::Window window(L"re-slavezero", sz::Menu::kWidth, sz::Menu::kHeight);
+    Gfx renderer = open_renderer(window, options, game);
+    // The sound of the defaults and of nothing else, so that the video does not depend on the player's options.
+    sz::Audio audio(game);
+    audio.mute_music(options.showcase.no_music);
+    audio.apply(sz::Settings{});
+    audio.unplug();
+    sz::Showcase showcase(options.showcase);
+    record_campaign(window, renderer, audio, first, options, game, showcase);
+    showcase.finish();
+}
+
 void view_level(const Options& options, const std::string& game) {
     // With a camera it is a still picture of the whole level, without one the player's mission.
     sz::Scene scene(game, options.level, "", options.placed ? nullptr : sz::battle_moves, sz::held_frame);
@@ -1361,6 +1486,10 @@ void view_level(const Options& options, const std::string& game) {
 int run(const Options& options) {
     if (options.background) sz::enter_background_mode();
     const std::string game = options.data.empty() ? sz::exe_folder() : options.data;
+    if (!options.showcase.file.empty()) {
+        record(options, game);
+        return 0;
+    }
     if (!options.level.empty()) {
         view_level(options, game);
         return 0;
@@ -1462,7 +1591,8 @@ int start(const std::vector<std::wstring>& arguments) {
         const auto given = [&](const wchar_t* name) {
             return std::find(arguments.begin(), arguments.end(), name) != arguments.end();
         };
-        if (!sz::background_mode() && !given(L"-shot") && !given(L"-scenario") && !given(L"-background"))
+        if (!sz::background_mode() && !given(L"-shot") && !given(L"-scenario") && !given(L"-background") &&
+            !given(L"-showcase-record"))
             sz::show_error(error.what());
         return 1;
     }

@@ -17,6 +17,7 @@
 #include "assets/sound.h"
 #include "assets/zip.h"
 #include "game/autopilot.h"
+#include "game/autopilot_runs.h"
 #include "game/battle.h"
 #include "game/collision.h"
 #include "game/controls.h"
@@ -897,30 +898,19 @@ RE_TEST_DATA(battle_autopilot_wins_the_mini_boss_with_other_chances) {
 }
 #endif
 
-// The second mission with the keys and the mouse: each section from its start to the change of level.
-// Every section of a mission after the first, one after the other, with what it took along.
-void pilot_mission(const std::string& game_dir, std::string level, const std::vector<std::string>& following,
-                   bool plasma, [[maybe_unused]] std::set<std::string>* heard = nullptr, bool stock_each = true,
-                   uint32_t seed = 0, int supplies = 1, float boss = 0) {
+// Every section of a run of autopilot_runs.h from `level` on, one after the other, with what it took along: until the
+// next one starts with the arms of a new mission, or is not played by the pilot.
+void pilot_mission(const std::string& game_dir, const std::string& level,
+                   [[maybe_unused]] std::set<std::string>* heard = nullptr) {
     sz::Arms carried;
     bool first = true;
-    for (const std::string& follows : following) {
-        Mission mission(game_dir, level);
-        if (!first) mission.battle.carry(carried);
-        // The first section starts fully stocked, as if the mission before had been kind.
-        // ponytail: so does every later one unless `stock_each` is off; only the second mission's pilot is proven to
-        // get through with what it brings along.
-        sz::Arms stocked = mission.battle.arms();
-        stocked.health = 100 * static_cast<float>(supplies);
-        stocked.plasma |= plasma;
-        stocked.ammo[sz::kSlug] = 300 * supplies, stocked.ammo[sz::kEnergy] = 100 * supplies,
-        stocked.ammo[sz::kMissile] = 50 * supplies;
-        if (first || stock_each) mission.battle.carry(stocked);
+    for (const sz::AutopilotRun* run = sz::autopilot_run(level); run && (first || !run->fresh);
+         run = sz::autopilot_run(run->follows)) {
+        Mission mission(game_dir, run->level);
+        sz::start_run(mission.battle, *run, first ? nullptr : &carried);
         first = false;
-        if (seed) mission.battle.seed(seed);
-        if (boss > 0) mission.battle.weaken_bosses(boss);
         sz::Player player = at_start(mission);
-        sz::Save save(level, mission.battle.arms(), false);
+        sz::Save save(run->level, mission.battle.arms(), false);
         const auto done = [&] {
             return !mission.battle.next_level().empty() || mission.battle.outcome() != sz::Outcome::Playing ||
                    mission.battle.dead();
@@ -933,22 +923,19 @@ void pilot_mission(const std::string& game_dir, std::string level, const std::ve
             for (const sz::Noise& noise : mission.battle.noises()) heard->insert(noise.name);
         });
         const bool won = mission.battle.outcome() == sz::Outcome::Won;
-        const bool ends = mission.battle.next_level() == follows || (won && mission.battle.level_after() == follows);
-        check(ends, level + " ends and " + follows + " follows");
-        if (ends) record_replay(game_dir, save, seed, boss);
+        const bool ends =
+            mission.battle.next_level() == run->follows || (won && mission.battle.level_after() == run->follows);
+        check(ends, std::string(run->level) + " ends and " + run->follows + " follows");
+        if (ends) record_replay(game_dir, save, run->seed, run->boss);
         if (!done()) return;
 #endif
-        check_saved(game_dir, save, mission, player, seed, boss);
+        check_saved(game_dir, save, mission, player, run->seed, run->boss);
         carried = mission.battle.arms();
-        level = follows;
     }
 }
 
 RE_TEST_DATA(battle_autopilot_plays_the_second_mission) {
-    // With the arms of the section before.
-    // ponytail: with chances 1. The last dash of m02_b is under fire and a coin flip: with the usual chances the pilot
-    // dies in it, with 0 to 3 and 5 it gets through.
-    pilot_mission(game_dir, "m02_a", {"m02_b", "m03_a"}, false, nullptr, false, 1);
+    pilot_mission(game_dir, "m02_a");
 }
 
 // The pilot skips scenes: the chains and the roar of Argilus are heard by who watches.
@@ -965,7 +952,7 @@ RE_TEST_DATA(battle_the_intro_of_argilus_sounds) {
 // The Nemesis in m03_b and Argilus in m03_c. By now the Plasma 200 of the first mission is in the player's hands.
 RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
     std::set<std::string> heard;
-    pilot_mission(game_dir, "m03_a", {"m03_b", "m03_c", "m04_a"}, true, &heard);
+    pilot_mission(game_dir, "m03_a", &heard);
 #if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
     for (const char* sound : {"v_nemesis_move_idle", "v_nemesis_move_loop", "v_nemesis_die", "a_turret_plasma200_turn",
                               "w_shrieker_gun_fire", "b_boss1_hit_armor", "b_boss1_hit_meat", "b_boss1_phase2_roar"})
@@ -975,71 +962,59 @@ RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
 
 // The wolf spider of m04_a and the defence of the base in m04_b.
 RE_TEST_DATA(battle_autopilot_plays_the_fourth_mission) {
-    pilot_mission(game_dir, "m04_a", {"m04_b"}, true);
-    // ponytail: with chances 2. With the recluses' health for its small spiders the pilot does not get through m04_b
-    // with the usual ones.
-    pilot_mission(game_dir, "m04_b", {"m05_a"}, true, nullptr, true, 2);
+    pilot_mission(game_dir, "m04_a");
+    pilot_mission(game_dir, "m04_b");
 }
 
 RE_TEST_DATA(battle_autopilot_plays_the_fifth_mission) {
-    // ponytail: with chances 7. Since the small spiders of m05_a have the recluses' health, the pilot with the usual
-    // chances ends up in a niche at (2841, -1930, -104) that neither walking nor jumping gets the mech out of.
-    pilot_mission(game_dir, "m05_a", {"m05_b", "m06_a"}, true, nullptr, true, 7);
+    pilot_mission(game_dir, "m05_a");
 }
 
 // The escape through the sewers and Sangonar in the shaft the acid fills.
 RE_TEST_DATA(battle_autopilot_plays_the_sixth_mission) {
-    // ponytail: thirty mechs' worth of health and ammunition, and Sangonar with 600 of his 4000 health. His beam takes
-    // a full mech apart in a second, and the pilot walks and jumps about the shaft more than it shoots: this proves the
-    // way through the mission and its saved game, not that the fight is won as a player would win it.
-    pilot_mission(game_dir, "m06_a", {"m07_a"}, true, nullptr, true, 0, 30, 600);
+    pilot_mission(game_dir, "m06_a");
 }
 
 // The city of the trains: the carriers that drop titans, the arbiters and the train yard.
 RE_TEST_DATA(battle_autopilot_plays_the_seventh_mission) {
-    // ponytail: twice the health and ammunition. The Train Array takes 1425, and from up on its deck only about half of
-    // what the pilot fires lands.
-    pilot_mission(game_dir, "m07_a", {"m07_b", "m07_c", "m08_a"}, true, nullptr, true, 0, 2);
+    pilot_mission(game_dir, "m07_a");
 }
 
 // The embryo tanks: the freight through the train yards, the flying gunners and the white giant.
 RE_TEST_DATA(battle_autopilot_plays_the_eighth_mission) {
     std::set<std::string> heard;
-    pilot_mission(game_dir, "m08_a", {"m08_b", "m08_c", "m09_a"}, true, &heard);
+    pilot_mission(game_dir, "m08_a", &heard);
 #if !defined(__SANITIZE_ADDRESS__) && !defined(_DEBUG)
     for (const char* sound : {"a_raider_fly_loop", "w_flakgun_fire", "a_titan_gun_missile_fire"})
         check(heard.count(sound) == 1, std::string("heard: ") + sound);
 #endif
 }
 
-// The upper reaches: streets, bridges and lifts, and Revenant Prime on the roofs of four towers. Each section starts
-// stocked, with its own start value: the pilot does not win the last one with every start.
+// The upper reaches: streets, bridges and lifts, and Revenant Prime on the roofs of four towers.
 RE_TEST_DATA(battle_autopilot_plays_the_ninth_mission) {
-    pilot_mission(game_dir, "m09_a", {"m09_b"}, true, nullptr, true, 1);
-    pilot_mission(game_dir, "m09_b", {"m09_c"}, true, nullptr, true, 8);
-    pilot_mission(game_dir, "m09_c", {"m11_a"}, true, nullptr, true, 2);
+    pilot_mission(game_dir, "m09_a");
+    pilot_mission(game_dir, "m09_b");
+    pilot_mission(game_dir, "m09_c");
 }
 
-// The dropships and the endoskeletons.
-// ponytail: the pilot is boosted. Each section starts with two or four full loads of health and ammunition and with a
-// start value it wins with: with a normal load it dies in the sections of M11 and in M12_C. These prove that the way
-// through the missions and their saved games hold, not that a player's load is enough.
+// The dropships and the endoskeletons. The pilot is boosted (autopilot_runs.h): this proves that the way through the
+// missions and their saved games hold, not that a player's load is enough.
 RE_TEST_DATA(battle_autopilot_plays_the_eleventh_mission) {
-    pilot_mission(game_dir, "m11_a", {"m11_b"}, true, nullptr, true, 1, 4);
-    pilot_mission(game_dir, "m11_b", {"m11_c"}, true, nullptr, true, 4, 2);
-    pilot_mission(game_dir, "m11_c", {"m12_a"}, true, nullptr, true, 2, 2);
+    pilot_mission(game_dir, "m11_a");
+    pilot_mission(game_dir, "m11_b");
+    pilot_mission(game_dir, "m11_c");
 }
 
 RE_TEST_DATA(battle_autopilot_plays_the_twelfth_mission) {
-    pilot_mission(game_dir, "m12_a", {"m12_b"}, true, nullptr, true, 1, 2);
-    pilot_mission(game_dir, "m12_b", {"m12_c"}, true, nullptr, true, 3, 4);
-    pilot_mission(game_dir, "m12_c", {"m13_a"}, true, nullptr, true, 1, 4);
+    pilot_mission(game_dir, "m12_a");
+    pilot_mission(game_dir, "m12_b");
+    pilot_mission(game_dir, "m12_c");
 }
 
 // The upper city with its BloodKnights, the two sections the pilot gets through with a normal load.
 RE_TEST_DATA(battle_autopilot_plays_the_fourteenth_mission) {
-    pilot_mission(game_dir, "m14_a", {"m14_b"}, true, nullptr, true, 1);
-    pilot_mission(game_dir, "m14_b", {"m14_c"}, true, nullptr, true, 5);
+    pilot_mission(game_dir, "m14_a");
+    pilot_mission(game_dir, "m14_b");
 }
 
 // Nothing fells the player of this mission any more, and its guns do not run dry. Before the first step: the dead
@@ -1402,9 +1377,9 @@ RE_TEST_DATA(battle_sovkhan_walks_shoots_breaks_and_dies) {
 
 // The last mission to the end credits. The SovKhan is weakened like Sangonar.
 RE_TEST_DATA(battle_autopilot_plays_the_fifteenth_mission) {
-    pilot_mission(game_dir, "m15_a", {"m15_b"}, true, nullptr, true, 3, 30);
-    pilot_mission(game_dir, "m15_b", {"m15_c"}, true, nullptr, true, 1, 4);
-    pilot_mission(game_dir, "m15_c", {"credits"}, true, nullptr, true, 1, 30, 600);
+    pilot_mission(game_dir, "m15_a");
+    pilot_mission(game_dir, "m15_b");
+    pilot_mission(game_dir, "m15_c");
 }
 
 // zSpecialEffect.dll: the fire pot at the top of m14_c burns for as long as the level does.
