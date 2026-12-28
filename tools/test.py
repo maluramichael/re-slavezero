@@ -231,8 +231,9 @@ def run(chosen, cases, record, everything):
     watcher = threading.Thread(target=watch_cpu, args=(load, over), daemon=True)
     watcher.start()
     started = time.monotonic()
-    heavy_workers = min(MISSIONS_AT_ONCE, len(missions))
-    with ThreadPoolExecutor(max(1, heavy_workers)) as heavy, ThreadPoolExecutor(workers - heavy_workers) as pool:
+    heavy_workers = min(MISSIONS_AT_ONCE, len(missions), workers)
+    # A machine with few cores has no worker to spare for the light ones: they wait for a slot.
+    with ThreadPoolExecutor(max(1, heavy_workers)) as heavy, ThreadPoolExecutor(max(1, workers - heavy_workers)) as pool:
         waiting = [heavy.submit(run_case, c, slots, NoLock(), environment) for c in missions]
         if record:
             wait(waiting)  # the replays read what the missions record
