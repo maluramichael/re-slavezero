@@ -403,8 +403,8 @@ struct Stage {
                 boss4_effects.push_back(scene.spawn(model, true));
         // The SovKhan: the beam from its mouth and what glows at both ends of it.
         if (!battle.bosses5().empty())
-            for (const char* model : {"w_boss5_mouthbeam_beam", "w_boss5_mouthbeam_muzzlefx",
-                                      "w_boss5_mbeam_contactspark"})
+            for (const char* model :
+                 {"w_boss5_mouthbeam_beam", "w_boss5_mouthbeam_muzzlefx", "w_boss5_mbeam_contactspark"})
                 boss5_effects.push_back(scene.spawn(model, true));
         for (const std::string& model : sz::Battle::shot_models())
             for (int i = 0; i < kShots; ++i) shots[model].push_back(scene.spawn(model, true));
@@ -1288,7 +1288,8 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
         if (level == kCredits) {
             // The campaign is through: a line of its own in the engine's settings says so. The quick save stays the one
             // of the last section.
-            const std::string own = settings_path(), text = sz::with_values(sz::file_text(own), {{"Campaign Finished", "1"}});
+            const std::string own = settings_path(),
+                              text = sz::with_values(sz::file_text(own), {{"Campaign Finished", "1"}});
             if (!std::ofstream(own, std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size())))
                 re::log_line("cannot write %s", own.c_str());
         } else if (carried && !load && !jumped) {

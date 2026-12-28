@@ -20,9 +20,9 @@ class SovKhan {
 public:
     // What came of it since the last take().
     struct Deed {
-        bool slug = false;    // one round of its arm gun
-        bool rocket = false;  // one rocket out of the next launcher
-        bool wave = false;    // the blow on the ground
+        bool slug = false;                // one round of its arm gun
+        bool rocket = false;              // one rocket out of the next launcher
+        bool wave = false;                // the blow on the ground
         std::vector<const char*> sounds;  // keys of [zBoss5]
         std::vector<uint32_t> sends;      // numbers of the level
     };
@@ -49,7 +49,7 @@ public:
     bool dead() const { return state_ == State::Dead; }
     bool beam() const { return state_ == State::Fire && mode_ == Mode::Beam; }
     bool fires() const { return state_ == State::Fire && mode_ == Mode::Gun; }  // the gun runs
-    int stage() const { return stage_; }  // 0 to 2
+    int stage() const { return stage_; }                                        // 0 to 2
     const Vec3& position() const { return position_; }
     float yaw() const { return yaw_ + turned_; }
     float head() const { return yaw() + head_; }  // where the beam goes: degrees round, and up

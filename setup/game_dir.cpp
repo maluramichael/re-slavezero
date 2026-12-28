@@ -18,7 +18,8 @@ const Language kLanguages[5] = {
     {L"german", L"Deutsch", L"GERMAN", L"vo_gr.zip", L"GermanPrologue.txt", L"GermanCredits.txt", LANG_GERMAN},
     {L"french", L"Fran\u00e7ais", L"FRENCH", L"vo_fr.zip", L"FrenchPrologue.txt", L"FrenchCredits.txt", LANG_FRENCH},
     {L"italian", L"Italiano", L"ITALIAN", L"vo_it.zip", L"ItalianPrologue.txt", L"ItalianCredits.txt", LANG_ITALIAN},
-    {L"spanish", L"Espa\u00f1ol", L"SPANISH", L"vo_sp.zip", L"SpanishPrologue.txt", L"SpanishCredits.txt", LANG_SPANISH},
+    {L"spanish", L"Espa\u00f1ol", L"SPANISH", L"vo_sp.zip", L"SpanishPrologue.txt", L"SpanishCredits.txt",
+     LANG_SPANISH},
 };
 namespace {
 

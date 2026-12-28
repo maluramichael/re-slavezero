@@ -106,8 +106,8 @@ private:
     struct Director {
         uint32_t scene = 0, starts = 0;
         bool startup = false, done = false;
-        bool prologue = false, credits = false;  // the text it brings up
-        const Track *play = nullptr, *cut = nullptr;       // cut: the short one for skipping, nullptr: none
+        bool prologue = false, credits = false;       // the text it brings up
+        const Track *play = nullptr, *cut = nullptr;  // cut: the short one for skipping, nullptr: none
     };
 
     void start(size_t director);

@@ -22,7 +22,7 @@ constexpr const char* kSpeech[kLanguages] = {"vo.zip", "vo_gr.zip", "vo_fr.zip",
 constexpr const char* kPrologue[kLanguages] = {"prologue.txt", "GermanPrologue.txt", "FrenchPrologue.txt",
                                                "ItalianPrologue.txt", "SpanishPrologue.txt"};
 constexpr const char* kCredits[kLanguages] = {"credits.txt", "GermanCredits.txt", "FrenchCredits.txt",
-                                             "ItalianCredits.txt", "SpanishCredits.txt"};
+                                              "ItalianCredits.txt", "SpanishCredits.txt"};
 
 // English, German, French, Italian, Spanish; in the letter case the original's tables of each language have.
 constexpr const char* kWords[][kLanguages] = {

@@ -175,7 +175,9 @@ const char* SovKhan::animation() const {
 // Round the tower after the player (0x100044a0): it turns about when they are behind it.
 void SovKhan::walk(const Vec3& player) {
     const float tick = kStep * kPace[stage_] / paths_[stage_].length();
-    const auto place = [&](float round) { return paths_[stage_].at((round - std::floor(round)) * paths_[stage_].length()); };
+    const auto place = [&](float round) {
+        return paths_[stage_].at((round - std::floor(round)) * paths_[stage_].length());
+    };
     round_ += way_ * tick;
     round_ -= std::floor(round_);
     position_ = place(round_);
