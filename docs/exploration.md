@@ -1214,8 +1214,7 @@ Read from the script DLLs of the original; the engine files name the addresses.
   times; on release it fires one ball whose damage and blast are ten per step taken.
 - **Simplified:** Maloar's head is not turned after the player and its beam has no hit effect; a spider comes out
   straight onto the floor.
-- **Open:** the autopilot gets through m14_a and m14_b; m14_c and mission 13 are not proven, so the campaign still
-  ends after mission 9 (`kLastMission`).
+- **Open:** the autopilot gets through m14_a and m14_b; m14_c and mission 13 are not proven.
 
 ## Offen
 

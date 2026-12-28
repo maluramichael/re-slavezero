@@ -27,7 +27,7 @@ You do not have to finish a mission. Ten minutes in one level, looked at closely
 | 8 Embryos | `m08_a`, `m08_b`, `m08_c` | [43:17](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2597s) |
 | 9 High Climb | `m09_a`, `m09_b`, `m09_c` | [48:45](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2925s) |
 
-The missions after nine load, but cannot be played to the end yet. You need release 0.3.1 or newer.
+Missions 11 to 15 are new in release 0.3.2 and need testing most, above all mission 13 and `m14_c`, which we have not played through yet. There is no mission 10.
 
 ## What to look at
 
