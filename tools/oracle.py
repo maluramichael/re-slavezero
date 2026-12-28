@@ -42,8 +42,9 @@ ForceVerticalSync = false
 def build():
     """oracle.dll and runner.exe, x86. The compiler runs inside the memory limit of tools/guard.py."""
     vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-    vs = subprocess.run([str(vswhere), "-latest", "-version", "[17.0,18.0)", "-property", "installationPath"],
-                        capture_output=True, text=True, check=True).stdout.strip()
+    # -products *: without it the Build Tools are not found.
+    vs = subprocess.run([str(vswhere), "-latest", "-products", "*", "-version", "[17.0,18.0)", "-property",
+                         "installationPath"], capture_output=True, text=True, check=True).stdout.strip()
     BUILD.mkdir(parents=True, exist_ok=True)
     flags = "cl /nologo /W3 /O2 /MT /EHsc /utf-8 /std:c++17"
     script = BUILD / "build.cmd"
