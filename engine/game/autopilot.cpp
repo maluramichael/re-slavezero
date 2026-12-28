@@ -7,19 +7,17 @@
 #include <thread>
 #include <unordered_set>
 
-#include "game/wcamera.h"
+#include "game/autopilot_aim.h"
 
 namespace sz {
 namespace {
 
-constexpr float kDegrees = 180 / 3.14159265f;
 constexpr float kCell = 32, kBand = 24;                        // nodes of the way net: one in such a box
 constexpr float kRange = 320, kMuzzle = 45, kArmsReach = 120;  // the last: of Argilus
 constexpr float kPunch = 40;                                   // without ammunition only the fist is left
 constexpr float kTough = 30;                                   // worth a missile: a sentinel, a widow and up
 constexpr int kTries = 40;                                     // plans for one prop
 constexpr float kOnTheWay = 300;                               // this close, what is lying about is taken
-constexpr int kKeyFire = 0x01, kKeyRocket = 0x02;              // VK_LBUTTON, VK_RBUTTON
 
 // Not a shot left for the slug gun: a shell of the siege cannon takes ten.
 bool no_slugs(const Arms& arms) {
@@ -58,15 +56,6 @@ bool spares(const Battle& battle, const Enemy& enemy) {
         return !prop.gone && prop.shootable && !prop.building && prop.full >= 50;
     });
 }
-float flat(const Vec3& a, const Vec3& b) {
-    return std::hypot(a.x - b.x, a.y - b.y);
-}
-float turn_of(float degrees) {
-    return std::remainder(degrees, 360.0f);
-}
-float heading(const Vec3& from, const Vec3& to) {
-    return std::atan2(to.y - from.y, to.x - from.x) * kDegrees;
-}
 bool at_hand(const ZTrigger& trigger, const Vec3& feet) {
     return flat(feet, trigger.middle()) < 150 && std::fabs(feet.z - trigger.middle().z) < 100;
 }
@@ -78,9 +67,6 @@ const Prop* stronghold(const Battle& battle, const Vec3& feet) {
             flat(feet, prop.middle()) < 2 * kRange)
             return &prop;
     return nullptr;
-}
-bool is_health(const Pickup& pickup) {
-    return pickup.model == "p_health_full" || pickup.model == "p_health_partial";
 }
 // Whether taking it wastes next to nothing: then it is worth a few steps.
 bool fits(const Pickup& pickup, const Arms& arms) {
@@ -204,16 +190,6 @@ bool Autopilot::leads_on(const World& world, int from) {
     }
     return nodes_[static_cast<size_t>(from)].leads_on > 0;
 }
-
-namespace {
-
-// What the picture is aimed with, without the trembling after a landing: chasing that would never settle.
-Camera steady_camera(const World& world, const Player& player, const Vec3& feet) {
-    return player.first_person() ? head_camera(feet, player.yaw(), player.pitch())
-                                 : follow_camera(world, feet, player.yaw(), player.pitch());
-}
-
-}  // namespace
 
 bool Autopilot::can_hit(const World& world, const Vec3& feet, size_t index, const Battle& battle) const {
     const Enemy& enemy = battle.enemies()[index];
@@ -469,101 +445,6 @@ void Autopilot::dodge(Pad& pad, const World& world, const Player& player, int st
     float floor = 0;
     const float x = feet.x + std::sin(radians) * side * 40, y = feet.y - std::cos(radians) * side * 40;
     if (world.floor(x, y, feet.z + 25, 4, floor) && floor > feet.z - 30) pad.held.insert(side > 0 ? 'D' : 'A');
-}
-
-void Autopilot::roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss) {
-    path_.clear();
-    jumping_ = false;
-    const Vec3 feet = player.position();
-    const Revenant& mind = boss.mind;
-    const auto on = [&](int roof) { return flat(feet, mind.tower(roof)); };
-    int here = 0;
-    for (int i = 1; i < Revenant::kRoofs; ++i)
-        if (on(i) < on(here)) here = i;
-    // Straight over, jumping when something is in the way.
-    const auto run = [&](const Vec3& to) {
-        const float yaw = heading(feet, to);
-        look(pad, player, yaw, 0);
-        if (std::fabs(turn_of(yaw - player.yaw())) < 30) pad.held.insert('W');
-        still_ = flat(feet, last_) > 6 ? 0 : still_ + 1;
-        if (still_ == 0) last_ = feet;
-        if (still_ > 10 || player.state() == Player::State::Air) pad.held = {'W', 'E'}, leap_ = 6;
-    };
-    // No turning in a jump: it needs its heading to the other side. The crouch before it takes a few steps.
-    if (leap_ > 0) {
-        const bool air = player.state() == Player::State::Air;
-        leap_ = air ? 1 : leap_ - 1;
-        if (air || leap_ > 0) {
-            pad.held = {'W', 'E'};
-            return;
-        }
-    }
-    // Under the storm, or on what is left of a fallen tower: over to the nearest roof that stays.
-    const int doomed = mind.storming() ? mind.target() : -1;
-    if (here == doomed || !mind.stands(here)) {
-        int to = -1;
-        for (int i = 0; i < Revenant::kRoofs; ++i)
-            if (i != doomed && mind.stands(i) && (to < 0 || on(i) < on(to))) to = i;
-        if (to >= 0) {
-            run(mind.tower(to));
-            return;
-        }
-    }
-    // Hurt: to the nearest health on any tower that stays. A gun running low: to its ammunition on this roof, with the
-    // plasma and the rockets both spent on any.
-    const Arms& arms = battle.arms();
-    const auto needed = [&](const Pickup& pickup) {
-        return (pickup.model == "p_ammo_slug" && arms.ammo[kSlug] < 60) ||
-               (pickup.model == "p_ammo_energy" && arms.ammo[kEnergy] < 20) ||
-               (pickup.model == "p_ammo_missile" && arms.ammo[kMissile] < 10);
-    };
-    const bool spent = arms.ammo[kEnergy] < 5 && arms.ammo[kMissile] < 5;
-    const Pickup* wanted = nullptr;
-    for (const Pickup& pickup : battle.pickups()) {
-        if (!battle.wanted(pickup) || std::fabs(pickup.position.z - feet.z) >= 250) continue;
-        if (is_health(pickup) ? arms.health > 40
-                              : !needed(pickup) || (!spent && flat(pickup.position, mind.tower(here)) >= 300))
-            continue;
-        bool stays = false;
-        for (int i = 0; i < Revenant::kRoofs; ++i)
-            stays |= i != doomed && mind.stands(i) && flat(pickup.position, mind.tower(i)) < 300;
-        if (stays &&
-            (!wanted || is_health(pickup) > is_health(*wanted) ||
-             (is_health(pickup) == is_health(*wanted) && flat(feet, pickup.position) < flat(feet, wanted->position))))
-            wanted = &pickup;
-    }
-    if (wanted) {
-        run(wanted->position);
-        return;
-    }
-    // Hurt and none lies free: a hut up there holds one, and gives it up shot to pieces.
-    for (const Pickup& pickup : battle.pickups()) {
-        if (arms.health > 40 || pickup.taken || !is_health(pickup)) continue;
-        for (const Prop& prop : battle.props()) {
-            const Vec3 middle = prop.middle();
-            if (!prop.building || prop.gone || !prop.holds(pickup.position, 1) || flat(feet, middle) > 700) continue;
-            const Camera camera = steady_camera(world, player, feet);
-            const float yaw = heading(camera.position, middle);
-            look(pad, player, yaw, std::atan2(middle.z - camera.position.z, flat(camera.position, middle)) * kDegrees);
-            if (std::fabs(turn_of(yaw - player.yaw())) < 5) pad.held.insert({kKeyFire, kKeyRocket});
-            dodge(pad, world, player, 60);
-            return;
-        }
-    }
-    int target = -1;
-    for (const size_t index : boss.enemy)
-        if (battle.enemies()[index].there() && can_hit(world, feet, index, battle) &&
-            (target < 0 || flat(feet, battle.enemies()[index].position) <
-                               flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
-            target = static_cast<int>(index);
-    if (target < 0) return;
-    const Camera camera = steady_camera(world, player, feet);
-    const Vec3 to = battle.enemies()[static_cast<size_t>(target)].mark();
-    look(pad, player, heading(camera.position, to),
-         std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
-    if (battle.aim(world, player).enemy >= 0) pad.held.insert({kKeyFire, kKeyRocket});
-    if (player.overlay().weight == 0) pad.held.insert(kKeyFire);
-    dodge(pad, world, player, 60);
 }
 
 bool Autopilot::deadly(const World& world, const Player& player, const Battle& battle, const Pad& pad) const {

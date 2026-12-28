@@ -47,7 +47,7 @@ REACHES = [
     (r"^tests/replays/(\w+)\.replay$", [r"replay_\1"]),
     (r"^tests/test_(\w+)\.cpp$", [r"\1"]),
     (r"^tests/(mission|replay)\.h$", ["battle", "replay"]),
-    (r"^engine/game/autopilot\.", ["app", "battle_autopilot_wins"]),  # replays do not plan
+    (r"^engine/game/autopilot(_aim|_roofs)?\.", ["app", "battle_autopilot_wins"]),  # replays do not plan
     (r"^engine/game/", ["battle", "player", "replay"]),
     (r"^engine/scene/", ["app", "battle", "gfx", "level", "replay"]),
     (r"^engine/audio/", ["audio", "voice"]),

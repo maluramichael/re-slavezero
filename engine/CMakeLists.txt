@@ -10,6 +10,7 @@ add_library(slavezero_engine STATIC
   audio/reverb.cpp
   audio/soundscape.cpp
   game/autopilot.cpp
+  game/autopilot_roofs.cpp
   game/battle.cpp
   game/collision.cpp
   game/controls.cpp
