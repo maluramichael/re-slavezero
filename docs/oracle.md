@@ -33,7 +33,7 @@ Textdatei in `tools/oracle/scenarios/`. `level <Name>` wählt die Karte aus `Mis
 | `track <Name>` | ab hier je Bild die Kamera als `camera <Name>-<Bild>` ins Protokoll, damit misst man Tempo und Sprung |
 | `eye <x>,<y>,<z>` | die Kamera ab hier an diesem Ort halten, wohin sie blickt, bleibt beim Spiel (Szenario `m01_a_sight`) |
 | `pointers <Adresse> <Bytes>` | jeden Zeiger in diesem Speicherbereich als Modul und Versatz ins Protokoll, Adresse in Hex, Länge dezimal (Szenario `script_api`) |
-| `send <Zahl>` | die Zahl an das Level schicken wie ein Auslöser (`BroadcastMessage` `0x41d040`, Nachricht `0x3f9`), etwa an ein Wetterobjekt |
+| `send <Zahl>` | die Zahl an das Level schicken wie ein Auslöser (`BroadcastMessage` `0x41d040`, Nachricht `0x3f9`), etwa an ein Wetterobjekt. The number 0 is dropped by the program: an object waiting for 0 cannot be triggered this way |
 | `peek <Adresse>` | den 32-Bit-Wert an dieser Adresse (hex) ins Protokoll |
 | `quit` | Lauf beenden |
 

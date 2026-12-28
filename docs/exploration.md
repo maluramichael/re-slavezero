@@ -239,6 +239,8 @@ Verglichen in `M07_C` (`tools/oracle.py weather_m07_c`, Test `level_m07_c_sky_li
 
 Ein Gebäude mit Skript `zbuilding` liegt bis zu dreimal in seiner Region, wenige Einheiten auseinander: das Objekt selbst (ohne Lichtkarten), das stehende Modell mit Lichtkarten (meist `<name>_static`) und `<name>_husk` als Ruine. Solange es steht, zeigt das Original das stehende Modell (gemessen an `m01_a`, `m14_a` und `M09_C`). Die Engine zeichnet Ruine und graues Doppel nicht, solange das Gebäude steht. Wie es fällt, steht unter [Einsturz und Explosionen](#einsturz-und-explosionen).
 
+All 645 `zbuilding` objects of the shipped levels have a standing model, and `zBuilding.dll` `0x10002bc0` reports an error for one without. So no ruin of a shipped level shows while its building stands. Checked with `d_weird_thing` of `M04_B` against the original, before and after it falls (SLZ-6263). A `_husk` that no building claims is an ordinary static object and goes by its own flags.
+
 ### Animierte Texturen
 
 Eine `.tex`-Datei trägt im Kopf die Zahl ihrer Bilder, die Bilder folgen aufeinander, bei Flag `0x8` jedes mit seinen Verkleinerungsstufen. Das Original startet jede mit 15 Bildern je Sekunde (`0x4051da`, Wechsel in `0x403520`); Skripte können das Tempo ändern (vermutet).
