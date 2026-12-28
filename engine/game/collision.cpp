@@ -70,10 +70,18 @@ int World::add(const std::vector<Vec3>& corners) {
         if (length < 1e-4f) continue;  // a line, nothing to stand on or to run into
         normal = {normal.x / length, normal.y / length, normal.z / length};
         const uint32_t at = static_cast<uint32_t>(triangles_.size());
-        triangles_.push_back({a, b, c, normal, part});
-        for (int x = cell(std::min({a.x, b.x, c.x})); x <= cell(std::max({a.x, b.x, c.x})); ++x)
-            for (int y = cell(std::min({a.y, b.y, c.y})); y <= cell(std::max({a.y, b.y, c.y})); ++y)
-                cells_[key(x, y)].push_back(at);
+        const Triangle t = {a,
+                            b,
+                            c,
+                            normal,
+                            part,
+                            std::min({a.x, b.x, c.x}),
+                            std::min({a.y, b.y, c.y}),
+                            std::max({a.x, b.x, c.x}),
+                            std::max({a.y, b.y, c.y})};
+        triangles_.push_back(t);
+        for (int x = cell(t.low_x); x <= cell(t.high_x); ++x)
+            for (int y = cell(t.low_y); y <= cell(t.high_y); ++y) cells_[key(x, y)].push_back(at);
     }
     ends_.push_back(triangles_.size());
     return part;
@@ -89,15 +97,21 @@ void World::raise(int part, float dz) {
     }
 }
 
-// The triangles of all cells the box touches; one that lies in several comes more than once.
+// The triangles of all cells the box touches; one that lies in several comes more than once. Those whose own box is
+// more than `margin` away from it are left out: no test below could accept them, and most of a cell is like that.
 template <class F>
-void World::visit(float min_x, float min_y, float max_x, float max_y, F&& f) const {
+void World::visit(float min_x, float min_y, float max_x, float max_y, float margin, F&& f) const {
     for (int x = cell(min_x); x <= cell(max_x); ++x)
         for (int y = cell(min_y); y <= cell(max_y); ++y) {
             const auto found = cells_.find(key(x, y));
             if (found == cells_.end()) continue;
-            for (const uint32_t at : found->second)
-                if (!removed_[static_cast<size_t>(triangles_[at].part)]) f(triangles_[at]);
+            for (const uint32_t at : found->second) {
+                const Triangle& t = triangles_[at];
+                if (t.low_x > max_x + margin || t.high_x < min_x - margin || t.low_y > max_y + margin ||
+                    t.high_y < min_y - margin)
+                    continue;
+                if (!removed_[static_cast<size_t>(t.part)]) f(t);
+            }
         }
 }
 
@@ -131,7 +145,8 @@ Vec3 World::slide(const Vec3& from, const Vec3& move, const std::vector<float>& 
         for (int pass = 0; pass < 3; ++pass) {
             float nx = 0, ny = 0;  // out of what is in the way
             const float x = at.x + step.x, y = at.y + step.y;
-            visit(x - radius, y - radius, x + radius, y + radius, [&](const Triangle& t) {
+            // in_wall() reaches past the ball: the radius along the normal and 1.42 radii around the corners.
+            visit(x - radius, y - radius, x + radius, y + radius, 2 * radius + 1, [&](const Triangle& t) {
                 for (const float height : heights)
                     if (nx == 0 && ny == 0 && in_wall({x, y, at.z + height}, step, radius, t)) {
                         const float flat = std::hypot(t.normal.x, t.normal.y);
@@ -166,7 +181,7 @@ Vec3 World::slide(const Vec3& from, const Vec3& move, const std::vector<float>& 
 // full height. The original does the same, it tests a sphere against each polygon grown by the radius.
 bool World::level_face(float x, float y, float limit, float radius, bool below, float& height, int only) const {
     bool found = false;
-    visit(x - radius, y - radius, x + radius, y + radius, [&](const Triangle& t) {
+    visit(x - radius, y - radius, x + radius, y + radius, 1, [&](const Triangle& t) {
         if (std::fabs(t.normal.z) <= kLevel || (only >= 0 && t.part != only)) return;
         // The nearest point as seen from above, then the height of the face there.
         const Vec3 point = nearest({x, y, 0}, {t.a.x, t.a.y, 0}, {t.b.x, t.b.y, 0}, {t.c.x, t.c.y, 0});
@@ -195,7 +210,7 @@ bool World::ceiling(float x, float y, float bottom, float radius, float& height)
 float World::ray(const Vec3& from, const Vec3& to, Vec3* normal, bool* fixed) const {
     float first = 1;
     const Vec3 along = minus(to, from);
-    visit(std::min(from.x, to.x), std::min(from.y, to.y), std::max(from.x, to.x), std::max(from.y, to.y),
+    visit(std::min(from.x, to.x), std::min(from.y, to.y), std::max(from.x, to.x), std::max(from.y, to.y), 1,
           [&](const Triangle& t) {
               // Moeller and Trumbore.
               const Vec3 e1 = minus(t.b, t.a), e2 = minus(t.c, t.a), p = cross(along, e2);

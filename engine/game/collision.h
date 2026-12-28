@@ -38,10 +38,11 @@ private:
     struct Triangle {
         Vec3 a, b, c, normal;
         int part;
+        float low_x, low_y, high_x, high_y;  // the box around it as seen from above, which raise() does not move
     };
     bool in_wall(const Vec3& middle, const Vec3& move, float radius, const Triangle& t) const;
     template <class F>
-    void visit(float min_x, float min_y, float max_x, float max_y, F&& f) const;
+    void visit(float min_x, float min_y, float max_x, float max_y, float margin, F&& f) const;
     bool level_face(float x, float y, float limit, float radius, bool below, float& height, int only = -1) const;
 
     std::vector<Triangle> triangles_;
