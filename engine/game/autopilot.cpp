@@ -602,6 +602,11 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
     if (!moves || player.state() == Player::State::Air || player.hanging() || !deadly(world, player, battle, pad))
         return pad;
     for (const int key : std::initializer_list<int>{'W', 'A', 'S', 'D', 'E'}) pad.held.erase(key);
+    // The way led there, so it is one that does not work: or the next plan takes it again, for ever (m14). Only where
+    // the BloodKnights are, so that the pilot's proven ways through the other missions stay as they are.
+    if (!path_.empty() && std::any_of(battle.enemies().begin(), battle.enemies().end(),
+                                      [](const Enemy& e) { return e.script == "zbloodknight"; }))
+        ++nodes_[static_cast<size_t>(path_.front().to)].failures;
     path_.clear();  // another way from here
     jumping_ = false;
     hop_ = 0;
