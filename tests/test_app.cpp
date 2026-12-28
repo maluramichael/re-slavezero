@@ -401,11 +401,11 @@ RE_TEST_DATA_WINDOWS(app_options_change_while_it_runs) {
         key(VK_DOWN);
         key(VK_RETURN);
         if (!reached("screen: video Fullscreen")) return;
-        key(VK_DOWN, 4);
+        key(VK_DOWN, 5);
         if (!reached("screen: video Renderer")) return;
         key(VK_RIGHT, 2);
         if (!reached("renderer: gdi")) return;  // at once, behind the menu
-        key(VK_UP);                             // gamma, a step down
+        key(VK_UP, 2);                          // gamma, a step down
         key(VK_LEFT);
         key(VK_ESCAPE);
         key(VK_DOWN, 2);
@@ -428,7 +428,7 @@ RE_TEST_DATA_WINDOWS(app_options_change_while_it_runs) {
         key(VK_DOWN);
         key(VK_RETURN);
         if (!reached("screen: video Fullscreen", 2)) return;
-        key(VK_DOWN, 4);
+        key(VK_DOWN, 5);
         key(VK_LEFT, 2);
         if (!reached("renderer: d3d9", 4)) return;  // in the mission, with its textures again
         key(VK_ESCAPE);
