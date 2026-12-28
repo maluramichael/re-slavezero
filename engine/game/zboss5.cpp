@@ -10,7 +10,6 @@ namespace {
 
 constexpr float kStep = 4, kDegrees = 57.29578f, kSecond = 120;  // ticks
 constexpr float kFront = 45;                                     // degrees to either side it attacks without turning
-constexpr float kWaveRest = 240;                                 // ticks between two blows on the ground
 constexpr float kBlowAt = 285;                                   // "firewave" of boss5_seismic_attack
 constexpr float kHeadMost = 89;
 constexpr const char* kPaths[] = {"boss5_path_walk", "boss5_path_walk_125%", "boss5_path_walk_150%"};
