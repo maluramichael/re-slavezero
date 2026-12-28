@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "mission.h"
-#include "platform.h"
 #include "re/test.h"
 #include "replay.h"
 
@@ -108,12 +107,20 @@ void record_replay(const std::string& game_dir, const sz::Save& save, uint32_t s
     for (const std::string& line : states) out << line << '\n';
 }
 
-// One case per section, so that each runs in a process of its own (tools/test.py). Recorded on Windows: other
-// compilers round otherwise.
-#define REPLAY(level)                      \
-    RE_TEST_DATA_WINDOWS(replay_##level) { \
-        replayed(game_dir, #level);        \
+// One case per section, so that each runs in a process of its own (tools/test.py). The states are those of the Release
+// build with v141_xp that records them: v143 with AddressSanitizer ends some sections elsewhere, from the last digit
+// of a float on.
+#if defined(_MSC_VER) && _MSC_VER < 1920 && !defined(_DEBUG)
+#define REPLAY(level)               \
+    RE_TEST_DATA(replay_##level) {  \
+        replayed(game_dir, #level); \
     }
+#else
+#define REPLAY(level)                                                 \
+    RE_TEST_NEEDS(replay_##level, "the Release build with v141_xp") { \
+        replayed(game_dir, #level);                                   \
+    }
+#endif
 REPLAY(m01_a)
 REPLAY(m01_b)
 REPLAY(m02_a)

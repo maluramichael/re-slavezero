@@ -32,7 +32,7 @@ Requirements: [docs/building.md](docs/building.md), [docs/macos.md](docs/macos.m
 | behaviour changed on purpose and a replay differs | record that mission again, commit the files in `tests/replays` |
 | before a release | `tools/build.py --all`: every case, with all autopilot missions |
 
-A replay names the first state that differs, every 900 steps (30 seconds of play). Recordings are made on Windows with the Release build and are not replayed elsewhere: other compilers round otherwise. They hold keys, mouse and end states, no game data.
+A replay names the first state that differs, every 900 steps (30 seconds of play). Recordings are made with the Release build of `tools/build.py` (v141_xp) and replayed in that build only, every other build skips them: v143 with AddressSanitizer already ends some sections elsewhere, from the last digit of a float on. They hold keys, mouse and end states, no game data.
 
 See a change without opening a window (needs game data):
 
