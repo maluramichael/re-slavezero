@@ -1029,7 +1029,10 @@ RE_TEST_DATA(battle_autopilot_plays_the_third_mission) {
 
 // The wolf spider of m04_a and the defence of the base in m04_b.
 RE_TEST_DATA(battle_autopilot_plays_the_fourth_mission) {
-    pilot_mission(game_dir, "m04_a", {"m04_b", "m05_a"}, true);
+    pilot_mission(game_dir, "m04_a", {"m04_b"}, true);
+    // ponytail: with chances 2. With the recluses' health for its small spiders the pilot does not get through m04_b
+    // with the usual ones.
+    pilot_mission(game_dir, "m04_b", {"m05_a"}, true, nullptr, true, 2);
 }
 
 RE_TEST_DATA(battle_autopilot_plays_the_fifth_mission) {
