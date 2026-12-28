@@ -1087,6 +1087,11 @@ Belegt:
 
 Angenommen: Black Widow (`blackwidow_fire_weapon` am Geschütz), Panzer (`fire` am Rohr) und Commando (`commando_shooting`) spielen ihre Schussanimation genauso je Schuss, abgelesen an den Namen der Animationen. Beim Geschützturm (`m03_b`) tragen nur die Schlüssel von `a_plasmaturret_fire` den Blitz auf das 36-Fache, er wird deshalb mit Größenschlüsseln gezeigt. Seine Schadensbilder (`zTurret.dll` `0x10001d41`) sind nicht nachgebaut.
 
+### Regulators (`zSentinel1.dll`)
+
+- Parameter word 1 picks the section, 0 `[zSentinel1 (Industrial)]`, else `[zSentinel1 (Military)]`, for values and sounds (`0x100014bf`, `0x10001ca0`). The military one has 50 health, 10 missile damage, a top speed of 4.5 and single rockets. It asks for `Missile Speed`, which the file lacks, so it starts at 2 (`0x100018c3`).
+- `Shot Delay` is the pause between two salvos, counted down before the gun is drawn (`0x10005a15`), `Shot Delay2` the one between the shots of a salvo (`0x10005572`).
+
 ### Zweiter Abschnitt: Titan, Lader, Verkehr
 
 Stand 19.12.2026, umgesetzt in `ztitan`, `zwalker.h`, `ztraffic.h`, `zhover.h` und `battle`.

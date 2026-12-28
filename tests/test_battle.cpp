@@ -2679,11 +2679,7 @@ struct Duel {
     Duel(const char* script, const char* section, const std::vector<sz::Vec3>& water = {},
          const std::map<std::string, std::string>& values = {}, const std::map<std::string, std::string>& plasma = {},
          const sz::Model* gate = nullptr) {
-        sz::Instance placed;
-        placed.name = script;
-        placed.script = script;
-        placed.matrix.m[0] = placed.matrix.m[5] = placed.matrix.m[10] = placed.matrix.m[15] = 1;
-        placed.matrix.m[12] = 150;
+        sz::Instance placed = in_front(script);
         sz::Dat dat;
         const auto put = [&](const char* name, std::initializer_list<const char*> keys) {
             for (const char* key : keys) dat[name][key] = "1";
@@ -2736,11 +2732,65 @@ struct Duel {
         battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); }, {}, {}, water);
     }
 
+    // The same with finished tables and the object's own words.
+    Duel(const sz::Dat& dat, const char* script, const std::vector<uint32_t>& words) {
+        sz::Instance placed = in_front(script);
+        placed.properties = with_words(words).properties;
+        battle = std::make_unique<sz::Battle>(
+            dat, std::vector<sz::Instance>{placed},
+            [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
+            [](const std::string&) -> const sz::Instance* { return nullptr; }, std::vector<sz::Instance>{},
+            [](const std::string&) -> const sz::Model* { return nullptr; });
+        battle->enter(world, [](size_t) { return std::vector<sz::Vec3>(); }, {}, {}, {});
+    }
+
+    static sz::Instance in_front(const char* script) {
+        sz::Instance out;
+        out.name = script;
+        out.script = script;
+        out.matrix.m[0] = out.matrix.m[5] = out.matrix.m[10] = out.matrix.m[15] = 1;
+        out.matrix.m[12] = 150;
+        return out;
+    }
+
     void step(const sz::Keys& keys = {}) {
         player.step(world, keys);
         battle->step(world, player, keys);
     }
 };
+
+// zSentinel1.dll 0x100014bf: word 1 picks the section, 0 industrial, else military. "Shot Delay" is the pause between
+// two salvos (0x10005a15), and a military salvo is one rocket.
+RE_TEST_DATA(battle_regulators_take_the_values_of_their_sort) {
+    const sz::Dat dat = sz::battle_tables(game_dir);
+    for (const uint32_t sort : {0u, 1u}) {
+        const char* section = sort ? "zSentinel1 (Military)" : "zSentinel1 (Industrial)";
+        const auto value = [&](const char* key) {
+            return static_cast<float>(std::atof(dat.at(section).at(key).c_str()));
+        };
+        Duel duel(dat, "zsentinel1", {0, sort});
+        const sz::Battle& battle = *duel.battle;
+        const std::string name = section;
+        check(battle.enemies()[0].health == value("Health"), name + " health");
+        std::vector<int> fired;
+        for (int step = 0; step < 600 && fired.size() < 2; ++step) {
+            duel.step();
+            for (const sz::Shot& shot : battle.shots()) {
+                if (shot.age > 1 || (!fired.empty() && step - fired.back() < 3)) continue;
+                fired.push_back(step);
+                check(shot.damage == value("Missile Damage"), name + " damage " + std::to_string(shot.damage));
+                check(shot.splash == value("Missile Splatter Damage") &&
+                          shot.splash_radius == value("Missile Splatter Radius"),
+                      name + " splash");
+            }
+        }
+        check(fired.size() == 2, name + " fires twice");
+        if (!sort || fired.size() < 2) continue;
+        const float pause = static_cast<float>(fired[1] - fired[0]) / 30;
+        check(pause >= value("Shot Delay Min") && pause <= value("Shot Delay Max") + 0.1f,
+              name + " seconds between two rockets: " + std::to_string(pause));
+    }
+}
 
 // zFirestreak: a hit does 2, whatever Shot Damage of the enemy's section says (1 here). zAPC lets five go at once and
 // the next five one to five seconds later.
@@ -3973,9 +4023,14 @@ RE_TEST_DATA(battle_the_eleventh_mission_can_be_lost) {
     check(mission.battle.outcome() == sz::Outcome::Lost, "the mission is lost");
 }
 
-// Nobody guards the endoskeleton: the sentinels sent after it shoot it to pieces.
+// Nobody guards the endoskeleton: the sentinels sent after it shoot it to pieces. They are military ones, one rocket
+// every few seconds, and it is soon up the lift: it starts with 30 of its 90 health.
 RE_TEST_DATA(battle_a_lost_endoskeleton_loses_the_twelfth_mission) {
-    Mission mission(game_dir, "m12_a");
+    Mission mission(game_dir, "m12_a", [](sz::Scene&, std::vector<sz::Instance>& moving) {
+        const float health = 30;
+        for (sz::Instance& object : moving)
+            if (object.name == "h_slaveskeleton07") std::memcpy(&object.properties.at(64), &health, 4);
+    });
     harden(mission);
     sz::Player player = at_start(mission);
     mission.skip_opening(player);

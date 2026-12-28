@@ -373,9 +373,9 @@ RE_TEST_DATA(audio_all_sounds) {
     // The names the mission's tables give are there.
     sz::Audio audio(game_dir);
     const sz::Dat dat = sz::battle_tables(game_dir);
-    for (const char* section :
-         {"zPlayer", "zAvenger", "zIronRoar", "zPlasma200", "zShrieker", "zStoneDog", "zPickup", "zPiranha (Police)",
-          "zSentinel1 (Industrial)", "zTank", "zAPC", "zHyena", "zFireFly", "zTitan (Police)", "zBullet"}) {
+    for (const char* section : {"zPlayer", "zAvenger", "zIronRoar", "zPlasma200", "zShrieker", "zStoneDog", "zPickup",
+                                "zPiranha (Police)", "zSentinel1 (Industrial)", "zSentinel1 (Military)", "zTank",
+                                "zAPC", "zHyena", "zFireFly", "zTitan (Police)", "zBullet"}) {
         const auto found = dat.find(section);
         check(found != dat.end(), std::string("no section ") + section);
         if (found == dat.end()) continue;

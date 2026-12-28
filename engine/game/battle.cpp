@@ -802,20 +802,25 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             // zSentinel1.dll (0x10003bd0): with word 2 zero it goes after the object word 3 names, as zPiranha.dll
             // does with words 33 and 34: the endoskeletons of the twelfth mission.
             if (word(instance, 2) == 0) mind.quarry = lower(ZBuilding::text(instance, 3));
-            const char* s = "zSentinel1 (Industrial)";
+            // Word 1 picks the military one, its values and its sounds (zSentinel1.dll 0x100014bf, 0x10001ca0).
+            const bool military = word(instance, 1) != 0;
+            const char* s = military ? "zSentinel1 (Military)" : "zSentinel1 (Industrial)";
             mind.section = s;
             enemy.health = read(s, "Health");
             mind.gun.damage = read(s, "Missile Damage");
             // "Acceleration" is the time to the top speed, in seconds (zSentinel1.dll 0x1000158a).
-            mind.gun.rocket(read(s, "Missile Start Speed"), read(s, "Missile Max Speed"),
+            // The military one asks for "Missile Speed", which the file lacks: 2 holds (0x100018c3).
+            mind.gun.rocket(military ? 2.0f : read(s, "Missile Start Speed"), read(s, "Missile Max Speed"),
                             read(s, "Missile Acceleration") * Player::kTicks * kStepsPerSecond);
             mind.gun.splash = read(s, "Missile Splatter Damage");
             mind.gun.splash_radius = read(s, "Missile Splatter Radius");
             mind.shot = "w_shrieker_bullet";
-            mind.delay_min = read(s, "Shot Delay2 Min");
-            mind.delay_max = read(s, "Shot Delay2 Max");
-            mind.burst_delay_min = std::max(read(s, "Shot Delay Min"), 0.3f);
-            mind.burst_delay_max = read(s, "Shot Delay Max");
+            // "Shot Delay" is the pause between two salvos (0x10005a15), "Shot Delay2" the one between the shots of a
+            // salvo (0x10005572). The floor stands for putting the gun away and drawing it again.
+            mind.delay_min = std::max(read(s, "Shot Delay Min"), 0.3f);
+            mind.delay_max = read(s, "Shot Delay Max");
+            mind.burst_delay_min = read(s, "Shot Delay2 Min");
+            mind.burst_delay_max = read(s, "Shot Delay2 Max");
             mind.burst_min = static_cast<int>(read(s, "Num Shots Min"));
             mind.burst_max = static_cast<int>(read(s, "Num Shots Max"));
             mind.death_radius = read(s, "Death Radius");
