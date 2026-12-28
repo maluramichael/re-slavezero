@@ -12,7 +12,7 @@ std::vector<int8_t> slopes_of(const Texture& heights) {
     for (int i = 0; i < heights.levels; ++i) {
         const auto at = [&](int x, int y) { return static_cast<int>(level[y * width + x] & 255); };
         // The difference is cut to a byte, so a cliff of more than 127 turns round (d3d.dll 0x100057d0).
-        const auto fall = [](int from, int to) { return static_cast<int8_t>(static_cast<uint8_t>(from - to)); };
+        const auto fall = [](int from, int to) { return ((from - to + 128) & 255) - 128; };
         for (int y = 0; y < height; ++y)
             for (int x = 0; x < width; ++x) {
                 const int here = at(x, y);
