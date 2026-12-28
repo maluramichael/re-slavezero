@@ -12,7 +12,8 @@ namespace sz {
 struct AutopilotRun {
     const char* level;
     const char* follows;  // the section the game loads after it
-    // The first section of a run starts with the arms of a new mission; the others carry what the one before ended with.
+    // The first section of a run starts with the arms of a new mission; the others carry what the one before ended
+    // with.
     bool fresh;
     // Health and ammunition are set to `supplies` full loads. A mech that arrives with its own arms is fed only where
     // the pilot is proven to get through with them.
@@ -29,8 +30,8 @@ inline const std::vector<AutopilotRun>& autopilot_runs() {
     static const std::vector<AutopilotRun> runs = {
         {"m01_a", "m01_b", true, false, false, 0, 1, 0},
         {"m01_b", "m02_a", false, false, false, 0, 1, 0},
-        // The last dash of m02_b is under fire and a coin flip: with the usual chances the pilot dies in it, with 0 to 3
-        // and 5 it gets through. Only the second mission's pilot is proven with what it brings along.
+        // The last dash of m02_b is under fire and a coin flip: with the usual chances the pilot dies in it, with 0 to
+        // 3 and 5 it gets through. Only the second mission's pilot is proven with what it brings along.
         {"m02_a", "m02_b", true, true, false, 1, 1, 0},
         {"m02_b", "m03_a", false, false, false, 1, 1, 0},
         {"m03_a", "m03_b", true, true, true, 0, 1, 0},
@@ -39,8 +40,8 @@ inline const std::vector<AutopilotRun>& autopilot_runs() {
         {"m04_a", "m04_b", true, true, true, 0, 1, 0},
         // With the recluses' health for its small spiders the pilot does not get through m04_b with the usual chances.
         {"m04_b", "m05_a", true, true, true, 2, 1, 0},
-        // Since the small spiders of m05_a have the recluses' health, the pilot with the usual chances ends up in a niche
-        // at (2841, -1930, -104) that neither walking nor jumping gets the mech out of.
+        // Since the small spiders of m05_a have the recluses' health, the pilot with the usual chances ends up in a
+        // niche at (2841, -1930, -104) that neither walking nor jumping gets the mech out of.
         {"m05_a", "m05_b", true, true, true, 7, 1, 0},
         {"m05_b", "m06_a", false, true, true, 7, 1, 0},
         // Thirty mechs' worth and Sangonar with 600 of his 4000 health: his beam takes a full mech apart in a second.

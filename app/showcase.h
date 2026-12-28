@@ -13,9 +13,9 @@
 namespace sz {
 
 struct ShowcaseOptions {
-    std::string file;      // -showcase-record, empty: no video
-    double speed = 1;      // -showcase-speed: only every so many steps give a picture
-    double seconds = 0;    // -showcase-seconds: the video ends after that much, 0: when the run does
+    std::string file;       // -showcase-record, empty: no video
+    double speed = 1;       // -showcase-speed: only every so many steps give a picture
+    double seconds = 0;     // -showcase-seconds: the video ends after that much, 0: when the run does
     bool no_music = false;  // -showcase-nomusic
 };
 

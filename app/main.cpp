@@ -16,19 +16,18 @@
 // (or one frame with -shot), through every section of the first mission. -controls classic takes the file as it is;
 // modern (default, or as the options menu has it) also jumps with space and looks up when the mouse goes up. With
 // -scenario plays a scenario of the oracle without drawing and writes what is heard to -soundlog (docs/oracle.md).
-// -showcase-record writes a video of the autopilot to the file: the sections it gets through from -level (default m01_a)
-// on, in order, drawn unseen in 1920x1080 with the step in the top right corner and the sound mixed without a device
-// (needs ffmpeg in the PATH). -showcase-speed 2 or more takes only every so many steps into the video, -showcase-seconds
-// ends it after that long, -showcase-nomusic leaves out the music and keeps effects, ambience and speech.
-// -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and - change
-// the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that fails.
-// Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls with the keys) keeps its
-// settings in slavezero.ini next to the program, which is read after szOptions.ini; all of them count at once.
-// -renderer and -controls win over it for one start.
-// The picture is 4:3, shown with black bars where the window is not; with "Widescreen" on the video page (off unless
-// turned on) a wider window shows more of a mission to the sides instead: HUD at its edges, menus in the middle (the
-// start screen keeps its bars). "Resolution" on the
-// video page says how large it is drawn: a fixed size, which the window then takes if the screen has room, or "auto"
+// -showcase-record writes a video of the autopilot to the file: the sections it gets through from -level (default
+// m01_a) on, in order, drawn unseen in 1920x1080 with the step in the top right corner and the sound mixed without a
+// device (needs ffmpeg in the PATH). -showcase-speed 2 or more takes only every so many steps into the video,
+// -showcase-seconds ends it after that long, -showcase-nomusic leaves out the music and keeps effects, ambience and
+// speech. -camera a free camera flies instead: W A S D move, space and C up and down, arrows and the mouse turn, + and
+// - change the speed, Enter logs where it is. -shot draws one frame off screen, writes it and ends; exit code 1 if that
+// fails. Messages go to slavezero.log next to the program. The options menu (Audio, Video, Controls with the keys)
+// keeps its settings in slavezero.ini next to the program, which is read after szOptions.ini; all of them count at
+// once. -renderer and -controls win over it for one start. The picture is 4:3, shown with black bars where the window
+// is not; with "Widescreen" on the video page (off unless turned on) a wider window shows more of a mission to the
+// sides instead: HUD at its edges, menus in the middle (the start screen keeps its bars). "Resolution" on the video
+// page says how large it is drawn: a fixed size, which the window then takes if the screen has room, or "auto"
 // (default): as large as it is shown, in a window of the largest whole multiple of 640x480 that fits. -res gives the
 // window that size for one start and the picture what fits into it (also off screen, for pictures with -shot). A size
 // wider than 4:3 turns widescreen on for this start. A new game starts with the intro m00_intro when the option "Skip
@@ -174,8 +173,8 @@ Options parse(const std::vector<std::wstring>& argv) {
     const sz::ShowcaseOptions& video = options.showcase;
     if (video.file.empty() && (video.speed != 1 || video.seconds > 0 || video.no_music))
         throw std::runtime_error("-showcase-speed, -showcase-seconds and -showcase-nomusic need -showcase-record");
-    if (!video.file.empty() && (options.placed || options.autopilot >= 0 || !options.shot.empty() ||
-                                !options.scenario.empty()))
+    if (!video.file.empty() &&
+        (options.placed || options.autopilot >= 0 || !options.shot.empty() || !options.scenario.empty()))
         throw std::runtime_error("-showcase-record takes no -camera, -autopilot, -shot or -scenario");
     // The video is a full HD picture, drawn wide.
     if (!video.file.empty()) options.width = sz::Showcase::kWidth, options.height = sz::Showcase::kHeight;
@@ -193,7 +192,9 @@ bool draw_frame(sz::Renderer& renderer, const sz::Scene* scene, const sz::Camera
     if (!renderer.begin_frame(0)) return false;
     if (scene)
         scene->draw(renderer, camera, renderer.width(), renderer.height(),
-                    seconds >= 0 ? seconds : capture ? 0 : sz::ticks() * 0.001);
+                    seconds >= 0 ? seconds
+                    : capture    ? 0
+                                 : sz::ticks() * 0.001);
     if (over) renderer.picture(*over);
     renderer.end_frame(capture);
     return true;
@@ -1136,8 +1137,8 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
     window.hide_cursor();
     SceneSound scene_sound(audio.mixer());
     if (showcase) {
-        // As the loop below, but the steps come as fast as the pilot plays them, as in the tests, and each one that is a
-        // picture of the video is drawn and mixed at once, no window, no clock. Whatever the pilot cannot get through
+        // As the loop below, but the steps come as fast as the pilot plays them, as in the tests, and each one that is
+        // a picture of the video is drawn and mixed at once, no window, no clock. Whatever the pilot cannot get through
         // ends the video; a section it wins leads to the next one of the run.
         showcase->section(level);
         const sz::AutopilotRun* run = sz::autopilot_run(level);
@@ -1171,12 +1172,12 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
         }
         const bool won = stage.battle.outcome() == sz::Outcome::Won || !stage.battle.next_level().empty();
         if (!how)
-            how = showcase->over()                        ? "video length reached"
-                    : steps >= kMostSteps                   ? "time limit of the section"
-                    : film                                  ? "credits over"
-                    : won                                   ? "won"
-                    : stage.battle.dead()                   ? "player died"
-                                                            : "failed";
+            how = showcase->over()      ? "video length reached"
+                  : steps >= kMostSteps ? "time limit of the section"
+                  : film                ? "credits over"
+                  : won                 ? "won"
+                  : stage.battle.dead() ? "player died"
+                                        : "failed";
         // The tests compare this with the same steps played without a video.
         const sz::Vec3& at = player.position();
         re::log_line("showcase %s: %s, %d steps, health %.0f, %zu enemies left, at %.1f %.1f %.1f", level.c_str(), how,

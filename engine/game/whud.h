@@ -23,8 +23,8 @@ public:
     // The picture over a camera scene: black bars above and below, and the text of prologue.txt, with `credits` that of
     // credits.txt, `seconds` into its scroll (below 0: none).
     void draw_scene(Image& out, float seconds, int width = 640, bool credits = false) const;
-    // A line in the top right corner over whatever else is drawn, as the video of the autopilot names its step. `out` is
-    // what the other draw functions left, `width` wide.
+    // A line in the top right corner over whatever else is drawn, as the video of the autopilot names its step. `out`
+    // is what the other draw functions left, `width` wide.
     void draw_caption(Image& out, const std::string& text) const;
     // The screen after the mission `level`, over the picture: darkened, with the words of zendtext.h.
     void draw_end(Image& out, const std::string& level, bool won, int width = 640) const;
