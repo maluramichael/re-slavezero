@@ -26,8 +26,13 @@ You do not have to finish a mission. Ten minutes in one level, looked at closely
 | 7 Trainwreck | `m07_a`, `m07_b`, `m07_c` | [36:16](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2176s) |
 | 8 Embryos | `m08_a`, `m08_b`, `m08_c` | [43:17](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2597s) |
 | 9 High Climb | `m09_a`, `m09_b`, `m09_c` | [48:45](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2925s) |
+| 11 Dropships | `m11_a`, `m11_b`, `m11_c` | [54:50](https://www.youtube.com/watch?v=knR6zvpDl_0&t=3290s) |
+| 12 Exo Rescue | `m12_a`, `m12_b`, `m12_c` | [1:03:39](https://www.youtube.com/watch?v=knR6zvpDl_0&t=3819s) |
+| 13 DMAT Rifle | `m13_a`, `m13_b`, `m13_c` | [1:12:45](https://www.youtube.com/watch?v=knR6zvpDl_0&t=4365s) |
+| 14 Upper City | `m14_a`, `m14_b`, `m14_c` | [1:24:58](https://www.youtube.com/watch?v=knR6zvpDl_0&t=5098s) |
+| 15 Apocalypse | `m15_a`, `m15_b`, `m15_c` | [1:30:54](https://www.youtube.com/watch?v=knR6zvpDl_0&t=5454s) |
 
-Missions 11 to 15 are new in release 0.3.2 and need testing most. You can probably play almost all of the game, from Comm Tower to the credits: our autopilot gets through everything but mission 13 and `m14_c` (the end of mission 14), partly with extra health and ammo or weaker bosses. There is no mission 10.
+Missions 11 to 15 are new in release 0.3.2 and need testing most. You can probably play almost all of the game, from Comm Tower to the credits: our autopilot gets through everything but mission 13 and `m14_c` (the end of mission 14), partly with extra health and ammo or weaker bosses. There is no mission 10. The video and the screens of the game count without the gap: their mission 10 is our 11, and so on to their 14, our 15.
 
 ## What to look at
 
