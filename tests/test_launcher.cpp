@@ -264,11 +264,11 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
     const std::string folder = fresh_install();
     const std::string start = "-background -ini " + quoted(folder + "slavezero.ini") + " -data " + quoted(game_dir);
     int code = run_launcher(folder, start +
-                                          " -set \"Music On=0\" -set Resolution=600 -set FIRE1=G -set Renderer=gdi "
-                                          "-set -controls=classic -set -skipintro=1 -set -res=800x600 "
-                                          "-set -level=m01_a -set -autopilot=0 -set -camera=1247.3,-2975,298,90,0 "
-                                          "-set " +
-                                          quoted("-shot=" + folder + "shot.bmp") + " -play");
+                                        " -set \"Music On=0\" -set Resolution=600 -set FIRE1=G -set Renderer=gdi "
+                                        "-set -controls=classic -set -skipintro=1 -set -res=800x600 "
+                                        "-set -level=m01_a -set -autopilot=0 -set -camera=1247.3,-2975,298,90,0 "
+                                        "-set " +
+                                        quoted("-shot=" + folder + "shot.bmp") + " -play");
     check(code == 0, "exit code " + std::to_string(code));
     check(content(folder + "shot.bmp").size() == 54 + 800 * 600 * 4, "the picture of -shot at the size of -res");
     check(content(folder + "slavezero.log").find("renderer: gdi") != std::string::npos, "the chosen renderer");
@@ -283,8 +283,7 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
                                     " -set " + quoted("-soundlog=" + folder + "sounds.log") + " -play");
     check(code == 0, "scenario: exit code " + std::to_string(code));
     check(std::ifstream(folder + "sounds.log").good(), "the sound log");
-    check(!std::ifstream(folder + "launcher.ini").good(),
-          "an unattended run stores nothing of the launcher");
+    check(!std::ifstream(folder + "launcher.ini").good(), "an unattended run stores nothing of the launcher");
     check(run_launcher(folder, start + " -set nothing=1 -quit") == 2, "an unknown control is an error");
 }
 
