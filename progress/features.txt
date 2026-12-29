@@ -116,5 +116,6 @@ Sound | Intro and cut scenes | intro_plays_to_its_end,intro_prologue_text,app_ne
 
 Multiplayer | Network game on the twelve maps | -
 
+Extras | Performance display: frame rate and frame time (Ctrl+F11) | gfx_performance_display_is_not_captured,gfx_performance_display_key,app_performance_display_key
 Extras | Launcher | launcher_every_switch_has_a_control,launcher_every_setting_has_a_control,launcher_writes_only_what_was_changed,launcher_command_line_survives_windows,launcher_starts_the_game_as_chosen,launcher_window_takes_its_picture,launcher_refuses_what_the_game_would_misread
 Extras | Installer | setup_accepts_only_a_game_folder,setup_installs_starts_and_uninstalls,setup_copies_a_disc,setup_installs_from_a_disc
