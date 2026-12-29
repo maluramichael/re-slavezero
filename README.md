@@ -14,7 +14,7 @@
 You are a 60-foot mech in a city that belongs to the SOVkhan.<br>
 Bring your own copy of the game, the engine does the rest.
 
-**[Download](https://github.com/maluramichael/re-slavezero/releases/latest)** · [Manual](docs/manual.md) · [Help test](docs/testing.md) · [Build it](docs/building.md) · [Progress](docs/progress.md)
+**[Download](https://github.com/maluramichael/re-slavezero/releases/latest)** · [Manual](docs/manual.md) · [Help test](docs/testing.md) · [Build it](docs/building.md) · [Progress](docs/progress.md) · [All our games](https://games.devnetik.de)
 
 </div>
 
@@ -23,11 +23,7 @@ Bring your own copy of the game, the engine does the rest.
 >
 > **How far can you play?** Probably almost all of it, from Comm Tower to the credits. Our autopilot gets through everything but mission 13 and the end of mission 14, partly with extra health and ammo or weaker bosses. No multiplayer.
 >
-> **We need testers and helpers.** [Play a bit and tell us what breaks](docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-slavezero).
-
-## Testers wanted
-
-Do you remember how Slave Zero felt? Play a level next to the original and tell us what is off: the weight of the mech, speeds, health and damage, enemies, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](docs/testing.md)
+> **Testers and helpers wanted.** Do you remember how Slave Zero felt? Play a level next to the original and tell us what is off: the weight of the mech, speeds, health and damage, enemies, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-slavezero).
 
 ## What you get
 
@@ -41,14 +37,30 @@ Do you remember how Slave Zero felt? Play a level next to the original and tell 
 ## Status
 
 <!-- status:start -->
-**Features: 90 of 107 (84 %).** Data 4/4, Graphics 18/20, Interface 10/11, Player 5/6, Combat 22/26, Missions 22/28, Enemies 2/2, Weapons 1/1, Sound 5/6, Multiplayer 0/1, Extras 1/2. As of 2026-12-28 02:05, details in [docs/progress.md](docs/progress.md).
+**90 of 107 known features tested.** As of 28 Dec 2026, details in [docs/progress.md](docs/progress.md).
 
-![Progress](docs/progress.svg)
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/progress-dark.svg">
+<img src="docs/progress.svg" alt="90 of 107 known features tested" width="100%">
+</picture>
+</p>
 <!-- status:end -->
 
-The numbers count features with a passing test, not how close the game feels to the original.
+Take these numbers with a grain of salt. "Known" is our own list of what the game can do, and we have surely missed things. "Tested" means an automated test passes, not that it feels like the original. Found something that is not on the list? Tell us.
 
 Still missing: multiplayer, missile lock-on, and picking things up to throw them. Enemies behave more simply than in the original.
+
+## Your ideas wanted
+
+This is our own engine, so we can build whatever we want. Tell us what you would love to see, on [Discord](https://malura.de/go/discord?ref=re-slavezero) or as an [issue](https://github.com/maluramichael/re-slavezero/issues/new/choose). No idea is too weird.
+
+The goal: as close to the original as we can get, with cool extras you can switch on if you like, and everything open to extend. What we are aiming for:
+
+- **Mods**: change and extend the game without touching the engine.
+- **Modern systems**: today's screens, controls and hardware.
+- **Quality of life**: the small things you always missed back then.
+- **Runs everywhere**: from Windows XP up to current Windows, plus Linux and macOS.
 
 ## Screenshots
 
@@ -103,6 +115,10 @@ AI tools are welcome, for code, texts and research. The same rules hold as witho
 <td align="center"><a href="docs/testing.md"><b>You?</b></a><br><sub>testing, code,<br>translation</sub></td>
 </tr>
 </table>
+
+## More games
+
+Slave Zero is one of the classics we are rebuilding. You can find all of them on [games.devnetik.de](https://games.devnetik.de).
 
 ## Legal
 

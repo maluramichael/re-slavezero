@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<rect width="820" height="330" rx="10" fill="#0d1117" stroke="#30363d"/>
+<text x="28.0" y="36.0" font-size="17" fill="#e6edf3" text-anchor="start" font-weight="600">Slave Zero</text>
+<text x="792.0" y="36.0" font-size="14" fill="#9198a1" text-anchor="end" font-weight="400">90 of 107 known features tested</text>
+<rect x="28" y="54" width="764" height="16" rx="8" fill="#30363d"/>
+<rect x="28" y="54" width="642.6" height="16" rx="8" fill="#4493f8"/>
+<text x="28.0" y="112.0" font-size="13" fill="#e6edf3" text-anchor="start" font-weight="600">Features over time</text>
+<text x="168.0" y="112.0" font-size="12" fill="#4493f8" text-anchor="start" font-weight="600">tested</text>
+<text x="218.0" y="112.0" font-size="12" fill="#9198a1" text-anchor="start" font-weight="400">known</text>
+<line x1="62" x2="792" y1="286.0" y2="286.0" stroke="#30363d"/>
+<text x="54.0" y="290.0" font-size="11" fill="#9198a1" text-anchor="end" font-weight="400">0</text>
+<line x1="62" x2="792" y1="236.0" y2="236.0" stroke="#30363d"/>
+<text x="54.0" y="240.0" font-size="11" fill="#9198a1" text-anchor="end" font-weight="400">50</text>
+<line x1="62" x2="792" y1="186.0" y2="186.0" stroke="#30363d"/>
+<text x="54.0" y="190.0" font-size="11" fill="#9198a1" text-anchor="end" font-weight="400">100</text>
+<line x1="62" x2="792" y1="136.0" y2="136.0" stroke="#30363d"/>
+<text x="54.0" y="140.0" font-size="11" fill="#9198a1" text-anchor="end" font-weight="400">150</text>
+<path d="M62.0,266.0C86.3,261.3 110.7,254.5 135.0,252.0C159.3,249.5 183.7,248.2 208.0,247.0C232.3,245.8 256.7,245.4 281.0,244.0C305.3,242.6 329.7,240.5 354.0,237.0C378.3,233.5 402.7,219.1 427.0,216.0C451.3,212.9 475.7,211.3 500.0,210.0C524.3,208.7 548.7,208.2 573.0,207.0C597.3,205.8 621.7,203.2 646.0,202.0C670.3,200.8 694.7,200.0 719.0,199.0C743.3,198.0 767.7,197.0 792.0,196.0L792.0,286L62.0,286Z" fill="#4493f8" opacity=".14"/>
+<path d="M62.0,234.0C86.3,230.7 110.7,225.5 135.0,224.0C159.3,222.5 183.7,221.8 208.0,221.0C232.3,220.2 256.7,219.8 281.0,219.0C305.3,218.2 329.7,217.7 354.0,216.0C378.3,214.3 402.7,200.0 427.0,197.0C451.3,194.0 475.7,192.3 500.0,191.0C524.3,189.7 548.7,189.0 573.0,188.0C597.3,187.0 621.7,185.0 646.0,185.0C670.3,185.0 694.7,185.0 719.0,185.0C743.3,185.0 767.7,181.7 792.0,180.0" fill="none" stroke="#9198a1" stroke-width="1.5" stroke-dasharray="4 4"/>
+<path d="M62.0,266.0C86.3,261.3 110.7,254.5 135.0,252.0C159.3,249.5 183.7,248.2 208.0,247.0C232.3,245.8 256.7,245.4 281.0,244.0C305.3,242.6 329.7,240.5 354.0,237.0C378.3,233.5 402.7,219.1 427.0,216.0C451.3,212.9 475.7,211.3 500.0,210.0C524.3,208.7 548.7,208.2 573.0,207.0C597.3,205.8 621.7,203.2 646.0,202.0C670.3,200.8 694.7,200.0 719.0,199.0C743.3,198.0 767.7,197.0 792.0,196.0" fill="none" stroke="#4493f8" stroke-width="2.5" stroke-linecap="round"/>
+<text x="792.0" y="308.0" font-size="11" fill="#9198a1" text-anchor="end" font-weight="400">28 Dec 2026</text>
+<text x="62.0" y="308.0" font-size="11" fill="#9198a1" text-anchor="start" font-weight="400">18 Dec 2026</text>
+</svg>
