@@ -8,8 +8,8 @@
 #include "platform.h"
 #include "platform/window.h"
 #include "re/perf.h"
-#include "re/vk.h"
 #include "re/test.h"
+#include "re/vk.h"
 
 using re::test::check;
 

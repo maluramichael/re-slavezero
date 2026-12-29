@@ -230,8 +230,7 @@ public:
             shown_ = frame_;
             re::perf::blend(*meter, shown_.pixels.data(), shown_.width, shown_.height, shown_.width);
         }
-        show_pixels(window_, meter ? shown_ : frame_,
-                    fit_width_ ? to : Rect{to.x, to.y, frame_.width, frame_.height});
+        show_pixels(window_, meter ? shown_ : frame_, fit_width_ ? to : Rect{to.x, to.y, frame_.width, frame_.height});
         if (capture) *capture = frame_;
     }
 
