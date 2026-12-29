@@ -1,0 +1,8 @@
+# The hovercars passing behind the main menu: their headlight beams and lamp flares (test level_menu_beams_like_original)
+level m00_startup
+30 shot t30
+90 shot t90
+240 shot t240
+450 shot t450
+660 shot t660
+661 quit
