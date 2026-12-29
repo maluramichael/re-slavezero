@@ -181,7 +181,7 @@ int Program::finish(int& foreground_samples) {
     if (!process_->id) return -1;
     const pid_t id = process_->id;
     process_->id = 0;
-    return wait_for(id, 60000, [&] { foreground_samples += shown_windows(id) > 0; });
+    return wait_for(id, 180000, [&] { foreground_samples += shown_windows(id) > 0; });
 }
 
 int run_program(const std::string& path, const std::string& arguments) {

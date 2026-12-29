@@ -75,7 +75,7 @@ RE_TEST_DATA(app_showcase_records_the_run_of_the_tests) {
     if (!has_ffmpeg()) return;
     const std::string video = sz::exe_folder() + "showcase.mp4";
     std::remove(video.c_str());
-    // The software renderer takes seconds for a picture of 1920x1080, and the program is given a minute.
+    // The software renderer takes long for a picture of 1920x1080: ten seconds in all, minutes on a busy machine.
     const bool fast = std::string(kRenderers[0]) == "d3d9";
     const int seconds = fast ? 8 : 2;
     const int code = run("-data \"" + game_dir + "\" -renderer " + kRenderers[0] + " -level m01_a -showcase-record \"" +
