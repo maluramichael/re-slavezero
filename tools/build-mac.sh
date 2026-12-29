@@ -36,10 +36,11 @@ if [ -n "${2:-}" ]; then exec nice -n 10 "$TEST" "$GAME" "$2"; fi
 mkdir -p "$LOGS"
 rm -f "$LOGS"/*.log
 [ "$GAME" != none ] || echo "no game data: the cases that need it are skipped"
-# A process for each case. Those of app_ and assets_ share files, so each of these groups stays in one process.
-cases=$(sed -nE 's/^RE_TEST[A-Z_]*\(([a-z0-9_]+).*/\1/p' tests/*.cpp | grep -vE '^(app|assets)_' | sort -u)
+# A process for each case. Those of app_, assets_ and broken_files_ share files, so each of these groups stays in one
+# process.
+cases=$(sed -nE 's/^RE_TEST[A-Z_]*\(([a-z0-9_]+).*/\1/p' tests/*.cpp | grep -vE '^(app|assets|broken_files)_' | sort -u)
 [ -n "$cases" ] || { echo "no test cases found" >&2; exit 1; }
-if printf '%s\n' app_ battle_autopilot_plays_the_first_mission assets_ $cases | awk '!seen[$0]++' |
+if printf '%s\n' app_ battle_autopilot_plays_the_first_mission assets_ broken_files_ $cases | awk '!seen[$0]++' |
   nice -n 10 xargs -P "$jobs" -n 1 sh -c 'log="$LOGS/$0.log"
     "$TEST" "$GAME" "$0" > "$log" 2>&1 && exit 0
     echo "FAILED $0"; grep -E "^FAIL" "$log" || tail -n 5 "$log"; exit 1'; then
