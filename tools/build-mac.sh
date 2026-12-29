@@ -22,6 +22,8 @@ cmake -S "$root" -B "$root/.local/build-$name" -DCMAKE_BUILD_TYPE=Release "-DCMA
   "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$root/.local/bin-$name" ${ANVIL_DIR:+"-DFETCHCONTENT_SOURCE_DIR_ANVIL=$ANVIL_DIR"}
 nice -n 10 cmake --build "$root/.local/build-$name" --parallel "$jobs"
 [ "${1:-}" = "-t" ] || exit 0
+# Unseen and silent. On Linux a hidden window still needs a screen, unless SDL takes its dummy drivers.
+[ "$(uname)" != Linux ] || export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
 game=${SLAVEZERO_GAME_DIR:-}
 for folder in "$main/.local/game" "$HOME/Games/slavezero"; do

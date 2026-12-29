@@ -17,7 +17,7 @@ cp .local/bin-linux/slavezero .local/bin-linux/re-slavezero-launcher ~/Games/sla
 ~/Games/slavezero/slavezero                      # the game without the launcher
 ```
 
-The first configure downloads anvil (shared code) and zlib.
+The first configure downloads anvil (shared code) and zlib. The tests run unseen and silent with SDL's dummy drivers, so they need no screen; a hidden game started by hand without a screen needs `SDL_VIDEODRIVER=dummy` too.
 
 Game folder: `Data` and `Missions` of your own game, for example the folder `tools/setup.py` makes on Windows, copied to `~/Games/slavezero`. The tests take `SLAVEZERO_GAME_DIR`, else `.local/game` of the main work tree, else that folder. `JOBS=4` lowers how much is built and tested at once.
 
