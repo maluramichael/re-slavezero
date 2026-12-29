@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(slavezero VERSION 0.3.2 LANGUAGES C CXX)
 
-# All games of this family run on Windows XP: 32 bit, v141_xp. Check builds (RE_CHECK, tools/check.ps1) use v143.
+# All games of this family run on Windows XP: 32 bit, v141_xp. Check builds (RE_CHECK, tools/check.py) use v143.
 # macOS and Linux have a native build: clang and SDL2, tools/build-mac.sh (docs/macos.md).
 if(WIN32 AND NOT RE_CHECK AND NOT (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_VS_PLATFORM_TOOLSET STREQUAL "v141_xp"))
   message(FATAL_ERROR "Build with tools/build.py (Visual Studio 2022, -A Win32 -T v141_xp)")

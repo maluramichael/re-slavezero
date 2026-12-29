@@ -95,5 +95,5 @@ everywhere.
 | read another file format | `engine/assets/` |
 | change what something sounds like | `engine/game/battle.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, the reverb of the modern mode in `engine/audio/reverb.cpp`, tested by `tests/test_audio.cpp` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
-| build and test | `tools/build.py` and `tools/test.py` (runs cases in parallel), on macOS `tools/build-mac.sh -t`; format, lint, AddressSanitizer: `tools/check.ps1` |
+| build and test | `tools/build.py` and `tools/test.py` (runs cases in parallel), on macOS `tools/build-mac.sh -t`; format, lint, AddressSanitizer: `tools/check.py` |
 | update the pictures and the progress chart of the README | `tools/shots.py` with `docs/images/shots.txt`, `tools/progress.py` |

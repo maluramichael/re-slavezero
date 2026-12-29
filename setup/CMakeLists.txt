@@ -10,7 +10,7 @@ file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/payload-$<CONFIG>.rc" CONTENT
 2002 RCDATA \"${PROJECT_SOURCE_DIR}/LICENSE\"
 2003 RCDATA \"${PROJECT_SOURCE_DIR}/NOTICE\"
 ")
-# The manifest is in the .rc already; as a source Ninja (tools/check.ps1) would embed it a second time.
+# The manifest is in the .rc already; as a source Ninja (tools/check.py) would embed it a second time.
 set_source_files_properties(setup.manifest PROPERTIES HEADER_FILE_ONLY ON)
 add_executable(slavezero_setup WIN32 setup.cpp setup.rc resource.h setup.manifest
   "${CMAKE_CURRENT_BINARY_DIR}/payload-$<CONFIG>.rc")

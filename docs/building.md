@@ -36,7 +36,7 @@ On macOS `tools/build-mac.sh` makes a native build for development (clang and SD
 
 ## Checks
 
-`tools/check.ps1` checks format, lint and the tests under AddressSanitizer, with `-Full` also for memory leaks.
+`tools/check.py` checks format, lint and the tests under AddressSanitizer, with `--full` also for memory leaks.
 
 ## Layout
 
