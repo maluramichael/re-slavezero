@@ -4092,8 +4092,8 @@ RE_TEST(battle_every_player_gun_is_loaded) {
     const std::set<std::string> loaded(std::begin(sz::kPlayerGuns), std::end(sz::kPlayerGuns));
     for (int bits = 0; bits < 1 << 11; ++bits) {
         sz::Arms arms;
-        bool* const flags[] = {&arms.slug_gun, &arms.siege, &arms.cyclone,  &arms.iron_roar, &arms.plasma,  &arms.dmat,
-                               &arms.beam,     &arms.rail,  &arms.burst,    &arms.zulu,      &arms.valhalla};
+        bool* const flags[] = {&arms.slug_gun, &arms.siege, &arms.cyclone, &arms.iron_roar, &arms.plasma,  &arms.dmat,
+                               &arms.beam,     &arms.rail,  &arms.burst,   &arms.zulu,      &arms.valhalla};
         for (int i = 0; i < 11; ++i) *flags[i] = (bits >> i & 1) != 0;
         for (const bool stone_dog : {false, true}) {
             arms.stone_dog = stone_dog;
