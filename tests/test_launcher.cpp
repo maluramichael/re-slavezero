@@ -242,14 +242,15 @@ int run_launcher(const std::string& folder, const std::string& arguments) {
     return run_program(folder + "re-slavezero-launcher" + kExe, arguments);
 }
 
-// Launcher and game in a folder of their own, without settings: the ones next to the build stay as they are.
-std::string fresh_install() {
-    const std::string folder = sz::exe_folder() + "launcher-test/";
+// Launcher and game in a folder of their own, without settings: the ones next to the build stay as they are. Each test
+// has another `name`, they run at the same time.
+std::string fresh_install(const std::string& name) {
+    const std::string folder = sz::exe_folder() + name + "/";
     make_folder(folder);
-    for (const char* name : {"slavezero", "re-slavezero-launcher"})
-        link_file(sz::exe_folder() + name + kExe, folder + name + kExe);
-    for (const char* name : {"slavezero.ini", "launcher.ini", "slavezero.log", "shot.bmp", "window.png", "sounds.log"})
-        std::remove((folder + name).c_str());
+    for (const char* program : {"slavezero", "re-slavezero-launcher"})
+        link_file(sz::exe_folder() + program + kExe, folder + program + kExe);
+    for (const char* file : {"slavezero.ini", "launcher.ini", "slavezero.log", "shot.bmp", "window.png", "sounds.log"})
+        std::remove((folder + file).c_str());
     return folder;
 }
 
@@ -261,7 +262,7 @@ std::string quoted(const std::string& argument) {
 
 // The game starts with what the launcher was told: settings by slavezero.ini, switches on its command line.
 RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
-    const std::string folder = fresh_install();
+    const std::string folder = fresh_install("launcher-test-game");
     const std::string start = "-background -ini " + quoted(folder + "slavezero.ini") + " -data " + quoted(game_dir);
     int code = run_launcher(folder, start +
                                         " -set \"Music On=0\" -set Resolution=600 -set FIRE1=G -set Renderer=gdi "
@@ -288,7 +289,7 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
 }
 
 RE_TEST(launcher_window_takes_its_picture) {
-    const std::string folder = fresh_install();
+    const std::string folder = fresh_install("launcher-test-window");
     const int code =
         run_launcher(folder, "-background -tab controls -shot " + quoted(folder + "window.png") + " -quit");
     check(code == 0, "exit code " + std::to_string(code));
