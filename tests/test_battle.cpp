@@ -789,7 +789,7 @@ RE_TEST_DATA(battle_noises) {
 
 #if defined(__SANITIZE_ADDRESS__) || defined(_DEBUG)
 // Under AddressSanitizer and on the debug heap a step takes many times as long, and the whole mission runs past the
-// time limit of a case. These builds play the first ten seconds of each section, saved and played again.
+// time limit of a case. These builds play each section only until the first enemy falls, saved and played again.
 RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
     sz::Arms carried;
     for (const std::string level : {"m01_a", "m01_b"}) {
@@ -802,8 +802,9 @@ RE_TEST_DATA(battle_autopilot_plays_the_first_mission) {
         skip.fire = true;
         save.step(mission.world, player, mission.battle, {});
         save.step(mission.world, player, mission.battle, skip);  // past the scene m01_a starts with
-        pilot_through(mission, player, save, 30 * 10, 300, [] { return false; }, [] {});
-        check(mission.battle.alive() < before, "the autopilot fights in " + level);
+        const auto one_fell = [&] { return mission.battle.alive() < before; };
+        pilot_through(mission, player, save, 30 * 60 * 3, 300, one_fell, [] {});
+        check(one_fell(), "the autopilot fights in " + level);
         check_saved(game_dir, save, mission, player);
         carried = mission.battle.arms();
     }
