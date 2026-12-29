@@ -27,7 +27,7 @@ You do not have to finish a mission. Ten minutes in one level, looked at closely
 | 8 Embryos | `m08_a`, `m08_b`, `m08_c` | [43:17](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2597s) |
 | 9 High Climb | `m09_a`, `m09_b`, `m09_c` | [48:45](https://www.youtube.com/watch?v=knR6zvpDl_0&t=2925s) |
 
-Missions 11 to 15 are new in release 0.3.2 and need testing most, above all mission 13 and `m14_c`, which we have not played through yet. There is no mission 10.
+Missions 11 to 15 are new in release 0.3.2 and need testing most. You can probably play almost all of the game, from Comm Tower to the credits: our autopilot gets through everything but mission 13 and `m14_c` (the end of mission 14), partly with extra health and ammo or weaker bosses. There is no mission 10.
 
 ## What to look at
 

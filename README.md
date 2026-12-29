@@ -18,13 +18,20 @@ Bring your own copy of the game, the engine does the rest.
 
 </div>
 
+> [!WARNING]
+> **Brand new and barely tested.** We are pushing hard to get this playable, so expect bugs, crashes and things that feel wrong.
+>
+> **How far can you play?** Probably almost all of it, from Comm Tower to the credits. Our autopilot gets through everything but mission 13 and the end of mission 14, partly with extra health and ammo or weaker bosses. No multiplayer.
+>
+> **We need testers and helpers.** [Play a bit and tell us what breaks](docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-slavezero).
+
 ## Testers wanted
 
 Do you remember how Slave Zero felt? Play a level next to the original and tell us what is off: the weight of the mech, speeds, health and damage, enemies, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](docs/testing.md)
 
 ## What you get
 
-- **The missions from Comm Tower to the end credits**, with camera scenes and bosses. Mission 13 and the end of mission 14 are not played through yet.
+- **The missions from Comm Tower to the end credits**, with camera scenes and bosses.
 - **The original feel**: walking speed, jump height and weapon values are measured against the original or read from your copy.
 - **Modern screens**: high resolutions, widescreen, windowed or fullscreen.
 - **Modern controls**: mouse and keyboard, every key can be changed, the original bindings still work.
@@ -38,6 +45,8 @@ Do you remember how Slave Zero felt? Play a level next to the original and tell 
 
 ![Progress](docs/progress.svg)
 <!-- status:end -->
+
+The numbers count features with a passing test, not how close the game feels to the original.
 
 Still missing: multiplayer, missile lock-on, and picking things up to throw them. Enemies behave more simply than in the original.
 
