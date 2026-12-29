@@ -757,7 +757,10 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
             if (fresh_) {
                 hop_ = 30;
                 ++stuck_;  // turns the next hop another way
-                given_up_ = ++hops_ > kHops && battle.alive() > 0;
+                // Boats still on their way open the way out when they arrive (m05_b).
+                const bool convoy = std::any_of(battle.boats().begin(), battle.boats().end(),
+                                                [](const Boat& boat) { return boat.path && boat.moves(); });
+                given_up_ = ++hops_ > kHops && battle.alive() > 0 && !convoy;
             }
             fresh_ = true;
             forget_net();
