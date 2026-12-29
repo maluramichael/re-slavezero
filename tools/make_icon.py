@@ -56,7 +56,8 @@ def installed(family: str) -> str:
 
 def font(family: str) -> ImageFont.FreeTypeFont:
     compact = family.replace(" ", "_")
-    for name in (family, installed(family), f"{family} Bold.ttf", f"{compact}_Bold.ttf", f"{family}.ttf"):
+    # The family itself comes after the bold files: macOS finds "Arial" as Arial.ttf, the regular face.
+    for name in (installed(family), f"{family} Bold.ttf", f"{compact}_Bold.ttf", family, f"{family}.ttf"):
         if not name:
             continue
         try:

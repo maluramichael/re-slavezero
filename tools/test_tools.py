@@ -103,6 +103,10 @@ class Recomp(unittest.TestCase):
 
 @unittest.skipUnless(make_icon, "needs pillow")
 class Icon(unittest.TestCase):
+    @unittest.skipUnless(sys.platform in ("win32", "darwin"), "needs Arial")
+    def test_a_family_name_gives_the_bold_face(self):
+        self.assertEqual(make_icon.font("Arial").getname(), ("Arial", "Bold"))
+
     def test_ico_has_all_sizes_as_bmp(self):
         from PIL import Image
         frames = [Image.new("RGBA", (size, size), (1, 2, 3, 255)) for size in make_icon.SIZES]
