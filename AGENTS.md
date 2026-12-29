@@ -16,6 +16,7 @@ re-slavezero is a new engine in C++ for Slave Zero (1999). It reads the data fil
 |---|---|
 | Windows | `uv run --no-project python -I tools/build.py [test name]` builds and tests what your change can reach |
 | macOS | `tools/build-mac.sh -t [test name]`, with AddressSanitizer: `-a -t` |
+| Linux | `tools/build-linux.sh`, same switches ([docs/linux.md](docs/linux.md)) |
 | Before a pull request | Windows `uv run --no-project python -I tools/check.py`, macOS `tools/check.sh`; everywhere `uv run --no-project python -I tools/check_files.py` |
 
 Requirements: [docs/building.md](docs/building.md), [docs/macos.md](docs/macos.md). Tests that need game data skip themselves without it, so "passed" with many skipped cases says little about the game: report the number of skipped cases.

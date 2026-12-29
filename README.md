@@ -98,7 +98,7 @@ It is made for Windows XP and later. It is developed against the CD version; oth
 | [Manual](docs/manual.md) | setup, launcher, keys, options, saves |
 | [Building](docs/building.md) | tools, command line, tests, folders |
 | [Architecture](docs/architecture.md) | how the engine is built |
-| [Installer](docs/installer.md), [macOS](docs/macos.md) | setup and release, development on a Mac |
+| [Installer](docs/installer.md), [macOS](docs/macos.md), [Linux](docs/linux.md) | setup and release, native builds for Mac and Linux |
 | [Exploration](docs/exploration.md), [Missions](docs/spielwissen.md), [Plan](docs/plan.md) | file formats, weapons, enemies (German) |
 | [Sources](docs/quellen.md) | other projects and their licenses (German) |
 

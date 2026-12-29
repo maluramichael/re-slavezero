@@ -50,6 +50,30 @@ Uint32 id_of(const sz::Window&) {
     return 0;
 }
 
+pid_t shell_start(const std::string& path, const std::string& arguments) {
+    std::string shell = "/bin/sh", option = "-c", command = "exec '" + path + "' " + arguments;
+    char* argv[] = {&shell[0], &option[0], &command[0], nullptr};
+    pid_t id = 0;
+    return posix_spawn(&id, shell.c_str(), nullptr, nullptr, argv, environ) == 0 ? id : 0;
+}
+
+// Waits for the end, kills after `limit` ms; `each` runs while it lives. The exit code.
+template <class Each>
+int wait_for(pid_t id, uint32_t limit, Each each) {
+    const uint32_t begin = sz::ticks();
+    int status = 0;
+    pid_t ended = 0;
+    while ((ended = waitpid(id, &status, WNOHANG)) == 0 && sz::ticks() - begin < limit) {
+        each();
+        sz::sleep_ms(20);
+    }
+    if (ended == 0) {
+        kill(id, SIGKILL);
+        waitpid(id, &status, 0);
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 2;
+}
+
 }  // namespace
 
 std::string temp_dir() {
@@ -120,9 +144,7 @@ struct Program::Process {
 Program::Program(const std::string& arguments) : process_(std::make_unique<Process>()) {
     std::ofstream(process_->input, std::ios::trunc).flush();  // empty: the game opens it when it starts
     setenv("SLAVEZERO_INPUT", process_->input.c_str(), 1);
-    std::string shell = "/bin/sh", option = "-c", command = "exec '" + sz::exe_folder() + "slavezero' " + arguments;
-    char* argv[] = {&shell[0], &option[0], &command[0], nullptr};
-    if (posix_spawn(&process_->id, shell.c_str(), nullptr, nullptr, argv, environ) != 0) process_->id = 0;
+    process_->id = shell_start(sz::exe_folder() + "slavezero", arguments);
     unsetenv("SLAVEZERO_INPUT");
 }
 
@@ -157,17 +179,12 @@ void Program::move(int x, int y) {
 
 int Program::finish(int& foreground_samples) {
     if (!process_->id) return -1;
-    const uint32_t begin = sz::ticks();
-    int status = 0;
-    pid_t ended = 0;
-    while ((ended = waitpid(process_->id, &status, WNOHANG)) == 0 && sz::ticks() - begin < 60000) {
-        foreground_samples += shown_windows(process_->id) > 0;
-        sz::sleep_ms(20);
-    }
-    if (ended == 0) {
-        kill(process_->id, SIGKILL);
-        waitpid(process_->id, &status, 0);
-    }
+    const pid_t id = process_->id;
     process_->id = 0;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : 2;
+    return wait_for(id, 60000, [&] { foreground_samples += shown_windows(id) > 0; });
+}
+
+int run_program(const std::string& path, const std::string& arguments) {
+    const pid_t id = shell_start(path, arguments);
+    return id ? wait_for(id, 320000, [] {}) : -1;
 }

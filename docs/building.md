@@ -28,7 +28,7 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
 
 `-showcase-record` records the autopilot as a video: unseen, 1920x1080 at 30 pictures a second, H.264 with stereo AAC, tagged BT.709, written by [anvil's `VideoRecorder`](https://github.com/maluramichael/anvil) through `ffmpeg` (it has to be in the `PATH`; no sound device is used, the mixer hands over the sound of each picture). It plays the sections the autopilot wins, in order, from `-level` (default `m01_a`) on, each with the start values of `engine/game/autopilot_runs.h`, the table the autopilot tests use too. The name of the section stands at the top right. `-showcase-speed 4` takes every fourth step into the video (lines of the radio and films stay at normal speed), `-showcase-seconds` ends the video early and `-showcase-nomusic` leaves out the music, effects, ambience and speech stay. Nothing is saved. Direct3D 9 needs an awake screen: with a screen saver or a sleeping monitor the run stops with a message; `-renderer gdi` works anywhere but takes seconds per picture.
 
-On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, with the launcher): [docs/macos.md](macos.md).
+On macOS `tools/build-mac.sh` makes a native build for development (clang and SDL2, with the launcher): [docs/macos.md](macos.md). On Linux it is `tools/build-linux.sh`: [docs/linux.md](linux.md).
 
 ## Levels and the free camera
 

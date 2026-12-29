@@ -33,6 +33,9 @@ bool in_foreground();
 void click(const sz::Window& window, int x, int y);
 void close(const sz::Window& window);
 
+// Runs a program and waits for its end, at most 320 s; its exit code. Quotes in `arguments` are those of both shells.
+int run_program(const std::string& path, const std::string& arguments);
+
 // The game as a program of its own, next to the tests.
 class Program {
 public:

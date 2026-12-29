@@ -1,11 +1,8 @@
 // The launcher: a control for every setting and switch, the ini files as the game reads them, and the game started
 // with what was chosen.
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <regex>
@@ -215,6 +212,15 @@ RE_TEST(launcher_command_line) {
           "set switches only, no settings:" + listed(args));
 }
 
+RE_TEST(launcher_finds_the_game_beside_it) {
+    Rig rig;
+    sz::launcher::View view{sz::launcher::theme()};
+    sz::launcher::Launcher beside{sz::launcher::info(), view};
+    view.attach(beside);
+    beside.start(rig.game, {"-background"});
+    check(beside.folder_state().ok, "without -data: " + beside.folder_state().text);
+}
+
 RE_TEST(launcher_pictures) {
     const ui::Theme theme = sz::launcher::theme();
     check(theme.title.height > theme.title.width, "the title picture stands upright");
@@ -223,33 +229,27 @@ RE_TEST(launcher_pictures) {
 }
 
 // The rest starts the launcher.
-#ifdef _WIN32
 namespace {
 
+#ifdef _WIN32
+constexpr const char* kExe = ".exe";
+#else
+constexpr const char* kExe = "";
+#endif
+
 // Starts the launcher copied to `folder` and waits for it; its exit code.
-DWORD run_launcher(const std::string& folder, const std::string& arguments) {
-    std::string command = "\"" + folder + "re-slavezero-launcher.exe\" " + arguments;
-    STARTUPINFOA start = {};
-    start.cb = sizeof(start);
-    PROCESS_INFORMATION process = {};
-    if (!CreateProcessA(nullptr, &command[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &start, &process))
-        return static_cast<DWORD>(-1);
-    if (WaitForSingleObject(process.hProcess, 320000) != WAIT_OBJECT_0) TerminateProcess(process.hProcess, 2);
-    DWORD code = static_cast<DWORD>(-1);
-    GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return code;
+int run_launcher(const std::string& folder, const std::string& arguments) {
+    return run_program(folder + "re-slavezero-launcher" + kExe, arguments);
 }
 
 // Launcher and game in a folder of their own, without settings: the ones next to the build stay as they are.
 std::string fresh_install() {
-    const std::string folder = sz::exe_folder() + "launcher-test\\";
-    CreateDirectoryA(folder.c_str(), nullptr);
-    for (const char* name : {"slavezero.exe", "re-slavezero-launcher.exe"})
-        CopyFileA((sz::exe_folder() + name).c_str(), (folder + name).c_str(), FALSE);
+    const std::string folder = sz::exe_folder() + "launcher-test/";
+    make_folder(folder);
+    for (const char* name : {"slavezero", "re-slavezero-launcher"})
+        link_file(sz::exe_folder() + name + kExe, folder + name + kExe);
     for (const char* name : {"slavezero.ini", "launcher.ini", "slavezero.log", "shot.bmp", "window.png", "sounds.log"})
-        DeleteFileA((folder + name).c_str());
+        std::remove((folder + name).c_str());
     return folder;
 }
 
@@ -263,7 +263,7 @@ std::string quoted(const std::string& argument) {
 RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
     const std::string folder = fresh_install();
     const std::string start = "-background -ini " + quoted(folder + "slavezero.ini") + " -data " + quoted(game_dir);
-    DWORD code = run_launcher(folder, start +
+    int code = run_launcher(folder, start +
                                           " -set \"Music On=0\" -set Resolution=600 -set FIRE1=G -set Renderer=gdi "
                                           "-set -controls=classic -set -skipintro=1 -set -res=800x600 "
                                           "-set -level=m01_a -set -autopilot=0 -set -camera=1247.3,-2975,298,90,0 "
@@ -282,21 +282,17 @@ RE_TEST_DATA(launcher_starts_the_game_as_chosen) {
     code = run_launcher(folder, start + " -set -level=m01_a -set " + quoted("-scenario=" + folder + "scenario.txt") +
                                     " -set " + quoted("-soundlog=" + folder + "sounds.log") + " -play");
     check(code == 0, "scenario: exit code " + std::to_string(code));
-    check(GetFileAttributesA((folder + "sounds.log").c_str()) != INVALID_FILE_ATTRIBUTES, "the sound log");
-    check(GetFileAttributesA((folder + "launcher.ini").c_str()) == INVALID_FILE_ATTRIBUTES,
+    check(std::ifstream(folder + "sounds.log").good(), "the sound log");
+    check(!std::ifstream(folder + "launcher.ini").good(),
           "an unattended run stores nothing of the launcher");
     check(run_launcher(folder, start + " -set nothing=1 -quit") == 2, "an unknown control is an error");
 }
 
 RE_TEST(launcher_window_takes_its_picture) {
     const std::string folder = fresh_install();
-    const DWORD code =
+    const int code =
         run_launcher(folder, "-background -tab controls -shot " + quoted(folder + "window.png") + " -quit");
     check(code == 0, "exit code " + std::to_string(code));
     const std::string picture = content(folder + "window.png");
     check(picture.size() > 20000 && picture.compare(1, 3, "PNG") == 0, "a picture of the window");
 }
-#else
-RE_TEST_WINDOWS(launcher_starts_the_game_as_chosen) {}
-RE_TEST_WINDOWS(launcher_window_takes_its_picture) {}
-#endif
