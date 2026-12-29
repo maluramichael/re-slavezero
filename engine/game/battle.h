@@ -65,6 +65,12 @@ Dat battle_tables(const std::string& game);
 enum Ammo { kSlug, kEnergy, kMissile, kAmmoKinds };
 
 // What the player carries. One ballistic and one energy weapon in the hand, the rockets on the shoulder.
+// Every model Arms::gun(), stowed() and launcher() can name: what draws the player loads them all.
+constexpr const char* kPlayerGuns[] = {"w_avenger_gun",   "w_ironroar_gun",    "w_cyclone_gun",    "w_siegecannon_gun",
+                                       "w_plasma200_gun", "w_plasmaburst_gun", "w_plasmarail_gun", "w_plasma400_gun",
+                                       "w_dmat_gun",      "w_shrieker_gun",    "w_stonedog_gun",   "w_valhalla_gun",
+                                       "w_zulu_gun"};
+
 struct Arms {
     float health = 100;
     int ammo[kAmmoKinds] = {100, 20, 20};

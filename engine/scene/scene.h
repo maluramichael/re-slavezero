@@ -288,6 +288,7 @@ private:
     };
     std::vector<Fixed> lights_;
     std::map<const Model*, size_t> loaded_;                         // of load(): the actor that holds its faces
+    std::set<const Model*> unloaded_;                               // puffs that were left out, each named once
     size_t level_faces_ = 0, level_points_ = 0, level_strips_ = 0;  // without the puffs
     // What a weather object makes of the storm, the rain and the sky when its number comes.
     struct Weather {

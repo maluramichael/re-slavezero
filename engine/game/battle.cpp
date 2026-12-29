@@ -383,7 +383,9 @@ std::vector<std::string> Battle::effect_models() {
                                     "e_explosion_sds",
                                     "e_sds_fire",
                                     "e_boss3_joinfx",
-                                    "w_boss5_siesmicwave"};
+                                    "w_boss5_siesmicwave",
+                                    "e_explosion_default",  // of a turret
+                                    "w_valhalla_separation"};
     for (const Trail& trail : kTrails) out.push_back(trail.model);
     for (const Impact& impact : kImpacts) {
         out.push_back(impact.burst);

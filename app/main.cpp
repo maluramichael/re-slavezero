@@ -408,10 +408,7 @@ struct Stage {
           explosions(game) {
         player = scene.spawn(kActor);
         jets = scene.spawn("a_slave0_jets");
-        for (const char* gun : {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun",
-                                "w_plasmaburst_gun", "w_plasmarail_gun", "w_plasma400_gun", "w_dmat_gun",
-                                "w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun"})
-            guns[gun] = scene.spawn(gun);
+        for (const char* gun : sz::kPlayerGuns) guns[gun] = scene.spawn(gun);
         for (const sz::Enemy& enemy : battle.enemies()) {
             // The titan's glows are tiny until the scale keys of its animations blow them up, as is a turret's
             // flash; the flash of the others comes with their shot (Visual::over).

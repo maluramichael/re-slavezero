@@ -11,6 +11,7 @@
 
 #include "assets/zip.h"
 #include "game/zfma.h"
+#include "re/log.h"
 #include "scene/flare.h"
 #include "scene/relief.h"
 
@@ -862,7 +863,12 @@ void Scene::puffs(const std::vector<Puff>& list) {
     points_.resize(level_points_);
     strips_.resize(level_strips_);
     for (const Puff& puff : list) {
-        const Actor& self = actors_[loaded_.at(puff.model)];
+        const auto found = loaded_.find(puff.model);
+        if (found == loaded_.end()) {  // an effect nobody loaded must not end the game
+            if (unloaded_.insert(puff.model).second) re::log_line("effect not loaded: %s", puff.model->name.c_str());
+            continue;
+        }
+        const Actor& self = actors_[found->second];
         // The rain falls about the camera; everything else is filed where it is, like any thing that moves.
         const uint16_t area =
             puff.model == raindrop_ ? 0 : area_at({puff.place.m[12], puff.place.m[13], puff.place.m[14]}, 0);

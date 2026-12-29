@@ -4079,3 +4079,26 @@ RE_TEST_DATA(battle_a_lost_endoskeleton_loses_the_twelfth_mission) {
     check(mission.battle.outcome() == sz::Outcome::Lost, "the mission is lost");
     check(!mission.battle.dead(), "with the player alive");
 }
+
+// What the code bursts by name has to be among the effects that are loaded with a level.
+RE_TEST(battle_named_effects_are_loaded) {
+    const std::vector<std::string> names = sz::Battle::effect_models();
+    for (const char* name : {"e_explosion_default", "w_valhalla_separation"})
+        check(std::find(names.begin(), names.end(), name) != names.end(), std::string("loaded: ") + name);
+}
+
+// A gun that is missing in the list crashes the frame that draws it.
+RE_TEST(battle_every_player_gun_is_loaded) {
+    const std::set<std::string> loaded(std::begin(sz::kPlayerGuns), std::end(sz::kPlayerGuns));
+    for (int bits = 0; bits < 1 << 11; ++bits) {
+        sz::Arms arms;
+        bool* const flags[] = {&arms.slug_gun, &arms.siege, &arms.cyclone,  &arms.iron_roar, &arms.plasma,  &arms.dmat,
+                               &arms.beam,     &arms.rail,  &arms.burst,    &arms.zulu,      &arms.valhalla};
+        for (int i = 0; i < 11; ++i) *flags[i] = (bits >> i & 1) != 0;
+        for (const bool stone_dog : {false, true}) {
+            arms.stone_dog = stone_dog;
+            for (const std::string model : {arms.ballistic(), arms.energy(), arms.launcher()})
+                check(model.empty() || loaded.count(model) != 0, "loaded: " + model);
+        }
+    }
+}
