@@ -7,7 +7,7 @@ The engine builds natively on macOS with clang and SDL2 (checked on Apple Silico
 ```
 brew install cmake sdl2
 tools/build-mac.sh               # into .local/build-mac, the programs into .local/bin-mac
-tools/build-mac.sh -t            # and all tests, about two minutes
+tools/build-mac.sh -t            # and all tests, 15 to 20 minutes, most of it the autopilot missions
 tools/build-mac.sh -t battle_    # only the tests with that in their name
 tools/build-mac.sh -a -t         # the same with AddressSanitizer and UBSan
 .local/bin-mac/slavezero -data ~/Games/slavezero

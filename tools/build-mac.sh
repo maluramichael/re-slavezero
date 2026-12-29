@@ -31,7 +31,7 @@ for folder in "$main/.local/game" "$HOME/Games/slavezero"; do
 done
 cd "$root"
 export TEST="$root/.local/bin-$name/slavezero_test" GAME="${game:-none}" LOGS="$root/.local/build-$name/tests"
-export SLAVEZERO_TEST_TIMEOUT_S="${SLAVEZERO_TEST_TIMEOUT_S:-900}"
+export SLAVEZERO_TEST_TIMEOUT_S="${SLAVEZERO_TEST_TIMEOUT_S:-1800}"
 if [ -n "${2:-}" ]; then exec nice -n 10 "$TEST" "$GAME" "$2"; fi
 mkdir -p "$LOGS"
 rm -f "$LOGS"/*.log
