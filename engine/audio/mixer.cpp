@@ -167,7 +167,7 @@ void Mixer::mix(int16_t* out, size_t frames) {
                   voices_.end());
     if (reverb_ && !paused_) reverb_->add(echoing_.data(), sum_.data(), frames);
     for (size_t i = 0; i < frames * 2; ++i)
-        out[i] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, sum_[i])));
+        out[i] = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, sum_[i] * output_gain_)));
     if (paused_) return;
     mixed_ += frames;
     for (size_t i = 0; i < frames; ++i) heard_ += out[i * 2] != 0 || out[i * 2 + 1] != 0;

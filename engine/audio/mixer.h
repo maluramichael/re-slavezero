@@ -38,6 +38,8 @@ public:
     size_t voices() const;
     // The next `frames` moments, left and right behind each other.
     void mix(int16_t* out, size_t frames);
+    // On the whole mix, before it is cut to 16 bit.
+    void set_output_gain(float gain) { output_gain_ = gain; }
     // Frames mix() has made so far (pauses not counted), and those of them that were not silence.
     size_t mixed() const;
     size_t heard() const;
@@ -59,6 +61,7 @@ private:
     std::vector<Voice> voices_;
     std::vector<float> sum_, echoing_;
     std::unique_ptr<Reverb> reverb_;
+    float output_gain_ = 1;
     int ids_ = 0;
     size_t mixed_ = 0, heard_ = 0;
     bool paused_ = false;

@@ -284,6 +284,12 @@ RE_TEST(audio_mixer) {
     mixer.play(tone({30000}), 1);
     mixer.mix(out, 1);
     check(out[0] == 32767, "clipped, not wrapped");
+    mixer.set_output_gain(0.5f);
+    mixer.play(tone({30000}), 1);
+    mixer.play(tone({30000}), 1);
+    mixer.mix(out, 1);
+    check(out[0] == 30000, "the gain counts before the cut");
+    mixer.set_output_gain(1);
     mixer.play(tone({7, 8}), 1);
     mixer.pause(true);
     mixer.mix(out, 1);

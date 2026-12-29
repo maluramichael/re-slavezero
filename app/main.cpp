@@ -1491,6 +1491,7 @@ void record(const Options& options, const std::string& game) {
     audio.mute_music(options.showcase.no_music);
     audio.apply(sz::Settings{});
     audio.unplug();
+    audio.mixer().set_output_gain(0.4f);  // many loud voices at once add up past 16 bit
     sz::Showcase showcase(options.showcase);
     record_campaign(window, renderer, audio, first, options, game, showcase);
     showcase.finish();
