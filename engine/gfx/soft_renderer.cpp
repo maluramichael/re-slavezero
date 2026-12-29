@@ -4,6 +4,7 @@
 
 #include "gfx/renderer.h"
 #include "platform/window.h"
+#include "re/perf.h"
 
 namespace sz {
 namespace {
@@ -224,7 +225,13 @@ public:
         int width = 0, height = 0;
         client_size(window_, width, height);
         const Rect to = shown_rect(width, height);
-        show_pixels(window_, frame_, fit_width_ ? to : Rect{to.x, to.y, frame_.width, frame_.height});
+        const re::perf::Image* meter = performance_picture();
+        if (meter) {  // on a copy: the frame stays as the game drew it
+            shown_ = frame_;
+            re::perf::blend(*meter, shown_.pixels.data(), shown_.width, shown_.height, shown_.width);
+        }
+        show_pixels(window_, meter ? shown_ : frame_,
+                    fit_width_ ? to : Rect{to.x, to.y, frame_.width, frame_.height});
         if (capture) *capture = frame_;
     }
 
@@ -335,6 +342,7 @@ private:
 
     HWND__* window_;
     Image frame_;
+    Image shown_;  // the frame with the performance display on it
     std::array<uint8_t, 256> ramp_ = {};
     bool ramp_on_ = false;
     std::vector<float> depth_;

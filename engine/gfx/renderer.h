@@ -11,6 +11,11 @@
 
 struct HWND__;  // NOLINT(bugprone-reserved-identifier): the type behind HWND
 
+namespace re::perf {
+class Display;
+struct Image;
+}  // namespace re::perf
+
 namespace sz {
 
 struct Image {
@@ -156,6 +161,9 @@ public:
     // Every frame from now on is shown through gamma_ramp(gamma), all of it, as the original's display did it; 1
     // (the start) changes nothing. A captured frame is what is shown.
     virtual void gamma(float) {}
+    // Every frame from now on is counted and shown with this display on top (nullptr: none). A captured frame never
+    // has it.
+    void performance(re::perf::Display* display) { performance_ = display; }
     // Clears a frame (see fit()). False while nothing can be drawn (minimised, device lost).
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;
@@ -203,6 +211,10 @@ protected:
         return fit_rect(client_width, client_height, fit_width_, fit_height_);
     }
 
+    // For end_frame(): counts the frame and gives what to draw over it, nullptr: nothing.
+    const re::perf::Image* performance_picture();
+
+    re::perf::Display* performance_ = nullptr;
     int fit_width_ = 0, fit_height_ = 0;
     int lines_ = kAsFitted, width_ = 0, height_ = 0;
     int base_width_ = 0;  // of the frame without widescreen

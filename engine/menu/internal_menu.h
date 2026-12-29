@@ -32,6 +32,8 @@ public:
 
     // True: the input was for this menu, nobody else gets it.
     bool input(const Input& input);
+    // The settings of the host were changed elsewhere: the rows show them.
+    void reload();
     bool is_open() const { return menu_.is_open(); }
     // Over a picture of Menu::kHeight lines, in its middle; nothing while closed.
     void draw(Image& out) const;

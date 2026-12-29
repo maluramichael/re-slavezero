@@ -1,5 +1,7 @@
 #include "game/settings.h"
 
+#include "re/perf.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -94,6 +96,11 @@ Settings Settings::read(const std::string& text, Settings out) {
         if (key == "Renderer") out.renderer = value == "d3d9" || value == "gdi" ? value : "auto";
         if (key == "Menu Key") out.menu_key = std::clamp(std::atoi(value.c_str()), 1, 12);
         if (key == "Cheats") out.cheats = on;
+        // Unknown words end up as anvil's defaults.
+        if (key == "performance_display")
+            out.performance_display = re::perf::kLevelNames[static_cast<int>(re::perf::level_from(value))];
+        if (key == "performance_corner")
+            out.performance_corner = re::perf::kCornerNames[static_cast<int>(re::perf::corner_from(value))];
         if (binds_a_key(key)) out.keys[key] = value;
     }
     return out;
@@ -123,6 +130,8 @@ std::string Settings::text() const {
     // Behind the fixed lines: the renderer is a word, the keys are as many as the file has.
     std::string all = out;
     all += "Renderer=" + renderer + "\r\n";
+    all += "performance_display=" + performance_display + "\r\n";
+    all += "performance_corner=" + performance_corner + "\r\n";
     if (!keys.empty()) all += "[Controls]\r\n";
     for (const auto& [name, key] : keys) all.append(name).append("=").append(key).append("\r\n");
     return all;

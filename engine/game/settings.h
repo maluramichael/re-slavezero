@@ -41,6 +41,8 @@ struct Settings {
     std::string renderer = "auto";
     // [Controls] "Menu Key", the engine's own: the F key (1 to 12) of the menu of internal_menu.h.
     int menu_key = 10;
+    // [Video] "performance_display" and "performance_corner", as in every rebuild (anvil re/perf.h).
+    std::string performance_display = "off", performance_corner = "top_right";
     // [Testing] "Cheats", the engine's own: that menu has the teleporter. Only the launcher switches it.
     bool cheats = false;
     // The key lines the file has, FIRE1_1 and so on; see key_bindings().

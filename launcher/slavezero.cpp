@@ -9,6 +9,7 @@
 #include "game/controls.h"
 #include "game/settings.h"
 #include "game_files.h"
+#include "re/launcher/performance.h"
 #ifdef _WIN32
 #include "game_dir.h"
 #endif
@@ -141,6 +142,7 @@ void Launcher::declare() {
         .with_help("The armour of your mech gets a relief. The original has this switched off.");
     setting("picture", Kind::Choice, "Renderer", "Renderer", "Video")
         .with_choices({{"auto", "Automatic"}, {"d3d9", "Direct3D 9"}, {"gdi", "Software (GDI)"}});
+    re::launcher::add_performance_display(model, "picture", "game", "Video");
 
     model.add_page("sound", "Sound");
     setting("sound", Kind::Check, "Audio On", "Sound", "Audio");

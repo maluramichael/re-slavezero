@@ -10,6 +10,7 @@
 #include "gfx/gamma_shader.h"
 #include "gfx/renderer.h"
 #include "re/log.h"
+#include "re/perf.h"
 
 namespace sz {
 namespace {
@@ -40,6 +41,7 @@ public:
         textures_.clear();
         slopes_.clear();
         overlay_.reset();
+        meter_.reset();
         ramp_.reset();
         copy_.reset();
         gamma_shader_.reset();
@@ -264,6 +266,7 @@ public:
         if (ramp_) apply_gamma();
         device_->EndScene();
         if (capture) read_back(*capture);  // before Present: afterwards the back buffer is undefined
+        draw_performance();                // after the capture: not part of the picture
         RECT client = {};
         GetClientRect(window_, &client);
         const Rect to = shown_rect(client.right, client.bottom);
@@ -274,6 +277,33 @@ public:
 private:
     static constexpr int kMaxCorners = 64;
     static constexpr size_t kMaxBatch = 3 * 20000;  // points; old cards take no more than 65535 triangles a call
+
+    void draw_performance() {
+        const re::perf::Image* meter = performance_picture();
+        if (!meter) return;
+        int width = 1, height = 1;
+        while (width < meter->width) width *= 2;
+        while (height < meter->height) height *= 2;
+        if (!meter_ || meter_revision_ != meter->revision) {
+            device_->SetTexture(0, nullptr);
+            meter_ = texture(width, height, 1);
+            fill(meter_.get(), 0, meter->width, meter->height, meter->pixels, 0);
+            meter_revision_ = meter->revision;
+        }
+        if (!meter_ || FAILED(device_->BeginScene())) return;
+        const float x0 = static_cast<float>(meter->x) - 0.5f, y0 = static_cast<float>(meter->y) - 0.5f;
+        const float x1 = x0 + static_cast<float>(meter->width * meter->scale);
+        const float y1 = y0 + static_cast<float>(meter->height * meter->scale);
+        const float u = static_cast<float>(meter->width) / static_cast<float>(width);
+        const float v = static_cast<float>(meter->height) / static_cast<float>(height);
+        const Point points[4] = {{x0, y0, 0, 1, 0xFFFFFFFF, 0, 0, 0, 0},
+                                 {x1, y0, 0, 1, 0xFFFFFFFF, u, 0, 0, 0},
+                                 {x1, y1, 0, 1, 0xFFFFFFFF, u, v, 0, 0},
+                                 {x0, y1, 0, 1, 0xFFFFFFFF, 0, v, 0, 0}};
+        state(meter_.get(), nullptr, Blend::Alpha, Depth::Off, D3DTEXF_POINT);
+        device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
+        device_->EndScene();
+    }
 
     void flush() {
         if (batch_.empty()) return;
@@ -444,6 +474,8 @@ private:
     std::vector<Point> batch_;
     Surface batched_;
     Com<IDirect3DTexture9> overlay_;
+    Com<IDirect3DTexture9> meter_;  // the performance display
+    uint32_t meter_revision_ = 0;
     Com<IDirect3DTexture9> ramp_, copy_;  // gamma(): the table, and the frame on its way through it
     Com<IDirect3DPixelShader9> gamma_shader_;
     int overlay_width_ = 0, overlay_height_ = 0;

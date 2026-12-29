@@ -517,7 +517,8 @@ RE_TEST_DATA(menu_changes_every_setting) {
     for (const re::launcher::Control& control : launcher.model.controls()) {
         if (control.ini.empty() || control.ini[0].ini != "game") continue;
         // Those of the menu behind F10 (internal_menu_teleports).
-        if (control.ini[0].key == "Menu Key" || control.ini[0].key == "Cheats") continue;
+        const std::string& key = control.ini[0].key;
+        if (key == "Menu Key" || key == "Cheats" || key.rfind("performance_", 0) == 0) continue;
         check(changed.count(control.ini[0].key) == 1, control.ini[0].key + " can be changed in the menu");
     }
 }
@@ -673,6 +674,16 @@ RE_TEST_DATA(internal_menu_teleports) {
     press(plain, kF10);
     press(plain, VK_PRIOR);
     check(plain.selected().rfind("Controls ", 0) == 0, "the last tab without cheats: " + plain.selected());
+
+    // The performance display has its two rows at the end of the picture tab.
+    press(plain, VK_NEXT);
+    press(plain, VK_NEXT);
+    press(plain, VK_UP);
+    press(plain, VK_RIGHT);
+    press(plain, VK_UP);
+    press(plain, VK_RIGHT);
+    check(host.settings().performance_display == "small" && host.settings().performance_corner == "bottom_left",
+          "changed: " + plain.selected() + ", corner " + host.settings().performance_corner);
 
     sz::Settings settings;
     settings.cheats = true;

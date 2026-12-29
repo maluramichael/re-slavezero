@@ -12,6 +12,7 @@
 #include "assets/zip.h"
 #include "gfx/canvas.h"
 #include "platform/keys.h"
+#include "re/perf.h"
 
 namespace sz {
 namespace {
@@ -52,6 +53,12 @@ std::string label_of(std::string_view id) {
         {"gamma", "Gamma, percent"},
         {"bump_mapping", "Bump mapping"},
         {"renderer", "Renderer"},
+        {"performance_display", "Performance display"},
+        {"performance_corner", "Corner of the display"},
+        {"top_left", "top left"},
+        {"top_right", "top right"},
+        {"bottom_left", "bottom left"},
+        {"bottom_right", "bottom right"},
         {"audio", "Sound"},
         {"music", "Music"},
         {"ambient", "Ambient sound"},
@@ -151,6 +158,10 @@ std::vector<Entry> InternalMenu::entries() const {
         toggle("invert_mouse", "Controls", "Controls", "Invert Mouse"),
         number("mouse_speed", "Controls", "Controls", "Mouse Sensitivity", 25, 300, 25),
     };
+    // Behind the other rows of the picture tab.
+    const std::vector<Entry> display = re::perf::menu_entries("Picture", "Video");
+    out.insert(std::find_if(out.begin(), out.end(), [](const Entry& e) { return std::string_view(e.tab) == "Sound"; }),
+               display.begin(), display.end());
     if (choices_.empty()) return out;
     const auto cheat = [&](const char* id, Kind kind, int max, const char* const* names) {
         Entry entry{id, "Teleporter", kind, nullptr, nullptr, 0, 0, max, 1, names};
@@ -200,8 +211,12 @@ void InternalMenu::keep() {
     menu_.load(settings);
 }
 
-void InternalMenu::open() {
+void InternalMenu::reload() {
     menu_.load(store());
+}
+
+void InternalMenu::open() {
+    reload();
     menu_.open();
 }
 

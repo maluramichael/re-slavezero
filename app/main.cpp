@@ -226,6 +226,47 @@ void report(const sz::Menu& menu, std::string& last) {
     last = std::move(now);
 }
 
+// The engine's own settings, next to the program: they win over szOptions.ini and leave that file as it is.
+std::string settings_path() {
+    return sz::exe_folder() + "slavezero.ini";
+}
+
+// One value into the engine's settings, what else stands there stays.
+void keep_setting(const char* key, const std::string& value) {
+    const std::string own = settings_path(), text = sz::with_values(sz::file_text(own), {{key, value}});
+    if (!std::ofstream(own, std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size())))
+        re::log_line("cannot write %s", own.c_str());
+}
+
+// The level and the corner of the performance display, as the settings say.
+void set_display(sz::Window& window, const sz::Settings& settings) {
+    window.performance.display.set_level(re::perf::level_from(settings.performance_display));
+    window.performance.display.set_corner(re::perf::corner_from(settings.performance_corner));
+}
+
+// What arrived at the window, without the presses of Ctrl+F11: those go to the performance display, and its new level
+// is kept. `menu` or `internal`, if any, hold the settings that are saved later.
+std::vector<sz::Input> input_of(sz::Window& window, sz::Menu* menu, sz::InternalMenu* internal) {
+    std::vector<sz::Input> out;
+    for (const sz::Input& input : window.take_input()) {
+        if (!window.performance.takes(input)) {
+            out.push_back(input);
+            continue;
+        }
+        const std::string level = re::perf::kLevelNames[static_cast<int>(window.performance.display.level())];
+        re::log_line("performance display: %s", level.c_str());
+        if (internal) menu = &internal->host();
+        if (menu) {
+            sz::Settings now = menu->settings();
+            now.performance_display = level;
+            menu->set_settings(now);
+        }
+        if (internal) internal->reload();
+        keep_setting(re::perf::kLevelKey, level);
+    }
+    return out;
+}
+
 // The free camera: moves while keys are held, turns with the arrows and the mouse.
 void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, View view) {
     std::set<int> held;
@@ -234,7 +275,7 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
     bool mouse_seen = false;
     uint64_t last = sz::ticks();
     while (window.pump()) {
-        for (const sz::Input& input : window.take_input()) {
+        for (const sz::Input& input : input_of(window, nullptr, nullptr)) {
             if (input.kind == sz::Input::Kind::Move) {
                 if (mouse_seen) {
                     view.yaw -= static_cast<float>(input.x - mouse_x) * 0.25f;
@@ -275,11 +316,6 @@ void fly(sz::Window& window, sz::Renderer& renderer, const sz::Scene& scene, Vie
         // A frame that was drawn has waited for the screen; a Sleep on top takes 15 ms and costs every other frame.
         if (!draw_frame(renderer, &scene, view.camera(), nullptr, nullptr)) sz::sleep_ms(5);
     }
-}
-
-// The engine's own settings, next to the program: they win over szOptions.ini and leave that file as it is.
-std::string settings_path() {
-    return sz::exe_folder() + "slavezero.ini";
 }
 
 // -controls, when given, wins over the options menu.
@@ -324,6 +360,7 @@ Gfx make_gfx(sz::Window& window, const sz::Settings& settings) {
     renderer->resolution(settings.resolution);
     renderer->widescreen(settings.widescreen);
     renderer->bump_mapping(settings.bump_mapping);
+    renderer->performance(&window.performance.display);
     return renderer;
 }
 
@@ -345,6 +382,7 @@ bool settings_changed(sz::Menu& menu, const sz::Settings& before, sz::Window& wi
     }
     renderer->gamma(now.gamma);
     renderer->bump_mapping(now.bump_mapping);
+    set_display(window, now);
     // Only when it changed (or the window comes back from fullscreen): one the player has sized keeps its size.
     if (now.resolution != before.resolution || now.widescreen != before.widescreen ||
         (left_fullscreen && now.resolution)) {
@@ -1214,7 +1252,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
             turn_view = menu.settings().first_person != player.first_person();
     };
     while (window.pump()) {
-        for (const sz::Input& input : window.take_input()) {
+        for (const sz::Input& input : input_of(window, session.menu, session.internal)) {
             const bool was_open = session.internal && session.internal->is_open();
             const sz::Settings had = session.internal ? session.internal->host().settings() : sz::Settings();
             if (taken(session.internal, input)) {
@@ -1380,10 +1418,7 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
         if (level == kCredits) {
             // The campaign is through: a line of its own in the engine's settings says so. The quick save stays the one
             // of the last section.
-            const std::string own = settings_path(),
-                              text = sz::with_values(sz::file_text(own), {{"Campaign Finished", "1"}});
-            if (!std::ofstream(own, std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size())))
-                re::log_line("cannot write %s", own.c_str());
+            keep_setting("Campaign Finished", "1");
         } else if (carried && !load && !jumped) {
             const sz::Controls controls = read_controls(game, options);
             write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
@@ -1407,6 +1442,10 @@ Gfx open_renderer(sz::Window& window, const Options& options, const std::string&
     } else {
         size_window(window, settings.resolution, settings.widescreen);
     }
+    // Not in test screenshots, autopilot runs or comparison pictures; a test of the key asks for it.
+    window.performance.display.set_allowed((!sz::background_mode() || std::getenv("SLAVEZERO_MENU_TEST")) &&
+                                           options.autopilot < 0);
+    set_display(window, settings);
     return make_gfx(window, settings);
 }
 
@@ -1531,7 +1570,7 @@ int run(const Options& options) {
     behind->play_first();
     uint32_t built = sz::ticks();
     while (!menu.quit() && window.pump()) {
-        for (const sz::Input& input : window.take_input()) {
+        for (const sz::Input& input : input_of(window, &menu, menus.internal.get())) {
             const sz::Settings was = menu.settings();
             if (!taken(menus.internal.get(), input)) steer(menu, input);
             settings_changed(menu, was, window, renderer, scene, audio, behind.get());

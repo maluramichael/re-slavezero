@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "gfx/renderer.h"
+#include "platform/keys.h"
 #include "platform/window.h"
 #include "re/background.h"
 
@@ -9,6 +10,21 @@ namespace sz {
 
 bool background_mode() {
     return re::background_mode("SLAVEZERO_BACKGROUND");
+}
+
+bool Performance::takes(const Input& input) {
+    const bool down = input.kind == Input::Kind::Key;
+    if (!down && input.kind != Input::Kind::KeyUp) return false;
+    const bool lost = !down && !input.key;  // the window lost the keyboard
+    if (lost || input.key == VK_CONTROL) ctrl_ = down;
+    if (lost || input.key == re::perf::kKey) {
+        if (!down)
+            held_ = false;
+        else if (!held_)  // held down it repeats
+            held_ = display.key(input.key, ctrl_);
+        return down && held_;
+    }
+    return false;
 }
 
 std::vector<Input> Window::take_input() {

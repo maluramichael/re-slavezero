@@ -7,6 +7,8 @@
 #include "gfx/test_picture.h"
 #include "platform.h"
 #include "platform/window.h"
+#include "re/perf.h"
+#include "re/vk.h"
 #include "re/test.h"
 
 using re::test::check;
@@ -37,6 +39,48 @@ bool no_graphics_card() {
 }
 
 }  // namespace
+
+// The performance display is drawn on the shown picture only: a captured frame is the same with and without it.
+RE_TEST(gfx_performance_display_is_not_captured) {
+    sz::Window window(L"test", 320, 240);
+    window.pump();
+    re::perf::Display& display = window.performance.display;
+    display.set_level(re::perf::Level::Detailed);
+    display.frame(0);
+    display.frame(0.5);
+    check(display.image(320, 240) != nullptr, "there is something to draw");
+    const auto picture = sz::test_picture(320, 240);
+    for (const auto kind : {sz::RendererKind::Gdi, sz::RendererKind::D3d9}) {
+        const auto renderer = sz::make_renderer(window.handle(), kind);
+        const sz::Image plain = render(*renderer, picture);
+        renderer->performance(&display);
+        check(differences(plain, render(*renderer, picture)) == 0, std::string(renderer->name()) + ": not captured");
+    }
+}
+
+// Ctrl+F11 goes through the levels and the game gets neither that press nor its repeats; F11 alone is the game's.
+RE_TEST(gfx_performance_display_key) {
+    sz::Performance performance;
+    const auto down = [&](int key) { return performance.takes({sz::Input::Kind::Key, 0, 0, key}); };
+    const auto up = [&](int key) { return performance.takes({sz::Input::Kind::KeyUp, 0, 0, key}); };
+    const auto at = [&](re::perf::Level level) { return performance.display.level() == level; };
+    check(!down(re::kVkF11) && at(re::perf::Level::Off), "F11 alone is the game's");
+    up(re::kVkF11);
+    check(!down(re::kVkControl), "Ctrl is the game's");
+    check(down(re::kVkF11) && at(re::perf::Level::Small), "small");
+    check(down(re::kVkF11) && at(re::perf::Level::Small), "held down: the same level");
+    up(re::kVkF11);
+    check(down(re::kVkF11) && at(re::perf::Level::Detailed), "detailed");
+    up(re::kVkF11);
+    check(down(re::kVkF11) && at(re::perf::Level::Off), "off again");
+    up(re::kVkF11);
+    up(0);  // the window lost the keyboard
+    check(!down(re::kVkF11) && at(re::perf::Level::Off), "Ctrl is not held any more");
+    up(re::kVkF11);
+    performance.display.set_allowed(false);
+    down(re::kVkControl);
+    check(!down(re::kVkF11) && at(re::perf::Level::Off), "nothing in test runs");
+}
 
 // Two triangles sharing a diagonal fill exactly their rectangle: no gap, nothing twice.
 RE_TEST(gfx_soft_top_left) {

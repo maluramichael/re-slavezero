@@ -58,6 +58,18 @@ int run_game(const std::string& arguments, int& foreground_samples) {
     return Program(arguments).finish(foreground_samples);
 }
 
+// For the programs started from now on: the F10 menu and the performance display's key work although nobody sees them.
+void menu_test(bool on) {
+#ifdef _WIN32
+    _putenv_s("SLAVEZERO_MENU_TEST", on ? "1" : "");
+#else
+    if (on)
+        setenv("SLAVEZERO_MENU_TEST", "1", 1);
+    else
+        unsetenv("SLAVEZERO_MENU_TEST");
+#endif
+}
+
 }  // namespace
 
 RE_TEST(app_background_window_stays_invisible) {
@@ -376,6 +388,37 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
     finish();
 }
 
+// Ctrl+F11 in the running program: the next level is kept in the ini. A test run leaves it alone unless it asks.
+RE_TEST_DATA(app_performance_display_key) {
+    const std::string ini = sz::exe_folder() + "slavezero.ini";
+    for (const bool asked : {false, true}) {
+        sz::delete_file(ini);
+        sz::delete_file(sz::exe_folder() + "slavezero.log");
+        menu_test(asked);
+        Program process("-data \"" + game_dir + "\" -background");
+        menu_test(false);
+        check(logged("screen: main New Game"), "starts in the main menu");
+        check(process.find_window(), "game window found");
+        if (process.has_window()) {
+            process.key(VK_CONTROL);
+            process.key(re::kVkF11);
+            process.key_up(re::kVkF11);
+            process.key_up(VK_CONTROL);
+            process.key(VK_UP);  // to the last entry, Quit, and yes
+            process.key(VK_RETURN);
+            process.key(VK_LEFT);
+            process.key(VK_RETURN);
+        }
+        int foreground = 0;
+        const int code = process.finish(foreground);
+        check(code == 0, "exit code " + std::to_string(code));
+        check(logged("quit from the menu"), "ended by the menu");
+        check((content(ini).find("performance_display=small") != std::string::npos) == asked,
+              asked ? "the new level is kept" : "no key in a test run");
+    }
+    sz::delete_file(ini);
+}
+
 // Options changed while the game runs, in the main menu and in a mission: the renderer is made anew, a key bound and
 // the view turned.
 RE_TEST_DATA_WINDOWS(app_options_change_while_it_runs) {
@@ -516,17 +559,9 @@ RE_TEST_DATA(app_internal_menu_teleports) {
     write(ini, "Cheats=1\r\n");
     write(quick, "mine");
     sz::delete_file(sz::exe_folder() + "slavezero.log");
-#ifdef _WIN32
-    _putenv_s("SLAVEZERO_MENU_TEST", "1");
-#else
-    setenv("SLAVEZERO_MENU_TEST", "1", 1);
-#endif
+    menu_test(true);
     Program process("-data \"" + game_dir + "\" -background");
-#ifdef _WIN32
-    _putenv_s("SLAVEZERO_MENU_TEST", "");
-#else
-    unsetenv("SLAVEZERO_MENU_TEST");
-#endif
+    menu_test(false);
     constexpr int kF10 = 0x79;
     const auto key = [&](int code) {
         process.key(code);

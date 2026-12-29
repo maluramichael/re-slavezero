@@ -3,6 +3,8 @@
 #pragma once
 #include <vector>
 
+#include "re/perf.h"
+
 struct HWND__;  // NOLINT(bugprone-reserved-identifier): the type behind HWND; window_sdl.cpp has its own
 
 namespace sz {
@@ -22,6 +24,18 @@ struct Input {
     int x = 0, y = 0, key = 0;
 };
 
+// The performance display of all rebuilds (anvil re/perf.h) and its key, Ctrl+F11.
+class Performance {
+public:
+    re::perf::Display display;
+
+    // True: a press of the display's own key, the game ignores it; display.level() is then the next one.
+    bool takes(const Input& input);
+
+private:
+    bool ctrl_ = false, held_ = false;
+};
+
 class Window {
 public:
     // Client area of width x height pixels. Throws std::runtime_error.
@@ -31,6 +45,8 @@ public:
     Window& operator=(const Window&) = delete;
 
     HWND__* handle() const { return handle_; }
+    // What the renderer of this window draws over the frames it shows, never into those it hands out.
+    Performance performance;
     // Handles waiting messages; false once the window was closed.
     bool pump();
     // What arrived since the last call, oldest first.

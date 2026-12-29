@@ -1,8 +1,15 @@
 #include "gfx/renderer.h"
 
 #include "re/log.h"
+#include "re/perf.h"
 
 namespace sz {
+
+const re::perf::Image* Renderer::performance_picture() {
+    if (!performance_) return nullptr;
+    performance_->frame();
+    return performance_->image(width_, height_);
+}
 
 std::unique_ptr<Renderer> make_renderer(HWND__* window, RendererKind kind) {
     if (kind != RendererKind::Gdi) {
