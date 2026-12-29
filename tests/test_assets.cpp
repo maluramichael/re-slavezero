@@ -122,7 +122,7 @@ RE_TEST_DATA(assets_missions_all) {
 
 // Editions without a picture the menu can do without (GitHub #1).
 RE_TEST(assets_zip_find) {
-    sz::ZipArchive archive(temp_file({std::begin(kZip), std::end(kZip)}));
+    sz::ZipArchive archive(temp_file({std::begin(made_up::kZip), std::end(made_up::kZip)}));
     check(archive.find("A.TXT") == &archive.entries()[0], "found without regard to case");
     check(!archive.find("i_legal.tex"), "absent entry");
 }

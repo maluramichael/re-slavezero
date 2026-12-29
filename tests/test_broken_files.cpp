@@ -29,6 +29,7 @@
 #include "made_up.h"
 #include "platform.h"
 #include "re/test.h"
+#include "scene/relief.h"
 
 using made_up::Bytes;
 using re::test::check;
@@ -185,6 +186,7 @@ void use_blueprint(const Bytes& bp) {
 
 void use_tex(const Bytes& tex) {
     const sz::Texture first = sz::read_tex(tex);
+    sz::slopes_of(first);  // a relief walks all levels
     for (int frame = 1; frame < first.frames; ++frame) sz::read_tex(tex, frame);
 }
 
