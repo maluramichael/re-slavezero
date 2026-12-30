@@ -44,4 +44,4 @@ Welcome. You are still the author: you have run it, you can explain it, and it i
 
 ## What happens then
 
-GitHub builds your change and checks that no game files are in it. Then someone reads it, plays the spot and either merges it or says exactly what is missing. Your work is released under the [MIT license](LICENSE), and you get a place with your avatar in the README if you like.
+GitHub builds your change and checks that no game files are in it. Then someone reads it, plays the spot and either merges it or says exactly what is missing. Your work is released under the [Apache License 2.0](LICENSE), and you get a place with your avatar in the README if you like.

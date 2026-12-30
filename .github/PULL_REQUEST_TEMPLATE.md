@@ -18,4 +18,4 @@
 
 - [ ] The code is written for this engine, not pasted or renamed decompiler output, and there are no game files in it
 - [ ] I ran it, or I wrote above what I did not run
-- [ ] My work may be released under the MIT license
+- [ ] My work may be released under the Apache License 2.0
