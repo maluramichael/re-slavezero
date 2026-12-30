@@ -14,7 +14,8 @@ So macht es die Engine:
 
 - Neben dem Programm liegen der Schnellspielstand `slavezero.sav` und die benannten Plätze `savegame01.sav` bis `savegame99.sav`. Strg+6 speichert schnell, Strg+7 lädt (dass die Codes Windows-Tastencodes sind, ist angenommen), mit modernen Tasten auch F5 und F9. Die Plätze füllt und lädt das Menü; der Schnellspielstand steht in der Ladeliste oben als "QUICK: ...". Datum und Uhrzeit einer Zeile sind die der Datei.
 - Von selbst gespeichert wird, wenn ein neuer Abschnitt erreicht ist. Tot oder auf dem Endbild wird nicht gespeichert.
-- In der Datei stehen der Anfang des Abschnitts (Level, Waffen, Munition, Leben, Ansicht) und je Schritt die Eingaben: Tasten und Blickrichtung. Beim Laden spielt die Engine sie ohne Bild erneut ab. Das geht, weil ein Schritt nur vom Stand davor und den Eingaben abhängt (eigene Zufallszahlen, keine Uhr). So braucht kein Objekt eigenen Speichercode, und neues Verhalten ist von selbst dabei.
+- In der Datei stehen der Anfang des Abschnitts (Level, Schwierigkeit, Waffen, Munition, Leben, Ansicht) und je Schritt die Eingaben: Tasten und Blickrichtung. Beim Laden spielt die Engine sie ohne Bild erneut ab. Das geht, weil ein Schritt nur vom Stand davor und den Eingaben abhängt (eigene Zufallszahlen, keine Uhr). So braucht kein Objekt eigenen Speichercode, und neues Verhalten ist von selbst dabei.
+- Dateien der Fassung 1 kennen keine Schwierigkeit, sie gelten als Medium.
 - Endet das Abspielen nicht an der gespeicherten Stelle und mit dem gespeicherten Leben, beginnt der Abschnitt von vorn. Das trifft Spielstände, die eine ältere Fassung der Engine geschrieben hat.
 - Grenze: Das Laden dauert umso länger, je länger der Abschnitt gespielt wurde.
 
