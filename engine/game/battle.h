@@ -897,7 +897,7 @@ private:
                    : arms_.rail  ? rail_gun_
                    : arms_.burst ? burst_
                                  : plasma_;
-        return arms_.cyclone ? cyclone_ : arms_.iron_roar ? iron_roar_ : avenger_;
+        return arms_.siege ? siege_ : arms_.cyclone ? cyclone_ : arms_.iron_roar ? iron_roar_ : avenger_;
     }
     // The seven bolts of the PS(7): one along the aim, six in a cone around it.
     void burst(const Vec3& hand, const Vec3& to);

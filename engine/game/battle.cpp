@@ -2278,8 +2278,9 @@ void Battle::shoot(const std::string& model, const Vec3& from, const Vec3& to, c
     shot.gravity = gun.gravity;
     shot.climb = gun.climb;
     shot.velocity = {way.x / distance * gun.speed, way.y / distance * gun.speed, way.z / distance * gun.speed};
-    // A lobbed shell starts upwards by what it will fall on the way.
-    if (gun.gravity < 0) shot.velocity.z -= gun.gravity * distance / gun.speed / 2;
+    // An enemy's lobbed shell starts upwards by what it will fall on the way. The player's leaves straight at what is
+    // aimed at (zPlayer.dll 0x1000bf00) and falls short of it.
+    if (gun.gravity < 0 && !mine) shot.velocity.z -= gun.gravity * distance / gun.speed / 2;
     shot.damage = gun.damage;
     shot.splash = gun.splash;
     shot.splash_radius = gun.splash_radius;
@@ -2667,8 +2668,9 @@ void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
         noise({named(in_hand(), arms_.dmat ? "FireSoundOutro" : "FireSound"), hand, true, 0,
                pitched(in_hand(), "FireSoundPitchMin", "FireSoundPitchMax")});
     } else if (!arms_.iron_roar && !arms_.cyclone) {
-        // What the Avenger's table calls a loop is one burst a shot, cut off by the next (zAvenger).
-        noise({named("zAvenger", "FireSoundLoop"), hand, true, 0, 0, kShotChannel});
+        // What the tables of the Avenger and the siege cannon call a loop is one sound a shot, cut off by the next
+        // (zAvenger, zSiegeCannon.dll 0x10001640).
+        noise({named(in_hand(), "FireSoundLoop"), hand, true, 0, 0, kShotChannel});
     }
     if (arms_.energy_in_hand && arms_.dmat) {
         Gun charged = gun;
@@ -2683,6 +2685,7 @@ void Battle::fire_hand(Player& player, const Vec3& hand, const Vec3& to) {
         shoot(arms_.energy_in_hand ? (arms_.beam   ? "w_plasma400_railcore"
                                       : arms_.rail ? "w_plasmarail_core"
                                                    : "w_plasma200_bullet")
+              : arms_.siege        ? "w_siegecannon_bullet"
               : arms_.cyclone      ? "w_cyclone_bullet"
               : arms_.iron_roar    ? "w_ironroar_bullet"
                                    : "w_avenger_bullet01",
@@ -4602,12 +4605,14 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
             }
         }
         ++shot.age;
+        // Whom the siege cannon's shell hits, its explosion hurts as well (zBullet.dll 0x100017a0).
+        const bool twice = shot.mine && shot.model == "w_siegecannon_bullet";
         const int boat = boat_met(shot.position, next, first);
         if (boat >= 0) {
             const Vec3 end = plus(shot.position, shot.velocity, first);
             convoy_.boats[static_cast<size_t>(boat)].health -= shot.damage;
             strike(shot, end, {}, false, false);
-            if (shot.splash_radius > 0) hurt_boats(end, shot.splash, shot.splash_radius, boat);
+            if (shot.splash_radius > 0) hurt_boats(end, shot.splash, shot.splash_radius, twice ? -1 : boat);
             shot.gone = true;
             continue;
         }
@@ -4706,7 +4711,7 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
                     if (mover.dead < 0 && length(minus(mover.middle(), end)) < shot.splash_radius + mover.radius)
                         destroy(mover);
                 for (size_t i = 0; i < enemies_.size(); ++i)
-                    if (static_cast<int>(i) != hit &&
+                    if ((twice || static_cast<int>(i) != hit) &&
                         length(minus(enemies_[i].middle(), end)) < shot.splash_radius + enemies_[i].radius)
                         damage(i, shot.splash, player);
             } else if (hit < 0 && length(minus(body, end)) < shot.splash_radius) {
@@ -4719,9 +4724,10 @@ void Battle::fly_shots(const World& world, const Player& player, bool played) {
         // The player's shots hurt whatever can be shot to pieces, the enemies' only the buildings of a base.
         for (Prop& prop : props_) {
             if (prop.gone || !prop.shootable || (!shot.mine && !prop.group)) continue;
-            if (hit < 0 && prop.holds(end, 3))
-                prop.health -= shot.damage;
-            else if (shot.splash_radius > 0 && prop.takes_splash && prop.holds(end, shot.splash_radius))
+            const bool direct = hit < 0 && prop.holds(end, 3);
+            if (direct) prop.health -= shot.damage;
+            if ((twice || !direct) && shot.splash_radius > 0 && prop.takes_splash &&
+                prop.holds(end, shot.splash_radius))
                 prop.health -= shot.splash;
         }
         shot.gone = true;

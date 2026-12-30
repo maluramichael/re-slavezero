@@ -3063,38 +3063,132 @@ RE_TEST(battle_tank_rail) {
 }
 
 // Without game data: a floor, a piranha in front of the player and two things to pick up.
-RE_TEST(battle_weapons_on_a_floor) {
-    const auto lying = [](const char* model, const char* script, float x) {
-        sz::Instance out;
-        out.name = model;
-        out.script = script;
-        out.matrix.m[0] = out.matrix.m[5] = out.matrix.m[10] = out.matrix.m[15] = 1;
-        out.matrix.m[12] = x;
-        return out;
-    };
-    const std::vector<sz::Instance> moving = {lying("piranha", "zpiranha", 30), lying("p_ammo_missile", "zpickup", 0),
-                                              lying("w_plasma200_gun", "zplasma200", 0)};
-    // Values made up for this test; the game's own stay in the installation.
+namespace {
+
+using Table = std::initializer_list<std::pair<const char*, const char*>>;
+
+void fill(sz::Dat& dat, const char* section, Table values) {
+    for (const auto& value : values) dat[section][value.first] = value.second;
+}
+
+// What a battle needs to begin, with values made up for the tests; the game's own stay in the installation.
+sz::Dat made_up_tables() {
     sz::Dat dat;
-    const auto put = [&](const char* section, std::initializer_list<const char*> keys, const char* value) {
-        for (const char* key : keys) dat[section][key] = value;
-    };
-    put("zAvenger", {"BulletDamage", "BulletSpeed", "FireDelayS"}, "1");
-    put("zIronRoar", {"BulletDamage", "BulletSpeed", "FireDelay"}, "1");
-    put("zPlasma200", {"ShotDamage", "ShotStartSpeed", "FireDelay", "ShotMaxSpeed"}, "1");
-    put("zShrieker", {"MissileDamage", "MissileSpeed", "FireDelay", "MissileSplatterDamage", "MissileSplatterRadius"},
-        "1");
-    put("zPlayer", {"Punch Hand Damage"}, "15");
-    put("zPlayer", {"Punch Hand Range", "Stomp Radius"}, "50");
-    put("zPlayer", {"Stomp Damage"}, "10");
-    put("zPlayer", {"Max Slug Ammo", "Max Energy Ammo", "Max Missile Ammo"}, "200");
-    put("zPlayer", {"Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"}, "7");
-    const char* piranha = "zPiranha (Industrial)";
-    put(piranha, {"Health"}, "20");
-    put(piranha,
-        {"Shot Damage", "Shot Speed", "Shot Delay Min", "Shot Delay Max", "Death Radius", "Death Radius Damage"}, "1");
+    fill(dat, "zAvenger", {{"BulletDamage", "1"}, {"BulletSpeed", "1"}, {"FireDelayS", "1"}});
+    fill(dat, "zIronRoar", {{"BulletDamage", "1"}, {"BulletSpeed", "1"}, {"FireDelay", "1"}});
+    fill(dat, "zPlasma200", {{"ShotDamage", "1"}, {"ShotStartSpeed", "1"}, {"FireDelay", "1"}, {"ShotMaxSpeed", "1"}});
+    fill(dat, "zShrieker",
+         {{"MissileDamage", "1"},
+          {"MissileSpeed", "1"},
+          {"FireDelay", "1"},
+          {"MissileSplatterDamage", "1"},
+          {"MissileSplatterRadius", "1"}});
+    fill(dat, "zPlayer",
+         {{"Punch Hand Damage", "15"},
+          {"Punch Hand Range", "50"},
+          {"Stomp Radius", "50"},
+          {"Stomp Damage", "10"},
+          {"Max Slug Ammo", "200"},
+          {"Max Energy Ammo", "200"},
+          {"Max Missile Ammo", "200"},
+          {"Num Slug Pickup", "7"},
+          {"Num Energy Pickup", "7"},
+          {"Num Missile Pickup", "7"}});
+    fill(dat, "zPiranha (Industrial)",
+         {{"Health", "20"},
+          {"Shot Damage", "1"},
+          {"Shot Speed", "1"},
+          {"Shot Delay Min", "1"},
+          {"Shot Delay Max", "1"},
+          {"Death Radius", "1"},
+          {"Death Radius Damage", "1"}});
+    return dat;
+}
+
+sz::Instance lying(const char* model, const char* script, float x, float y = 0) {
+    sz::Instance out;
+    out.name = model;
+    out.script = script;
+    out.matrix.m[0] = out.matrix.m[5] = out.matrix.m[10] = out.matrix.m[15] = 1;
+    out.matrix.m[12] = x;
+    out.matrix.m[13] = y;
+    return out;
+}
+
+}  // namespace
+
+// zSiegeCannon.dll (0x10001330, 0x10001640), zBullet.dll (0x100017a0, 0x10001a30).
+RE_TEST(battle_the_siege_cannon_fires_a_shell_that_falls) {
+    // One in the line of fire, one within the explosion and one out of it.
+    const std::vector<sz::Instance> moving = {
+        lying("piranha", "zpiranha", 300, 0), lying("piranha", "zpiranha", 300, 50),
+        lying("piranha", "zpiranha", 300, 200), lying("w_siegecannon_gun", "zsiegecannon", 0, 0)};
+    sz::Dat dat = made_up_tables();
+    fill(dat, "zPiranha (Industrial)", {{"Health", "100"}});
+    fill(dat, "zSiegeCannon",
+         {{"BulletDamage", "11"},
+          {"BulletSpeed", "10"},
+          {"BulletGravity", "-0.05"},
+          {"FireDelay", "1.5"},
+          {"Explosion Damage", "7"},
+          {"Explosion Radius", "60"},
+          {"FireSoundLoop", "siege_fire"}});
     sz::Battle battle(
         dat, moving, [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
+        [](const std::string&) -> const sz::Instance* { return nullptr; });
+    sz::World world({{-500, -500, 0}, {500, -500, 0}, {500, 500, 0}, {-500, -500, 0}, {500, 500, 0}, {-500, 500, 0}});
+    battle.enter(world, [](size_t) { return std::vector<sz::Vec3>(); });
+    sz::Player player({0, 0, 0}, 0);
+    int sounds = 0;
+    const auto step = [&](const sz::Keys& keys) {
+        player.step(world, keys);
+        battle.step(world, player, keys);
+        for (const sz::Noise& noise : battle.noises()) sounds += noise.name == "siege_fire";
+    };
+    const auto shell = [&]() -> const sz::Shot* {
+        for (const sz::Shot& shot : battle.shots())
+            if (shot.mine) return &shot;
+        return nullptr;
+    };
+    step({});
+    check(battle.arms().siege && battle.arms().gun() == std::string("w_siegecannon_gun"), "the cannon is in the hand");
+    const int slugs = battle.arms().ammo[sz::kSlug];
+
+    sz::Keys keys;
+    keys.fire = true;
+    for (int i = 0; i < 20 && !shell(); ++i) step(keys);
+    const sz::Shot* flying = shell();
+    if (!flying) return check(false, "it fires");
+    check(flying->model == "w_siegecannon_bullet", "a shell of its own, not " + flying->model);
+    check(battle.arms().ammo[sz::kSlug] == slugs - 10, "ten slugs a shell");
+    check(sounds == 1, "its own sound, once: " + std::to_string(sounds));
+
+    // Straight at what is aimed at, and from there it falls: 0.05 a tick, four ticks a step.
+    float fall = flying->velocity.z;
+    for (int i = 0; i < 5; ++i) {
+        step(keys);
+        flying = shell();
+        if (!flying) return check(false, "still on its way");
+        check(std::fabs(fall - flying->velocity.z - 0.2f) < 1e-4f, "it falls ever faster");
+        fall = flying->velocity.z;
+    }
+    int since = 5;
+    while (shell()) step(keys), ++since;
+    const std::vector<sz::Enemy>& foes = battle.enemies();
+    check(foes[0].health == 100 - 11 - 7, "the shell and its explosion: " + std::to_string(foes[0].health));
+    check(foes[1].health == 100 - 7, "the explosion alone: " + std::to_string(foes[1].health));
+    check(foes[2].health == 100, "out of its reach: " + std::to_string(foes[2].health));
+
+    while (battle.arms().ammo[sz::kSlug] == slugs - 10 && since < 100) step(keys), ++since;
+    check(since == 45, "the next after its delay, not " + std::to_string(since));
+    check(sounds == 2, "a sound a shell");
+}
+
+RE_TEST(battle_weapons_on_a_floor) {
+    const std::vector<sz::Instance> moving = {lying("piranha", "zpiranha", 30), lying("p_ammo_missile", "zpickup", 0),
+                                              lying("w_plasma200_gun", "zplasma200", 0)};
+    sz::Battle battle(
+        made_up_tables(), moving, [](const std::string&) { return sz::Box{{-10, -10, 0}, {10, 10, 40}}; },
         [](const std::string&) -> const sz::Instance* { return nullptr; });
     sz::World world({{-500, -500, 0}, {500, -500, 0}, {500, 500, 0}, {-500, -500, 0}, {500, 500, 0}, {-500, 500, 0}});
     battle.enter(world, [](size_t) { return std::vector<sz::Vec3>(); });
