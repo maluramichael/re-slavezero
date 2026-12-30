@@ -148,11 +148,11 @@ void InternalMenu::act(std::string_view id) {
 
 std::string InternalMenu::label(std::string_view id) const {
     const int slot = slot_of(id);
-    return slot < 0 ? host_.word(label_of(id)) : saves_->slots[static_cast<size_t>(slot)];
+    return saves_ && slot >= 0 ? saves_->slots[static_cast<size_t>(slot)] : host_.word(label_of(id));
 }
 
 std::string InternalMenu::hint(std::string_view id) const {
-    if (id == "quick_load") return saves_->quick;
+    if (id == "quick_load") return saves_ ? saves_->quick : std::string();
     const bool teleporter = id == "mission" || id == "section" || id == "weapons" || id == "go";
     return teleporter ? destination() : std::string();
 }
