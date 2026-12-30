@@ -20,11 +20,14 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
               [-background] [-shot picture.bmp]
               [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
               [-skipintro] [-res <width>x<height>]
+              [-level <mission> -scenario <file> -soundlog <file>]
               [-showcase-record <file.mp4> [-level <mission>] [-showcase-speed <n>] [-showcase-seconds <n>]
                [-showcase-nomusic]]
 ```
 
-`-autopilot` plays the first mission by itself, with the same key and mouse input a player has.
+`-autopilot` plays the level of `-level` by itself for that many seconds, with the same key and mouse input a player has.
+`-scenario` plays the inputs of a scenario file unseen ([oracle.md](oracle.md)) and writes what is heard into the file of
+`-soundlog`.
 
 `-showcase-record` records the autopilot as a video: unseen, 1920x1080 at 30 pictures a second, H.264 with stereo AAC, tagged BT.709, written by [anvil's `VideoRecorder`](https://github.com/maluramichael/anvil) through `ffmpeg` (it has to be in the `PATH`; no sound device is used, the mixer hands over the sound of each picture). It plays the sections the autopilot wins, in order, from `-level` (default `m01_a`) on, each with the start values of `engine/game/autopilot_runs.h`, the table the autopilot tests use too. The name of the section stands at the top right. `-showcase-speed 4` takes every fourth step into the video (lines of the radio and films stay at normal speed), `-showcase-seconds` ends the video early and `-showcase-nomusic` leaves out the music, effects, ambience and speech stay. Nothing is saved. Direct3D 9 needs an awake screen: with a screen saver or a sleeping monitor the run stops with a message; `-renderer gdi` works anywhere but takes seconds per picture.
 

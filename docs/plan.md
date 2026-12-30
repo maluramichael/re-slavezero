@@ -8,7 +8,7 @@ Eigene Engine, die die Original-Daten liest. Kein Code aus den Original-Programm
 
 | Thema | Entscheidung | Warum |
 |---|---|---|
-| Sprache, Ziel | C++17, CMake, Win32, `v141_xp` | Playbook Abschnitt 1: alle Spiele laufen ab XP |
+| Sprache, Ziel | C++17, CMake; Windows mit `v141_xp` (Win32), macOS und Linux bauen nativ | Playbook Abschnitt 1: alle Spiele laufen ab XP |
 | Gemeinsamer Code | anvil, fester Tag | Abschnitt 27 |
 | Renderer | Schnittstelle mit Direct3D 9 und Software-Rückfall | Abschnitt 3, das Spiel ist echtes 3D |
 | Daten | ZIP direkt lesen, keine Umwandlung; CD zuerst, GOG danach prüfen | Archive sind gewöhnliche ZIPs |
@@ -37,11 +37,13 @@ Ton und Vorspann stehen im Spiel vorn, werden aber spät gebaut: Sie halten sons
 
 ## Nach Meilenstein 1
 
-1. Missionen `m02` bis `m15` (es gibt keine `m10`, `spielwissen.md`), je Mission neue Gegner, Waffen und Skripte, Autopilot bis dorthin.
-2. Mehrspieler (12 Karten `multi_*`).
-3. Moderne Steuerung, freie Auflösung, Launcher, Setup, CI, Release.
+1. Erledigt: Missionen `m02` bis `m15` (es gibt keine `m10`, `spielwissen.md`), je Mission neue Gegner, Waffen und Skripte. Mission 13 und das Ende von Mission 14 (`m14_c`) hat der Autopilot noch nicht durchgespielt.
+2. Offen: Mehrspieler (12 Karten `multi_*`).
+3. Erledigt: moderne Steuerung, freie Auflösung, Launcher, Setup, CI, Release.
 
 ## Karten
+
+Die Tabellen sind die Geschichte von Meilenstein 1.
 
 Epic #5301, die Karten sind nacheinander gesperrt:
 

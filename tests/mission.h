@@ -11,7 +11,7 @@
 #include "game/controls.h"
 #include "scene/scene.h"
 
-// A level of the first mission as the engine plays it, without a window.
+// A level as the engine plays it, without a window.
 struct Mission {
     // `change` makes up what no level has, in the data the battle then reads.
     using Change = std::function<void(sz::Scene&, std::vector<sz::Instance>&)>;

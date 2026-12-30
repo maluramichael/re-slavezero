@@ -1,14 +1,17 @@
 # Architecture
 
 An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
-the original programs: no hooks, no original DLLs. So far it shows the main menu in front of its 3D scene, lets the
-player mech walk, jump and fight through the first mission (a new game, or `-level m01_a`) up to victory or defeat, saves and
-loads it, and shows any level with
-a free camera (`-level <mission> -camera x,y,z,yaw,pitch`).
+the original programs: no hooks, no original DLLs. It shows the main menu in front of its 3D scene, plays the campaign
+from mission 1 (a new game, or any section with `-level`) to the credits, saves and loads it, and shows any level with
+a free camera (`-level <mission> -camera x,y,z,yaw,pitch`). The autopilot has not proven mission 13 and the end of
+mission 14 (`m14_c`).
 
 ## Layers
 
-Dependencies point downwards only.
+Dependencies point downwards only. The includes follow this order, bottom to top: `assets`, then `gfx` and `platform`,
+then `audio`, `scene`, `game`, `menu`. Four known includes point up: `engine/platform/speaker.h` to `audio/mixer.h`,
+`engine/audio/audio.h` to `game/settings.h`, `engine/audio/soundscape.h` to `game/zvoiceover.h` and
+`engine/scene/scene.cpp` to `game/zfma.h`.
 
 ```
 launcher       settings and switches as controls; starts app as a program of its own
@@ -36,7 +39,7 @@ In `engine/game/` a module that stands for an original script DLL has its name (
 | `engine/menu` | `Menu`: the screens of the main menu and of a mission with the save and load lists and the options pages (values in `Settings`, `engine/game/settings.*`, kept by `app` in `slavezero.ini`), selection, drawing into a 640x480 `Image`; what the player picked is handed to `app`. No `windows.h` |
 | `engine/gfx` | `Renderer`: Direct3D 9 (`d3d9.dll` loaded at run time) and a software rasterizer shown with GDI; `canvas.h`: rectangles and textured, blended sprites into an `Image` |
 | `engine/platform` | `window`: the window, its mouse and keys, background mode (`SLAVEZERO_BACKGROUND`); `speaker`: the sound card on its own thread, silent in background mode; `system`: files, clock, dialog; `keys`: the `VK_*` codes. One implementation for Windows (Win32) and one for macOS (SDL2 through `anvil::sdl`), chosen by CMake: [macos.md](macos.md) |
-| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]` |
+| `app` | `slavezero.exe`: `-data <game folder>`, `-renderer d3d9\|gdi\|auto`, `-background`, `-shot <file.bmp>`, `-controls modern\|classic`, `-level <mission>`, `-autopilot <seconds>`, `-camera x,y,z,yaw,pitch[,roll]`, `-res <width>x<height>`, `-skipintro`, `-scenario <file>`, `-soundlog <file>`, `-showcase-record <file.mp4>`, `-showcase-speed <n>`, `-showcase-seconds <n>`, `-showcase-nomusic` |
 | `launcher` | `re-slavezero-launcher.exe` is the launcher of anvil (`anvil::launcher`, `anvil::launcher_ui`); `slavezero.cpp` adds one control per setting, key action and command line switch, the ini files as the game reads them, the game folder, the key names and the box art. `test_launcher.cpp` reads `app/main.cpp` and `settings.cpp` and fails when a switch or setting has no control |
 | `tests` | `slavezero_test.exe`, one program; cases with game data are skipped without it. `tests/replays` are recorded runs of the missions, played again by `test_replay.cpp` |
 

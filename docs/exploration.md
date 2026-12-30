@@ -415,9 +415,9 @@ Nie gespielte Geräusche aus `audio.zip`, nach Grund (belegt: welche Skript-DLL,
 | Gruppe | Grund |
 |---|---|
 | `mp_*` | Mehrspieler, nicht gebaut; kein Skript nennt sie |
-| `b_boss1_*` bis `b_boss5_*`, `a_jammer_*`, `a_blackwidow_*`, `e_blackwidow_step`, `a_umberknight_*`, `a_turret_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `e_sdl_*` | Gegner und Bosse, noch nicht gebaut |
-| `w_dmat_*`, `w_penetrator_*`, `w_seige_*`, `w_valhalla_*`, `w_zulu_*`, `w_slave0_pipe_*` | Waffen und Träger, noch nicht gebaut |
-| `a_ped_*` außer `a_ped_squish`, `v_boat_*`, `v_nemesis_*`, `v_truck_*`, `v_cruiser_*`, `a_slave0_surf_*` | Objekte noch nicht gebaut (`zPed`, `zDriver`, `zConvoy`, `zCruiser`) |
+| `b_boss1_intro_raise`, `b_boss3_plasma_storm`, `a_blackwidow_rise`, `a_blackwidow_lower`, `e_sdl_alarm_loop` | Gegner gebaut, aber die Engine liest den Schlüssel aus `SlaveZero.dat` nicht (`Intro Rise Sound`, `plasma storm`, `Rise Sound`, `Lower Sound`, bei `zSDS` `Move Loop Sound` und `Warning Sound`) |
+| `a_ped_scream_*`, `a_ped_splat`, `w_slave0_pipe_*` | Schreie, Platschen und Träger-Töne: nicht gebaut (`Scream1Sound`, `Splat Sound`, `Girder Whiff`, `Girder Hit` liest die Engine nicht) |
+| `e_blackwidow_step`, `a_umberknight_*`, `a_slivergun_*`, `a_sovkhan_*`, `a_spawn_*`, `a_spotlight_death`, `a_slave0_surf_*`, `v_truck_*`, `v_cruiser_*` | `SlaveZero.dat` nennt sie nicht; wer sie im Original spielt und ob die Engine sie spielt, ist nicht geprüft |
 | `a_wolf_step`, `a_ghost_step_water_loop`, `w_plasmaburst_bullet_hit` | geladen, im Original ohne Anlass: die Animationen der Wolfsspinne haben kein Ereignis, die anderen liest kein Code (belegt) |
 | `e_swr_door_jaw_open_stuck` | gebaut, aber ohne Anlass: Kein Level hat ein Tor mit `door_halt` |
 | `w_stonedog_dry`, `w_stonedog_ready`, `w_stonedog_stow`, `w_stonedog_reload`, `w_stonedog_gun_dry`, `_fire`, `_ready`, `_stow` | `SlaveZero.dat` nennt für den StoneDog andere: Leerklicken und Schuss des Shrieker, zum Laden `w_stonedog_gun_reload` |
@@ -803,7 +803,7 @@ Belegt aus den Skript-DLLs, wenn nichts anderes dabeisteht.
 
 **Runde Türen (`zDoor`).** Wort 0: ein Treffer öffnet sie. Ohne Wort 2 schließen sie Wort 3 Sekunden nach dem letzten Treffer wieder. Die Engine schließt sie nicht, solange die Figur im Rahmen steht; das Original kann sie dort einklemmen.
 
-**Wolfsspinne (`zWolfSpider`, `m04_a`).** Keine eigene Waffe. Wort 4 und 5 die Abstände, 6 die weckende Zahl (25), 7 die beim Tod, 16 wie nah der Spieler sein muss, damit sie eine `zGhostSpider` loslässt (höchstens `Max Ghosts Spiders` zugleich, alle `Shot Delay` Sekunden), 19 wie viele beim Tod herauskommen (nicht, wenn der Schuss sie unter -5 bringt), 20 was sie fallen lässt (6: `p_health_full`). Nicht gebaut: die Ghost Spider sitzt im Original bis zum Ende von `a_wolfspider_unload` auf ihr; sie springt und klammert sich fünf Sekunden an die Figur, bevor sie explodiert. Die Engine lässt sie laufen und bei Berührung explodieren.
+**Wolfsspinne (`zWolfSpider`, `m04_a`).** Keine eigene Waffe. Wort 4 und 5 die Abstände, 6 die weckende Zahl (25), 7 die beim Tod, 16 wie nah der Spieler sein muss, damit sie eine `zGhostSpider` loslässt (höchstens `Max Ghosts Spiders` zugleich, alle `Shot Delay` Sekunden), 19 wie viele beim Tod herauskommen (nicht, wenn der Schuss sie unter -5 bringt), 20 was sie fallen lässt (6: `p_health_full`). Die Ghost Spider sitzt bis zum Ende von `a_wolfspider_unload` auf ihr, springt und klammert sich fünf Sekunden an die Figur, bevor sie explodiert (`Battle::litter`, `Battle::carry`, Test `battle_a_ghost_spider_rides_jumps_and_clings`).
 
 **PS(7) (`zPlasmaBurstCannon`).** Ersetzt den Plasma 200, bringt keine Munition mit. Je Schuss sieben Kugeln und sieben Energie, ohne sieben kein Schuss: eine geradeaus, sechs im Kegel von 3,5 Grad, je Schuss um bis zu 30 Grad verdreht. Werte in `[zPlasmaBurst]`, Flug wie beim Plasma 200.
 
@@ -954,7 +954,7 @@ Ablauf der ersten Mission: In `m01_a` schickt ein Auslöser die 13, der Regisseu
 ### Vermutet oder vereinfacht
 
 - Lage und Maße von Balken, Endtext und Todeszeilen sind nach Augenmaß gesetzt, nicht am Original gemessen.
-- Sieg: Der Endtext liegt über dem stehenden Bild, nach Feuer oder zehn Sekunden lädt das Level, das `zLevel` nennt, mit Gesundheit, Munition und Waffen (ob das Original sie auffüllt, ist nicht gemessen). Die Engine geht bis Mission 5, danach ins Hauptmenü.
+- Sieg: Der Endtext liegt über dem stehenden Bild, nach Feuer oder zehn Sekunden lädt das Level, das `zLevel` nennt, mit Gesundheit, Munition und Waffen (ob das Original sie auffüllt, ist nicht gemessen). Die Engine geht so bis zum Abspann, danach ins Hauptmenü.
 - Niederlage: Drei Sekunden nach dem Tod führt Feuer ins Hauptmenü.
 - Von den HUD-Meldungen des Originals zeigt die Engine die beim Aufnehmen von Beute, beim Speichern und beim Laden.
 
@@ -1061,7 +1061,7 @@ Am Original verglichen (belegt):
   - Bis dahin feuert nichts, auch keine Rakete und keine Faust. War der Arm vorher oben, zielt er danach sofort weiter, sonst kommt er neu hoch (40 Takte).
   - Nochmal gedrückt beginnt der Wechsel von vorn. Beim Stampfen und Hochziehen geht er nicht los.
   - Mit nur einer Waffe geht er auch: dann ist die Hand leer bis zum nächsten Druck.
-  - `stow02` und `unstow02` mit `a_slave0_live_point_bk_dock2` gehören zu Plasma 400 und Siege Cannon, beide noch nicht in der Engine.
+  - `stow02` und `unstow02` mit `a_slave0_live_point_bk_dock2` gehören zu Plasma 400 und Siege Cannon. Die Engine hat beide Waffen, spielt diese zwei Animationen aber nicht (`Player::stow_gun`).
   - Vermutet: Stampfen mitten im Wechsel verdeckt ihn nur.
 - Anzeige (`wHud.dll`): Alle drei Munitionszeilen stehen von Anfang an da, auch die der Energiewaffe ohne Waffe. Rechts vom Symbol bei (36, 5) der Vorrat (`%3d`), bei (75, 10) das Maximum (`/%d`) aus `[zPlayer] Max * Ammo`, beides in halber Schriftgröße. Das Leben steht bei (36, 0) in voller Größe. Grün `0x00FF00` oder rot, zu drei Vierteln deckend.
 
@@ -1071,7 +1071,7 @@ Vereinfacht oder angenommen (nicht aus den Skript-DLLs nachgeschlagen):
 - Gegnergeschosse (aus den Skript-DLLs gelesen, an einem Video des Originals gesehen): Piranha `w_ironroar_bullet` (Leuchtspur), Sentinel `w_shrieker_bullet` mit `w_rockettrail_medium`, FireFly `w_firestreak_bullet`, APC `w_titan_firestreak`, Commando `e_spark_streak_a`. Es sind Modelle: dünne Streifen und kleine Raketen mit Schein, keine Kugeln. `w_dmat_bullet` (flache Scheibe mit schwarzem Loch, 50 Einheiten) benutzt keiner davon; bis 22.12.2026 tat es die Engine, und das sah aus wie flache violette Kugeln. Ein Geschoss spielt wie jedes Objekt ab dem Bauen die erste Animation seines Modells, samt Skalierungsschlüsseln: `tolength` zieht die Leuchtspur von `w_ironroar_bullet` und `w_avenger_bullet01` in 6 Takten von 57 auf 171 Einheiten (aus den Modellen gelesen; die langen dünnen Linien sind im Video zu sehen). Panzerstrahl und Rauchspur stehen unter [Strahl und Rauchspur](#strahl-und-rauchspur). Offen: Was die Polygonbits `0x40` und `0x80` an den quadratischen Scheinflächen tun: die Zeichenroutine bei `0x423070` prüft sie nicht, und `0x40` steht auch auf den Flächen des Autokörpers, es ist also kein Zeichen zum Drehen (das tun die Teilflags, siehe [Streifen](#streifen-und-scheinflächen-teilflags-0x2000-und-0x100)).
 - Startmunition (100 / 20 / 20), Heilung (20 bzw. 100), Abklingzeiten von Faust und Stampfen und die Schussfrequenz des APC stehen nicht in der Datei und sind gesetzt.
 - Beute nimmt man beim Darüberlaufen, auch Waffen (im Original mit Taste).
-- Keine Lenkraketen. Was Treffer und zerstörte Dinge zeigen, steht unter [Treffer und zerstörte Dinge](#treffer-und-zerstörte-dinge).
+- Lenkraketen: die Raketen der Zulu suchen ihr Ziel (`Battle::fly_shots`). Was Treffer und zerstörte Dinge zeigen, steht unter [Treffer und zerstörte Dinge](#treffer-und-zerstörte-dinge).
 - Von den 39 Gegnern, die in `m01_a` liegen, steht einer (`h_a_piranha24`) außerhalb des Levels über dem Nichts und ist nicht zu treffen, und drei Hyenas kommen in diesem Abschnitt nie. Dazu kommen bis zu 15 Commandos aus drei APCs.
 
 ### Lackierungen und Mündungsfeuer der Gegner
