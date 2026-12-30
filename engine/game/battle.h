@@ -265,7 +265,7 @@ struct Prop {
     float full = 1;                    // the health it starts with
     HealthMeter meter;
     uint32_t ambient = 0;  // of a destructible: what it answers to message 0x40a, 0x00RRGGBB
-    uint32_t group = 0;    // of a building: the base it belongs to (zHealthMeter), 0: none
+    uint32_t group = 0;    // who besieges it goes for it, a base's bar adds it up (zHealthMeter), 0: none
     int wait = 0;          // steps its walls stay after its end: a blocker plays "up"
     int fallen = 0;        // steps since it is gone
     // A building or a destructible: where it stands, its sound and explosion; a building also the girder it may throw
@@ -669,7 +669,7 @@ private:
         Parasite parasite;
         int holds = -1;           // of a wolf spider: the ghost it unloads, in enemies_
         uint32_t last_words = 0;  // the number it sends when it dies, 0: none
-        uint32_t besieges = 0;    // the group of buildings it goes for instead of the player, 0: none
+        uint32_t besieges = 0;    // the group it goes for instead of the player, 0: none
         std::string quarry;       // the object it goes after instead of the player, empty: the player
         int prey = -1;            // that object, in trains_
         ZHyena hyena;

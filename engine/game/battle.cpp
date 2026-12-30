@@ -345,8 +345,8 @@ constexpr size_t kTroopers = 6;     // assumed: as many of a dropship's troopers
 constexpr float kPlayedEyes = 40;   // above the feet, from where a camera scene has the mech aim
 constexpr float kPlayedSpread = 6;  // how far a shot of a camera scene goes past its target, each way
 constexpr float kMuzzleTicks = 16;  // the guns' animation "fire" is 15 long
-constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43,
-                 kDestructibleHum = 4;  // words of its values
+constexpr size_t kDestructibleMode = 20, kDestructibleSound = 12, kDestructibleBlast = 43, kDestructibleHum = 4,
+                 kDestructibleGroup = 32;  // words of its values
 
 // The place of the part a weapon's script calls "emitter", in the weapon's own space, and in `end` how far the weapon
 // reaches along -z, where the barrel of a held gun lies. The flashes reach further than the barrel and do not count.
@@ -690,6 +690,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
                 prop.sound = ZBuilding::text(instance, kDestructibleSound);
                 prop.hum = ZBuilding::text(instance, kDestructibleHum);
                 prop.item = carried_item(word(instance, 33));
+                // Answers the group query 0x404 like a building (zDestructible.dll 0x10001730).
+                prop.group = word(instance, kDestructibleGroup);
                 // The carcass of a dead piranha (mode 1) only lies down.
                 if (word(instance, kDestructibleMode) != 1)
                     prop.explosion = ZBuilding::text(instance, kDestructibleBlast);
@@ -3290,7 +3292,7 @@ void Battle::fly(const World& world, const Player& player, size_t index) {
     Enemy& enemy = enemies_[index];
     Mind& mind = minds_[index];
     if (!mind.path) return;
-    // Set on an attack group it goes for the nearest building of it, for the player once none stands (zHyena.dll
+    // Set on an attack group it goes for the nearest member of it, for the player once none stands (zHyena.dll
     // 0x10001d00, 0x10002040).
     const Prop* wall = mind.besieges ? besieged(mind.besieges, enemy.position) : nullptr;
     const Vec3 target =
@@ -3436,7 +3438,7 @@ void Battle::think(const World& world, const Player& player, size_t index) {
     if (enemy.script == "zbloodknight") return parasite(world, player, index);
     unload(world, index);
     const Vec3 eye = enemy.above(enemy.height * 0.8f);
-    // Who besieges a base goes for its nearest building and only for the player once none stands (zSentinel1.dll
+    // Who besieges a group goes for its nearest member and only for the player once none stands (zSentinel1.dll
     // 0x10002700).
     const Prop* wall = mind.besieges ? besieged(mind.besieges, enemy.position) : nullptr;
     // So does who is after a train (the endoskeletons), until that is gone.
@@ -5166,6 +5168,11 @@ void Battle::enter(World& world, const std::function<std::vector<Vec3>(size_t)>&
         for (const Vec3& v : corners) {
             prop.low = {std::min(prop.low.x, v.x), std::min(prop.low.y, v.y), std::min(prop.low.z, v.z)};
             prop.high = {std::max(prop.high.x, v.x), std::max(prop.high.y, v.y), std::max(prop.high.z, v.z)};
+        }
+        // A thing without walls ("shootme" of m08_a) cannot be hit: only a place its besiegers aim at.
+        if (prop.group && corners.empty()) {
+            prop.low = prop.high = prop.at;
+            prop.shootable = false;
         }
         prop.part = world.add(corners);
         if (ruin) prop.ruin = ruin(prop.moving);

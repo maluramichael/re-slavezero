@@ -3865,6 +3865,62 @@ RE_TEST_DATA(battle_bombers_go_for_their_group) {
     check(astray == 0, "not at their target: " + std::to_string(astray));
 }
 
+// A destructible answers the group query too (word 32): the two arbiters of m08_a (zPiranha, word 42 = 45) shoot at
+// "shootme" and at the mech only once it is gone. No level takes it away, so the test gives it a number that does.
+RE_TEST_DATA(battle_besiegers_go_for_a_destructible) {
+    Mission mission(game_dir, "M08_A", [](sz::Scene&, std::vector<sz::Instance>& moving) {
+        const uint32_t falls_to = 9999;
+        for (sz::Instance& instance : moving)
+            if (instance.object == "shootme") std::memcpy(&instance.properties.at(3 * 4), &falls_to, 4);
+    });
+    sz::Battle& battle = mission.battle;
+    sz::Player player = at_start(mission);
+    mission.skip_opening(player);
+    const sz::Instance* shootme = mission.scene.find("shootme");
+    check(shootme != nullptr, "shootme is there");
+    if (!shootme) return;
+    const sz::Vec3 thing = {shootme->matrix.m[12], shootme->matrix.m[13], shootme->matrix.m[14]};
+    const sz::Vec3 first = mission.enemy("h_arbiter_23").position;
+    sz::Player there({first.x - 250, first.y, first.z - 35}, 0);
+    sz::Vec3 mech = {there.position().x, there.position().y, there.position().z + 35};
+    const auto shots = [&](int& at_thing, int& at_mech) {
+        for (int step = 0; step < 300; ++step) {
+            battle.step(mission.world, there, {});
+            for (const sz::Shot& shot : battle.shots()) {
+                if (shot.mine || shot.age != 1) continue;
+                bool theirs = false;
+                for (const char* name : {"h_arbiter_23", "h_arbiter_24"}) {
+                    const sz::Vec3 from = mission.enemy(name).position;
+                    theirs |= std::hypot(shot.position.x - from.x, shot.position.y - from.y) < 80;
+                }
+                if (theirs) ++(off(shot, thing) < off(shot, mech) ? at_thing : at_mech);
+            }
+        }
+    };
+    battle.send(1192);
+    int at_thing = 0, at_mech = 0;
+    shots(at_thing, at_mech);
+    check(at_thing > 0 && at_mech == 0,
+          "while it stands: " + std::to_string(at_thing) + " at it, " + std::to_string(at_mech) + " at the mech");
+    battle.send(9999);
+    // They have walked up to it, between walls: the mech comes to a place near one of them that it sees.
+    const sz::Enemy& arbiter = mission.enemy("h_arbiter_23");
+    const sz::Vec3 eye = {arbiter.position.x, arbiter.position.y, arbiter.position.z + arbiter.height * 0.8f};
+    for (int turn = 0; turn < 16; ++turn) {
+        const float angle = static_cast<float>(turn) * 0.39f;
+        mech = {eye.x + 150 * std::cos(angle), eye.y + 150 * std::sin(angle), arbiter.position.z};
+        if (mission.world.ray(eye, mech) >= 1) break;
+    }
+    check(mission.world.ray(eye, mech) >= 1, "a place it sees");
+    there = sz::Player({mech.x, mech.y, mech.z - 35}, 0);
+    battle.step(mission.world, there, {});
+    for (int i = 0; i < 30; ++i) battle.step(mission.world, there, {});  // what is in the air
+    at_thing = at_mech = 0;
+    shots(at_thing, at_mech);
+    check(at_thing == 0 && at_mech > 0,
+          "once it is gone: " + std::to_string(at_thing) + " at it, " + std::to_string(at_mech) + " at the mech");
+}
+
 // zHyena fires within its range (word 14, a float: 300 here) and within 45 degrees of its nose, not behind itself.
 RE_TEST_DATA(battle_gunship_fires_only_ahead) {
     const auto streaks = [&](float along) {
