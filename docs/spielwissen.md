@@ -42,7 +42,7 @@ Die Erfolgs- und Niederlagetexte der CD (`TOOLS/Ini/strings.ini`) und die Karten
 
 ## Missionen in Spielreihenfolge
 
-Interne Namen: `M00_INTRO`, `M00_STARTUP`, dann M01 bis M09 und M11 bis M15. **`M10` gibt es nicht.** Die Ergebnistafel im Spiel zählt trotzdem durchgehend: "Mission 10 Success" steht nach den Dropships (`M11`), "Mission 11" nach den Endoskeletten (`M12`), "Mission 13" nach der Upper City (`M14`), gesehen in [V1], für Mission 11 auch in [V3] (Dreamcast). [PS] und unsere Überschriften zählen nach den Dateien. Eine Quelle, die "Mission 13" schreibt, kann also `M13` oder `M14` meinen.
+Interne Namen: `M00_INTRO`, `M00_STARTUP`, dann M01 bis M09 und M11 bis M15. **`M10` gibt es nicht.** Die Ergebnistafel im Spiel zählt trotzdem durchgehend: "Mission 10 Success" steht nach den Dropships (`M11`), "Mission 11" nach den Endoskeletten (`M12`), "Mission 13" nach der Upper City (`M14`), gesehen in [V1], für Mission 11 auch in [V3] (Dreamcast). Die Texte darunter zählen nach den Dateien: `strings.dat` hat `END_TEXT_Mission00` bis `09` und `11` bis `15`, kein `10`. [PS] und unsere Überschriften zählen nach den Dateien. Eine Quelle, die "Mission 13" schreibt, kann also `M13` oder `M14` meinen.
 
 Die Buchstaben sind die Abschnitte laut Dateiliste. Die Cheat-Liste von [CB] kennt kein `M02_C` und kein `M05_C`.
 

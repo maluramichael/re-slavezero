@@ -1739,6 +1739,17 @@ RE_TEST_DATA(battle_won_after_the_last_generator) {
           "the words of the installation for mission 1");
 }
 
+// There is no M10, the original counts on: the dropships of M11 are its tenth mission.
+RE_TEST_DATA(battle_end_text_counts_missions_without_a_gap) {
+    sz::ZipArchive archive(game_dir + "/Data/dat.zip");
+    const auto texts = sz::read_dat(archive.read("strings.dat")).at("English");
+    check(sz::end_text(texts, "m09_c", true).at(0) == "mission 09", "no gap before M10");
+    check(sz::end_text(texts, "m15_c", true).at(0) == "mission 14", "the last one");
+    const std::vector<std::string> lines = sz::end_text(texts, "m11_c", true);
+    check(lines.at(0) == "mission 10", "the tenth after the dropships");
+    check(lines.at(3).rfind("You have destroyed the dropships", 0) == 0, "with the text of the dropships");
+}
+
 RE_TEST_DATA(battle_death_loses_the_mission) {
     Mission mission(game_dir);
     sz::Player player({0, 0, 5000}, 0);

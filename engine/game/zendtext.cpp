@@ -14,7 +14,8 @@ std::vector<std::string> end_text(const std::map<std::string, std::string>& text
         return found == texts.end() ? std::string() : found->second;
     };
     char number[8], key[32];
-    std::snprintf(number, sizeof(number), " %02d", mission);
+    // There is no M10, the original counts on: M11 is its Mission 10. The text key keeps the number of the file.
+    std::snprintf(number, sizeof(number), " %02d", mission > 10 ? mission - 1 : mission);
     std::snprintf(key, sizeof(key), "Mission%02d%sText", mission, won ? "Success" : "Fail");
     std::vector<std::string> lines = {text("Mission") + number, text(won ? "Success" : "Failed"), ""};
     std::istringstream words(text(key));
