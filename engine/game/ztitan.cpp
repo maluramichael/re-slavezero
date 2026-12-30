@@ -10,13 +10,6 @@ namespace {
 constexpr float kTicksPerStep = 4, kTicksPerSecond = 120;
 constexpr float kFlinchWait = 240;  // ticks between two flinches, of the script
 
-float real(const Instance& instance, size_t index) {
-    const uint32_t bits = word(instance, index);
-    float value = 0;
-    std::memcpy(&value, &bits, 4);
-    return value;
-}
-
 }  // namespace
 
 ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : model_(model) {

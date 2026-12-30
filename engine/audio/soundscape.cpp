@@ -16,13 +16,6 @@ std::string text(const Instance& instance, size_t at) {
     return lower(out);
 }
 
-float real(const Instance& instance, size_t index) {
-    const uint32_t bits = word(instance, index);
-    float out = 0;
-    std::memcpy(&out, &bits, 4);
-    return out;
-}
-
 Vec3 place_of(const Instance& instance) {
     return {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
 }

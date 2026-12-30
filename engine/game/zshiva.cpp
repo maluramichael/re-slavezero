@@ -10,13 +10,6 @@ namespace {
 
 constexpr float kTicksPerStep = 4, kTicksPerSecond = 120;
 
-float real(const Instance& instance, size_t index) {
-    const uint32_t bits = word(instance, index);
-    float value = 0;
-    std::memcpy(&value, &bits, 4);
-    return value;
-}
-
 }  // namespace
 
 // zShiva.dll (0x100012b0): word 0 the sort, 1 to 4 and 8, 9 the distances of bolt, beam and rockets, 5 to 7 how the

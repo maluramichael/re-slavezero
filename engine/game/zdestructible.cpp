@@ -35,13 +35,6 @@ float event_time(const Model& model, const char* name) {
     return -1;
 }
 
-float real(const Instance& instance, size_t index) {
-    const uint32_t bits = word(instance, index);
-    float value = 0;
-    std::memcpy(&value, &bits, sizeof(value));
-    return value;
-}
-
 }  // namespace
 
 HealthMeter health_meter(const Instance& instance, const Dat& dat) {

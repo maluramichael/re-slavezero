@@ -230,6 +230,13 @@ uint32_t word(const Instance& instance, size_t index) {
     return there ? u32(instance.properties.data() + index * 4) : 0;
 }
 
+float real(const Instance& instance, size_t index) {
+    const uint32_t bits = word(instance, index);
+    float value = 0;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
 const Model* animated_part(const Model& model) {
     if (!model.tracks.empty()) return &model;
     for (const Model& child : model.children)

@@ -1469,18 +1469,12 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     for (const Instance& instance : moving) {
         if (instance.script == "zboss3" && word(instance, 0) < shapes.size()) shapes[word(instance, 0)] = &instance;
         if (instance.script != "zdarktarget") continue;
-        const auto number_at = [&](size_t index) {
-            const uint32_t bits = word(instance, index);
-            float value = 0;
-            std::memcpy(&value, &bits, sizeof value);
-            return value;
-        };
         dark_targets_.push_back({word(instance, 0),
                                  {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]},
                                  ZBuilding::text(instance, 1),
                                  ZBuilding::text(instance, 9),
-                                 number_at(17),
-                                 number_at(18)});
+                                 real(instance, 17),
+                                 real(instance, 18)});
     }
     if (shapes[0] && shapes[1] && shapes[2] && find_model_) {
         Boss3 boss;

@@ -125,6 +125,8 @@ struct Instance {
 
 // Word `index` of an object's values, 0: it has none there.
 uint32_t word(const Instance& instance, size_t index);
+// The same word as a float.
+float real(const Instance& instance, size_t index);
 
 // The first part of a model that has animations, itself included; nullptr: none.
 const Model* animated_part(const Model& model);
