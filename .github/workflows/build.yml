@@ -54,6 +54,25 @@ jobs:
           python -I tools/check.py --full --base $base
           if ($LASTEXITCODE -ne 0) { throw "tools/check.py failed" }
 
+      # A push that only touches the ignored paths above starts no run; the next build of code finds a stale chart.
+      - name: Check that the progress block is current
+        shell: pwsh
+        run: |
+          python -I tools/progress.py --check
+          if ($LASTEXITCODE -ne 0) { throw "progress block is stale" }
+
+      # Every tools/test_*.py, so a new one is picked up by itself. All of them run, then the step fails with the list.
+      - name: Test the tools
+        shell: pwsh
+        run: |
+          $failed = @()
+          foreach ($test in Get-ChildItem tools/test_*.py) {
+            Write-Host "== $($test.Name)"
+            python -I $test.FullName
+            if ($LASTEXITCODE -ne 0) { $failed += $test.Name }
+          }
+          if ($failed) { throw "failed: $($failed -join ', ')" }
+
       - name: Build and test without game data
         shell: pwsh
         run: python -I tools/build.py --all
