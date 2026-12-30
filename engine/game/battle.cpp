@@ -1873,8 +1873,6 @@ void Battle::argilus(const World& world, const Player& player, Boss& boss) {
     }
 }
 
-// zBoss2.dll (0x10004d40, 0x100042d0, 0x10002a80, 0x10004660): where its mind has it, plasma and rockets from the
-// emitters of its model, and the beam from above its middle.
 void Battle::revenant(const Player& player, Boss3& boss) {
     const Revenant::Deed deed = boss.mind.take();
     for (int b = 0; b < Revenant::kBodies; ++b) {
@@ -1907,6 +1905,8 @@ void Battle::revenant(const Player& player, Boss3& boss) {
     }
 }
 
+// zBoss2.dll (0x10004d40, 0x100042d0, 0x10002a80, 0x10004660): where its mind has it, plasma and rockets from the
+// emitters of its model, and the beam from above its middle.
 void Battle::sangonar(const World& world, const Player& player, Boss2& boss) {
     Enemy& enemy = enemies_[boss.enemy];
     Mind& mind = minds_[boss.enemy];
@@ -4900,7 +4900,7 @@ void Battle::hurt_boats(const Vec3& at, float damage, float radius, int not_this
 }
 
 int Battle::carried_item(uint32_t number) {
-    // ponytail: the guns of later missions (11, 14, 17, 18) come with those.
+    // ponytail: items 11 and 17 are missing, they come with later missions.
     static const std::map<uint32_t, const char*> kItems = {
         {1, "w_ironroar_gun"},   {2, "w_shrieker_gun"},  {3, "p_ammo_slug"},        {4, "p_ammo_missile"},
         {5, "p_health_partial"}, {6, "p_health_full"},   {7, "w_plasma200_gun"},    {8, "p_ammo_energy"},

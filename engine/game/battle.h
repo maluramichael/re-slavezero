@@ -524,8 +524,6 @@ public:
     // Revenant Prime likewise.
     const std::vector<Boss3>& bosses3() const { return bosses3_; }
     const std::vector<DarkTarget>& dark_targets() const { return dark_targets_; }
-    // The Nemesis, if the level has one: empty or one.
-    const std::vector<Cruiser>& cruisers() const { return cruisers_; }
     // The ship as a thing to shoot at, from when its health shows until it is gone; else nullptr.
     const Prop* ship() const;
     // How far along from -> to its hull lies, 0 to 1; 1: not in the way. `normal` of the face met.
@@ -614,7 +612,6 @@ private:
         bool loose = false;  // it leaves its path once it has seen the player
         float dodge = 0;     // ticks until it may step aside again
     };
-    // How a kind of enemy behaves; times in seconds, speeds in units a step.
     // zSlave1: its two guns by their number (1 Iron Roar, 2 Plasma 200, 3 Plasma Burst, 4 Plasma Rail, 0: none), its
     // rockets (1 Shrieker, 2 Stone Dog) and when they next leave.
     struct ZSlave {
@@ -634,6 +631,7 @@ private:
         float chase = 0;                   // it runs up to this near before it plants it, 0: it stays
         Vec3 shield;
     };
+    // How a kind of enemy behaves; times in seconds, speeds in units a step.
     struct Mind {
         Gun gun;
         ZSlave slave;
@@ -918,7 +916,7 @@ private:
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;       // the player's template
     std::map<std::string, Vec3> tips_;  // the end of each gun's barrel in its own space, by Arms::gun()
-    Vec3 mouths_[4];                    // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla
+    Vec3 mouths_[4];                    // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla, Zulu
     std::string heard_;                 // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;

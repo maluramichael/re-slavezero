@@ -74,10 +74,9 @@ public:
     const char* animation(int body) const { return bodies_[body].animation; }
     float time(int body) const { return bodies_[body].time; }
     bool loops(int body) const { return bodies_[body].loops; }
-    // For the autopilot: the roof the player was last on, the one the storm is for, how many stand.
+    // For the autopilot: the roof the player was last on, the one the storm is for.
     int roof() const { return roof_; }
     int target() const { return target_; }
-    int standing_roofs() const { return roofs_; }
     bool stands(int roof) const { return !fallen_[roof]; }
     // The second phase is on.
     bool fighting() const { return !dead() && bodies_[kAlpha].state >= State::Popup; }
