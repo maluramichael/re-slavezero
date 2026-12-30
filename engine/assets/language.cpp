@@ -65,6 +65,8 @@ constexpr const char* kWords[][kLanguages] = {
     {"software", "SOFTWARE", "Logiciel", "software", "software"},
     {"press a key", "TASTE DRÜCKEN", "Appuyez sur une touche", "premi un tasto", "pulsa una tecla"},
     {"lines", "ZEILEN", "lignes", "righe", "líneas"},
+    {"Quick save", "SCHNELLSPEICHERN", "Sauvegarde rapide", "salvataggio rapido", "guardado rápido"},
+    {"Quick load", "SCHNELLLADEN", "Chargement rapide", "caricamento rapido", "carga rápida"},
     {"QUICK: ", "SCHNELL: ", "Rapide : ", "rapido: ", "rápido: "},
     {"left mouse", "MAUS LINKS", "souris gauche", "mouse sinistro", "ratón izquierdo"},
     {"right mouse", "MAUS RECHTS", "souris droite", "mouse destro", "ratón derecho"},

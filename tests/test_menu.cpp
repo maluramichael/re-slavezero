@@ -733,15 +733,86 @@ RE_TEST_DATA(internal_menu_teleports) {
     check(reached.size() == sections, "destinations: " + std::to_string(reached.size()));
     check(menu.take_destination().empty(), "each only once");
 
-    // Pictures of every tab for the eye.
+    // Pictures of every tab for the eye, as in a mission.
+    menu.set_saves(sz::SavedTitles{{"COMM TOWER A 12/30/26 9:15.00PM", "LOWER CITY B 12/30/26 9:48.12PM"},
+                                   "LAB ATTACK A 12/30/26 10:05.41PM",
+                                   true});
     sz::Image picture;
     picture.width = 854;
     picture.height = 480;
-    for (int tab = 0; tab < 5; ++tab) {
+    for (int tab = 0; tab < 6; ++tab) {
         picture.pixels.assign(static_cast<size_t>(854) * 480, 0x203040);
         menu.draw(picture);
         const std::string path = sz::exe_folder() + "internal-menu-" + std::to_string(tab) + ".bmp";
         check(sz::write_bmp({path.begin(), path.end()}, 854, 480, picture.pixels.data()), "picture");
         press(menu, VK_NEXT);
     }
+}
+
+// The tab "Saves" is there while a mission runs; its rows report what the program is to save or load.
+RE_TEST_DATA(internal_menu_saves_and_loads) {
+    constexpr int kF10 = 0x79;
+    sz::Menu host(game_dir);
+    sz::InternalMenu menu(host, game_dir);
+    const auto press = [&](int key) {
+        menu.input({sz::Input::Kind::Key, 0, 0, key});
+        menu.input({sz::Input::Kind::KeyUp, 0, 0, key});
+    };
+    const auto at = [&](const std::string& row, const char* what) {
+        check(menu.selected() == row, std::string(what) + ": expected " + row + ", got " + menu.selected());
+    };
+    const auto chosen = [&](sz::Pick pick, int slot, const char* what) {
+        press(VK_RETURN);
+        check(!menu.is_open() && menu.take_pick() == pick && menu.slot() == slot, what);
+        check(menu.take_pick() == sz::Pick::None, std::string(what) + ", once");
+        press(kF10);
+    };
+    press(kF10);
+    press(VK_PRIOR);
+    at("Controls invert_mouse off", "no saves without a mission");
+
+    menu.set_saves(sz::SavedTitles{{"A", "B"}, "C", true});
+    at("Controls invert_mouse off", "open and where it was");
+    press(VK_NEXT);
+    press(VK_PRIOR);
+    press(VK_NEXT);
+    press(VK_PRIOR);
+    at("Controls invert_mouse off", "still there");
+    press(VK_NEXT);
+    at("Saves quick_save", "behind the controls");
+    chosen(sz::Pick::Save, -1, "quick save");
+    press(VK_DOWN);
+    at("Saves quick_load", "quick load");
+    chosen(sz::Pick::Load, -1, "quick load");
+    press(VK_DOWN);
+    press(VK_DOWN);
+    at("Saves slot 2", "a row for each slot");
+    chosen(sz::Pick::Load, 1, "the second slot");
+    press(VK_DOWN);
+    at("Saves quick_save", "no more rows");
+
+    menu.set_saves(sz::SavedTitles{{"A"}, "C", false});
+    at("Saves quick_load", "nothing can be saved: that row is skipped");
+    menu.set_saves(sz::SavedTitles{{"A"}, {}, false});
+    at("Saves slot 1", "and that of a quick save that is not there");
+    menu.set_saves(sz::SavedTitles{});
+    press(VK_RETURN);
+    check(menu.is_open() && menu.take_pick() == sz::Pick::None, "nothing to choose at all");
+
+    // As many as there can be: the last ones fit into the picture.
+    menu.set_saves(sz::SavedTitles{std::vector<std::string>(99, "COMM TOWER A 12/30/26 9:15.00PM"), "C", true});
+    press(VK_UP);
+    at("Saves slot 99", "the last of all slots");
+    sz::Image picture;
+    picture.width = sz::Menu::kWidth;
+    picture.height = sz::Menu::kHeight;
+    picture.pixels.assign(static_cast<size_t>(picture.width) * picture.height, 0x203040);
+    menu.draw(picture);
+    const std::string path = sz::exe_folder() + "internal-menu-full.bmp";
+    check(sz::write_bmp({path.begin(), path.end()}, picture.width, picture.height, picture.pixels.data()), "picture");
+    menu.input({sz::Input::Kind::Click, 320, 410, 0});
+    check(!menu.is_open() && menu.take_pick() == sz::Pick::Load && menu.slot() == 98, "its row can be clicked");
+    menu.set_saves({});
+    press(kF10);
+    at("Game skip_movies on", "the mission is over: the tab is gone");
 }

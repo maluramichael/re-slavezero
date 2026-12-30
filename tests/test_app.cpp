@@ -635,3 +635,130 @@ RE_TEST_DATA(app_internal_menu_teleports) {
     sz::delete_file(ini);
     sz::delete_file(quick);
 }
+
+// The tab "Saves" of the menu behind F10: what it saves is what it loads, from the quick save and from a slot. A second
+// start loads out of a camera scene, in which nothing can be saved.
+RE_TEST_DATA(app_internal_menu_saves) {
+    const std::string ini = sz::exe_folder() + "slavezero.ini", quick = sz::exe_folder() + "slavezero.sav",
+                      slot = sz::exe_folder() + "savegame01.sav";
+    for (int i = 1; i <= 99; ++i) {
+        char name[32];
+        std::snprintf(name, sizeof(name), "savegame%02d.sav", i);
+        sz::delete_file(sz::exe_folder() + name);
+    }
+    sz::delete_file(ini);
+    sz::delete_file(quick);
+    constexpr int kF10 = 0x79;
+    std::unique_ptr<Program> process;
+    const auto start = [&](const std::string& level) {
+        sz::delete_file(sz::exe_folder() + "slavezero.log");
+        menu_test(true);
+        process = std::make_unique<Program>("-data \"" + game_dir + "\" -background -level " + level);
+        menu_test(false);
+        check(logged("level " + level + ": "), level);
+        check(process->find_window(), "game window found");
+    };
+    const auto key = [&](int code) {
+        process->key(code);
+        process->key_up(code);
+    };
+    const auto reached = [](const std::string& line, int times = 1) {
+        const bool there = logged(line, times);
+        check(there, line);
+        return there;
+    };
+    const auto finish = [&] {
+        int foreground = 0;
+        const int code = process->finish(foreground);
+        check(code == 0, "exit code " + std::to_string(code));
+        check(foreground == 0, "never in the foreground");
+    };
+    // The last line of the log that starts with `what`, without that.
+    const auto last_line = [](const std::string& what) {
+        const std::string log = content(sz::exe_folder() + "slavezero.log");
+        const size_t from = log.rfind(what);
+        if (from == std::string::npos) return std::string();
+        return log.substr(from + what.size(), log.find_first_of("\r\n", from) - from - what.size());
+    };
+    int asked = 0;
+    const auto place = [&] {  // where the mech stands
+        key(VK_RETURN);
+        reached("player ", ++asked);
+        return last_line("player ");
+    };
+    const auto standing = [&] {  // once the section runs and the mech has come down onto the floor
+        std::string before, now = place();
+        for (const uint32_t begin = sz::ticks(); before != now && sz::ticks() - begin < 60000;) {
+            sz::sleep_ms(500);
+            before = now;
+            now = place();
+        }
+        return now;
+    };
+    const auto walk = [&](const std::string& from) {
+        process->key('W');
+        std::string to = from;
+        for (const uint32_t begin = sz::ticks(); to == from && sz::ticks() - begin < 60000;) {
+            sz::sleep_ms(200);
+            to = place();
+        }
+        process->key_up('W');
+        check(to != from, "walked away from " + from);
+    };
+    const auto steer = [&] {
+        const std::string stood = standing();
+        key(kF10);
+        if (!reached("internal menu: Game skip_movies on")) return;
+        key(VK_PRIOR);
+        if (!reached("internal menu: Saves quick_save")) return;
+        key(VK_RETURN);
+        if (!reached("game saved: m01_b, ")) return;
+        const std::string saved = last_line("game saved: ");
+        check(!content(quick).empty(), "the quick save is there");
+        std::ofstream(slot, std::ios::binary) << content(quick);
+        walk(stood);
+
+        key(kF10);
+        if (!reached("internal menu: Saves quick_save", 2)) return;
+        key(VK_DOWN);
+        if (!reached("internal menu: Saves quick_load")) return;
+        key(VK_RETURN);
+        if (!reached("game loaded: m01_b, ")) return;
+        check(last_line("game loaded: ") == saved, "as many steps as saved: " + saved);
+        const std::string back = place();
+        check(back == stood, "the quick save stands at " + stood + ": " + back);
+        walk(stood);
+
+        key(kF10);
+        if (!reached("internal menu: Saves quick_load", 2)) return;
+        key(VK_DOWN);
+        if (!reached("internal menu: Saves slot 1")) return;
+        key(VK_RETURN);
+        if (!reached("game loaded: m01_b, ", 2)) return;
+        check(last_line("game loaded: ") == saved, "the slot has as many steps: " + saved);
+        const std::string again = place();
+        check(again == stood, "the slot stands at " + stood + ": " + again);
+    };
+    start("m01_b");
+    if (process->has_window()) {
+        steer();
+        key(VK_ESCAPE);
+    }
+    finish();
+
+    start("m01_a");
+    asked = 0;
+    if (process->has_window()) {
+        standing();  // the scene has begun
+        key(kF10);
+        reached("internal menu: Game skip_movies on");
+        key(VK_PRIOR);
+        reached("internal menu: Saves quick_load");  // not the row above it
+        key(VK_RETURN);
+        reached("game loaded: m01_b, ");
+        key(VK_ESCAPE);
+    }
+    finish();
+    sz::delete_file(quick);
+    sz::delete_file(slot);
+}
