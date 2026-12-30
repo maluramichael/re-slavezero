@@ -20,6 +20,7 @@
 #include "audio/noise.h"
 #include "game/collision.h"
 #include "game/messages.h"
+#include "game/settings.h"
 #include "game/wgamescript.h"
 #include "game/zanimplayer.h"
 #include "game/zboss1.h"
@@ -59,8 +60,8 @@ bool battle_moves(const Instance& instance);
 // The picture of its textures the script of this object holds, a livery, -1: they run with the clock.
 int held_frame(const Instance& instance);
 
-// SlaveZero.dat and szDestructible.dat of the installation in one: what Battle reads.
-Dat battle_tables(const std::string& game);
+// The values of that difficulty and szDestructible.dat of the installation in one: what Battle reads.
+Dat battle_tables(const std::string& game, Difficulty difficulty = Difficulty::Medium);
 
 enum Ammo { kSlug, kEnergy, kMissile, kAmmoKinds };
 

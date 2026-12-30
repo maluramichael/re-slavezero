@@ -18,8 +18,8 @@ class Save {
 public:
     Save() = default;
     // A section as it starts.
-    Save(std::string level, const Arms& carried, bool first_person)
-        : level_(std::move(level)), carried_(carried), first_person_(first_person) {}
+    Save(std::string level, const Arms& carried, bool first_person, Difficulty difficulty = Difficulty::Medium)
+        : level_(std::move(level)), carried_(carried), first_person_(first_person), difficulty_(difficulty) {}
 
     // One step of the game, written down: the player, who takes no keys when dead, then the fight.
     void step(World& world, Player& player, Battle& battle, const Keys& held);
@@ -35,6 +35,7 @@ public:
     const std::string& level() const { return level_; }
     const Arms& carried() const { return carried_; }
     bool first_person() const { return first_person_; }  // the view the section started with
+    Difficulty difficulty() const { return difficulty_; }
     size_t steps() const { return steps_.size(); }
     // Back to the start of the section.
     void rewind() { steps_.clear(); }
@@ -53,6 +54,7 @@ private:
     std::string level_;
     Arms carried_;
     bool first_person_ = false;
+    Difficulty difficulty_ = Difficulty::Medium;
     std::vector<Step> steps_;
     Vec3 end_;  // where the player stood after the last step, and with what
     float end_health_ = 0;

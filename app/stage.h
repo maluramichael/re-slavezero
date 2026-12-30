@@ -14,7 +14,7 @@
 struct Stage {
     static constexpr int kShots = 24;  // of one template at a time
 
-    Stage(sz::Scene& into, const std::string& game);
+    Stage(sz::Scene& into, const std::string& game, sz::Difficulty difficulty = sz::Difficulty::Medium);
 
     sz::ZExplosion::Find models() const;
 

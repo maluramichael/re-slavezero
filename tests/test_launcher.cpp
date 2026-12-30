@@ -72,15 +72,18 @@ struct Rig {
 RE_TEST(launcher_every_switch_has_a_control) {
     const std::set<std::string> read = in_source("app/main.cpp", "arg == L\"(-[a-z-]+)\"");
     // -background: the launcher hands it on by itself and a control for it would leave a hidden game behind.
-    std::vector<std::string> switches(read.begin(), read.end());
-    switches.erase(std::remove(switches.begin(), switches.end(), "-background"), switches.end());
+    // -difficulty: for a start with -level, a new game asks for it in the menu.
+    const std::set<std::string> command_line_only = {"-background", "-difficulty"};
+    std::vector<std::string> switches;
+    std::set_difference(read.begin(), read.end(), command_line_only.begin(), command_line_only.end(),
+                        std::back_inserter(switches));
     check(switches.size() > 8, "the parser of the game was read:" + listed(switches));
     Rig rig;
     const std::vector<std::string> missing = rig.launcher.model.uncovered_switches(switches);
     check(missing.empty(), "no control for" + listed(missing));
     for (const Control& control : rig.launcher.model.controls())
         check(!control.has_arg || read.count(control.arg.name), "the game does not know " + control.arg.name);
-    check(!rig.launcher.model.find("-background"), "no control runs the game unseen");
+    for (const std::string& name : command_line_only) check(!rig.launcher.model.find(name), "no control for " + name);
 }
 
 RE_TEST(launcher_every_setting_has_a_control) {

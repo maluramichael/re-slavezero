@@ -44,6 +44,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -103,10 +104,17 @@ struct Options {
     bool skip_intro = false;    // -skipintro
     int width = 0, height = 0;  // -res
     View view;
-    bool placed = false;   // by -camera
-    float autopilot = -1;  // seconds it plays unseen first; below 0: the player plays
+    std::optional<sz::Difficulty> difficulty;  // -difficulty, of -level
+    bool placed = false;                       // by -camera
+    float autopilot = -1;                      // seconds it plays unseen first; below 0: the player plays
     sz::ShowcaseOptions showcase;
 };
+
+sz::Difficulty difficulty_of(const std::string& name) {
+    for (const sz::Difficulty one : {sz::Difficulty::Easy, sz::Difficulty::Medium, sz::Difficulty::Hard})
+        if (name == sz::difficulty_name(one)) return one;
+    throw std::runtime_error("-difficulty needs easy, medium or hard");
+}
 
 Options parse(const std::vector<std::wstring>& argv) {
     const size_t argc = argv.size();
@@ -117,6 +125,8 @@ Options parse(const std::vector<std::wstring>& argv) {
             options.data = sz::narrow(argv[++i], "-data");
         } else if (arg == L"-level" && i + 1 < argc) {
             options.level = sz::narrow(argv[++i], "-level");
+        } else if (arg == L"-difficulty" && i + 1 < argc) {
+            options.difficulty = difficulty_of(sz::narrow(argv[++i], "-difficulty"));
         } else if (arg == L"-camera" && i + 1 < argc) {
             View& v = options.view;
             if (std::swscanf(argv[++i].c_str(), L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z,
@@ -170,6 +180,9 @@ Options parse(const std::vector<std::wstring>& argv) {
     if (!options.scenario.empty() && (options.level.empty() || options.placed))
         throw std::runtime_error("-scenario needs -level and no -camera");
     const sz::ShowcaseOptions& video = options.showcase;
+    // The menu asks for it itself, and the autopilot's start values for a video are made for Medium.
+    if (options.difficulty && (options.level.empty() || !video.file.empty()))
+        throw std::runtime_error("-difficulty needs -level and no -showcase-record");
     if (video.file.empty() && (video.speed != 1 || video.seconds > 0 || video.no_music))
         throw std::runtime_error("-showcase-speed, -showcase-seconds and -showcase-nomusic need -showcase-record");
     if (!video.file.empty() &&
@@ -496,10 +509,11 @@ struct Session {
     sz::Menu* menu = nullptr;                      // comes up on Esc; without (-level) Esc ends
     std::unique_ptr<sz::Save> load;                // to be played again first
     const char* says = "QUICK_LOAD_GAME_MESSAGE";  // once it is, nullptr: nothing
-    bool fresh = false;                            // the menu asked for a new game: nothing is carried into it
-    sz::InternalMenu* internal = nullptr;          // comes up on F10
-    bool jumped = false;                           // the teleporter of that menu leads to the next section
-    sz::Showcase* showcase = nullptr;              // the video of the autopilot, nobody plays
+    sz::Difficulty difficulty = sz::Difficulty::Medium;
+    bool fresh = false;                    // the menu asked for a new game: nothing is carried into it
+    sz::InternalMenu* internal = nullptr;  // comes up on F10
+    bool jumped = false;                   // the teleporter of that menu leads to the next section
+    sz::Showcase* showcase = nullptr;      // the video of the autopilot, nobody plays
 };
 
 // Says in the log what each camera scene let hear: the seconds of it in which the mixer made more than silence.
@@ -549,7 +563,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
     const bool first_person = !film && (load ? load->first_person() : controls.first_person());
     player.set_first_person(first_person);
     player.step(world, {});  // onto the floor
-    sz::Save save(level, stage.battle.arms(), first_person);
+    sz::Save save(level, stage.battle.arms(), first_person, session.difficulty);
     if (load) {
         if (!load->replay(world, player, stage.battle)) {
             re::log_line("saved game no longer fits: back to the start of %s", level.c_str());
@@ -832,6 +846,7 @@ std::string play(sz::Window& window, Gfx& renderer, sz::Audio& audio, Stage& sta
                         return go(level);
                     case sz::Pick::NewGame:
                         session.fresh = true;
+                        session.difficulty = menu.difficulty();
                         return go(new_game(menu.settings()));
                     case sz::Pick::Load:
                         session.says = menu.slot() < 0 ? "QUICK_LOAD_GAME_MESSAGE" : "LOAD_GAME_MESSAGE";
@@ -937,11 +952,14 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
     float autopilot = options.autopilot;
     std::unique_ptr<sz::Arms> carried;
     while (!level.empty()) {
-        if (load) carried = std::make_unique<sz::Arms>(load->carried());
+        if (load) {
+            carried = std::make_unique<sz::Arms>(load->carried());
+            session.difficulty = load->difficulty();
+        }
         sz::Scene scene(game, level, "", sz::battle_moves, sz::held_frame);
         if (!scene.find(kStart) && level != kCredits)
             throw std::runtime_error("the mission has no start for the player");
-        Stage stage(scene, game);
+        Stage stage(scene, game, session.difficulty);
         const bool jumped = session.jumped;
         session.jumped = false;
         if (jumped)
@@ -955,6 +973,7 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
         }
         scene.upload(*renderer);
         re::log_line("level %s: %zu faces", level.c_str(), scene.faces());
+        re::log_line("difficulty: %s", sz::difficulty_name(session.difficulty));
         for (const std::string& name : scene.missing()) re::log_line("no model: %s", name.c_str());
         // Reached by playing: saved, so that death or Esc do not lead back to the first section. Not after a jump, the
         // quick save may be the player's real game.
@@ -964,7 +983,8 @@ void campaign(sz::Window& window, Gfx& renderer, sz::Audio& audio, std::string l
             keep_setting("Campaign Finished", "1");
         } else if (carried && !load && !jumped) {
             const sz::Controls controls = read_controls(game, options);
-            write_save(sz::Save(level, *carried, controls.first_person()), stage.battle, "SAVE_GAME_MESSAGE");
+            write_save(sz::Save(level, *carried, controls.first_person(), session.difficulty), stage.battle,
+                       "SAVE_GAME_MESSAGE");
         }
         level = play(window, renderer, audio, stage, level, options, autopilot, game, session);
         carried = std::make_unique<sz::Arms>(stage.battle.arms());
@@ -1048,6 +1068,7 @@ void view_level(const Options& options, const std::string& game) {
         Gfx renderer = open_renderer(window, options, game);
         sz::Audio audio(game, settings_path());
         Session session;
+        session.difficulty = options.difficulty.value_or(session.difficulty);
         std::unique_ptr<Menus> menus;
         if (options.shot.empty() && options.scenario.empty()) {
             menus = std::make_unique<Menus>(game, start_settings(options, game));
@@ -1131,12 +1152,13 @@ int run(const Options& options) {
             session.menu = &menu;
             session.internal = menus.internal.get();
             session.jumped = !to.empty();
+            if (pick == sz::Pick::NewGame) session.difficulty = menu.difficulty();
             if (pick == sz::Pick::Load) {
                 session.says = menu.slot() < 0 ? "QUICK_LOAD_GAME_MESSAGE" : "LOAD_GAME_MESSAGE";
                 session.load = saved_game(slot_file(menu.slot()));
             }
             if (session.jumped || pick == sz::Pick::NewGame || session.load) {
-                // ponytail: every new game is the first mission; the campaign and the difficulty come later.
+                // ponytail: every new game is the first mission; the campaign comes later.
                 const std::string level = session.jumped ? to
                                           : session.load ? session.load->level()
                                                          : new_game(menu.settings());

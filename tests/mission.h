@@ -15,12 +15,14 @@
 struct Mission {
     // `change` makes up what no level has, in the data the battle then reads.
     using Change = std::function<void(sz::Scene&, std::vector<sz::Instance>&)>;
-    explicit Mission(const std::string& game_dir, const std::string& level = "m01_a", const Change& change = {})
+    explicit Mission(const std::string& game_dir, const std::string& level = "m01_a", const Change& change = {},
+                     sz::Difficulty difficulty = sz::Difficulty::Medium)
         : scene(game_dir, level, "", sz::battle_moves),
           world(scene.solid()),
           moving(changed(scene, change)),
           battle(
-              sz::battle_tables(game_dir), moving, [this](const std::string& model) { return scene.box(model); },
+              sz::battle_tables(game_dir, difficulty), moving,
+              [this](const std::string& model) { return scene.box(model); },
               [this](const std::string& name) { return scene.find(name); }, scene.placed(),
               [this](const std::string& name) { return scene.model(name); }, sz::sound_seconds(game_dir)) {
         battle.enter(

@@ -13,7 +13,7 @@ namespace sz {
 class Hud {
 public:
     // `game` is the folder holding Data. Throws std::runtime_error.
-    explicit Hud(const std::string& game);
+    explicit Hud(const std::string& game, Difficulty difficulty = Difficulty::Medium);
 
     // A picture 480 high for Renderer::picture(), `width` wide: 640, or more in widescreen (wide_width()). What the
     // original puts left or right stays at that edge. `target`: the sight rests on an enemy.

@@ -8,7 +8,7 @@
   "project": "re-slavezero",
   "targets": ["Windows", "macOS", "Linux"],
   "approach": "Own C++ engine written from the file formats and observed behaviour, with no code from the original programs; reads the player's own copy of the game data.",
-  "notes": "Playable from the first mission to the end credits with sound, saves, the original's menus and five languages. Missions 13 and the end of 14 are not proven by our autopilot yet; multiplayer and difficulty levels are missing.",
+  "notes": "Playable from the first mission to the end credits with sound, saves, the original's menus and five languages. Missions 13 and the end of 14 are not proven by our autopilot yet; multiplayer is missing.",
   "links": [{ "label": "Website", "url": "https://malura.de/en/projects/re-slavezero" }],
   "help": ["playtesting", "bug reports"],
   "maintainers": [{ "name": "maluramichael", "link": "https://github.com/maluramichael" }],

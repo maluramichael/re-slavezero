@@ -338,6 +338,7 @@ RE_TEST_DATA(app_autopilot_new_game_and_quit) {
         key(VK_RETURN);
         check(logged("screen: mission"), "the mission starts");
         check(logged("level m01_a: "), "the level is there");
+        check(logged("difficulty: easy"), "with the difficulty of the menu");
         check(content(sz::exe_folder() + "slavezero.log").find("m00_intro") == std::string::npos, "without the intro");
         key(VK_F5);
         check(logged("game saved: m01_a, "), "F5 saves");

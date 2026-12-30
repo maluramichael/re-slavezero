@@ -33,7 +33,7 @@ void icon(Image& out, const Texture& texture, float x, float y, uint32_t color) 
 
 }  // namespace
 
-Hud::Hud(const std::string& game) : game_(game) {
+Hud::Hud(const std::string& game, Difficulty difficulty) : game_(game) {
     ZipArchive textures(game + "/Data/textures.zip");
     ZipArchive tables(game + "/Data/dat.zip");
     glyphs_ = read_tex(textures.read("i_font_menu.tex"));
@@ -46,7 +46,7 @@ Hud::Hud(const std::string& game) : game_(game) {
     bar_ = read_tex(textures.read("i_hud_bosshealth.tex"));
     texts_ = game_texts(game);
 
-    Dat dat = read_dat(tables.read("SlaveZero.dat"));
+    Dat dat = read_dat(tables.read(values_file(difficulty)));
     const auto read = [&](const std::string& key, int& value) {
         const std::string& text = dat["wHud"][key];
         if (text.empty()) throw std::runtime_error("SlaveZero.dat misses [wHud] " + key);

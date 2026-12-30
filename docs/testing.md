@@ -57,7 +57,7 @@ Missions 11 to 15 are new in release 0.3.2 and need testing most. You can probab
 - how you know: the real game (which version), a video with the time, or your memory. Memory is fine, just say so
 - a screenshot or a short clip if something can be seen
 - the version of the engine (bottom left in the launcher), your system, and whether your game is the CD, GOG or Steam version
-- the language, the difficulty (Easy, Medium and Hard do not differ yet) and whether you used modern or classic controls
+- the language, the difficulty (Easy, Medium or Hard) and whether you used modern or classic controls
 
 Numbers beat adjectives, but a feeling is a start. "The jump seems too short" is enough for us to go and measure it. If you can measure it yourself: "from the ramp to the gate, 9 seconds in the original, 7 here".
 

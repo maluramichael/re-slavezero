@@ -1586,6 +1586,28 @@ RE_TEST(battle_save_file) {
     std::remove(path.c_str());
 }
 
+RE_TEST(battle_save_keeps_the_difficulty) {
+    const std::string path = sz::exe_folder() + "difficulty.sav";
+    sz::Save back;
+    for (const sz::Difficulty one : {sz::Difficulty::Easy, sz::Difficulty::Medium, sz::Difficulty::Hard})
+        check(sz::Save("m01_b", sz::Arms(), false, one).write(path) && back.read(path) && back.difficulty() == one,
+              std::string("comes back: ") + sz::difficulty_name(one));
+    const auto read = [&](const std::string& text) {
+        std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+        return back.read(path);
+    };
+    // As the engine wrote it before it knew the difficulty.
+    const std::string rest = "37.5 60 300 0 100 3 50 1 0 1 0\n1.5 -2 3 37.5\n1\n5 90 -12.5\n";
+    check(read("slavezero-save 1\nm01_b 1\n" + rest) && back.difficulty() == sz::Difficulty::Medium, "version 1");
+    check(back.level() == "m01_b" && back.first_person() && back.steps() == 1 && back.carried().health == 37.5f &&
+              back.carried().iron_roar && back.carried().plasma,
+          "nothing of it is lost");
+    for (const char* wrong : {"slavezero-save 2\nm01_b 1 3\n", "slavezero-save 2\nm01_b 1 -1\n",
+                              "slavezero-save 3\nm01_b 1 1\n", "slavezero-save 0\nm01_b 1\n"})
+        check(!read(wrong + rest), std::string("refused: ") + wrong);
+    std::remove(path.c_str());
+}
+
 RE_TEST(battle_save_slots) {
     const std::string folder = sz::exe_folder() + "slot-test/";
     make_folder(folder);
@@ -1604,6 +1626,32 @@ RE_TEST(battle_save_slots) {
     check(sz::save_title(folder + "none.sav", levels).empty(), "no saved game, no title");
     for (const std::string& path : slots) std::remove(path.c_str());
     remove_folder(folder);
+}
+
+RE_TEST_DATA(battle_difficulty_changes_the_values) {
+    // The mini boss of the first mission is a Titan: Easy and Hard have no line for its sabre.
+    Mission easy(game_dir, "m01_b", {}, sz::Difficulty::Easy), medium(game_dir, "m01_b"),
+        hard(game_dir, "m01_b", {}, sz::Difficulty::Hard);
+    std::set<std::string> seen;
+    for (const sz::Enemy& enemy : medium.battle.enemies()) {
+        if (enemy.script != "zsentinel1" && enemy.script != "ztitan") continue;
+        seen.insert(enemy.script);
+        const float low = easy.enemy(enemy.name).health, high = hard.enemy(enemy.name).health;
+        check(low < enemy.health && enemy.health < high, enemy.name + ": " + std::to_string(low) + " " +
+                                                             std::to_string(enemy.health) + " " + std::to_string(high));
+    }
+    check(seen.size() == 2, "a regulator and a titan");
+    // What the engine reads for Medium is there for the others too, or the reader has the value of the script for it.
+    const std::set<std::string> fallback = {"zTitan (Police) Punch Force", "zTitan (Military) Punch Force",
+                                            "zBoss3 Phase1 Health", "zPlayer Max Girder Hits"};
+    const sz::Dat all = sz::battle_tables(game_dir);
+    for (const sz::Difficulty other : {sz::Difficulty::Easy, sz::Difficulty::Hard}) {
+        sz::Dat dat = sz::battle_tables(game_dir, other);
+        for (const auto& section : all)
+            for (const auto& value : section.second)
+                check(dat[section.first].count(value.first) || fallback.count(section.first + " " + value.first),
+                      std::string(sz::difficulty_name(other)) + " lacks [" + section.first + "] " + value.first);
+    }
 }
 
 RE_TEST_DATA(battle_cars_drive_and_the_walker_dies_of_a_shot) {

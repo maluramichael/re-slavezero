@@ -88,6 +88,8 @@ public:
     // Of the last Load, Save or Delete: the index in the saves of set_slots; -1: a new one (Save), the quick save.
     int slot() const { return slot_; }
     int row() const { return row_; }  // of a list
+    // Of the last NewGame.
+    Difficulty difficulty() const { return chosen_; }
 
     // In the font of the menu: a line with its left edge at x and the middle of its height at y, and its width.
     void write(Image& out, const std::string& text, float x, float y, float sx, float sy, uint32_t color) const;
@@ -153,6 +155,7 @@ private:
     Screen screen_ = Screen::Main, from_ = Screen::Main;  // from_: below the question
     Pick pick_ = Pick::None;
     int selected_ = 0, row_ = 0, slot_ = -1;
+    Difficulty chosen_ = Difficulty::Medium;
     int language_ = 0;
     int mouse_x_ = kWidth / 2, mouse_y_ = kHeight / 2;
     bool quit_ = false, paused_ = false, on_rows_ = false, can_save_ = true;

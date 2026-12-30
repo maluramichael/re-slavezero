@@ -108,6 +108,12 @@ Settings Settings::read(const std::string& text, Settings out) {
     return out;
 }
 
+const char* values_file(Difficulty difficulty) {
+    return difficulty == Difficulty::Easy   ? "SlaveZeroEasy.dat"
+           : difficulty == Difficulty::Hard ? "SlaveZeroHard.dat"
+                                            : "SlaveZero.dat";
+}
+
 std::string options_text(const std::string& game, const std::string& own) {
     return file_text(game + "/szOptions.ini") + "\r\n" + (own.empty() ? std::string() : file_text(own));
 }

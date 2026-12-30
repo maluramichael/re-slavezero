@@ -13,13 +13,14 @@ constexpr char kActor[] = "a_slave0_live";  // the player mech
 
 }  // namespace
 
-Stage::Stage(sz::Scene& into, const std::string& game)
+Stage::Stage(sz::Scene& into, const std::string& game, sz::Difficulty difficulty)
     : scene(into),
       battle(
-          sz::battle_tables(game), scene.moving(), [&](const std::string& model) { return scene.box(model); },
+          sz::battle_tables(game, difficulty), scene.moving(),
+          [&](const std::string& model) { return scene.box(model); },
           [&](const std::string& name) { return scene.find(name); }, scene.placed(),
           [&](const std::string& name) { return scene.model(name); }, sz::sound_seconds(game)),
-      hud(game),
+      hud(game, difficulty),
       explosions(game) {
     player = scene.spawn(kActor);
     jets = scene.spawn("a_slave0_jets");

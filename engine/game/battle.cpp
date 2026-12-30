@@ -204,9 +204,16 @@ float meets(const Vec3& from, const Vec3& to, const Vec3& middle, float radius, 
 
 }  // namespace
 
-Dat battle_tables(const std::string& game) {
+Dat battle_tables(const std::string& game, Difficulty difficulty) {
     ZipArchive tables(game + "/Data/dat.zip");
-    Dat dat = read_dat(tables.read("SlaveZero.dat"));
+    Dat dat = read_dat(tables.read(values_file(difficulty)));
+    // Easy and Hard lack these lines, there the scripts take their own values (zTitan.dll 0x100014df and 0x100018bf,
+    // zAPC.dll 0x1000167a).
+    for (const char* titan : {"zTitan (Police)", "zTitan (Military)"}) {
+        dat[titan].emplace("Hand Attack Range", "50");
+        dat[titan].emplace("Punch Damage", "2");
+    }
+    dat["zAPC"].emplace("Death Sound", "v_m99_death");
     const Dat destructibles = read_dat(tables.read("szDestructible.dat"));
     dat.insert(destructibles.begin(), destructibles.end());
     return dat;

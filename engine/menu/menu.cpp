@@ -470,10 +470,9 @@ void Menu::activate() {
             if (label == "Quit") ask(sure_, screen_);
             break;
         case Screen::Difficulty:
-            if (label == "Back")
-                back();
-            else
-                leave(Pick::NewGame);
+            if (label == "Back") return back();
+            chosen_ = label == "Easy" ? Difficulty::Easy : label == "Hard" ? Difficulty::Hard : Difficulty::Medium;
+            leave(Pick::NewGame);
             break;
         case Screen::Options:
             if (label == "Audio") show(Screen::Audio);

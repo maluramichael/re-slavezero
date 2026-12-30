@@ -3,7 +3,7 @@
 Stand 18.12.2026, Grundlage ist die CD-Fassung. "Belegt" heißt aus den Dateien gelesen, "vermutet" ist eine Annahme.
 
 - [Die CD](exploration/die-cd.md): what is on the CD and how the installation is read from it.
-- [Daten](exploration/daten.md): the folders and archives of the game data.
+- [Daten](exploration/daten.md): the folders and archives of the game data, and how Easy, Medium and Hard differ.
 - [Formate](exploration/formate.md): chunk containers (`.con`, `.reg`, `.bp`), textures, game values, `.dat` tables and the font table.
 - [Level (`.reg`)](exploration/level.md): the "Level" files and what of them is drawn.
 - [Modelle (`.con`)](exploration/modelle-und-zeichnen.md): the model files (`.con`) and their records, "Zeichnen und Licht": flat strips and lens flares.

@@ -221,7 +221,7 @@ Quellen: Handbuch (s. o.), Dateiliste der DC-Fassung , [PS]
 - Stampfen ist eine eigene Angriffsart.
 - Pickups nur, wenn gebraucht. Kleine Reparatur +20, große füllt auf (+100).
 - Munition laut [PS]: Raketenkiste +20, Gurt +90, Energie +70 (unbestätigt). Maxima: 300 / 100 / 50 (belegt, Anzeige des Originals und `[zPlayer]`).
-- Schwierigkeit: Easy, Medium, Hard (eigene Werte-Dateien).
+- Schwierigkeit: Easy, Medium, Hard, jede mit eigener Werte-Datei ([Daten](exploration/daten.md#easy-medium-and-hard)).
 - Speichern: Die PC-Fassung speichert jederzeit, auch mitten im Bosskampf (Handbuch, [V2]). Nur auf Abschnittsanfänge legt die Dreamcast-Fassung den Stand (2 VMU-Blöcke).
 
 Quellen: Handbuch, [PS], https://www.cheatbook.de/files/slavezero.htm

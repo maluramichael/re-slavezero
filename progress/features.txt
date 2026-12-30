@@ -68,7 +68,7 @@ Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot
 Combat | Boss Argilus of the third mission | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Combat | Boss Sangonar in the shaft with the rising acid | battle_sangonar_flies_dives_and_dies,battle_autopilot_plays_the_sixth_mission
 Combat | Bosses of the later missions | battle_the_white_giant_fights_and_leaves_the_ps400,battle_maloar_fights_in_its_room,battle_sovkhan_walks_shoots_breaks_and_dies
-Combat | Difficulty levels | -
+Combat | Difficulty levels | battle_difficulty_changes_the_values,battle_save_keeps_the_difficulty,menu_difficulty_is_reported
 
 Missions | Triggers, counters, timers and paths | battle_triggers_send_out_enemies,battle_level_numbers
 Missions | Doors, collapsing buildings and blockers | battle_door_opens_on_its_trigger,battle_building_breaks

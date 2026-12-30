@@ -127,6 +127,27 @@ RE_TEST(menu_readers) {
           "font table, commands skipped");
 }
 
+RE_TEST_DATA(menu_difficulty_is_reported) {
+    sz::Menu menu(game_dir);
+    check(menu.difficulty() == sz::Difficulty::Medium, "medium before anybody chose");
+    const std::pair<const char*, sz::Difficulty> entries[] = {
+        {"Easy", sz::Difficulty::Easy}, {"Medium", sz::Difficulty::Medium}, {"Hard", sz::Difficulty::Hard}};
+    for (int i = 0; i < 3; ++i) {
+        menu.title();
+        menu.activate();  // New Game
+        menu.select(i);
+        check(menu.selected_label() == entries[i].first, "selected: " + menu.selected_label());
+        menu.activate();
+        check(menu.take_pick() == sz::Pick::NewGame && menu.difficulty() == entries[i].second,
+              std::string("a new game on ") + entries[i].first);
+    }
+    menu.title();
+    menu.activate();
+    menu.select(3);
+    menu.activate();
+    check(menu.take_pick() == sz::Pick::None && menu.difficulty() == sz::Difficulty::Hard, "back chooses nothing");
+}
+
 RE_TEST_DATA(menu_screens) {
     sz::Menu menu(game_dir);
     const auto at = [&](sz::Screen screen, const char* label) {

@@ -18,7 +18,8 @@ The first command needs 7-Zip and unpacks the game data to `.local/game`. The se
 ```
 slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|classic]
               [-background] [-shot picture.bmp]
-              [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]]
+              [-level <mission> [-camera x,y,z,yaw,pitch[,roll]] [-autopilot <seconds>]
+               [-difficulty easy|medium|hard]]
               [-skipintro] [-res <width>x<height>]
               [-level <mission> -scenario <file> -soundlog <file>]
               [-showcase-record <file.mp4> [-level <mission>] [-showcase-speed <n>] [-showcase-seconds <n>]
@@ -26,6 +27,7 @@ slavezero.exe [-data <game folder>] [-renderer d3d9|gdi|auto] [-controls modern|
 ```
 
 `-autopilot` plays the level of `-level` by itself for that many seconds, with the same key and mouse input a player has.
+`-difficulty` is the one of the mission `-level` starts, without it Medium; a new game from the menu asks for it.
 `-scenario` plays the inputs of a scenario file unseen ([oracle.md](oracle.md)) and writes what is heard into the file of
 `-soundlog`.
 

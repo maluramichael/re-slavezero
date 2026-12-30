@@ -12,7 +12,7 @@ namespace sz {
 namespace {
 
 constexpr const char* kMagic = "slavezero-save";
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;                       // 1 had no difficulty, every game was Medium
 constexpr size_t kMostSteps = 30 * 60 * 60 * 10;  // ten hours in one section
 constexpr int kMostSlots = 99;
 // Far above what a mech can carry; more would overflow on the next pickup or in the display.
@@ -68,7 +68,8 @@ bool Save::write(const std::string& path) const {
     {
         std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
         out << std::setprecision(9);  // a float comes back to the bit
-        out << kMagic << ' ' << kVersion << '\n' << level_ << ' ' << first_person_ << '\n';
+        out << kMagic << ' ' << kVersion << '\n'
+            << level_ << ' ' << first_person_ << ' ' << static_cast<int>(difficulty_) << '\n';
         out << carried_.health;
         for (int i = 0; i < kAmmoKinds; ++i) out << ' ' << carried_.ammo[i] << ' ' << carried_.ammo_max[i];
         // The slug gun: 0 the Avenger, 1 the Iron Roar, 2 the Cyclone, 3 the siege cannon. The launcher: 0 the
@@ -105,8 +106,15 @@ bool Save::read(const std::string& path) {
     Save save;
     size_t count = 0;
     in >> magic >> version;
-    if (!in || magic != kMagic || version != kVersion) return false;
-    in >> save.level_ >> save.first_person_ >> save.carried_.health;
+    if (!in || magic != kMagic || version < 1 || version > kVersion) return false;
+    in >> save.level_ >> save.first_person_;
+    if (version >= 2) {
+        int difficulty = 0;
+        in >> difficulty;
+        if (difficulty < 0 || difficulty >= static_cast<int>(std::size(kDifficultyNames))) return false;
+        save.difficulty_ = static_cast<Difficulty>(difficulty);
+    }
+    in >> save.carried_.health;
     for (int i = 0; i < kAmmoKinds; ++i) in >> save.carried_.ammo[i] >> save.carried_.ammo_max[i];
     int slug_gun = 0, launcher = 0, energy_gun = 0;
     in >> slug_gun >> launcher >> energy_gun >> save.carried_.energy_in_hand;

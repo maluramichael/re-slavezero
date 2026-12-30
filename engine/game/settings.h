@@ -6,6 +6,15 @@
 
 namespace sz {
 
+// What a new game asks for: a value of the running game, no stored setting. A saved game holds the number.
+enum class Difficulty { Easy, Medium, Hard };
+constexpr const char* kDifficultyNames[] = {"easy", "medium", "hard"};
+inline const char* difficulty_name(Difficulty difficulty) {
+    return kDifficultyNames[static_cast<int>(difficulty)];
+}
+// The file of Data/dat.zip with the values of that difficulty (slavezero.exe 0x00407920). Each is a whole table.
+const char* values_file(Difficulty difficulty);
+
 // The values of every `key=value` line of an ini text; section headers do not matter, a later line wins.
 using IniValues = std::map<std::string, std::string>;
 IniValues ini_values(const std::string& text);

@@ -24,6 +24,6 @@ Updating: install over the old version. Your settings and chosen keys stay. A ga
 - Glares of lamps and flares face the camera.
 - The launcher remembers the size of its window and comes up above the other windows.
 
-**Not there yet:** difficulty levels, missile lock-on, picking up and throwing things, the boss arrows on the HUD, multiplayer.
+**Not there yet:** missile lock-on, picking up and throwing things, the boss arrows on the HUD, multiplayer.
 
 **Not tested:** the GOG and Steam releases (the engine is developed against the CD version), a real Windows XP machine. If you have one of them, tell us how it went.
