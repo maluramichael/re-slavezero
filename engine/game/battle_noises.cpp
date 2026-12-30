@@ -12,8 +12,8 @@ namespace sz {
 namespace {
 
 constexpr int kLeftFoot = 1, kRightFoot = 2;  // Noise::channel of the feet: a new step cuts off the last one
-constexpr int kLockSteps = 15;    // zHud: 60 ticks on one target until the reticule locks
-constexpr float kLowArmour = 20;  // and it warns from here down
+constexpr int kLockSteps = 15;                // zHud: 60 ticks on one target until the reticule locks
+constexpr float kLowArmour = 20;              // and it warns from here down
 
 void events_of(const Model& model, const std::string& animation, float from, float to, std::vector<std::string>& out) {
     const auto found = model.tracks.find(animation);
