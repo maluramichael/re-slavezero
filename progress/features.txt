@@ -13,7 +13,7 @@ Graphics | Brightness of the original's Gamma setting | gfx_gamma_d3d9_matches_s
 Graphics | Screenshot from the command line | app_shot_same_picture_from_both_renderers
 Graphics | Textured level geometry | gfx_textured_d3d9_matches_soft,level_m01_a_like_original
 Graphics | Animated models | player_animation_between_keys,app_player_walks
-Graphics | Arm recoil of the gun in hand while walking | player_shot_lays_an_animation_over_the_upper_body,level_mech_arm_recoils_over_the_walk
+Graphics | Arm recoil of the gun in hand while walking | level_mech_arm_recoils_over_the_walk
 Graphics | Jet flames on the mech's back when it strafes | player_jets_fire_when_it_strafes_not_when_it_jumps,level_mech_jets_burn
 Graphics | Animated textures | menu_readers,level_menu_tank_like_original
 Graphics | Neon flicker, moving textures, lightning | level_m01_a_signs_flicker,level_menu_water_wanders,level_m14_a_lightning_lights_the_walls,level_lightning_colour_per_frame,level_m14_a_lightning_like_original,level_m14_a_rain_like_original,level_m07_c_sky_like_original,level_triggers_switch_the_lightning_on
@@ -56,7 +56,7 @@ Combat | Missile lock-on | -
 Combat | Pickups and repairs | battle_weapons_on_a_floor
 Combat | Enemy sentinels and vehicles of the first mission | battle_autopilot_plays_the_first_mission
 Combat | Troop carriers set down commandos, paths wait when blocked and chain | battle_apc_deploys_troops,battle_path_waits_and_goes_on
-Combat | Infantry and aircraft | -
+Combat | Infantry and aircraft | battle_apc_deploys_troops,battle_commandos_squish,battle_gunships_sound_as_their_kit_says,battle_gunship_fires_only_ahead,battle_second_hit_blows_up_a_hyena
 Combat | Destructible buildings and objects | battle_building_breaks,battle_autopilot_plays_the_first_mission
 Combat | Generators hurt what stands around them when they blow up | battle_generator_hurts_what_stands_around_it
 Combat | Mini boss of the first mission (Titan) | battle_autopilot_plays_the_first_mission,battle_titan_rail
@@ -67,7 +67,7 @@ Combat | Titans drop from above and land | battle_titan_drops_and_lands
 Combat | Cars blow up where they are hit and fall over as wrecks | battle_a_shot_car_blows_up_and_falls_over
 Combat | Boss Argilus of the third mission | battle_autopilot_plays_the_third_mission,battle_the_intro_of_argilus_sounds
 Combat | Boss Sangonar in the shaft with the rising acid | battle_sangonar_flies_dives_and_dies,battle_autopilot_plays_the_sixth_mission
-Combat | Bosses of the later missions | -
+Combat | Bosses of the later missions | battle_the_white_giant_fights_and_leaves_the_ps400,battle_maloar_fights_in_its_room,battle_sovkhan_walks_shoots_breaks_and_dies
 Combat | Difficulty levels | -
 
 Missions | Triggers, counters, timers and paths | battle_triggers_send_out_enemies,battle_level_numbers
@@ -102,14 +102,12 @@ Missions | Mission 14: Upper City | -
 Enemies | Blood Knight: runs up, jumps on the mech and drains it | battle_a_blood_knight_jumps_and_sucks
 Enemies | Maloar, the boss of mission 13 | battle_maloar_shoots_breaks_shifts_and_burns,battle_maloar_fights_in_its_room
 Weapons | Dark Matter rifle: charges while held, fires on release | battle_the_dark_matter_rifle_charges_and_fires
-Missions | Mission 13: Dmat Rifle | -
-Missions | Mission 14: Upper City | -
-Missions | Mission 15: Apocalypse and ending | -
+Missions | Mission 15: Apocalypse and ending | battle_autopilot_plays_the_fifteenth_mission,battle_sovkhan_walks_shoots_breaks_and_dies
 Missions | Save and load | battle_save_file,battle_autopilot_plays_the_first_mission,app_autopilot_new_game_and_quit,menu_screens
 
 Sound | Effects, ambience and speech (.wav, .wv2) | audio_adpcm,audio_wav,audio_mixer,audio_all_sounds,audio_level,battle_noises
 Sound | Reverb of the levels as an option of the modern mode | audio_reverb,audio_reverb_of_a_level
-Sound | Effects on the triggers of the original: water steps, visor, doors, punch and stomp, traffic, explosions, hums | battle_steps_sound_and_splash,battle_punch_and_stomp_sound_where_they_land,battle_visor_sounds_on_an_enemy,battle_doors_orbs_and_machines_sound,battle_a_car_hoots_at_who_is_in_its_way,battle_stuck_gate_sounds,battle_launchers_sound_when_taken_and_when_empty,battle_commandos_squish,battle_bomber_blows_up_with_the_sound_of_its_bombs,audio_intros_channels_and_placed_loops
+Sound | Effects on the triggers of the original: water steps, visor, doors, punch and stomp, traffic, explosions, hums | battle_steps_sound_and_splash,battle_punch_and_stomp_sound_where_they_land,battle_visor_sounds_on_an_enemy,battle_doors_orbs_and_machines_sound,battle_a_car_hoots_at_who_is_in_its_way,battle_stuck_gate_sounds,battle_launchers_sound_when_taken_and_when_empty,battle_commandos_squish,audio_intros_channels_and_placed_loops
 Sound | Music of every level, started, changed, looped and turned down as in the original | audio_all_sounds,audio_level,audio_music_of_every_level,audio_mixer
 Sound | Radio messages: priority, follow-up lines and timing as in the original | voice_priority_chain_and_cut,voice_chain_keeps_its_time,voice_lines_of_every_level,app_radio_like_original
 Sound | Intro and cut scenes | intro_plays_to_its_end,intro_prologue_text,app_new_game_plays_the_intro
@@ -117,5 +115,5 @@ Sound | Intro and cut scenes | intro_plays_to_its_end,intro_prologue_text,app_ne
 Multiplayer | Network game on the twelve maps | -
 
 Extras | Performance display: frame rate and frame time (Ctrl+F11) | gfx_performance_display_is_not_captured,gfx_performance_display_key,app_performance_display_key
-Extras | Launcher | launcher_every_switch_has_a_control,launcher_every_setting_has_a_control,launcher_writes_only_what_was_changed,launcher_command_line_survives_windows,launcher_starts_the_game_as_chosen,launcher_window_takes_its_picture,launcher_refuses_what_the_game_would_misread
+Extras | Launcher | launcher_every_switch_has_a_control,launcher_every_setting_has_a_control,launcher_keeps_ini_files_of_players,launcher_command_line,launcher_starts_the_game_as_chosen,launcher_window_takes_its_picture,launcher_refuses_what_the_game_would_misread
 Extras | Installer | setup_accepts_only_a_game_folder,setup_installs_starts_and_uninstalls,setup_copies_a_disc,setup_installs_from_a_disc

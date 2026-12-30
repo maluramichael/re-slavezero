@@ -180,6 +180,14 @@ class RecordTest(unittest.TestCase):
             after = self.state()
             self.assertEqual({k for k in after if after[k] != before.get(k)}, {"progress/verlauf.csv"})
 
+    def test_check_names_a_feature_with_a_case_that_tests_lack(self):
+        self.write()
+        (self.repo / "progress/features.txt").write_text(
+            "Area | One | case_one\nArea | Two | case_two,case_gone\n", encoding="utf-8")
+        r = self.write("--check")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Area | Two: no test case case_gone", r.stdout)
+
     def test_check_covers_both_charts(self):
         self.write()
         self.assertEqual(self.write("--check").returncode, 0)

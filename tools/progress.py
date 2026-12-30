@@ -27,7 +27,7 @@ Aufruf:
   uv run --no-project python -I tools/progress.py            Ausgaben aus den Eingaben neu schreiben
   uv run --no-project python -I tools/progress.py --record   letzten vollen Testlauf übernehmen, dann schreiben
   uv run --no-project python -I tools/progress.py --run      Testprogramm im Hintergrundmodus, dann --record
-  uv run --no-project python -I tools/progress.py --check    nichts schreiben, Exit 1, wenn Ausgaben veraltet sind
+  uv run --no-project python -I tools/progress.py --check    nichts schreiben, Exit 1, wenn Ausgaben veraltet sind oder features.txt einen unbekannten Fall nennt
   uv run --no-project python -I tools/progress.py --backfill frühere Stände aus der Git-History rekonstruieren
 Auf GitHub (ohne uv): python -I tools/progress.py --check
 """
@@ -406,6 +406,12 @@ def main() -> int:
     inputs = {RESULTS: json.dumps(results, indent=1, ensure_ascii=False) + "\n", HISTORY: history_text(rows)}
 
     if a.check:
+        named = {t for _, _, tests in features for t in tests}
+        if missing := named - still_in_source(named):
+            for area, name, tests in features:
+                for t in sorted(missing.intersection(tests)):
+                    print(f"progress/features.txt: {area} | {name}: no test case {t} in tests/")
+            return 1
         stale = [p.relative_to(REPO).as_posix() for p, text in outputs.items() if read_text(p) != text]
         if stale:
             print("Fortschritt veraltet, bitte tools/progress.py laufen lassen und committen: " + ", ".join(stale))
