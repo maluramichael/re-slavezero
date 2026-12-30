@@ -76,7 +76,17 @@ constexpr float kTurretStart = 13, kTurretTop = 30;
 // Each thing that has many gets its number plus its index; 3 is the rain's.
 constexpr int kGunLoop = 1, kStrafeLoop = 2, kWarnLoop = 4, kLockLoop = 5, kEngineLoop = 1000, kDoorLoop = 2000,
               kHumLoop = 3000, kIdleLoop = 4000, kHoverLoop = 5000, kShotLoop = 10000, kLiftLoop = 6000,
-              kBeepLoop = 7000;
+              kBeepLoop = 9000;
+// A noise number is its base plus an index, so two bases from 1000 up must be at least 1000 apart.
+constexpr bool loop_bases_apart() {
+    constexpr int bases[] = {kEngineLoop, kDoorLoop, kHumLoop,  kIdleLoop,  kHoverLoop,
+                             kLiftLoop,   kBeepLoop, kBoatLoop, kTrainLoop, kShotLoop};
+    for (int i = 0; i < 10; ++i)
+        for (int j = i + 1; j < 10; ++j)
+            if (bases[j] - bases[i] < 1000 && bases[i] - bases[j] < 1000) return false;
+    return true;
+}
+static_assert(loop_bases_apart(), "lasting noise bases from 1000 up overlap");
 // zGhostSpider.dll: the wolf spider hands it 200 to jump from, ten seconds make it jump anyway, and its jump is
 // the track "ghostspider_jump_path" of its own model. The unload of the wolf spider and the ride on it, in ticks.
 constexpr float kGhostJumpAt = 200, kGhostFuse = 1200, kGhostJump = 109, kUnload = 197, kGhostRide = 71;
