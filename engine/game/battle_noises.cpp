@@ -30,7 +30,7 @@ std::vector<std::string> passed(const Model* model, const std::string& animation
     const float from = last == animation ? at : 0;
     last = animation;
     at = now;
-    if (length <= 0) return out;
+    if (!model || length <= 0) return out;  // no model: length is 0 too, the analyzer cannot see that
     if (now >= from) {
         events_of(*model, animation, from, now, out);
     } else {
