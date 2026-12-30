@@ -67,6 +67,7 @@ Tools, all in Python with `uv run --no-project python -I <tool>`:
 | `tools/sound_triggers.py [--silent] [level]` | which sound plays when, and what sends it |
 | `tools/shots.py` | takes the gallery again, list in `docs/images/shots.txt`; needs `uv run --no-project --with pillow` |
 | `tools/xp_check.py <setup.exe>` | finds imports Windows XP does not have |
+| `tools/anvil_bump.py --to latest --cmd "<check command>"` | raises the anvil tag and puts the old one back if the command fails; always pass `--cmd`: Windows `uv run --no-project python -I tools/check.py`, macOS `tools/build-mac.sh -t` (without it a plain cmake build runs, which this repo refuses on Windows) |
 
 Also useful: the list of features in `progress/features.txt`, the installer in [docs/installer.md](docs/installer.md), other projects and licenses in [docs/quellen.md](docs/quellen.md), the plan in [docs/plan.md](docs/plan.md).
 
