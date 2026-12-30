@@ -93,6 +93,8 @@ It is made for Windows XP and later. It is developed against the CD version; oth
 
 ## Documentation
 
+Every document is listed in the [docs index](docs/README.md).
+
 | Document | What is in it |
 |---|---|
 | [Manual](docs/manual.md) | setup, launcher, keys, options, saves |

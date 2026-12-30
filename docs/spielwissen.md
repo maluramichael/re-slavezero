@@ -291,11 +291,3 @@ Quellen: Handbuch, https://www.pcgamingwiki.com/wiki/Slave_Zero , https://www.ch
 - "Slave Zero X" (2024) ist ein separates Prequel und gehört nicht dazu.
 
 Quellen: https://classic-games.net/dreamcast/slave-zero/ , https://en.wikipedia.org/wiki/Slave_Zero , Handbuch
-
-## Lücken und wie wir sie schließen
-
-1. Deutsche Missionstexte: aus `GermanStrings.dat` der eigenen Kopie lesen, sobald der `.dat`-Leser steht.
-2. Welche Waffe wo liegt, Gegner je Abschnitt: aus den Missionsdaten lesen. Das bestätigt oder widerlegt auch die Funde mit *(1)*.
-3. Offen aus den Missionen: was die Lichtsäulen in M15 tun, ob M13 und M15 die Tafeln 12 und 14 zeigen.
-4. Zuordnung `zBoss1` bis `zBoss5` zu den Bossen: per Skriptanalyse.
-5. Werte (Schaden, Leben, Munition): aus `slavezero.dat`.
