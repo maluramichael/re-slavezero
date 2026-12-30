@@ -916,8 +916,8 @@ private:
     std::vector<uint32_t> numbers_;
     const Model* mech_ = nullptr;       // the player's template
     std::map<std::string, Vec3> tips_;  // the end of each gun's barrel in its own space, by Arms::gun()
-    Vec3 mouths_[4];                    // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla, Zulu
-    std::string heard_;                 // its animation whose events were last looked at, and how far
+    Vec3 mouths_[4];     // the emitter of each launcher in its own space: Shrieker, Stone Dog, Valhalla, Zulu
+    std::string heard_;  // its animation whose events were last looked at, and how far
     float heard_at_ = 0;
     Player::State state_ = Player::State::Idle;
     bool firing_ = false, fire_held_ = false, rocket_held_ = false;
