@@ -51,7 +51,8 @@ inline const std::vector<AutopilotRun>& autopilot_runs() {
         {"m07_a", "m07_b", true, true, true, 0, 2, 0},
         {"m07_b", "m07_c", false, true, true, 0, 2, 0},
         {"m07_c", "m08_a", false, true, true, 2, 2, 0},
-        {"m08_a", "m08_b", true, true, true, 0, 1, 0},
+        // With the usual chances the pilot dies in m08_a since its arbiters shoot at "shootme" and not at the mech.
+        {"m08_a", "m08_b", true, true, true, 2, 1, 0},
         {"m08_b", "m08_c", false, true, true, 0, 1, 0},
         {"m08_c", "m09_a", false, true, true, 0, 1, 0},
         {"m09_a", "m09_b", true, true, true, 1, 1, 0},
