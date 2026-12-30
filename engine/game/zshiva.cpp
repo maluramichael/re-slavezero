@@ -35,6 +35,7 @@ ZShiva::ZShiva(const Instance& instance, const Dat& dat, const Model* model) : m
     item = word(instance, 27);
     bar_on = word(instance, 28);
     bar_off = word(instance, 29);
+    bar_width = real(instance, 30) / 100;
     health = read(bar_on ? "Mini Boss Health" : "Health");
     punch_damage = read("Punch Damage");
     punch_range = read("Hand Attack Range");

@@ -974,6 +974,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             enemy.health = mind.titan.health;
             enemy.meter.on = mind.titan.bar_on;
             enemy.meter.off = mind.titan.bar_off;
+            enemy.meter.width = mind.titan.bar_width;
             enemy.meter.texture = "i_hud_boss0";
             mind.shot = "w_titan_firestreak";
             mind.death_radius = mind.titan.death_radius;
@@ -1076,8 +1077,9 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.section = word(instance, 0) == 0 ? "zShiva (Military)" : "zShiva (Sovkhan)";
             enemy.health = shiva.health;
             enemy.away = true;
-            // Word 28 is 1 on the only one there is: the bar shows as it wakes (assumed).
-            if (shiva.bar_on) enemy.meter.on = shiva.wakes, enemy.meter.off = shiva.bar_off;
+            enemy.meter.on = shiva.bar_on;
+            enemy.meter.off = shiva.bar_off;
+            enemy.meter.width = shiva.bar_width;
             enemy.meter.texture = "i_hud_shiva";
             mind.gun.damage = shiva.bolt_damage;
             mind.gun.plasma(shiva.bolt_start, shiva.bolt_max, kPlasmaClimb);
@@ -1287,7 +1289,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         }
     }
     // zHealthMeter: word 0 the group of buildings it adds up, 1 its label, 9 and 10 the numbers that show and hide it,
-    // 11 whose health it reads: 2 that of buildings.
+    // 11 whose health it reads: 2 that of buildings, 12 the width of its bar.
     for (const Instance& instance : placed) {
         if (instance.script != "zhealthmeter" || word(instance, 11) != 2) continue;
         Base base;
@@ -1295,6 +1297,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         base.meter.texture = ZBuilding::text(instance, 1);
         base.meter.on = word(instance, 9);
         base.meter.off = word(instance, 10);
+        base.meter.width = real(instance, 12) / 100;
         base.full = 0;
         for (const Prop& prop : props_)
             if (prop.group == base.group) base.full += prop.full;
@@ -1340,6 +1343,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         enemy.away = true;   // until its scene has brought it
         enemy.meter.on = boss.mind.bar_on;
         enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.width = boss.mind.bar_width;
         enemy.meter.texture = "i_hud_boss1";
         enemies_.push_back(enemy);
         minds_.push_back(Mind{});
@@ -1379,6 +1383,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         enemy.away = true;  // until its number has come
         enemy.meter.on = boss.mind.bar_on;
         enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.width = boss.mind.bar_width;
         enemy.meter.texture = "i_hud_boss2";
         enemies_.push_back(enemy);
         minds_.push_back(Mind{});
@@ -1410,6 +1415,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         enemy.aim_at = 105;  // its body
         enemy.meter.on = boss.mind.bar_on;
         enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.width = boss.mind.bar_width;
         enemy.meter.texture = "i_hud_boss4";
         enemies_.push_back(enemy);
         Mind mind;
@@ -1457,6 +1463,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         enemy.aim_at = 390;
         enemy.meter.on = boss.mind.bar_on;
         enemy.meter.off = boss.mind.bar_off;
+        enemy.meter.width = boss.mind.bar_width;
         enemy.meter.texture = "i_hud_boss5";
         enemies_.push_back(enemy);
         Mind mind;
@@ -1495,6 +1502,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             if (b == Revenant::kDelta) {
                 enemy.meter.on = boss.mind.bar_on;
                 enemy.meter.off = boss.mind.bar_off;
+                enemy.meter.width = boss.mind.bar_width;
                 enemy.meter.texture = "i_hud_boss3";
             }
             enemies_.push_back(enemy);
@@ -5565,6 +5573,17 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         ouch_wait_ = kStepsPerSecond;
     }
     lasting_noises();
+    step_meters();
+}
+
+void Battle::step_meters() {
+    for (Prop& prop : props_)
+        if (!prop.gone) prop.meter.step(prop.health, prop.full, Player::kTicks);
+    for (Enemy& enemy : enemies_)
+        if (enemy.there()) enemy.meter.step(enemy.health, enemy.full, Player::kTicks);
+    for (Train& train : trains_)
+        if (!train.gone) train.meter.step(train.health, train.full, Player::kTicks);
+    for (Base& base : bases_) base.meter.step(share(base), 1, Player::kTicks);
 }
 
 std::set<uint32_t> Battle::can_send() const {

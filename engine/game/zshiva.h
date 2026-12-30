@@ -48,6 +48,7 @@ public:
     float death_radius = 0, death_damage = 0, explode_below = 0;
     float most = 0, gain = 0, brake = 0;  // how the beam follows the player (as the turret of zTank)
     uint32_t wakes = 0, dies = 0, item = 0, bar_on = 0, bar_off = 0;
+    float bar_width = 0;  // of the full bar, 1: as wide as the screen
 
 private:
     enum class State { Stand, Walk, Punch, RocketAntic, Rockets, BoltAntic, Bolt, BeamAntic, Beam, Stumble };

@@ -779,6 +779,7 @@ private:
     void strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed);
     void blow_up(const Enemy& enemy);
     void hear(Player& player);
+    void step_meters();
     void fly_shots(const World& world, const Player& player, bool played);
     void smoke(Shot& shot);
     Matrix part_of(size_t index, const char* name, float height) const;  // its place in the world

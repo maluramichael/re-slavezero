@@ -67,6 +67,7 @@ public:
     float wave_damage = 0, wave_radius = 0;
     float foot_damage = 0, foot_range = 0;
     uint32_t bar_on = 0, bar_off = 0, dies = 0;
+    float bar_width = 0;  // of the full bar, 1: as wide as the screen
 
 private:
     enum class State { Waits, Walk, About, Ready, TurnIn, Antic, Fire, TurnOut, Dead };

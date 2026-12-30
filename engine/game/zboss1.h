@@ -55,6 +55,7 @@ public:
     float health = 0, full = 0, hand_damage = 0, beam_damage = 0, wave_damage = 0;
     float turn_most = 0, turn_gain = 0, turn_brake = 0;  // degrees a second, and each second
     uint32_t bar_on = 0, bar_off = 0;                    // the numbers of the level
+    float bar_width = 0;                                 // of the full bar, 1: as wide as the screen
 
 private:
     enum class State { Waiting, Idle, Hand, Antic, Recoil, Firing, Follow, Wave, Enraging, Dead };

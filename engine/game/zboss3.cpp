@@ -72,7 +72,7 @@ Revenant::Revenant(const Dat& dat, const std::array<const Instance*, kBodies>& b
     patch = text("Plasma Patch", "w_plasma200_patch");
     bar_on = static_cast<uint32_t>(read("Delta Health Meter Start Trigger", 0));
     bar_off = static_cast<uint32_t>(read("Delta Health Meter End Trigger", 0));
-    meter_at = read("Delta Health Meter Screen Percentage", 50) / 100;
+    bar_width = read("Delta Health Meter Screen Percentage", 50) / 100;
     storm_time_ = read("Dark Matter Storm Time Max", 5) * 120;
     storm_delay_ = read("Dark Matter Storm Delay Max", 2) * 120;
     final_time_ = read("Final Dark Matter Storm Time", 15) * 120;

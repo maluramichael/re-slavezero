@@ -71,6 +71,7 @@ struct Train {
         full = std::max(health, 1.0f);
         meter.on = word(instance, 14), meter.off = word(instance, 15);
         meter.texture = "i_hud_endoskeleton";  // zTrain.dll 0x100012b0
+        meter.width = real(instance, 16) / 100;
         name = instance.object;
         at = path ? path.turned(walked) : instance.matrix;
         const Vec3 start =
@@ -96,7 +97,8 @@ struct Train {
     }
 
     // Words 0 the number that starts it, 1 the one it sends when it is shot apart, 2 its path, 10 the trooper, 18 the
-    // number that lets one out, 19 and 20 those that show and hide its meter, 22 the meter's label.
+    // number that lets one out, 19 and 20 those that show and hide its meter, 21 the width of its bar, 22 its
+    // label.
     static Train troopship(const Instance& instance, size_t object, const ZPath& way, const std::string& label,
                            const std::string& trooper) {
         Train out(instance, object, way);
@@ -106,7 +108,9 @@ struct Train {
         out.walked = 0;
         out.sends = word(instance, 1);
         out.drop = word(instance, 18);
-        out.meter = {word(instance, 19), word(instance, 20), label, false};
+        out.meter.on = word(instance, 19), out.meter.off = word(instance, 20);
+        out.meter.texture = label;
+        out.meter.width = real(instance, 21) / 100;
         out.trooper = trooper;
         out.at = instance.matrix;
         return out;

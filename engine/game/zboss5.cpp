@@ -54,6 +54,7 @@ SovKhan::SovKhan(const Dat& dat, const Model& body, const Instance& place)
     health = full = read("Health", 10);
     bar_on = number("Health Meter Start Trigger");
     bar_off = number("Health Meter End Trigger");
+    bar_width = read("Health Meter Screen Percentage", 90) / 100;
     starts_ = number("Start Trigger");
     dies = number("Death Trigger", 46);
     podium_in_ = number("In Podium Trigger Received", 5625);

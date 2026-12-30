@@ -1716,6 +1716,53 @@ RE_TEST_DATA(battle_generator_has_a_health_bar) {
     }
 }
 
+// The bar of the first generator: the label slides in, then the bar fills up within five seconds, and a hit shows.
+RE_TEST_DATA(battle_a_meter_fills_up_when_it_appears) {
+    Mission mission(game_dir);
+    const sz::Prop* generator = nullptr;
+    for (const sz::Prop& prop : mission.battle.props())
+        if (prop.meter.on == 5108) generator = &prop;
+    check(generator != nullptr, "the first generator");
+    if (!generator) return;
+    const sz::HealthMeter& meter = generator->meter;
+    check(std::abs(meter.width - 0.9f) < 1e-4f, "its full bar takes 90 percent of the screen");
+    sz::Player player({0, 0, 5000}, 0);
+    const auto wait = [&](int steps) {
+        for (int i = 0; i < steps; ++i) mission.battle.step(mission.world, player, {});
+    };
+    sz::Hud hud(game_dir);
+    // How long the bar is on the picture, and the colour in its middle row.
+    const auto length = [&](uint32_t& color) {
+        sz::Image out;
+        out.width = 640, out.height = 480;
+        out.pixels.assign(640 * 480, 0xFF000000);
+        hud.draw_events(out, mission.battle);
+        int right = 45;
+        while (right < 640 && (out.pixels[31 * 640 + right] & 0xFFFFFF) != 0) ++right;
+        color = out.pixels[31 * 640 + 45] & 0xFFFFFF;
+        return right - 45;
+    };
+    const auto red = [](uint32_t color) { return (color >> 16) > 0 && (color & 0xFFFF) == 0; };
+    const auto cyan = [](uint32_t color) { return (color >> 16) == 0 && (color & 0xFF) > 0 && (color >> 8) > 0; };
+    uint32_t color = 0;
+    mission.battle.send(5108);
+    wait(1);
+    check(meter.shown && meter.share == 0 && meter.top < 0, "the label comes from above, no bar yet");
+    wait(20);
+    const int early = length(color);
+    check(meter.top == sz::HealthMeter::kTop && early > 10 && early < 100 && red(color), "short and red at first");
+    wait(5 * 30);
+    check(length(color) == 576 && cyan(color), "then all of its health, in cyan");
+    check(meter.bright == 0 && meter.hurt == 0, "nothing hit it");
+
+    sz::HealthMeter hit = meter;
+    hit.step(generator->full / 2, generator->full, 4);
+    check(hit.hurt == sz::HealthMeter::kHurtTicks && hit.bright == sz::HealthMeter::kBrightTicks, "a hit shows");
+    check(hit.share < 1 && hit.share > 0.99f, "and the bar runs down");
+    for (int i = 0; i < 100; ++i) hit.step(generator->full / 2, generator->full, 4);
+    check(hit.share == 0.5f && hit.hurt == 0 && hit.bright == 0, "to what is left");
+}
+
 RE_TEST_DATA(battle_won_after_the_last_generator) {
     Mission mission(game_dir, "m01_b");
     int last = 0;

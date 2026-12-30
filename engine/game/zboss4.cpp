@@ -38,6 +38,7 @@ Maloar::Maloar(const Dat& dat, const Vec3& home, const std::array<Matrix, 4>& po
     health = full = read("Health");
     bar_on = static_cast<uint32_t>(read("Health Meter Start Trigger"));
     bar_off = static_cast<uint32_t>(read("Health Meter End Trigger"));
+    bar_width = read("Health Meter Screen Percentage") / 100;
     starts_ = static_cast<uint32_t>(read("Start Trigger"));
     dies = static_cast<uint32_t>(read("Death Trigger"));
     breeds_ = static_cast<uint32_t>(read("Recluse Trigger Received"));

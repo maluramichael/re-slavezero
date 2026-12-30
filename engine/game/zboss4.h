@@ -69,6 +69,7 @@ public:
     float beam_damage = 0;
     int recluses = 0;  // how many it has at once
     uint32_t bar_on = 0, bar_off = 0, dies = 0;
+    float bar_width = 0;  // of the full bar, 1: as wide as the screen
 
 private:
     enum class State { Dormant, Idle, Walk, ShiftIn, ShiftOut, Windup, Beam, Antic, Fire, Dead, Strafe };

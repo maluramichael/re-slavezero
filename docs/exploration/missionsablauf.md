@@ -8,7 +8,7 @@ Stand 19.12.2026, umgesetzt in `engine/game/` (`zfma`, `zlevel`, `wgamescript`, 
 
 - `zFMA`: die Kameraszenen, siehe "Kameraszenen". Die Ereignisse `trigger_<Zahl>` eines Regisseurs schicken Zahlen wie ein `zTimer`.
 - `zLevel`: Wort 0 wird beim Levelstart geschickt, bei der Zahl in Wort 1 wird das nächste Level geladen, sein Name steht ab Byte 8. Jedes Level der ersten Mission hat ein zweites Objekt des Skripts (`h_buttmunge`) mit Wort 1 gleich 0.
-- Ein Generator ist ein `zDestructible`, sein Name steht ab Byte 236 der Eigenschaften (`Power_Generator_1` bis `3`). `szDestructible.dat` (in `Data/dat.zip`) hat je Name einen Abschnitt: die Zahlen, die den Lebensbalken ein- und ausschalten, und das Bild mit dem Namen. Das Original zeichnet den Balken im Programm mit `i_hud_bosshealth.tex`, die Farbe wechselt unter 0,667 und unter 0,333.
+- Ein Generator ist ein `zDestructible`, sein Name steht ab Byte 236 der Eigenschaften (`Power_Generator_1` bis `3`). `szDestructible.dat` (in `Data/dat.zip`) hat je Name einen Abschnitt: die Zahlen, die den Lebensbalken ein- und ausschalten, und das Bild mit dem Namen. Wie das Original den Balken zeichnet: [Health meters](health-meter.md).
 - `wGameScript`: 17003 heißt Mission gewonnen, 17002 verloren.
 - `zEndText`: zeigt Überschrift und Text aus `strings.dat` (`Mission01SuccessText`, `Mission01FailText`), wenn seine Zahl kommt, und schickt danach 99999.
 - Stirbt die Figur, zeigt `zPlayer.dll` die drei Zeilen `Player Death Line1` bis `3`.

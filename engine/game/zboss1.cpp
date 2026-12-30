@@ -52,6 +52,7 @@ Argilus::Argilus(const Dat& dat, const Model* model) : model_(model) {
     death_sends_ = static_cast<uint32_t>(read("Death Trigger"));
     bar_on = static_cast<uint32_t>(read("Health Meter Start Trigger"));
     bar_off = static_cast<uint32_t>(read("Health Meter End Trigger"));
+    bar_width = read("Health Meter Screen Percentage") / 100;
 }
 
 float Argilus::armour() const {

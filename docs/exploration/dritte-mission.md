@@ -9,7 +9,7 @@ Stand 23.12.2026. `m03_a` bis `m03_c` mit dem, was die ersten beiden nicht brauc
 - `zCruiser`: die Nemesis in `m03_b`. Sie wartet am Anfang ihres Wegs, fliegt bei jeder Auslösezahl ein Stück und hält bei `path_halt`. Ihre Todeszahl stellt die Jammer-Luken ab und schickt sie den Weg weiter in die Tiefe. Türen, Geschütze und Jammer-Vorlagen nennt `[zCruiser]` in `SlaveZero.dat`.
 - `zTurret`: ein Plasmageschütz. Wort 1 bis 3 wie beim Tank das Drehen, Wort 4 die Sicht, Wort 5 die Reichweite (Wort 17 ungleich 0: jede Entfernung bei freier Sicht), Wort 14 ob es oben beginnt, Wort 15 die Zahl, die es auf und ab schaltet. Unten ist es unverwundbar. Werte aus `[zTurret]`.
 - `zBoss1`: Argilus in `m03_c`. Eine Kameraszene bringt ihn in sein Becken, von da an dreht er sich nach dem Spieler, schlägt zu, wer nah kommt, und feuert auf die Zahlen des Levels einen Strahl oder einen Ring. Kopf, Rumpf und Beine haben je eine Panzerung: der Treffer, der sie bricht, kommt nicht bis zum Leben, erst die danach. Unter `Enraged Health` wird er einmal wütend. Werte aus `[zBoss1]`.
-- Der Balken eines Bosses ist unter einem Drittel rot, unter zwei Dritteln gelb und sonst cyan (`SlaveZero.exe` `0x00409970`).
+- Der Balken eines Bosses: [Health meters](health-meter.md).
 - Eine Tür ohne Animation `door_close` bleibt offen: die Ausgangstür in `m03_b` hört die Todeszahl der Nemesis zweimal.
 
 ### Vermutet oder vereinfacht

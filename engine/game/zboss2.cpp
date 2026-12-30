@@ -57,7 +57,7 @@ Sangonar::Sangonar(const Dat& dat, const Model* model, const ZPath& first, const
     heavy_ = read("Heavy Hit");
     bar_on = number("Health Meter Start Trigger");
     bar_off = number("Health Meter End Trigger");
-    meter_at = read("Health Meter Screen Percentage") / 100;
+    bar_width = read("Health Meter Screen Percentage") / 100;
     starts_ = number("Phase One Start Trigger");
     again_ = number("Phase Two Trigger");
     third_ = number("Phase Three Start Trigger");

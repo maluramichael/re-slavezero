@@ -48,6 +48,8 @@ HealthMeter health_meter(const Instance& instance, const Dat& dat) {
     meter.on = static_cast<uint32_t>(std::atoi(value("Health Meter Start Trigger").c_str()));
     meter.off = static_cast<uint32_t>(std::atoi(value("Health Meter End Trigger").c_str()));
     meter.texture = value("Mini Boss Health Texture");
+    const std::string width = value("Health Meter Screen Percentage");
+    meter.width = width.empty() ? 0.95f : static_cast<float>(std::atof(width.c_str())) / 100;  // zDestructible.dll
     return meter;
 }
 

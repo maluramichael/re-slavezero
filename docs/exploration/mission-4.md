@@ -4,7 +4,7 @@
 
 Belegt aus den Skript-DLLs, wenn nichts anderes dabeisteht.
 
-**Verteidigung der Basis (`m04_b`).** `zHealthMeter` zählt die Lebensenergie einer Gruppe: Wort 0 die Gruppe, 1 bis 8 die Beschriftung (`i_hud_rebelbase`), 9 und 10 die Zahlen, die den Balken zeigen und verstecken, 11 die Art (2: Gebäude). Ein `zBuilding` nennt seine Gruppe in Wort 22; die fünf Gebäude der Basis haben zusammen 840, fällt eines, schickt es 9000, die dritte 9000 (5500) ist die Niederlage. Die Angreifer nennen die Gruppe, auf die sie losgehen: `zSentinel1` in Wort 11, `zPiranha` in Wort 42 (`zSentinel1.dll` `0x10002700`); sie nehmen das nächste stehende Gebäude, erst ohne eines den Spieler. Die Engine lässt Schüsse der Gegner nur diesen Gebäuden schaden.
+**Verteidigung der Basis (`m04_b`).** `zHealthMeter` zählt die Lebensenergie einer Gruppe: Wort 0 die Gruppe, 1 bis 8 die Beschriftung (`i_hud_rebelbase`), 9 und 10 die Zahlen, die den Balken zeigen und verstecken, 11 die Art (2: Gebäude), 12 die Breite des Balkens. Ein `zBuilding` nennt seine Gruppe in Wort 22; die fünf Gebäude der Basis haben zusammen 840, fällt eines, schickt es 9000, die dritte 9000 (5500) ist die Niederlage. Die Angreifer nennen die Gruppe, auf die sie losgehen: `zSentinel1` in Wort 11, `zPiranha` in Wort 42 (`zSentinel1.dll` `0x10002700`); sie nehmen das nächste stehende Gebäude, erst ohne eines den Spieler. Die Engine lässt Schüsse der Gegner nur diesen Gebäuden schaden.
 
 **Runde Türen (`zDoor`).** Wort 0: ein Treffer öffnet sie. Ohne Wort 2 schließen sie Wort 3 Sekunden nach dem letzten Treffer wieder. Die Engine schließt sie nicht, solange die Figur im Rahmen steht; das Original kann sie dort einklemmen.
 

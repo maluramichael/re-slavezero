@@ -57,6 +57,7 @@ public:
     float streak_damage = 0, streak_splash = 0, streak_radius = 0, streak_height = 0, death_radius = 0,
           death_damage = 0;
     uint32_t wakes = 0, dies = 0, bar_on = 0, bar_off = 0;  // the numbers of the level
+    float bar_width = 0;                                    // of the full bar, 1: as wide as the screen
     float aim_off = 0, aim_high = 0;  // how far the rail gun may point beside and above or below the player, each way
 
 private:

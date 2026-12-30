@@ -33,6 +33,7 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
     dies = word(instance, 10);
     bar_on = word(instance, 22);
     bar_off = word(instance, 23);
+    bar_width = real(instance, 24) / 100;
     // With a health bar it is the mini boss.
     health = read(bar_on ? "Mini Boss Health" : "Health");
     rail_damage = read("Rail Damage");

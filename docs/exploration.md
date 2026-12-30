@@ -26,6 +26,7 @@ Stand 18.12.2026, Grundlage ist die CD-Fassung. "Belegt" heißt aus den Dateien 
 - [Kameraszenen](exploration/kameraszenen.md): the in-level camera scenes (`zFMA`).
 - [Vorspann](exploration/vorspann.md): the intro of a mission.
 - [Speichern und Laden](exploration/speichern-und-laden.md): saving and loading.
+- [Health meters](exploration/health-meter.md): the meters of bosses, generators and bases.
 - [Kampf](exploration/kampf.md): combat, enemy liveries and muzzle flashes, Regulators, the second section.
 - [Zweite Mission](exploration/zweite-mission.md): what the second mission does.
 - [Dritte Mission](exploration/dritte-mission.md): what the third mission does.

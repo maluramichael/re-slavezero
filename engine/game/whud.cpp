@@ -144,34 +144,39 @@ void Hud::line(Image& out, const std::string& text, float y, float scale, uint32
     draw_text(out, glyphs_, font_, text, (static_cast<float>(out.width) - width) / 2, y, scale, scale * 4 / 3, color);
 }
 
-// Where these stand is taken by eye: the original draws them from its program, not from a table.
+// Where the message and the words to the death stand is taken by eye: the original draws them from its program.
 void Hud::draw_events(Image& out, const Battle& battle) {
     const auto message = texts_.find(battle.message());
     if (message != texts_.end()) line(out, message->second, 120, 0.5f, kColor);
-    const auto bar = [&](const HealthMeter& meter, float share) {
+    const auto bar = [&](const HealthMeter& meter) {
         auto label = meters_.find(meter.texture);
         if (label == meters_.end()) {
             ZipArchive textures(game_ + "/Data/textures.zip");
             label = meters_.emplace(meter.texture, read_tex(textures.read(meter.texture + ".tex"))).first;
         }
-        // As the original draws it: the label top left, the bar under it across the screen. Places measured on PC
-        // footage of 480 lines.
-        share = std::max(0.0f, share);
-        icon(out, label->second, 13, 8, kWhite);
-        draw_texture(out, bar_, 0, 0, static_cast<float>(bar_.width), static_cast<float>(bar_.height), 44, 28,
-                     (static_cast<float>(out.width) - 63) * share, 7,
-                     share < 0.333f   ? kLow
-                     : share < 0.667f ? kHalf
-                                      : kFullBar);
+        // Places as in slavezero.exe 0x00409970. A hit doubles the label and dyes it red, then both wear off. It grows
+        // about its middle, but the original takes a row for 3/4 of a row there, so more of it goes down than up.
+        const float hurt = meter.hurt / HealthMeter::kHurtTicks, scale = 1 + hurt;
+        const float wide = static_cast<float>(label->second.width), high = static_cast<float>(label->second.height);
+        const uint32_t pale = static_cast<uint32_t>(std::lround(255 * (1 - hurt)));
+        const float opacity = meter.bright > 0 ? 1 : 0.5f;
+        draw_texture(out, label->second, 0, 0, wide, high, 10 - wide * hurt / 2, meter.top - high * hurt * 0.375f,
+                     wide * scale, high * scale, 0xFF0000 | pale << 8 | pale, opacity);
+        draw_texture(out, bar_, 0, 0, static_cast<float>(bar_.width), static_cast<float>(bar_.height), 45, 26,
+                     static_cast<float>(out.width) * meter.width * meter.share, 32.0f / 3,
+                     meter.share < 0.333f   ? kLow
+                     : meter.share < 0.667f ? kHalf
+                                            : kFullBar,
+                     opacity);
     };
     for (const Prop& prop : battle.props())
-        if (prop.meter.shown && !prop.gone) bar(prop.meter, prop.health / prop.full);
+        if (prop.meter.shown && !prop.gone) bar(prop.meter);
     for (const Enemy& enemy : battle.enemies())
-        if (enemy.meter.shown && enemy.dead < 0) bar(enemy.meter, enemy.health / enemy.full);
+        if (enemy.meter.shown && enemy.there()) bar(enemy.meter);
     for (const Train& train : battle.trains())
-        if (train.meter.shown && !train.gone) bar(train.meter, train.health / train.full);
+        if (train.meter.shown && !train.gone) bar(train.meter);
     for (const Base& base : battle.bases())
-        if (base.meter.shown) bar(base.meter, battle.share(base));
+        if (base.meter.shown) bar(base.meter);
     if (!battle.dead()) return;
     const char* kLines[] = {"Player Death Line1", "Player Death Line2", "Player Death Line3"};
     for (int i = 0; i < 3; ++i)

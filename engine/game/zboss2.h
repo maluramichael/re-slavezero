@@ -62,7 +62,7 @@ public:
     float bolt_damage = 0, bolt_splash = 0, bolt_radius = 0, bolt_speed = 0, bolt_top = 0, bolt_scatter[2] = {};
     float rocket_damage = 0, rocket_speed = 0, rocket_yaw = 0, rocket_pitch = 0, rocket_limit = 0, rocket_life = 0;
     float beam_damage = 0, turn_most = 0, turn_gain = 0, turn_brake = 0;  // degrees a second, and each second
-    float meter_at = 0;                                                   // of the screen's height
+    float bar_width = 0;                                                  // of the full bar, 1: as wide as the screen
     uint32_t bar_on = 0, bar_off = 0;
 
 private:

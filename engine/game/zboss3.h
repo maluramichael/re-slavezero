@@ -87,7 +87,7 @@ public:
 
     float health = 0;  // of the second phase, shared
     float shot_damage = 0, shot_speed = 0, scatter_across = 0, scatter_up = 0;
-    float meter_at = 0;                // of the screen's height
+    float bar_width = 0;               // of the full bar, 1: as wide as the screen
     uint32_t bar_on = 0, bar_off = 0;  // of Delta's bar
     std::string patch;                 // where a bolt ends on a wall
 
