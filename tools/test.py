@@ -48,12 +48,14 @@ REACHES = [
     (r"^tests/test_(\w+)\.cpp$", [r"\1"]),
     (r"^tests/(mission|replay)\.h$", ["battle", "replay"]),
     (r"^engine/game/autopilot(_aim|_roofs)?\.", ["app", "battle_autopilot_wins"]),  # replays do not plan
+    (r"^engine/game/settings\.", ["battle", "player", "replay", "launcher", "menu"]),  # the launcher tests read it
     (r"^engine/game/", ["battle", "player", "replay"]),
     (r"^engine/scene/", ["app", "battle", "gfx", "level", "replay"]),
     (r"^engine/audio/", ["audio", "voice"]),
     (r"^engine/menu/", ["app", "menu"]),
     (r"^engine/gfx/", ["app", "gfx"]),
     (r"^engine/platform/", ["app", "audio", "gfx", "launcher", "setup"]),
+    (r"^app/main\.cpp$", ["app", "launcher"]),  # the launcher tests read it
     (r"^app/", ["app"]),
     (r"^launcher/", ["launcher"]),
     (r"^setup/", ["setup"]),
@@ -72,6 +74,11 @@ def all_cases():
             cases[f"replay_{level}"] = group
     cases.pop("replay_", None)  # the macro's own definition
     return cases
+
+
+def in_group(group, targets):
+    """Whether test_<group>.cpp is one of the targets: app_showcase also belongs to app."""
+    return group in targets or group.split("_")[0] in targets
 
 
 def changed_paths(base):
@@ -93,7 +100,7 @@ def reached(paths, cases):
             return set(cases)
     # A target is a whole test file or the start of a case name.
     return {name for name, group in cases.items()
-            if group in wanted or any("_" in target and name.startswith(target) for target in wanted)}
+            if in_group(group, wanted) or any("_" in target and name.startswith(target) for target in wanted)}
 
 
 def selected(names, everything, record, base, cases):
@@ -237,7 +244,7 @@ def run(chosen, cases, record, everything):
         waiting = [heavy.submit(run_case, c, slots, NoLock(), environment) for c in missions]
         if record:
             wait(waiting)  # the replays read what the missions record
-        waiting += [pool.submit(run_case, c, slots, windows if cases[c] in ONE_AT_A_TIME else NoLock(), environment)
+        waiting += [pool.submit(run_case, c, slots, windows if in_group(cases[c], ONE_AT_A_TIME) else NoLock(), environment)
                     for c in light]
         for future in as_completed(waiting):
             name, seconds, output, code = future.result()

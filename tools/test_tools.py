@@ -1,10 +1,11 @@
-"""Tests of the logic in machine, check, check_recomp and make_icon:
+"""Tests of the logic in machine, check, check_recomp, make_icon and test:
 
     uv run --no-project --with pillow python -I tools/test_tools.py
 """
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import os
 import struct
@@ -21,6 +22,11 @@ sys.path.insert(0, str(TOOLS))
 import check
 import check_recomp
 import machine
+
+# By path: "test" is also a package of the standard library.
+_spec = importlib.util.spec_from_file_location("test_runner", TOOLS / "test.py")
+test_runner = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(test_runner)
 
 try:
     import make_icon
@@ -90,6 +96,20 @@ class Check(unittest.TestCase):
             with mock.patch.object(machine, "REPO", repo), mock.patch.object(check, "REPO", repo), \
                     mock.patch.object(check, "git", lambda *a: machine.git(*a, repo=repo)):
                 self.assertEqual(["own.cpp"], checker.changed())
+
+
+class Selection(unittest.TestCase):
+    def test_a_test_file_named_after_a_target_belongs_to_it(self):
+        cases = {"app_showcase_runs": "app_showcase", "gfx_draws": "gfx"}
+        self.assertEqual(test_runner.reached(["app/showcase.cpp"], cases), {"app_showcase_runs"})
+
+    def test_the_command_line_reaches_the_launcher_tests(self):
+        cases = {"launcher_writes": "launcher", "gfx_draws": "gfx"}
+        self.assertEqual(test_runner.reached(["app/main.cpp"], cases), {"launcher_writes"})
+
+    def test_the_settings_reach_launcher_and_menu_tests(self):
+        cases = {"launcher_writes": "launcher", "menu_opens": "menu", "gfx_draws": "gfx"}
+        self.assertEqual(test_runner.reached(["engine/game/settings.cpp"], cases), {"launcher_writes", "menu_opens"})
 
 
 class Recomp(unittest.TestCase):
