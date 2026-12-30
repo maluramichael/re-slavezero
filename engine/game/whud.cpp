@@ -155,7 +155,8 @@ void Hud::draw_events(Image& out, const Battle& battle) {
             label = meters_.emplace(meter.texture, read_tex(textures.read(meter.texture + ".tex"))).first;
         }
         // Places as in slavezero.exe 0x00409970. A hit doubles the label and dyes it red, then both wear off. It grows
-        // about its middle, but the original takes a row for 3/4 of a row there, so more of it goes down than up.
+        // about its middle, but the original's blit stretches heights by 4/3 (d3d.dll hwAPI_BlitPoly) and leaves the
+        // upper edge, so more of it goes down than up.
         const float hurt = meter.hurt / HealthMeter::kHurtTicks, scale = 1 + hurt;
         const float wide = static_cast<float>(label->second.width), high = static_cast<float>(label->second.height);
         const uint32_t pale = static_cast<uint32_t>(std::lround(255 * (1 - hurt)));

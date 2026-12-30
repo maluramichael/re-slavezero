@@ -12,7 +12,7 @@ Read from the program, places in a picture of 640x480:
 - When the health is lower than the last time, the label doubles in size and turns red, and shrinks and pales back within 60 ticks. It grows about its middle.
 - Label and bar are half transparent, and opaque for 30 ticks after a hit (the scripts set that time).
 
-Measured on footage of the PC version: heights count in 1/640 of the width where the places count in 1/480 of the height. So the label is 32 rows high, the bar 32/3, of which the rim of its texture leaves about eight to see, and the growing label moves down a little. The program itself only passes the numbers on to the renderer. Shiva and the first generator, at 854x480 and 640x360, fit in place, width and speed.
+The renderer stretches the height of such a picture by 4/3 (`hwAPI_BlitPoly`, `d3d.dll` `0x10001ca0`), its upper edge stays. So the label is 32 rows high, the bar 32/3, of which the rim of its texture leaves about eight to see, and the growing label moves down a little. Shiva and the first generator on footage of the PC version (854x480 and 640x360) fit in place, width and speed.
 
 | Script | Full length in percent of the screen |
 |---|---|
