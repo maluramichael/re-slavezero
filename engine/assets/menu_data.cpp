@@ -1,7 +1,9 @@
 #include "assets/menu_data.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <stdexcept>
@@ -100,6 +102,12 @@ Dat read_dat(const std::vector<uint8_t>& data) {
         }
     }
     return out;
+}
+
+float text_number(const char* text) {
+    constexpr double kMost = 1e6;  // the largest of the game's tables are below 1e5
+    const double value = std::atof(text);
+    return std::isfinite(value) ? static_cast<float>(std::clamp(value, -kMost, kMost)) : 0.0f;
 }
 
 Font read_font(const std::vector<uint8_t>& text) {

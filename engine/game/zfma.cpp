@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "assets/menu_data.h"
 #include "game/messages.h"
 
 namespace sz {
@@ -27,7 +28,7 @@ bool starts_with(const std::string& text, const char* with) {
 float field(const std::string& text, int index, float otherwise) {
     size_t at = text.find('_');
     while (index-- > 0 && at != std::string::npos) at = text.find('_', at + 1);
-    return at == std::string::npos ? otherwise : static_cast<float>(std::atof(text.c_str() + at + 1));
+    return at == std::string::npos ? otherwise : text_number(text.c_str() + at + 1);
 }
 
 }  // namespace
@@ -200,8 +201,7 @@ std::vector<FmaPose> ZFma::actors() const {
             if (starts_with(event.name, "unhide_"))
                 pose.hidden.erase(std::remove(pose.hidden.begin(), pose.hidden.end(), event.name.substr(7)),
                                   pose.hidden.end());
-            if (starts_with(event.name, "ambient_"))
-                pose.ambient = static_cast<float>(std::atof(event.name.c_str() + 8));
+            if (starts_with(event.name, "ambient_")) pose.ambient = text_number(event.name.c_str() + 8);
             // "#hold 2" and "#hold_2" alike, as zGeneric reads past the sign in between; "#play" lets them run again.
             if (starts_with(event.name, "#hold") && event.name.size() > 6)
                 pose.frame = std::atoi(event.name.c_str() + 6);
@@ -227,9 +227,9 @@ std::vector<FmaPose> ZFma::actors() const {
             pose.loop = event.name[0] == '@';
             since = event.time;
             const size_t at = event.name.find(" t");
-            blend = at == std::string::npos ? kBlend : static_cast<float>(std::atof(event.name.c_str() + at + 2));
+            blend = at == std::string::npos ? kBlend : text_number(event.name.c_str() + at + 2);
             const size_t from = event.name.find(" f");
-            ahead = from == std::string::npos ? 0 : static_cast<float>(std::atof(event.name.c_str() + from + 2));
+            ahead = from == std::string::npos ? 0 : text_number(event.name.c_str() + from + 2);
             pose.time = time_ - since + ahead;
         }
         if (!pose.from.animation.empty() && blend > 0) pose.from.weight = std::min((time_ - since) / blend, 1.0f);

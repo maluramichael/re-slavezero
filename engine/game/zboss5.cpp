@@ -42,11 +42,9 @@ SovKhan::SovKhan(const Dat& dat, const Model& body, const Instance& place)
     const auto read = [&](const char* key, float otherwise = 0) {
         if (section == dat.end()) return otherwise;
         const auto value = section->second.find(key);
-        return value == section->second.end() ? otherwise : static_cast<float>(std::atof(value->second.c_str()));
+        return value == section->second.end() ? otherwise : text_number(value->second);
     };
-    const auto number = [&](const char* key, float otherwise = 0) {
-        return static_cast<uint32_t>(read(key, otherwise));
-    };
+    const auto number = [&](const char* key, float otherwise = 0) { return trigger_number(read(key, otherwise)); };
     const auto range = [&](float* out, const std::string& key, float unit) {
         out[0] = read((key + " Min").c_str()) * unit;
         out[1] = read((key + " Max").c_str()) * unit;

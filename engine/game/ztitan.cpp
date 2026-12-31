@@ -19,7 +19,7 @@ ZTitan::ZTitan(const Instance& instance, const Dat& dat, const Model* model) : m
         const auto found = dat.find(section);
         if (found != dat.end()) {
             const auto value = found->second.find(key);
-            if (value != found->second.end()) return static_cast<float>(std::atof(value->second.c_str()));
+            if (value != found->second.end()) return text_number(value->second);
         }
         throw std::runtime_error("SlaveZero.dat misses [" + section + "] " + key);
     };

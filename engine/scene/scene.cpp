@@ -20,6 +20,11 @@ namespace {
 
 constexpr float kNear = 2.0f;
 constexpr int kPage = 512;  // side of the textures the light maps share, so that faces share them too
+// A broken level can place a large model thousands of times: the game's levels stay below 30 000 faces, 100 000 corners
+// and 16 pages.
+constexpr size_t kMostFaces = 500000;
+constexpr size_t kMostPoints = 2000000;
+constexpr int kMostPages = 256;
 // What has no light map: the level's base light of 0.1, shown twice as bright (docs/exploration.md).
 constexpr uint8_t kUnlit = 51;
 // The same light where it is not doubled: on figures and on what shows through.
@@ -34,6 +39,12 @@ Vec3 minus(const Vec3& a, const Vec3& b) {
 
 float dot(const Vec3& a, const Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+// A place in a texture as a file has it. The game's own reach 1.3 million, and unused corners of light maps hold
+// anything; far beyond that, or no number, the rasterizer's whole numbers overflow.
+float texel_place(float v) {
+    return std::fabs(v) <= 2e6f ? v : 0;
 }
 
 // An archive whose entries are found by name, whatever the case.
@@ -113,6 +124,7 @@ struct Scene::Loader {
     std::set<std::string> cast = {};  // objects a camera scene moves
     uint16_t here = 0, area = 0;      // the region being added, and what its faces get (see Face::area)
     int page = -1, next_x = 0, row_y = 0, row_height = 0;  // where the next light map goes
+    int pages = 0;
 
     int image(const std::string& name) {
         const auto found = images.find(name);
@@ -167,6 +179,7 @@ struct Scene::Loader {
             row_height = 0;
         }
         if (page < 0 || row_y + height > kPage) {
+            if (++pages > kMostPages) throw std::runtime_error("too many light maps");
             page = static_cast<int>(scene.images_.size());
             Texture empty;
             empty.width = empty.height = kPage;
@@ -250,13 +263,13 @@ struct Scene::Loader {
                 Point point;
                 point.at = transform(model.vertices[corner.vertex], place);
                 point.normal = rotate(model.normals[corner.vertex], place);
-                point.u = corner.u;
-                point.v = 1.0f - corner.v;  // .tex files hold the bottom row first
+                point.u = texel_place(corner.u);
+                point.v = texel_place(1.0f - corner.v);  // .tex files hold the bottom row first
                 if (lit) {
-                    point.lu =
-                        (static_cast<float>(light_x) + light->u[i % 4] * static_cast<float>(light->width)) / kPage;
-                    point.lv =
-                        (static_cast<float>(light_y) + light->v[i % 4] * static_cast<float>(light->height)) / kPage;
+                    point.lu = texel_place(
+                        (static_cast<float>(light_x) + light->u[i % 4] * static_cast<float>(light->width)) / kPage);
+                    point.lv = texel_place(
+                        (static_cast<float>(light_y) + light->v[i % 4] * static_cast<float>(light->height)) / kPage);
                 } else {
                     point.lu = point.lv = 0;
                 }
@@ -265,6 +278,8 @@ struct Scene::Loader {
                 face.middle.z += point.at.z / static_cast<float>(polygon.count);
                 scene.points_.push_back(point);
             }
+            if (scene.faces_.size() >= kMostFaces || scene.points_.size() >= kMostPoints)
+                throw std::runtime_error("too many faces in the level");
             scene.faces_.push_back(face);
         }
         if (model.lamp.flags & (kLampGlow | kLampGhosts)) {
@@ -1215,6 +1230,9 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv,
                                beside, lit.x, lit.y, lit.z});
         }
+        // Animations of a broken file can put a corner anywhere or nowhere; the game's levels reach 40 000 units.
+        for (const Corner& c : polygon)
+            if (!(std::fabs(c.x) <= 1e7f && std::fabs(c.y) <= 1e7f && std::fabs(c.z) <= 1e7f)) return;
         // The near plane and the four sides of the view, one pixel wider than the picture.
         clip([](const Corner& c) { return c.z - kNear; });
         clip([&](const Corner& c) { return c.x * focal + c.z * (middle_x + 1); });

@@ -45,11 +45,11 @@ Sangonar::Sangonar(const Dat& dat, const Model* model, const ZPath& first, const
         const auto section = dat.find("zBoss2");
         if (section != dat.end()) {
             const auto value = section->second.find(key);
-            if (value != section->second.end()) return static_cast<float>(std::atof(value->second.c_str()));
+            if (value != section->second.end()) return text_number(value->second);
         }
         throw std::runtime_error(std::string("SlaveZero.dat misses [zBoss2] ") + key);
     };
-    const auto number = [&](const char* key) { return static_cast<uint32_t>(read(key)); };
+    const auto number = [&](const char* key) { return trigger_number(read(key)); };
     const auto ticks = [&](const char* key) { return read(key) * 120; };
     health = at_phase_ = read("Health");
     height_ = read("Height Distance");

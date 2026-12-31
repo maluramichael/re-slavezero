@@ -276,9 +276,9 @@ void Battle::equip(size_t index) {
     mind.delay_min = read("Shot Delay Min");
     mind.delay_max = read("Shot Delay Max");
     // The burst gun throws all its bolts at once.
-    mind.volley = gun == 3 ? static_cast<int>(read("Num Shots Max")) : 1;
-    mind.burst_min = gun == 3 ? 1 : static_cast<int>(read("Num Shots Min"));
-    mind.burst_max = gun == 3 ? 1 : static_cast<int>(read("Num Shots Max"));
+    mind.volley = gun == 3 ? count_of(read("Num Shots Max")) : 1;
+    mind.burst_min = gun == 3 ? 1 : count_of(read("Num Shots Min"));
+    mind.burst_max = gun == 3 ? 1 : count_of(read("Num Shots Max"));
     mind.burst_delay_min = gun == 3 ? 0 : read("Shot Delay2 Min");
     mind.burst_delay_max = gun == 3 ? 0 : read("Shot Delay2 Max");
     mind.spread = gun == 4 ? 0 : read("Horizontal Inaccuracy");

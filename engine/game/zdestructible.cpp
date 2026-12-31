@@ -49,7 +49,7 @@ HealthMeter health_meter(const Instance& instance, const Dat& dat) {
     meter.off = static_cast<uint32_t>(std::atoi(value("Health Meter End Trigger").c_str()));
     meter.texture = value("Mini Boss Health Texture");
     const std::string width = value("Health Meter Screen Percentage");
-    meter.width = width.empty() ? 0.95f : static_cast<float>(std::atof(width.c_str())) / 100;  // zDestructible.dll
+    meter.width = width.empty() ? 0.95f : text_number(width) / 100;  // zDestructible.dll
     return meter;
 }
 
@@ -59,7 +59,7 @@ uint32_t ambient(const Instance& instance, const Dat& dat) {
         float share = 0.2f;
         if (section) {
             const auto found = section->find(key);
-            if (found != section->end()) share = static_cast<float>(std::atof(found->second.c_str()));
+            if (found != section->end()) share = text_number(found->second);
         }
         return static_cast<uint32_t>(std::lround(std::min(std::max(share, 0.0f), 1.0f) * 255));
     };

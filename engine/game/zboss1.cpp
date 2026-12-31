@@ -28,7 +28,7 @@ Argilus::Argilus(const Dat& dat, const Model* model) : model_(model) {
         const auto section = dat.find("zBoss1");
         if (section != dat.end()) {
             const auto value = section->second.find(key);
-            if (value != section->second.end()) return static_cast<float>(std::atof(value->second.c_str()));
+            if (value != section->second.end()) return text_number(value->second);
         }
         throw std::runtime_error(std::string("SlaveZero.dat misses [zBoss1] ") + key);
     };
@@ -46,12 +46,12 @@ Argilus::Argilus(const Dat& dat, const Model* model) : model_(model) {
     beam_damage = read("Beam Damage");
     wave_damage = read("Wave Damage");
     // The dat calls the ring's number "Plasma Trigger"; the other "Plasma" values are never used.
-    beam_ = static_cast<uint32_t>(read("Beam Trigger"));
-    wave_ = static_cast<uint32_t>(read("Plasma Trigger"));
-    enrage_sends_ = static_cast<uint32_t>(read("Enraged Trigger"));
-    death_sends_ = static_cast<uint32_t>(read("Death Trigger"));
-    bar_on = static_cast<uint32_t>(read("Health Meter Start Trigger"));
-    bar_off = static_cast<uint32_t>(read("Health Meter End Trigger"));
+    beam_ = trigger_number(read("Beam Trigger"));
+    wave_ = trigger_number(read("Plasma Trigger"));
+    enrage_sends_ = trigger_number(read("Enraged Trigger"));
+    death_sends_ = trigger_number(read("Death Trigger"));
+    bar_on = trigger_number(read("Health Meter Start Trigger"));
+    bar_off = trigger_number(read("Health Meter End Trigger"));
     bar_width = read("Health Meter Screen Percentage") / 100;
 }
 

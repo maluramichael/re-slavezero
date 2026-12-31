@@ -200,7 +200,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     // ponytail: here a bullet too, one every second step with the damage of that time.
     if (dat.count("zPlasma400")) {
         constexpr float kEvery = 2 * Player::kTicks;
-        beam_gun_.damage = number(dat, "zPlasma400", "BeamDamage") * kEvery / number(dat, "zPlasma400", "DamageDelay");
+        beam_gun_.damage =
+            number(dat, "zPlasma400", "BeamDamage") * kEvery / std::max(number(dat, "zPlasma400", "DamageDelay"), 1.0f);
         beam_gun_.bullet(100);
         beam_gun_.delay = kEvery / (Player::kTicks * kStepsPerSecond);
     }
@@ -505,8 +506,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.delay_max = read(s, "Shot Delay Max");
             mind.burst_delay_min = read(s, "Shot Delay2 Min");
             mind.burst_delay_max = read(s, "Shot Delay2 Max");
-            mind.burst_min = static_cast<int>(read(s, "Num Shots Min"));
-            mind.burst_max = static_cast<int>(read(s, "Num Shots Max"));
+            mind.burst_min = count_of(read(s, "Num Shots Min"));
+            mind.burst_max = count_of(read(s, "Num Shots Max"));
             mind.death_radius = read(s, "Death Radius");
             mind.death_damage = read(s, "Death Radius Damage");
             mind.punch_range = read(s, "Hand Attack Range");
@@ -564,8 +565,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             // The script asks for "BW Shot Delay ..." which the file lacks: its own values hold.
             mind.delay_min = 2, mind.delay_max = 6;
             mind.burst_delay_min = 0.25f, mind.burst_delay_max = 0.5f;
-            mind.burst_min = static_cast<int>(read(s, "Num Shots Min"));
-            mind.burst_max = static_cast<int>(read(s, "Num Shots Max"));
+            mind.burst_min = count_of(read(s, "Num Shots Min"));
+            mind.burst_max = count_of(read(s, "Num Shots Max"));
             mind.keep_far = field(instance, 6, 300);
             mind.keep_near = field(instance, 7, 100);
             mind.range = field(instance, 30, 300);
@@ -793,7 +794,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.shot = "e_spark_a";
             mind.delay_min = mind.delay_max = read("zTurret", "Flak Shot Delay");
             mind.burst_delay_min = mind.burst_delay_max = read("zTurret", "Flak Shot Delay2");
-            mind.burst = mind.burst_min = mind.burst_max = static_cast<int>(read("zTurret", "Flak Num Shots"));
+            mind.burst = mind.burst_min = mind.burst_max = count_of(read("zTurret", "Flak Num Shots"));
             mind.tank = ZTank(field(instance, 1, 360), field(instance, 2, 120), field(instance, 3, 360));
             mind.sight = field(instance, 4, 550);
             mind.range = field(instance, 5, 500);
@@ -810,7 +811,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.shot = "w_plasma200_bullet";
             mind.delay_min = mind.delay_max = read("zTurret", "Plasma Shot Delay");
             mind.burst_delay_min = mind.burst_delay_max = read("zTurret", "Plasma Shot Delay2");
-            mind.burst_min = mind.burst_max = static_cast<int>(read("zTurret", "Plasma Num Shots"));
+            mind.burst_min = mind.burst_max = count_of(read("zTurret", "Plasma Num Shots"));
             mind.tank = ZTank(field(instance, 1, 360), field(instance, 2, 120), field(instance, 3, 360));
             mind.sight = field(instance, 4, 550);
             mind.range = word(instance, 17) ? 0 : field(instance, 5, 500);
@@ -832,7 +833,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.shot = "w_firestreak_bullet";
             mind.delay_min = read("zHyena", "Shot Delay Min");
             mind.delay_max = read("zHyena", "Shot Delay Max");
-            mind.burst_max = static_cast<int>(read("zHyena", "Num Fire Streaks"));
+            mind.burst_max = count_of(read("zHyena", "Num Fire Streaks"));
             if (mind.hyena.arms == ZHyena::Weapon::Torpedo) {
                 mind.gun = {};
                 mind.gun.damage = ZHyena::kTorpedoDamage;
@@ -864,8 +865,8 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.delay_max = read("zFireFly", "Shot Delay Max");
             mind.burst_delay_min = read("zFireFly", "Shot Delay2 Min");
             mind.burst_delay_max = read("zFireFly", "Shot Delay2 Max");
-            mind.burst_min = static_cast<int>(read("zFireFly", "Num Shots Min"));
-            mind.burst_max = static_cast<int>(read("zFireFly", "Num Shots Max"));
+            mind.burst_min = count_of(read("zFireFly", "Num Shots Min"));
+            mind.burst_max = count_of(read("zFireFly", "Num Shots Max"));
             mind.death_radius = read("zFireFly", "Death Radius");
             mind.death_damage = read("zFireFly", "Death Radius Damage");
             mind.sight = field(instance, 2, 300);
@@ -887,7 +888,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
             mind.speed = (read(s, "Run Speed Min") + read(s, "Run Speed Max")) / 2 * 1.4706f / kStepsPerSecond;
             mind.delay_min = read(s, "Shot Delay Min");
             mind.delay_max = read(s, "Shot Delay Max");
-            mind.burst_max = static_cast<int>(read(s, "Max Ghosts Spiders"));
+            mind.burst_max = count_of(read(s, "Max Ghosts Spiders"));
             mind.range = field(instance, 16, 300);
             mind.sight = 600;
             mind.keep_far = field(instance, 4, 300);
@@ -938,7 +939,7 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
         if (instance.script != "zwolfspider") continue;
         // What it lets out stands ready, unseen: as many as it has at once and the five of its death (word 19).
         const size_t mother = enemies_.size() - 1;
-        const int brood = mind.burst_max + static_cast<int>(word(instance, 19));
+        const int brood = mind.burst_max + count_of(static_cast<float>(word(instance, 19)));
         const char* s = word(instance, 0) ? "zGhostSpider (Sovkhan)" : "zGhostSpider (Industrial)";
         const Box ghost_size = box("a_ghostspider_live");
         Enemy ghost;
@@ -1326,8 +1327,8 @@ void Battle::board(const Dat& dat, const std::vector<Instance>& moving,
     for (size_t i = 0; i < props_.size(); ++i) {
         const Instance& ship = moving[props_[i].moving];
         if (lower(ship.object) != text("Base")) continue;
-        Cruiser cruiser{ZCruiser(*path, *route, static_cast<uint32_t>(number(dat, "zCruiser", "Path Trigger")),
-                                 static_cast<uint32_t>(number(dat, "zCruiser", "Death Trigger"))),
+        Cruiser cruiser{ZCruiser(*path, *route, trigger_number(number(dat, "zCruiser", "Path Trigger")),
+                                 trigger_number(number(dat, "zCruiser", "Death Trigger"))),
                         i};
         cruiser.body = find_model_(ship.name);
         cruiser.parked = ship.matrix;
@@ -1352,7 +1353,7 @@ void Battle::board(const Dat& dat, const std::vector<Instance>& moving,
                 brood.slots.push_back(enemies_.size());
                 enemies_.push_back(enemies_[e]);
                 minds_.push_back(brood.mind);
-                cruiser.bays.push_back({static_cast<uint32_t>(number(dat, "zCruiser", ("Jammer" + at + " ID").c_str())),
+                cruiser.bays.push_back({trigger_number(number(dat, "zCruiser", ("Jammer" + at + " ID").c_str())),
                                         brood.enemy.waits, brood.slots, cruiser_broods_.size()});
                 cruiser_broods_.push_back(brood);
             }

@@ -15,7 +15,7 @@ namespace {
 
 float value(const std::map<std::string, std::string>& from, const char* key, float fallback) {
     const auto found = from.find(key);
-    return found == from.end() ? fallback : static_cast<float>(std::atof(found->second.c_str()));
+    return found == from.end() ? fallback : text_number(found->second);
 }
 
 // 3322 * log10(ratio) millibels as a gain. wDSound.dll takes them from a table with steps of a thousandth of the ratio

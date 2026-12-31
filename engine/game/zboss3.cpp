@@ -50,7 +50,7 @@ Revenant::Revenant(const Dat& dat, const std::array<const Instance*, kBodies>& b
     };
     const auto read = [&](const std::string& key, float without) {
         const std::string value = text(key, "");
-        return value.empty() ? without : static_cast<float>(std::atof(value.c_str()));
+        return value.empty() ? without : text_number(value);
     };
     const auto spot = [&](const std::string& name) {
         const Instance* found = find(name);
@@ -70,21 +70,20 @@ Revenant::Revenant(const Dat& dat, const std::array<const Instance*, kBodies>& b
     scatter_across = read("Plasma Horizontal Inaccuracy", 7);
     scatter_up = read("Plasma Vertical Inaccuracy", 5);
     patch = text("Plasma Patch", "w_plasma200_patch");
-    bar_on = static_cast<uint32_t>(read("Delta Health Meter Start Trigger", 0));
-    bar_off = static_cast<uint32_t>(read("Delta Health Meter End Trigger", 0));
+    bar_on = trigger_number(read("Delta Health Meter Start Trigger", 0));
+    bar_off = trigger_number(read("Delta Health Meter End Trigger", 0));
     bar_width = read("Delta Health Meter Screen Percentage", 50) / 100;
     storm_time_ = read("Dark Matter Storm Time Max", 5) * 120;
     storm_delay_ = read("Dark Matter Storm Delay Max", 2) * 120;
     final_time_ = read("Final Dark Matter Storm Time", 15) * 120;
     final_delay_ = read("Final Dark Matter Storm Delay", 6) * 120;
-    death_sends_ = static_cast<uint32_t>(read("Death Trigger Sent", 0));
-    merged_sends_ = static_cast<uint32_t>(read("Merged Trigger Sent", 0));
-    unmerged_sends_ = static_cast<uint32_t>(read("Unmerged Trigger Sent", 0));
+    death_sends_ = trigger_number(read("Death Trigger Sent", 0));
+    merged_sends_ = trigger_number(read("Merged Trigger Sent", 0));
+    unmerged_sends_ = trigger_number(read("Unmerged Trigger Sent", 0));
     for (int i = 0; i < kRoofs; ++i) {
         const std::string one = std::to_string(i + 1);
-        storm_sends_[i] = static_cast<uint32_t>(read("Dark Matter Storm " + one + " Trigger Sent", 0));
-        on_roof_[i] =
-            static_cast<uint32_t>(read("Building " + one + " Trigger Received", 9301.0f + static_cast<float>(i)));
+        storm_sends_[i] = trigger_number(read("Dark Matter Storm " + one + " Trigger Sent", 0));
+        on_roof_[i] = trigger_number(read("Building " + one + " Trigger Received", 9301.0f + static_cast<float>(i)));
         const Matrix tower = spot(text("Target " + one + " Name", ("h_bossb_0" + one + "_live").c_str()));
         towers_[i] = {tower.m[12], tower.m[13], tower.m[14]};
         thresholds_[kRoofs - i] = read("Attack Target " + one + " Health", 0);

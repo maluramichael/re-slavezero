@@ -2,8 +2,11 @@
 // a giant allocation. The cases change bytes at random places, always the same ones (seeded). They find most with the
 // sanitizers (job "sanitizers" in .github/workflows/platforms.yml). SLAVEZERO_TEST_BROKEN_ROUNDS sets how often each
 // file is changed.
+#include <re/ci_path.h>
 #include <algorithm>
+
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -14,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "../app/stage.h"
 #include "assets/bytes.h"
 #include "assets/chunks.h"
 #include "assets/level.h"
@@ -25,11 +29,14 @@
 #include "game/controls.h"
 #include "game/savegame.h"
 #include "game/settings.h"
+#include "game/zplayer.h"
 #include "gfx/canvas.h"
+#include "gfx/renderer.h"
 #include "made_up.h"
 #include "platform.h"
 #include "re/test.h"
 #include "scene/relief.h"
+#include "scene/scene.h"
 
 using made_up::Bytes;
 using re::test::check;
@@ -350,6 +357,153 @@ std::vector<Kind> kinds() {
     };
 }
 
+// An archive as the game reads it, its entries stored unpacked.
+Bytes zip_of(const std::vector<std::pair<std::string, Bytes>>& entries) {
+    const auto crc = [](const Bytes& data) {
+        uint32_t c = ~0u;
+        for (const uint8_t byte : data) {
+            c ^= byte;
+            for (int k = 0; k < 8; ++k) c = c >> 1 ^ (0xEDB88320u & (~(c & 1) + 1));
+        }
+        return ~c;
+    };
+    Bytes out, directory;
+    const auto add16 = [](Bytes& to, size_t v) {
+        to.push_back(static_cast<uint8_t>(v));
+        to.push_back(static_cast<uint8_t>(v >> 8));
+    };
+    const auto add32 = [](Bytes& to, size_t v) { made_up::add32(to, static_cast<uint32_t>(v)); };
+    for (const auto& [name, data] : entries) {
+        const size_t at = out.size();
+        const uint32_t sum = data.empty() ? 0 : crc(data);
+        add32(out, 0x04034b50);
+        for (const int v : {20, 0, 0, 0, 0}) add16(out, static_cast<size_t>(v));
+        for (const size_t v : {static_cast<size_t>(sum), data.size(), data.size()}) add32(out, v);
+        add16(out, name.size());
+        add16(out, 0);
+        out.insert(out.end(), name.begin(), name.end());
+        out.insert(out.end(), data.begin(), data.end());
+        add32(directory, 0x02014b50);
+        for (const int v : {20, 20, 0, 0, 0, 0}) add16(directory, static_cast<size_t>(v));
+        for (const size_t v : {static_cast<size_t>(sum), data.size(), data.size()}) add32(directory, v);
+        add16(directory, name.size());
+        for (int i = 0; i < 4; ++i) add16(directory, 0);
+        add32(directory, 0);
+        add32(directory, at);
+        directory.insert(directory.end(), name.begin(), name.end());
+    }
+    const size_t directory_at = out.size();
+    out.insert(out.end(), directory.begin(), directory.end());
+    add32(out, 0x06054b50);
+    for (const size_t v : {size_t{0}, size_t{0}, entries.size(), entries.size()}) add16(out, v);
+    add32(out, directory.size());
+    add32(out, directory_at);
+    add16(out, 0);
+    return out;
+}
+
+std::vector<std::pair<std::string, Bytes>> entries_of(const std::string& path) {
+    sz::ZipArchive archive(path);
+    std::vector<std::pair<std::string, Bytes>> out;
+    for (const sz::ZipEntry& entry : archive.entries()) out.emplace_back(entry.name, archive.read(entry));
+    return out;
+}
+
+bool ends_in(const std::string& name, const std::string& ending) {
+    const std::string lower = sz::lower(name);
+    return lower.size() >= ending.size() && lower.compare(lower.size() - ending.size(), ending.size(), ending) == 0;
+}
+
+// A number where the game expects one: the words of an object are counts, indices, floats and names.
+uint32_t nasty_word(std::mt19937& random) {
+    static constexpr uint32_t kWords[] = {0,          1,          2,          3,          0xff,       0x7fff,
+                                          0x10000,    0x100000,   0x7fffffff, 0x80000000, 0xffffffff, 0x7fc00000,
+                                          0x7f800000, 0xff800000, 0x7f7fffff, 0x4f000000, 0x3f800000, 0x447a0000};
+    return random() % 4 ? kWords[random() % std::size(kWords)] : static_cast<uint32_t>(random());
+}
+
+// Overwrites some of the values of the objects of a region (record 212), where the scripts read their words.
+void damage_values(Bytes& reg, std::mt19937& random) {
+    for (size_t at = 8; at + 8 <= reg.size();) {
+        const uint32_t type = sz::u32(&reg[at]);
+        const size_t size = sz::u32(&reg[at + 4]);
+        if (size > reg.size() - at - 8) return;
+        if (type == 212 && size >= 4)
+            for (auto n = random() % 12 + 1; n > 0; --n) {
+                const size_t word = at + 8 + random() % (size / 4) * 4;
+                const uint32_t v = nasty_word(random);
+                for (size_t i = 0; i < 4; ++i) reg[word + i] = static_cast<uint8_t>(v >> (8 * i));
+            }
+        at += 8 + size;
+    }
+}
+
+// A table with some of its values replaced by numbers nobody would write there.
+Bytes damage_table(const Bytes& dat, std::mt19937& random) {
+    static constexpr const char* kValues[] = {"",    "-1",         "0",   "1e39", "-1e39",      "999999999", "nan",
+                                              "inf", "2147483647", "abc", "1e9",  "-999999999", "0.00001"};
+    Bytes out(dat.begin(), dat.begin() + std::min<size_t>(dat.size(), 28));
+    size_t at = out.size();
+    while (at + 12 <= dat.size()) {
+        const uint32_t kind = sz::u32(&dat[at]);
+        const size_t first = sz::u32(&dat[at + 4]), second = sz::u32(&dat[at + 8]);
+        if (first > dat.size() - at - 12 || second > dat.size() - at - 12 - first) break;
+        const Bytes name(dat.begin() + static_cast<std::ptrdiff_t>(at + 12),
+                         dat.begin() + static_cast<std::ptrdiff_t>(at + 12 + first));
+        Bytes value(dat.begin() + static_cast<std::ptrdiff_t>(at + 12 + first),
+                    dat.begin() + static_cast<std::ptrdiff_t>(at + 12 + first + second));
+        if (kind == 2 && second && random() % 16 == 0) {
+            const std::string nasty = kValues[random() % std::size(kValues)];
+            value.assign(nasty.begin(), nasty.end());
+            value.push_back(0);
+        }
+        made_up::add32(out, kind);
+        made_up::add32(out, static_cast<uint32_t>(name.size()));
+        made_up::add32(out, static_cast<uint32_t>(value.size()));
+        out.insert(out.end(), name.begin(), name.end());
+        out.insert(out.end(), value.begin(), value.end());
+        at += 12 + first + second;
+    }
+    out.insert(out.end(), dat.begin() + static_cast<std::ptrdiff_t>(at), dat.end());
+    return out;
+}
+
+// A level as the program plays it: scene, fight and picture, the player walking, turning and shooting.
+void play_level(const std::string& game, const std::string& level) {
+    sz::Scene scene(game, level, "", sz::battle_moves, sz::held_frame);
+    Stage stage(scene, game);
+    sz::World world(scene.solid());
+    stage.battle.enter(
+        world, [&](size_t object) { return scene.solid_of(object); },
+        [&](const std::string& model) { return scene.balls(model); },
+        [&](size_t object) { return scene.ruin_of(object); }, scene.water());
+    const sz::Instance* start = scene.find("player_start_1");
+    sz::Player player(start ? start->matrix : sz::Matrix{});
+    const sz::Window window(L"broken", 200, 120);
+    const auto renderer = sz::make_soft_renderer(window.handle());
+    scene.upload(*renderer);
+    for (int i = 0; i < 160; ++i) {
+        sz::Keys keys;
+        keys.fire = i % 40 == 1;  // past the opening scene, and shots
+        keys.forward = i > 20 && i < 120;
+        keys.turn_left = i > 60 && i < 80;
+        keys.jump = i == 100;
+        keys.stomp = i == 130;
+        stage.battle.step(world, player, keys);
+        stage.pose(player, player.position(), 1);
+        scene.hear(static_cast<uint32_t>(i), i / 30.0);
+        if (i % 40 != 39) continue;
+        const sz::Camera camera =
+            sz::camera_at({player.position().x, player.position().y, player.position().z + 90}, player.yaw(), -10);
+        stage.flash(camera, 0.5f);
+        scene.flares(camera, [&](const sz::Vec3& from, const sz::Vec3& to) { return world.ray(from, to) >= 1; });
+        renderer->begin_frame(0);
+        scene.draw(*renderer, camera, 160, 120, i / 30.0);
+        sz::Image picture;
+        renderer->end_frame(&picture);
+    }
+}
+
 }  // namespace
 
 RE_TEST(broken_files_made_up) {
@@ -446,6 +600,29 @@ RE_TEST(broken_files_found) {
                   temp_file("broken.sav", bytes_of("slavezero-save 1\nm01_a 0\n" + arms + " 0 0 0 0\n1 2 3 100\n0\n"))),
               "a saved game with " + arms);
 
+    // Numbers of the tables: what is no number counts as 0, the others stay where a time in ticks can hold them.
+    check(sz::text_number("1e39") == 1e6f && sz::text_number("-inf") == 0 && sz::text_number("nan") == 0 &&
+              sz::text_number("9120") == 9120 && sz::trigger_number(-1) == 0,
+          "numbers of a table");
+
+    // Ten objects that each name the whole value block, ten animations that each name all turns: quadratic memory.
+    Bytes objects(10 * 132, 0), body;
+    made_up::add_record(body, 201, objects);
+    made_up::add_record(body, 212, Bytes(400, 0));
+    refused("objects that copy the values over and over", [&] { sz::read_region(made_up::records_file(body)); });
+    Bytes name, table, model;
+    made_up::add_name(name, "Wall");
+    for (int i = 0; i < 10; ++i) {
+        Bytes entry(128, 0);
+        entry[48] = 4;  // turn keys
+        table.insert(table.end(), entry.begin(), entry.end());
+    }
+    made_up::add_record(model, 102, name);
+    made_up::add_record(model, 104, table);
+    made_up::add_record(model, 105, Bytes(4 * 36, 0));
+    refused("animations that copy the keys over and over",
+            [&] { sz::read_templates(made_up::template_block(model), templates); });
+
     const std::string no_number = "Gamma=nan\r\nMusic Volume=nan\r\nMouse Sensitivity=nan\r\n";
     use_settings(bytes_of(no_number));
     check(sz::Settings::read(no_number).gamma == sz::Settings().gamma, "a gamma that is no number");
@@ -495,4 +672,58 @@ RE_TEST_DATA(broken_files_of_the_game) {
     const Bytes tables = sz::read_file(data + "dat.zip");
     hurt("dat.zip", tables, rounds(200), use_zip);
     check(true, "damaged files of the game");
+}
+
+// A level and its scripts on damaged data: one mission archive or the tables of dat.zip, the rest as the game has it.
+RE_TEST_DATA(broken_files_level) {
+    const std::string root = temp_dir() + "broken-game";
+    const std::string data = root + "/Data/", missions = root + "/Missions/";
+    make_folder(root);
+    make_folder(data);
+    make_folder(missions);
+    for (const char* file :
+         {"textures.zip", "Gallery.zip", "dat.zip", "audio.zip", "vo.zip", "i_font_menu.txt", "i_font_mono.txt"})
+        link_file(re::ci_path(game_dir + "/Data/" + file), data + file);
+
+    // Levels with much of the scripts in them: the first, weather, a boss with scenes, the last.
+    for (const std::string level : {"m01_a", "m03_c", "m08_c", "m15_c"}) {
+        const std::string path = missions + level + ".zip";
+        const auto good = entries_of(game_dir + "/Missions/" + level + ".zip");
+        link_file(re::ci_path(game_dir + "/Missions/" + level + ".zip"), path);
+        play_level(root, level);
+        std::mt19937 random(0x1E7E1);
+        for (int round = 0; round < rounds(8); ++round) {
+            std::vector<std::pair<std::string, Bytes>> broken = good;
+            for (auto n = random() % 3 + 1; n > 0; --n) {
+                auto& [name, bytes] = broken[random() % broken.size()];
+                if (ends_in(name, ".reg") && random() % 2)
+                    damage_values(bytes, random);
+                else if (ends_in(name, ".reg") || ends_in(name, ".con") || ends_in(name, ".bp"))
+                    bytes = damaged(bytes, starts_of(bytes), random);
+            }
+            const Bytes zip = zip_of(broken);
+            std::remove(path.c_str());  // a link to the game's own file: never write through it
+            std::ofstream(path, std::ios::binary)
+                .write(reinterpret_cast<const char*>(zip.data()), static_cast<std::streamsize>(zip.size()));
+            expect_answer(level + " damaged, round " + std::to_string(round), [&] { play_level(root, level); });
+        }
+        std::remove(path.c_str());
+    }
+
+    const std::string level = "m01_a", path = missions + level + ".zip";
+    link_file(re::ci_path(game_dir + "/Missions/" + level + ".zip"), path);
+    const auto good = entries_of(game_dir + "/Data/dat.zip");
+    std::mt19937 random(0x7AB1E);
+    for (int round = 0; round < rounds(32); ++round) {
+        std::vector<std::pair<std::string, Bytes>> broken = good;
+        for (auto& [name, bytes] : broken)
+            if (ends_in(name, ".dat")) bytes = damage_table(bytes, random);
+        const Bytes zip = zip_of(broken);
+        std::remove((data + "dat.zip").c_str());
+        std::ofstream(data + "dat.zip", std::ios::binary)
+            .write(reinterpret_cast<const char*>(zip.data()), static_cast<std::streamsize>(zip.size()));
+        expect_answer("damaged tables, round " + std::to_string(round), [&] { play_level(root, level); });
+    }
+    std::remove((data + "dat.zip").c_str());
+    check(true, "levels on damaged data");
 }

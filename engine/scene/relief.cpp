@@ -1,6 +1,7 @@
 #include "scene/relief.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace sz {
 
@@ -33,6 +34,8 @@ std::vector<int8_t> slopes_of(const Texture& heights) {
 void shine_at(const Vec3& normal, const Vec3& right, const Vec3& up, float& u, float& v) {
     u = (1 + normal.x * right.x + normal.y * right.y + normal.z * right.z) / 2;
     v = (1 - normal.x * up.x - normal.y * up.y - normal.z * up.z) / 2;
+    // Normals of the files hold uninitialised memory: such a corner reads the middle.
+    if (!(std::fabs(u) <= 8 && std::fabs(v) <= 8)) u = v = 0.5f;
 }
 
 }  // namespace sz

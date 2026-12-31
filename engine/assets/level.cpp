@@ -92,6 +92,12 @@ struct LampKeys {
 void read_tracks(const Record& table, const Record& turns, const Record& moves, const Record& scales,
                  const Record& events, const Record& fades, const LampKeys& lamp, Model& out) {
     constexpr size_t kEntry = 128, kTurn = 36, kEvent = 68;
+    // Every animation may name all keys of its part: thousands of them would copy them thousands of times. In the game
+    // no key is named twice.
+    const size_t most_keys =
+        4 * (turns.size / kTurn + moves.size / kMove + scales.size / kMove + events.size / kEvent +
+             (fades.size + lamp.powers.size + lamp.nears.size + lamp.fars.size) / kFade + lamp.colours.size / kMove);
+    size_t keys = 0;
     for (size_t i = 0; i + kEntry <= table.size; i += kEntry) {
         const uint8_t* at = table.data + i;
         Track track;
@@ -127,6 +133,10 @@ void read_tracks(const Record& table, const Record& turns, const Record& moves, 
             track.nears = fade_keys(lamp.nears, u32(at + 112), u32(at + 116), out.name);
             track.fars = fade_keys(lamp.fars, u32(at + 120), u32(at + 124), out.name);
         }
+        keys += track.turns.size() + track.moves.size() + track.scales.size() + track.events.size() +
+                track.fades.size() + track.colours.size() + track.powers.size() + track.nears.size() +
+                track.fars.size();
+        if (keys > most_keys) throw std::runtime_error("broken animation: " + out.name);
         if (i == 0) out.first_animation = name(at, kName);
         out.tracks.emplace(name(at, kName), std::move(track));
     }
@@ -582,6 +592,8 @@ Region read_region(const std::vector<uint8_t>& reg) {
             throw std::runtime_error("broken .reg light map");
         out.shadows.push_back(shadow);
     }
+    // Likewise every object may name the whole value block. In the game their values do not overlap.
+    size_t copied = 0;
     for (const Record* list : {&statics, &dynamics}) {
         for (size_t i = 0; i + kInstanceSize <= list->size; i += kInstanceSize) {
             const uint8_t* at = list->data + i;
@@ -602,6 +614,8 @@ Region read_region(const std::vector<uint8_t>& reg) {
                 if (from < values.size) {
                     const uint32_t to = *std::upper_bound(starts.begin(), starts.end(), from);
                     if (to <= values.size) instance.properties.assign(values.data + from, values.data + to);
+                    copied += instance.properties.size();
+                    if (copied > 4 * values.size) throw std::runtime_error("broken .reg values");
                 }
             }
             out.instances.push_back(std::move(instance));

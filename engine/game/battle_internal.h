@@ -69,12 +69,18 @@ inline float dot(const Vec3& a, const Vec3& b) {
 inline float length(const Vec3& a) {
     return std::sqrt(dot(a, a));
 }
+// A number of things from a table or an object (shots of a salvo, a brood): the game's largest is 70. A broken one
+// would spawn millions.
+constexpr int kMostAtOnce = 200;
+inline int count_of(float value) {
+    return std::clamp(static_cast<int>(value), 0, kMostAtOnce);
+}
 // The values come from the player's own SlaveZero.dat: there is nothing to put in their place.
 inline float number(const Dat& dat, const char* section, const char* key) {
     const auto found = dat.find(section);
     if (found != dat.end()) {
         const auto value = found->second.find(key);
-        if (value != found->second.end()) return static_cast<float>(std::atof(value->second.c_str()));
+        if (value != found->second.end()) return text_number(value->second);
     }
     throw std::runtime_error(std::string("SlaveZero.dat misses [") + section + "] " + key);
 }

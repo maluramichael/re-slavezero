@@ -126,7 +126,7 @@ ZExplosion::ZExplosion(const std::string& game) {
         };
         const auto number = [&](const char* key, float otherwise) {
             const std::string value = text(key);
-            return value.empty() ? otherwise : static_cast<float>(std::atof(value.c_str()));
+            return value.empty() ? otherwise : text_number(value);
         };
         const std::string state = text("EmitState");
         if (state != "wait" && state != "start") continue;  // "off" never pours

@@ -32,17 +32,17 @@ Maloar::Maloar(const Dat& dat, const Vec3& home, const std::array<Matrix, 4>& po
         const auto section = dat.find("zBoss4");
         if (section == dat.end()) return 0.0f;
         const auto value = section->second.find(key);
-        return value == section->second.end() ? 0.0f : static_cast<float>(std::atof(value->second.c_str()));
+        return value == section->second.end() ? 0.0f : text_number(value->second);
     };
     constexpr float kSecond = 120;  // ticks
     health = full = read("Health");
-    bar_on = static_cast<uint32_t>(read("Health Meter Start Trigger"));
-    bar_off = static_cast<uint32_t>(read("Health Meter End Trigger"));
+    bar_on = trigger_number(read("Health Meter Start Trigger"));
+    bar_off = trigger_number(read("Health Meter End Trigger"));
     bar_width = read("Health Meter Screen Percentage") / 100;
-    starts_ = static_cast<uint32_t>(read("Start Trigger"));
-    dies = static_cast<uint32_t>(read("Death Trigger"));
-    breeds_ = static_cast<uint32_t>(read("Recluse Trigger Received"));
-    recluses = static_cast<int>(read("Max Spawned Recluse"));
+    starts_ = trigger_number(read("Start Trigger"));
+    dies = trigger_number(read("Death Trigger"));
+    breeds_ = trigger_number(read("Recluse Trigger Received"));
+    recluses = static_cast<int>(std::min(read("Max Spawned Recluse"), 50.0f));  // the game's: 3
     move_delay_ = read("Movement Delay") * kSecond;
     approach_ = read("Approach Distance");
     tolerance_ = 50;  // "Distance Tolerance", which the file lacks: the script's own

@@ -1,6 +1,7 @@
 // The script zHover: a hovercar that flies its path round after round. Close to the player it is heard rushing by; any
 // hit brings it down tumbling and burning, and a while after it blew up it sets out again from the start of its path.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -26,7 +27,8 @@ struct ZHover {
     static constexpr int kPieceMin = 1200, kPieceMax = 2640;            // ticks it lasts
 
     explicit ZHover(const Instance& instance)
-        : backward(word(instance, 8) != 0), copies(static_cast<int>(word(instance, 9))) {}
+        : backward(word(instance, 8) != 0),
+          copies(static_cast<int>(std::min(word(instance, 9), 200u))) {}  // the game's most: 12
     bool backward;
     int copies;  // more of them on the same path
 

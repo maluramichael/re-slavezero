@@ -37,6 +37,16 @@ struct Font {
 // One frame of a .tex file, the first by default: 32 bit BGRA, 16 bit ARGB1555 or 8 bit grey.
 Texture read_tex(const std::vector<uint8_t>& data, int frame = 0);
 Dat read_dat(const std::vector<uint8_t>& data);
+// A number in a text of the game (a table, an event), as atof() reads it, but never more than a count or a time in
+// ticks can hold; what is no number: 0.
+float text_number(const char* text);
+inline float text_number(const std::string& text) {
+    return text_number(text.c_str());
+}
+// The number something waits for or sends, as a table has it: nothing below 0.
+inline uint32_t trigger_number(float value) {
+    return value > 0 ? static_cast<uint32_t>(value) : 0;
+}
 Font read_font(const std::vector<uint8_t>& text);
 
 }  // namespace sz
