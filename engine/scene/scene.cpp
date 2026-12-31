@@ -437,68 +437,76 @@ struct Scene::Loader {
             scene.instances_.push_back(instance);
             area = here;
             if (taken.count(&instance)) continue;
-            // What a camera scene moves is an actor, at its own place until then.
-            const bool played = moves && cast.count(lower(instance.object));
-            // Some lamps have the script of things to be shot to pieces, but there is nothing of them to hit.
-            const auto is_lamp = [&] {
-                const Model* model = find(instance.name);
-                return model && model->lamp.flags;
-            };
-            const bool moves_it = played || (moves && moves(instance) && !is_lamp());
             const auto building = buildings.find(&instance);
-            if (building != buildings.end()) {
-                if (moves_it) add_building(instance, building->second, region, sky);
-                continue;  // in a still picture the static twin shows
-            }
-            const bool hidden = (instance.flags & kInstanceHidden) != 0;
-            // What a script moves it also collides for, so flags that keep it out of the level's walls (0x4) do not
-            // count: what a door or a blocker keeps shut, and what is there to be shot to pieces.
-            // A lift is in the way or not as its values say; a hatch of zSDS has to be hit.
-            const bool wall = instance.script == "zanimplayer" && (hidden || word(instance, 11) != 0);
-            const bool shot_at = (instance.script == "zdestructible" || instance.script == "zsds") && !hidden;
-            const bool gate = moves_it && (instance.script == "zdoor" || wall || shot_at);
-            const bool through = !gate && passable(instance, sky);
-            if (instance.name.empty() || (hidden && through)) continue;
-            const Model* model = find(instance.name);
-            if (!model) {
-                if (!hidden && absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
-                continue;
-            }
-            const bool moving = moves_it && (!hidden || gate);
-            frame = held ? held(instance) : -1;
-            Moving thing;
-            if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
-            if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
-            if (moving) {
-                if (instance.script == "zdoor" || (instance.script == "zanimplayer" && !hidden) || played)
-                    thing.actor = place(*model, instance, region, sky);
-                scene.moving_.push_back(instance);
-                thing.area = area;
-                scene.moving_things_.push_back(std::move(thing));
-                continue;
-            }
-            if (hidden) continue;
-            // As the original: what has no script loops the first animation of its model (slavezero.exe 0x004037c0).
-            // What a camera scene moves waits for its scene.
-            const Model* alone = !played && instance.script.empty() && !(instance.flags & kInstanceDecoration)
-                                     ? animated_part(*model)
-                                     : nullptr;
-            if (alone && changes(*model, alone->first_animation)) {
-                flags = instance.flags;
-                const int actor = place(*model, instance, region, sky);
-                scene.actors_[static_cast<size_t>(actor)].stretches = true;  // the flames of a tree grow and shrink
-                scene.playing_.push_back({actor, instance.matrix});
-                flags = 0;
-                continue;
-            }
-            int shadow = instance.shadow;
-            flags = instance.flags;
-            const Model* animated = instance.script.empty() ? animated_part(*model) : nullptr;
-            animation = animated ? animated->first_animation : std::string();
-            add(*model, instance.matrix, region, shadow, sky);
-            flags = 0;
-            animation.clear();
+            add_instance(instance, region, sky, building == buildings.end() ? nullptr : &building->second);
         }
+    }
+
+    // `building`: its twins, if it is a building.
+    void add_instance(const Instance& instance, const Region& region, bool sky, const Twins* building) {
+        // What a camera scene moves is an actor, at its own place until then.
+        const bool played = moves && cast.count(lower(instance.object));
+        // Some lamps have the script of things to be shot to pieces, but there is nothing of them to hit.
+        const auto is_lamp = [&] {
+            const Model* model = find(instance.name);
+            return model && model->lamp.flags;
+        };
+        const bool moves_it = played || (moves && moves(instance) && !is_lamp());
+        if (building) {
+            if (moves_it) add_building(instance, *building, region, sky);
+            return;  // in a still picture the static twin shows
+        }
+        const bool hidden = (instance.flags & kInstanceHidden) != 0;
+        // What a script moves it also collides for, so flags that keep it out of the level's walls (0x4) do not
+        // count: what a door or a blocker keeps shut, and what is there to be shot to pieces.
+        // A lift is in the way or not as its values say; a hatch of zSDS has to be hit.
+        const bool wall = instance.script == "zanimplayer" && (hidden || word(instance, 11) != 0);
+        const bool shot_at = (instance.script == "zdestructible" || instance.script == "zsds") && !hidden;
+        const bool gate = moves_it && (instance.script == "zdoor" || wall || shot_at);
+        const bool through = !gate && passable(instance, sky);
+        if (instance.name.empty() || (hidden && through)) return;
+        const Model* model = find(instance.name);
+        if (!model) {
+            if (!hidden && absent.insert(instance.name).second) scene.missing_.push_back(instance.name);
+            return;
+        }
+        const bool moving = moves_it && (!hidden || gate);
+        frame = held ? held(instance) : -1;
+        Moving thing;
+        if (!through) solid(*model, instance.matrix, moving ? thing.solid : scene.solid_);
+        if (!sky && !moving && (instance.flags & kInstanceWater)) solid(*model, instance.matrix, scene.water_);
+        if (moving) {
+            if (instance.script == "zdoor" || (instance.script == "zanimplayer" && !hidden) || played)
+                thing.actor = place(*model, instance, region, sky);
+            scene.moving_.push_back(instance);
+            thing.area = area;
+            scene.moving_things_.push_back(std::move(thing));
+            return;
+        }
+        if (!hidden) add_still(*model, instance, region, sky, played);
+    }
+
+    void add_still(const Model& model, const Instance& instance, const Region& region, bool sky, bool played) {
+        // As the original: what has no script loops the first animation of its model (slavezero.exe 0x004037c0).
+        // What a camera scene moves waits for its scene.
+        const Model* alone = !played && instance.script.empty() && !(instance.flags & kInstanceDecoration)
+                                 ? animated_part(model)
+                                 : nullptr;
+        if (alone && changes(model, alone->first_animation)) {
+            flags = instance.flags;
+            const int actor = place(model, instance, region, sky);
+            scene.actors_[static_cast<size_t>(actor)].stretches = true;  // the flames of a tree grow and shrink
+            scene.playing_.push_back({actor, instance.matrix});
+            flags = 0;
+            return;
+        }
+        int shadow = instance.shadow;
+        flags = instance.flags;
+        const Model* animated = instance.script.empty() ? animated_part(model) : nullptr;
+        animation = animated ? animated->first_animation : std::string();
+        add(model, instance.matrix, region, shadow, sky);
+        flags = 0;
+        animation.clear();
     }
 };
 
@@ -1095,6 +1103,155 @@ void Scene::upload(Renderer& renderer) {
     }
 }
 
+namespace {
+
+// In a flash the level has no light of its own: its light maps are gone, each face has the flash colour times a share
+// after how far it looks `up`, floors 0.7 and walls 0.2, in the 5 bits a channel of a light map. What looks down
+// further than -0.2 stays as it is (slavezero.exe 0x426c40, measured on the pictures of m14_a).
+uint32_t flash_light_of(const Vec3& flash, float up) {
+    const float share = std::min(up + 0.2f, 0.7f) * 31.99f;
+    const auto wide = [&](float channel) {
+        const uint32_t five = std::min(static_cast<uint32_t>(channel * share), 31u);
+        return five << 3 | five >> 2;
+    };
+    return wide(flash.x) << 16 | wide(flash.y) << 8 | wide(flash.z);
+}
+
+// A corner of a polygon seen from the camera: position along right, up and forward, and the textures. All of it
+// changes evenly along an edge.
+struct ViewCorner {
+    float x, y, z, u, v, lu, lv, lamp;
+    float red, green, blue;  // of the corner in a flash of lightning
+};
+
+// Animations of a broken file can put a corner anywhere or nowhere; the game's levels reach 40 000 units.
+bool far_off(const std::vector<ViewCorner>& polygon) {
+    for (const ViewCorner& c : polygon)
+        if (!(std::fabs(c.x) <= 1e7f && std::fabs(c.y) <= 1e7f && std::fabs(c.z) <= 1e7f)) return true;
+    return false;
+}
+
+// What a corner adds to the texture: white from the camera light, and with `coloured` its own light at `half` strength.
+uint32_t light_of(const ViewCorner& c, bool coloured, float half) {
+    const auto white = static_cast<uint32_t>(std::lround(std::min(c.lamp, 1.0f) * 255));
+    if (!coloured) return white * 0x010101u;
+    const auto channel = [&](float light) {
+        return static_cast<uint32_t>(std::lround(std::min(std::min(light, 1.0f) * half + c.lamp, 1.0f) * 255));
+    };
+    return channel(c.red) << 16 | channel(c.green) << 8 | channel(c.blue);
+}
+
+// How far a face with this normal looks up; a two-sided one by the side that is seen.
+float looks_up(const Vec3& normal, bool two_sided, bool from_below) {
+    const float tilt = std::abs(normal.z);
+    return !two_sided ? normal.z : from_below ? -tilt : tilt;
+}
+
+// In a flash the base light of a corner of a figure is the flash, at least half; what looks up gets three times that
+// instead.
+Vec3 flash_on(const Vec3& flash, const Vec3& normal, bool two_sided, bool from_below) {
+    const float up = from_below ? 0 : two_sided ? std::abs(normal.z) : normal.z;
+    return up > 0 ? Vec3{flash.x * up * 3, flash.y * up * 3, flash.z * up * 3}
+                  : Vec3{std::max(flash.x, 0.5f), std::max(flash.y, 0.5f), std::max(flash.z, 0.5f)};
+}
+
+}  // namespace
+
+// The opacity of a face now, 255: as it was built.
+int Scene::opacity_of(const Face& face, double seconds) {
+    float value = face.opacity;
+    if (face.flicker) {
+        const float length = face.flicker->length;
+        value = track_opacity(*face.flicker, length > 0 ? static_cast<float>(std::fmod(seconds * 120, length)) : 0.0f);
+    }
+    return value < 1 ? static_cast<int>(value * face.share * 255.0f) : 255;
+}
+
+bool Scene::glows(const Face& face) const {
+    return face.sprite && face.strip >= 0 && (images_[face.texture].flags & kTexAdditive);
+}
+
+// What shines now, only gathered while something is lit by it.
+std::vector<Lamp> Scene::lamps_now(double seconds) const {
+    std::vector<Lamp> lamps;
+    if (!std::any_of(faces_.begin(), faces_.end(), [](const Face& face) { return face.lamp_lit && !face.hidden; }))
+        return lamps;
+    for (const Fixed& fixed : lights_)
+        lamps.push_back(lamp_at(*fixed.part, fixed.place, fixed.animation, static_cast<float>(seconds * 120), true));
+    for (const Actor& actor : actors_) lamps.insert(lamps.end(), actor.lights.begin(), actor.lights.end());
+    lamps.erase(std::remove_if(lamps.begin(), lamps.end(),
+                               [](const Lamp& lamp) {
+                                   return (lamp.flags & kLampNotOnVertices) != 0 ||
+                                          (lamp.flags & (kLampPoint | kLampSpot)) == 0 || lamp.reach <= 0;
+                               }),
+                lamps.end());
+    return lamps;
+}
+
+Vec3 Scene::lamps_on(const std::vector<Lamp>& lamps, const Point& p, bool two_sided) {
+    Vec3 lit = {};
+    for (const Lamp& lamp : lamps) {
+        const Vec3 more = lamp_light(lamp, p.at, p.normal, two_sided);
+        lit = {lit.x + more.x, lit.y + more.y, lit.z + more.z};
+    }
+    return lit;
+}
+
+// A strip, a glare or a sprite stands where its part would, turned to the camera.
+void Scene::turn_to_camera(const Face& face, const Camera& camera, Frame& was, Frame& now) const {
+    was = frame_of(strips_[static_cast<size_t>(face.strip)]);
+    if (face.sprite) {
+        // Its z goes down the screen, as on the original's flames.
+        const Vec3 &f = camera.forward, &u = camera.up;
+        now = {was.at,
+               {-f.x, -f.y, -f.z},
+               {u.y * f.z - u.z * f.y, u.z * f.x - u.x * f.z, u.x * f.y - u.y * f.x},
+               {-u.x, -u.y, -u.z}};
+    } else {
+        now = face.glare ? glare_frame(was, camera.position) : strip_frame(was, camera.position);
+    }
+}
+
+// The face's surface at opacity `alpha` and the clock's `tick`, with its relief when `bumps`.
+Surface Scene::surface_of(const Face& face, int alpha, uint64_t tick, bool bumps) const {
+    Surface surface = face.surface;
+    const int frames = images_[face.texture].frames;
+    const int frame = face.frame < 0 ? static_cast<int>(tick % frames) : face.frame % frames;
+    surface.texture = handles_[face.texture + frame];
+    surface.light = face.light < 0 ? -1 : handles_[face.light];
+    if (alpha < 255) {
+        surface.alpha = static_cast<uint8_t>(alpha);
+        // Seen through it is drawn like any surface that shows through: half as bright without a light map.
+        if (surface.blend == Blend::Opaque && face.shaded)
+            surface.shade = 0x010101u * (((surface.shade & 0xFF) + 1) / 2);
+        surface.blend = Blend::Alpha;
+        if (surface.depth == Depth::TestAndWrite) surface.depth = Depth::Test;
+    }
+    const auto relief = bumps ? reliefs_.find(face.texture) : reliefs_.end();
+    if (relief != reliefs_.end() && relief->second.slopes >= 0 && surface.light < 0) {
+        surface.texture = handles_[relief->second.color];
+        // What shows through keeps its ordinary light, as in the original (d3d.dll 0x10003a90 is for the rest).
+        if (surface.blend == Blend::Opaque) {
+            surface.slopes = relief->second.slopes;
+            surface.shine = handles_[relief->second.shine];
+        }
+    }
+    return surface;
+}
+
+// The regions drawn from where the camera is. Where it is in no region the original keeps the last one.
+std::vector<char> Scene::shown_areas(const Camera& camera) const {
+    const auto in = area_ids_.find(blueprint_.region_at(camera.position));
+    if (in != area_ids_.end()) eye_area_ = in->second;
+    std::vector<char> shown(area_ids_.size() + 1, eye_area_ == 0);
+    shown[0] = 1;
+    if (eye_area_) {
+        shown[eye_area_] = 1;
+        for (const uint16_t id : sees_[eye_area_ - 1u]) shown[id] = 1;
+    }
+    return shown;
+}
+
 void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height, double seconds) const {
     // ponytail: every animated texture runs at the original's starting speed; its scripts can change that.
     const auto tick = static_cast<uint64_t>(seconds * 15);
@@ -1102,21 +1259,16 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
     // Half the width of the picture's 4:3 part: a wider one shows more to the sides.
     const auto focal = static_cast<float>(std::min(width, height * 4 / 3)) / 2;
     const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
-    // Position along right, up and forward, and the textures: all of it changes evenly along an edge.
-    struct Corner {
-        float x, y, z, u, v, lu, lv, lamp;
-        float red, green, blue;  // of the corner in a flash of lightning
-    };
     Vec3 flash = {};
     const bool lightning = lightning_.most > 0 && flash_at(lightning_, seconds - storm_since_, flash);
-    std::vector<Corner> polygon, clipped;
+    std::vector<ViewCorner> polygon, clipped;
     std::vector<Vertex> vertices;
 
     // Keeps the part of the polygon where `inside` is not negative.
     const auto clip = [&](const auto& inside) {
         clipped.clear();
         for (size_t i = 0; i < polygon.size(); ++i) {
-            const Corner &a = polygon[i], &b = polygon[(i + 1) % polygon.size()];
+            const ViewCorner &a = polygon[i], &b = polygon[(i + 1) % polygon.size()];
             const float da = inside(a), db = inside(b);
             if (da >= 0) clipped.push_back(a);
             if ((da >= 0) == (db >= 0)) continue;
@@ -1129,50 +1281,14 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         polygon.swap(clipped);
     };
 
-    // The opacity of a face now, 255: as it was built.
-    const auto opacity = [&](const Face& face) {
-        float value = face.opacity;
-        if (face.flicker) {
-            const float length = face.flicker->length;
-            value =
-                track_opacity(*face.flicker, length > 0 ? static_cast<float>(std::fmod(seconds * 120, length)) : 0.0f);
-        }
-        return value < 1 ? static_cast<int>(value * face.share * 255.0f) : 255;
-    };
-
-    // What shines now, only gathered while something is lit by it.
-    std::vector<Lamp> lamps;
-    if (std::any_of(faces_.begin(), faces_.end(), [](const Face& face) { return face.lamp_lit && !face.hidden; })) {
-        for (const Fixed& fixed : lights_)
-            lamps.push_back(
-                lamp_at(*fixed.part, fixed.place, fixed.animation, static_cast<float>(seconds * 120), true));
-        for (const Actor& actor : actors_) lamps.insert(lamps.end(), actor.lights.begin(), actor.lights.end());
-        lamps.erase(std::remove_if(lamps.begin(), lamps.end(),
-                                   [](const Lamp& lamp) {
-                                       return (lamp.flags & kLampNotOnVertices) != 0 ||
-                                              (lamp.flags & (kLampPoint | kLampSpot)) == 0 || lamp.reach <= 0;
-                                   }),
-                    lamps.end());
-    }
+    const std::vector<Lamp> lamps = lamps_now(seconds);
 
     const auto paint = [&](const Face& face) {
-        const int alpha = opacity(face);
+        const int alpha = opacity_of(face, seconds);
         if (face.hidden || alpha == 0) return;
         // A strip, a glare or a sprite stands where its part would, turned to the camera.
         Frame was, now;
-        if (face.strip >= 0) {
-            was = frame_of(strips_[static_cast<size_t>(face.strip)]);
-            if (face.sprite) {
-                // Its z goes down the screen, as on the original's flames.
-                const Vec3 &f = camera.forward, &u = camera.up;
-                now = {was.at,
-                       {-f.x, -f.y, -f.z},
-                       {u.y * f.z - u.z * f.y, u.z * f.x - u.x * f.z, u.x * f.y - u.y * f.x},
-                       {-u.x, -u.y, -u.z}};
-            } else {
-                now = face.glare ? glare_frame(was, camera.position) : strip_frame(was, camera.position);
-            }
-        }
+        if (face.strip >= 0) turn_to_camera(face, camera, was, now);
         const auto turned = [&](const Vec3& offset) { return face.strip < 0 ? offset : reframe(offset, was, now); };
         const auto seen = [&](const Point& p) {
             if (face.strip < 0) return p.at;
@@ -1186,23 +1302,13 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         // A face seen from both sides is only lit while the seen side looks up.
         const bool from_below =
             face.two_sided && (normal.z < 0) == (dot(normal, minus(camera.position, seen(points_[face.first]))) > 0);
-        // In a flash the level has no light of its own: its light maps are gone, each face has the flash colour times
-        // a share after how far it looks up, floors 0.7 and walls 0.2, in the 5 bits a channel of a light map. What
-        // looks down further than -0.2 stays as it is (slavezero.exe 0x426c40, measured on the pictures of m14_a).
+        // A face of the level that looks down further than -0.2 is not struck by a flash.
         uint32_t flash_light = 0;
         bool struck = false;
         if (lightning && !face.figure && (face.shaded || face.light >= 0)) {
-            const float tilt = std::abs(normal.z);
-            const float up = !face.two_sided ? normal.z : from_below ? -tilt : tilt;
+            const float up = looks_up(normal, face.two_sided, from_below);
             struck = up >= -0.2f;
-            if (struck) {
-                const float share = std::min(up + 0.2f, 0.7f) * 31.99f;
-                const auto wide = [&](float channel) {
-                    const uint32_t five = std::min(static_cast<uint32_t>(channel * share), 31u);
-                    return five << 3 | five >> 2;
-                };
-                flash_light = wide(flash.x) << 16 | wide(flash.y) << 8 | wide(flash.z);
-            }
+            if (struck) flash_light = flash_light_of(flash, up);
         }
         const bool bumped = renderer.bump_mapping() && face.light < 0 && reliefs_.count(face.texture);
         for (size_t i = face.first; i < face.first + face.count; ++i) {
@@ -1215,71 +1321,31 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
             if (bumped) shine_at(p.normal, camera.right, camera.up, p.lu, p.lv);
             // The original adds max(0, -x) of the normal in view space to each vertex of the player's figure.
             const float beside = face.camera_lit ? std::max(0.0f, -dot(p.normal, camera.right)) : 0.0f;
-            // In a flash the base light is the flash, at least half; what looks up gets three times that instead.
-            Vec3 lit = {};
-            if (flashed) {
-                const float up = from_below ? 0 : face.two_sided ? std::abs(p.normal.z) : p.normal.z;
-                lit = up > 0 ? Vec3{flash.x * up * 3, flash.y * up * 3, flash.z * up * 3}
-                             : Vec3{std::max(flash.x, 0.5f), std::max(flash.y, 0.5f), std::max(flash.z, 0.5f)};
-            }
-            if (face.lamp_lit && !flashed)
-                for (const Lamp& lamp : lamps) {
-                    const Vec3 more = lamp_light(lamp, p.at, p.normal, face.two_sided);
-                    lit = {lit.x + more.x, lit.y + more.y, lit.z + more.z};
-                }
+            const Vec3 lit = flashed         ? flash_on(flash, p.normal, face.two_sided, from_below)
+                             : face.lamp_lit ? lamps_on(lamps, p, face.two_sided)
+                                             : Vec3{};
             polygon.push_back({dot(to, camera.right), dot(to, camera.up), dot(to, camera.forward), p.u, p.v, p.lu, p.lv,
                                beside, lit.x, lit.y, lit.z});
         }
-        // Animations of a broken file can put a corner anywhere or nowhere; the game's levels reach 40 000 units.
-        for (const Corner& c : polygon)
-            if (!(std::fabs(c.x) <= 1e7f && std::fabs(c.y) <= 1e7f && std::fabs(c.z) <= 1e7f)) return;
+        if (far_off(polygon)) return;
         // The near plane and the four sides of the view, one pixel wider than the picture.
-        clip([](const Corner& c) { return c.z - kNear; });
-        clip([&](const Corner& c) { return c.x * focal + c.z * (middle_x + 1); });
-        clip([&](const Corner& c) { return c.z * (middle_x + 1) - c.x * focal; });
-        clip([&](const Corner& c) { return c.y * focal + c.z * (middle_y + 1); });
-        clip([&](const Corner& c) { return c.z * (middle_y + 1) - c.y * focal; });
+        clip([](const ViewCorner& c) { return c.z - kNear; });
+        clip([&](const ViewCorner& c) { return c.x * focal + c.z * (middle_x + 1); });
+        clip([&](const ViewCorner& c) { return c.z * (middle_x + 1) - c.x * focal; });
+        clip([&](const ViewCorner& c) { return c.y * focal + c.z * (middle_y + 1); });
+        clip([&](const ViewCorner& c) { return c.z * (middle_y + 1) - c.y * focal; });
         if (polygon.size() < 3) return;
         vertices.clear();
         const float scroll = scroll_offset(face.scroll, ticks);
-        for (const Corner& c : polygon) {
+        // Coloured light shows half as strong on what shows through.
+        const float half = alpha < 255 || face.surface.blend != Blend::Opaque ? 0.5f : 1.0f;
+        for (const ViewCorner& c : polygon) {
             const float depth = kNear / c.z;
             // The original samples at whole pixel coordinates: its picture lies half a pixel further right and down.
-            const auto white = static_cast<uint32_t>(std::lround(std::min(c.lamp, 1.0f) * 255));
-            uint32_t add = white * 0x010101u;
-            if (flashed || face.lamp_lit) {
-                const float half = alpha < 255 || face.surface.blend != Blend::Opaque ? 0.5f : 1.0f;
-                const auto channel = [&](float light) {
-                    return static_cast<uint32_t>(
-                        std::lround(std::min(std::min(light, 1.0f) * half + c.lamp, 1.0f) * 255));
-                };
-                add = channel(c.red) << 16 | channel(c.green) << 8 | channel(c.blue);
-            }
             vertices.push_back({middle_x + 0.5f + c.x / c.z * focal, middle_y + 0.5f - c.y / c.z * focal, depth, c.u,
-                                c.v - scroll, c.lu, c.lv, add});
+                                c.v - scroll, c.lu, c.lv, light_of(c, flashed || face.lamp_lit, half)});
         }
-        Surface surface = face.surface;
-        const int frames = images_[face.texture].frames;
-        const int frame = face.frame < 0 ? static_cast<int>(tick % frames) : face.frame % frames;
-        surface.texture = handles_[face.texture + frame];
-        surface.light = face.light < 0 ? -1 : handles_[face.light];
-        if (alpha < 255) {
-            surface.alpha = static_cast<uint8_t>(alpha);
-            // Seen through it is drawn like any surface that shows through: half as bright without a light map.
-            if (surface.blend == Blend::Opaque && face.shaded)
-                surface.shade = 0x010101u * (((surface.shade & 0xFF) + 1) / 2);
-            surface.blend = Blend::Alpha;
-            if (surface.depth == Depth::TestAndWrite) surface.depth = Depth::Test;
-        }
-        const auto relief = renderer.bump_mapping() ? reliefs_.find(face.texture) : reliefs_.end();
-        if (relief != reliefs_.end() && relief->second.slopes >= 0 && surface.light < 0) {
-            surface.texture = handles_[relief->second.color];
-            // What shows through keeps its ordinary light, as in the original (d3d.dll 0x10003a90 is for the rest).
-            if (surface.blend == Blend::Opaque) {
-                surface.slopes = relief->second.slopes;
-                surface.shine = handles_[relief->second.shine];
-            }
-        }
+        Surface surface = surface_of(face, alpha, tick, renderer.bump_mapping());
         if (flashed || struck) surface.shade = 0;  // the corners carry all of the light
         if (struck) {
             surface.light = -1;
@@ -1288,15 +1354,7 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         renderer.polygon(vertices.data(), static_cast<int>(vertices.size()), surface);
     };
 
-    // Where the camera is in no region the original keeps the last one.
-    const auto in = area_ids_.find(blueprint_.region_at(camera.position));
-    if (in != area_ids_.end()) eye_area_ = in->second;
-    std::vector<char> shown(area_ids_.size() + 1, eye_area_ == 0);
-    shown[0] = 1;
-    if (eye_area_) {
-        shown[eye_area_] = 1;
-        for (const uint16_t id : sees_[eye_area_ - 1u]) shown[id] = 1;
-    }
+    const std::vector<char> shown = shown_areas(camera);
 
     // Sky first without depth, then what is solid, then what shows through, the furthest first.
     // Turned sprites with texture flag 0x4 come last: the original's flames lie over the branches of their own tree,
@@ -1307,17 +1365,23 @@ void Scene::draw(Renderer& renderer, const Camera& camera, int width, int height
         if (face.sky && sky_ && shown[face.area]) paint(face);
     for (const Face& face : faces_) {
         if (face.sky || !shown[face.area]) continue;
-        if (face.surface.blend == Blend::Opaque && opacity(face) == 255)
+        if (face.surface.blend == Blend::Opaque && opacity_of(face, seconds) == 255)
             paint(face);
         else
-            (face.sprite && face.strip >= 0 && (images_[face.texture].flags & kTexAdditive) ? glowing : seen_through)
+            (glows(face) ? glowing : seen_through)
                 .emplace_back(dot(minus(face.middle, camera.position), camera.forward), &face);
     }
     for (auto* list : {&seen_through, &glowing}) {
         std::stable_sort(list->begin(), list->end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         for (const auto& entry : *list) paint(*entry.second);
     }
+    draw_flares(renderer, camera, shown, width, height);
+}
 
+void Scene::draw_flares(Renderer& renderer, const Camera& camera, const std::vector<char>& shown, int width,
+                        int height) const {
+    const auto focal = static_cast<float>(std::min(width, height * 4 / 3)) / 2;
+    const float middle_x = static_cast<float>(width) / 2, middle_y = static_cast<float>(height) / 2;
     // The flares lie in the lens, over everything. Their places and sizes are shares of the 4:3 picture, so that they
     // stay round in a wider one. Their squares are as high as wide, hanging from the place a square of `size` of the
     // picture's height would begin at: the original's blit stretches the height by 4/3 (d3d.dll hwAPI_BlitPoly).

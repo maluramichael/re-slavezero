@@ -268,6 +268,15 @@ private:
     // places it. Here that of the nearest object of this template, 0: the level places none.
     uint16_t home_of(const std::string& name, const Vec3& at) const;
     mutable uint16_t eye_area_ = 0;  // the last region the camera was in, 0: none yet, all is drawn
+    std::vector<char> shown_areas(const Camera& camera) const;
+    static int opacity_of(const Face& face, double seconds);
+    bool glows(const Face& face) const;  // a turned sprite with texture flag 0x4
+    std::vector<Lamp> lamps_now(double seconds) const;
+    static Vec3 lamps_on(const std::vector<Lamp>& lamps, const Point& p, bool two_sided);
+    void turn_to_camera(const Face& face, const Camera& camera, Frame& was, Frame& now) const;
+    Surface surface_of(const Face& face, int alpha, uint64_t tick, bool bumps) const;
+    void draw_flares(Renderer& renderer, const Camera& camera, const std::vector<char>& shown, int width,
+                     int height) const;
     // A zVisibility object: on its number the list of one region changes (zVisibility.dll 0x100015c0).
     struct Visibility {
         uint16_t of;
