@@ -14,7 +14,7 @@
 namespace sz {
 namespace {
 
-constexpr float kReach = 2000;     // as far as the player aims
+constexpr float kReach = 2000;  // as far as the player aims
 // The steps between two takes of the Dark Matter rifle's charge, and after how many it is full.
 constexpr int kChargeEvery = 15, kChargeSteps = 120;
 // Noise::channel: a new sound on it cuts off the last one.
