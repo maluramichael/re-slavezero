@@ -874,6 +874,8 @@ private:
     void spread_movers();
     void hide_freight(size_t placed_enemies);
     void fill_apcs(size_t placed_enemies, const SizeOf& box, const FindInstance& find);
+    std::vector<std::string> follow(const ZPath& first, const FindInstance& find);
+    void add_commando(size_t apc, long long n, const SizeOf& box);
     void board(const std::vector<Instance>& moving, const FindInstance& find);
 
     // What each enemy's script reads into it and its mind (battle_minds.cpp): the words of the instance that hold the

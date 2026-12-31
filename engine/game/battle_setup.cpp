@@ -834,26 +834,9 @@ void Battle::hide_freight(size_t placed_enemies) {
 
 // The paths the first ones lead on to, and who sits in the APCs that deploy troops on the way.
 void Battle::fill_apcs(size_t placed_enemies, const SizeOf& box, const FindInstance& find) {
-    // The events of a path and of all it leads on to.
-    const auto follow = [&](const ZPath& first) {
-        std::vector<std::string> events;
-        std::vector<std::string> seen;
-        if (first) first.events(0, 1e9f, events);
-        for (size_t e = 0; e < events.size(); ++e) {
-            if (events[e].rfind(kNextPath, 0) != 0) continue;
-            const std::string name = lower(events[e].substr(std::strlen(kNextPath)));
-            if (std::find(seen.begin(), seen.end(), name) != seen.end()) continue;
-            seen.push_back(name);
-            const ZPath next = route_of(find(name), find_model_);
-            if (!next) continue;
-            chained_[name] = next;
-            next.events(0, 1e9f, events);
-        }
-        return events;
-    };
-    for (const Boat& boat : convoy_.boats) follow(boat.path);
+    for (const Boat& boat : convoy_.boats) follow(boat.path, find);
     for (size_t i = 0; i < placed_enemies; ++i) {
-        const std::vector<std::string> events = follow(minds_[i].path);
+        const std::vector<std::string> events = follow(minds_[i].path, find);
         if (enemies_[i].script != "zapc") continue;
         const auto deploys = std::count(events.begin(), events.end(), "deploy_troops");
         const Model* apc = find_model_ ? find_model_(enemies_[i].model) : nullptr;
@@ -861,43 +844,64 @@ void Battle::fill_apcs(size_t placed_enemies, const SizeOf& box, const FindInsta
             minds_[i].opens = length_of(*apc, "open");
             minds_[i].closes = length_of(*apc, "close");
         }
-        for (long long n = 0; n < deploys * kSquad; ++n) {
-            Enemy enemy;
-            enemy.model = "a_commando";
-            enemy.name = enemies_[i].name + "_commando" + std::to_string(n);
-            enemy.script = "zcommando";
-            enemy.skin = 0;
-            const Box size = box(enemy.model);
-            enemy.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 4.0f);
-            enemy.height = std::max(size.high.z - size.low.z, 16.0f);
-            enemy.health = enemy.full = 0.1f;  // the script has none: the first hit fells them
-            enemy.away = true;
-            Mind mind;
-            mind.section = "zCommando";
-            mind.body = find_model_ ? find_model_(enemy.model) : nullptr;
-            mind.gun.damage = number(dat_, "zCommando", "Shot Damage");
-            mind.gun.bullet(number(dat_, "zCommando", "Shot Speed"));
-            mind.shot = "e_spark_streak_a";
-            // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
-            mind.delay_min = 1;
-            mind.delay_max = 5;
-            mind.burst_delay_min = mind.burst_delay_max = 0.25f;
-            mind.burst_min = 3;
-            mind.burst_max = 9;
-            mind.keep_far = 150;
-            mind.keep_near = 75;
-            mind.sight = 600;   // the script looks for the player as far as the walls let it: assumed
-            mind.speed = 1.5f;  // assumed
-            mind.idle = "commando_idle";
-            mind.forward = mind.backward = "commando_walk";
-            mind.fire = "commando_shooting";
-            mind.death = "commando_fallback";
-            mind.animation = mind.idle;
-            minds_[i].inside.push_back(enemies_.size());
-            enemies_.push_back(enemy);
-            minds_.push_back(mind);
-        }
+        for (long long n = 0; n < deploys * kSquad; ++n) add_commando(i, n, box);
     }
+}
+
+// The events of a path and of all it leads on to.
+std::vector<std::string> Battle::follow(const ZPath& first, const FindInstance& find) {
+    std::vector<std::string> events;
+    std::vector<std::string> seen;
+    if (first) first.events(0, 1e9f, events);
+    for (size_t e = 0; e < events.size(); ++e) {
+        if (events[e].rfind(kNextPath, 0) != 0) continue;
+        const std::string name = lower(events[e].substr(std::strlen(kNextPath)));
+        if (std::find(seen.begin(), seen.end(), name) != seen.end()) continue;
+        seen.push_back(name);
+        const ZPath next = route_of(find(name), find_model_);
+        if (!next) continue;
+        chained_[name] = next;
+        next.events(0, 1e9f, events);
+    }
+    return events;
+}
+
+// The `n`th commando inside the APC `apc`.
+void Battle::add_commando(size_t apc, long long n, const SizeOf& box) {
+    Enemy enemy;
+    enemy.model = "a_commando";
+    enemy.name = enemies_[apc].name + "_commando" + std::to_string(n);
+    enemy.script = "zcommando";
+    enemy.skin = 0;
+    const Box size = box(enemy.model);
+    enemy.radius = std::max(std::max(size.high.x - size.low.x, size.high.y - size.low.y) / 2, 4.0f);
+    enemy.height = std::max(size.high.z - size.low.z, 16.0f);
+    enemy.health = enemy.full = 0.1f;  // the script has none: the first hit fells them
+    enemy.away = true;
+    Mind mind;
+    mind.section = "zCommando";
+    mind.body = find_model_ ? find_model_(enemy.model) : nullptr;
+    mind.gun.damage = number(dat_, "zCommando", "Shot Damage");
+    mind.gun.bullet(number(dat_, "zCommando", "Shot Speed"));
+    mind.shot = "e_spark_streak_a";
+    // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
+    mind.delay_min = 1;
+    mind.delay_max = 5;
+    mind.burst_delay_min = mind.burst_delay_max = 0.25f;
+    mind.burst_min = 3;
+    mind.burst_max = 9;
+    mind.keep_far = 150;
+    mind.keep_near = 75;
+    mind.sight = 600;   // the script looks for the player as far as the walls let it: assumed
+    mind.speed = 1.5f;  // assumed
+    mind.idle = "commando_idle";
+    mind.forward = mind.backward = "commando_walk";
+    mind.fire = "commando_shooting";
+    mind.death = "commando_fallback";
+    mind.animation = mind.idle;
+    minds_[apc].inside.push_back(enemies_.size());
+    enemies_.push_back(enemy);
+    minds_.push_back(mind);
 }
 
 // zCruiser.dll (0x10001890): the parts it names, all of [zCruiser].
