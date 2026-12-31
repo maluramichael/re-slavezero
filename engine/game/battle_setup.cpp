@@ -453,8 +453,12 @@ void Battle::place_prop(const Dat& dat, const Instance& instance, size_t index, 
         prop.girder = static_cast<int>(pickups_.size());
         // What a falling building throws out, one of these.
         static const char* const kGirders[] = {"w_slavepipe", "p_girder_01", "p_girder_02", "p_girder_03"};
-        const float yaw = std::atan2(instance.matrix.m[1], instance.matrix.m[0]) / kRadians;
-        pickups_.push_back({kGirders[buildings++ % 4], {prop.at.x, prop.at.y, prop.at.z + 35}, yaw, true, true});
+        Pickup girder;
+        girder.model = kGirders[buildings++ % 4];
+        girder.position = {prop.at.x, prop.at.y, prop.at.z + 35};
+        girder.yaw = std::atan2(instance.matrix.m[1], instance.matrix.m[0]) / kRadians;
+        girder.taken = girder.girder = true;
+        pickups_.push_back(girder);
     } else {
         prop.shootable = false;
         prop.falls_to = word(instance, ZAnimPlayer::kHears);

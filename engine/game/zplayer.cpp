@@ -298,15 +298,14 @@ void Player::move(const World& world, const Keys& keys) {
 
 // In the air: it lands, catches a ledge or falls on.
 void Player::fly(const World& world, bool roofed, float ceiling, bool grounded, float floor) {
-    const float ticks = static_cast<float>(kTicks);
     const float old = fall_;
-    fall_ -= ticks * kGravity;
-    if (roofed && fall_ > 0 && ceiling < position_.z + ticks * fall_ + kHeight) fall_ = 0;
-    if (grounded && fall_ <= 0 && position_.z + ticks * fall_ < floor) {
+    fall_ -= kTicks * kGravity;
+    if (roofed && fall_ > 0 && ceiling < position_.z + kTicks * fall_ + kHeight) fall_ = 0;
+    if (grounded && fall_ <= 0 && position_.z + kTicks * fall_ < floor) {
         const bool hard = fall_ < kHardLanding;
         if (old < kShakeFall) {
             quake(kShake, kShakeTicks);
-            quake_ += ticks;  // counted down once below, in this step
+            quake_ += kTicks;  // counted down once below, in this step
         }
         position_.z = floor;
         fall_ = 0;
@@ -319,7 +318,7 @@ void Player::fly(const World& world, bool roofed, float ceiling, bool grounded, 
         over_ = {std::cos(yaw_ * kRadians) * kGrabAhead, std::sin(yaw_ * kRadians) * kGrabAhead, edge};
         play("slave0_jump_hang_idle", 1, true);
     } else {
-        position_.z += ticks * old;
+        position_.z += kTicks * old;
         if (position_.z < start_.z - kLost) {
             position_ = start_;
             fall_ = 0;
@@ -333,9 +332,8 @@ void Player::fly(const World& world, bool roofed, float ceiling, bool grounded, 
 
 void Player::shake_camera() {
     if (quake_ <= 0) return;
-    const float ticks = static_cast<float>(kTicks);
-    quake_ -= ticks;
-    quaked_ += ticks;
+    quake_ -= kTicks;
+    quaked_ += kTicks;
     if (quake_ <= 0) {
         shake_ = 0;
     } else if (quaked_ >= kShakeHold) {
@@ -361,12 +359,11 @@ void Player::keep_to_floor(bool grounded, float floor) {
 
 // Forward along the view, to the side across it; both together are faster than one, as in the original.
 void Player::stride(const World& world, const Keys& keys, bool roofed, float ceiling) {
-    const float ticks = static_cast<float>(kTicks);
     const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
     const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
     const float radians = yaw_ * kRadians;
-    const float ahead = (forward ? kForward : back ? -kBackward : 0) * ticks;
-    const float aside = (right ? kStrafe : left ? -kStrafe : 0) * ticks;
+    const float ahead = (forward ? kForward : back ? -kBackward : 0) * kTicks;
+    const float aside = (right ? kStrafe : left ? -kStrafe : 0) * kTicks;
     const Vec3 move = {std::cos(radians) * ahead + std::sin(radians) * aside,
                        std::sin(radians) * ahead - std::cos(radians) * aside, 0};
 
