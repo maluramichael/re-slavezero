@@ -387,12 +387,7 @@ void Player::stride(const World& world, const Keys& keys, bool roofed, float cei
             hoisting_ = true;
         }
     }
-    // Not in the air onto a floor the mech has no head room over: landing there lifts it into a niche it never gets
-    // out of again (M04_A).
-    float under = 0, over = 0;
-    if (state_ == State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) && under > position_.z &&
-        world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kNiche > over)
-        to = position_;
+    if (state_ == State::Air && no_head_room(world, to)) to = position_;
     const Vec3 before = position_;
     position_.x = to.x;
     position_.y = to.y;
@@ -401,6 +396,14 @@ void Player::stride(const World& world, const Keys& keys, bool roofed, float cei
         // Not up into a crack no step leads out of again (M04_A); assumption: the original collides the way up.
         if (pinned(world, position_)) position_ = before;
     }
+}
+
+// A floor at `to` the mech has no head room over: landing there from the air lifts it into a niche it never gets out
+// of again (M04_A).
+bool Player::no_head_room(const World& world, const Vec3& to) const {
+    float under = 0, over = 0;
+    return world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) && under > position_.z &&
+           world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kNiche > over;
 }
 
 // What it does on the ground, by the keys, and the animation of that. Strafing wins over walking in what is shown.
@@ -425,18 +428,21 @@ void Player::pose_on_ground(const Keys& keys, float turned) {
             play("slave0_walk", 1, true);
             break;
         case State::StrafeLeft:
-        case State::StrafeRight: {
-            const bool to_left = state_ == State::StrafeLeft;
-            const char* launch = to_left ? "slave0_strafe_left_launch" : "slave0_strafe_right_launch";
-            const char* apex = to_left ? "slave0_strafe_left_apex" : "slave0_strafe_right_apex";
-            if (was != state_) play(launch, 0.9f, false);
-            if (animation_ == launch && time_ >= 73) play(apex, 0.9f, true);
+        case State::StrafeRight:
+            play_strafe(was);
             break;
-        }
         default:
             come_to_rest(was);
             break;
     }
+}
+
+void Player::play_strafe(State was) {
+    const bool to_left = state_ == State::StrafeLeft;
+    const char* launch = to_left ? "slave0_strafe_left_launch" : "slave0_strafe_right_launch";
+    const char* apex = to_left ? "slave0_strafe_left_apex" : "slave0_strafe_right_apex";
+    if (was != state_) play(launch, 0.9f, false);
+    if (animation_ == launch && time_ >= 73) play(apex, 0.9f, true);
 }
 
 void Player::come_to_rest(State was) {

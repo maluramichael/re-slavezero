@@ -432,7 +432,7 @@ bool Battle::boss_thinks(const World& world, const Player& player, size_t index)
 // What is left of a dead one while it falls.
 void Battle::go_down(const World& world, size_t index) {
     Enemy& enemy = enemies_[index];
-    Mind& mind = minds_[index];
+    const Mind& mind = minds_[index];
     // Shot in the air a jammer falls and goes to pieces where it lands (0x10005090).
     if (enemy.script == "zjammer" && !enemy.away && mind.jammer.airborne() && settle(world, index)) {
         enemy.away = true;

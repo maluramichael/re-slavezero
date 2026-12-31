@@ -97,16 +97,8 @@ void Battle::receive(Player& player, uint32_t number) {
     for (Boss5& boss : bosses5_) boss.mind.receive(number);
     for (Boss3& boss : bosses3_)
         boss.mind.receive(number, [this](float low, float high) { return between(low, high); });
-    for (const DarkTarget& target : dark_targets_) {
-        if (target.number != number) continue;
-        explode(target.explosion, target.at, -1e9f);
-        noise(target.sound, target.at);
-        Prop blast;
-        blast.at = target.at;
-        blast.blast_radius = target.radius;
-        blast.blast_damage = target.damage;
-        hurt_around(blast, player);
-    }
+    for (const DarkTarget& target : dark_targets_)
+        if (target.number == number) set_off(target, player);
     receive_cruisers(number);
     for (Lift& lift : lifts_) lift.play.receive(number);
     convoy_.receive(number);
@@ -123,6 +115,16 @@ void Battle::receive(Player& player, uint32_t number) {
         hatch.time = 0;
     }
     wake(number);
+}
+
+void Battle::set_off(const DarkTarget& target, const Player& player) {
+    explode(target.explosion, target.at, -1e9f);
+    noise(target.sound, target.at);
+    Prop blast;
+    blast.at = target.at;
+    blast.blast_radius = target.radius;
+    blast.blast_damage = target.damage;
+    hurt_around(blast, player);
 }
 
 // The health bars a number shows and hides, and the props it fells.
@@ -153,20 +155,8 @@ void Battle::receive_cruisers(uint32_t number) {
         const bool lived = cruiser.script.alive();
         cruiser.script.receive(number);
         if (lived && !cruiser.script.alive()) noise(named("zCruiser", "DeathSound"), props_[cruiser.prop].at);
-        for (const Cruiser::Bay& bay : cruiser.bays) {
-            if (number != bay.number || !cruiser.script.alive()) continue;
-            const Brood& brood = cruiser_broods_[bay.brood];
-            for (const size_t slot : bay.slots) {
-                // ponytail: two of one bay at most, as of a hatch.
-                if (!enemies_[slot].away && enemies_[slot].dead < 0) continue;
-                enemies_[slot] = brood.enemy;
-                enemies_[slot].away = true;
-                minds_[slot] = brood.mind;
-                if (brood.mind.path) enemies_[slot].position = brood.mind.path.at(0);
-                messages_.send(bay.wake);
-                break;
-            }
-        }
+        for (const Cruiser::Bay& bay : cruiser.bays)
+            if (number == bay.number && cruiser.script.alive()) open_bay(bay);
     }
     for (const Cruiser& cruiser : cruisers_)
         for (const Cruiser::Mount& mount : cruiser.turrets) {
@@ -177,6 +167,21 @@ void Battle::receive_cruisers(uint32_t number) {
             mind.time = 0;
             mind.turning = mind.body ? length_of(*mind.body, mind.animation.c_str()) : 0;
         }
+}
+
+// The next free slot of the bay takes a jammer of its brood.
+void Battle::open_bay(const Cruiser::Bay& bay) {
+    const Brood& brood = cruiser_broods_[bay.brood];
+    for (const size_t slot : bay.slots) {
+        // ponytail: two of one bay at most, as of a hatch.
+        if (!enemies_[slot].away && enemies_[slot].dead < 0) continue;
+        enemies_[slot] = brood.enemy;
+        enemies_[slot].away = true;
+        minds_[slot] = brood.mind;
+        if (brood.mind.path) enemies_[slot].position = brood.mind.path.at(0);
+        messages_.send(bay.wake);
+        return;
+    }
 }
 
 // Who waits for the number sets out; a slave whose doom it is dies.

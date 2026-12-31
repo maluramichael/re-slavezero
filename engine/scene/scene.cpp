@@ -483,10 +483,11 @@ struct Scene::Loader {
             scene.moving_things_.push_back(std::move(thing));
             return;
         }
-        if (!hidden) add_still(*model, instance, region, sky, played);
+        if (!hidden) add_still(*model, instance, region, sky);
     }
 
-    void add_still(const Model& model, const Instance& instance, const Region& region, bool sky, bool played) {
+    void add_still(const Model& model, const Instance& instance, const Region& region, bool sky) {
+        const bool played = moves && cast.count(lower(instance.object));
         // As the original: what has no script loops the first animation of its model (slavezero.exe 0x004037c0).
         // What a camera scene moves waits for its scene.
         const Model* alone = !played && instance.script.empty() && !(instance.flags & kInstanceDecoration)

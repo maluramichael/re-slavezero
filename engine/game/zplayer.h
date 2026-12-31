@@ -120,7 +120,9 @@ private:
     void keep_to_floor(bool grounded, float floor);
     void stride(const World& world, const Keys& keys, bool roofed, float ceiling);
     void pose_on_ground(const Keys& keys, float turned);
+    void play_strafe(State was);
     void come_to_rest(State was);
+    bool no_head_room(const World& world, const Vec3& to) const;
     void sway(const Keys& keys);
     void hang(const Keys& keys);
     bool ledge_in_reach(const World& world, float& height) const;

@@ -806,6 +806,8 @@ private:
     void receive(Player& player, uint32_t number);
     void receive_meters(uint32_t number);
     void receive_cruisers(uint32_t number);
+    void open_bay(const Cruiser::Bay& bay);
+    void set_off(const DarkTarget& target, const Player& player);
     void wake(uint32_t number);
     void find_outside_pickups(const World& world);
     void age_effects();
@@ -816,7 +818,7 @@ private:
     void step_meters();
     void fly_shots(const World& world, const Player& player, bool played);
     struct Course;
-    void speed_up(Shot& shot);
+    static void speed_up(Shot& shot);
     void guide(Shot& shot, const Vec3& body);
     Course course_of(const World& world, const Shot& shot, const Vec3& body) const;
     bool hits_vehicle(const Shot& shot, Course& course);
