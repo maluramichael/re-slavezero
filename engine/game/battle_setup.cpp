@@ -767,7 +767,7 @@ void Battle::add_revenant(const std::vector<Instance>& moving, const FindInstanc
         boss.enemy[b] = enemies_.size();
         Enemy enemy = boss_body(instance, boss.mind.health);
         enemy.position = boss.mind.position(b);
-        enemy.radius = 90;  // of its trunk, measured on the find_model_
+        enemy.radius = 90;  // of its trunk, measured on the model
         enemy.height = 420;
         enemy.aim_at = 350;
         enemy.away = !boss.mind.shown(b);

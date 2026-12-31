@@ -245,7 +245,7 @@ Battle::Words Battle::read_arbiter(const Instance& instance, Enemy& enemy, Mind&
     mind.death_damage = number(dat_, s, "Death Radius Damage");
     mind.sight = field(instance, 19, 400);
     // ponytail: which of the four distances is which is assumed; the original also strafes on paths of its own
-    // find_model_ and dashes behind its shield, here it closes in fast from far and hits with the shield.
+    // model and dashes behind its shield, here it closes in fast from far and hits with the shield.
     mind.keep_far = field(instance, 6, 300);
     mind.keep_near = field(instance, 7, 100);
     mind.speed = number(dat_, s, "Forward Max Speed");
