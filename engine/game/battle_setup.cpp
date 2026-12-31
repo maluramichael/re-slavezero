@@ -141,42 +141,42 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     find_model_ = model;
     if (model) messages_ = Messages(placed, model, seconds);
     if (model) mech_ = model("a_slave0_live");
-    if (model) find_muzzles(model);
+    if (model) find_muzzles();
     read_level(placed);
     light_fires(placed, moving);
-    read_guns(dat, moving);
-    read_player(dat);
-    place_moving(dat, moving, box, find, model);
+    read_guns(moving);
+    read_player();
+    place_moving(moving, box, find);
     read_base_meters(placed);
     for (const Instance& instance : moving)
         if (instance.script == "zrocket") rockets_[lower(instance.object)] = {};
     hide_broods();
     if (find_model_) {
-        add_argilus(dat, moving);
-        add_sangonar(dat, moving, find);
-        add_maloar(dat, moving, find);
-        add_sovkhan(dat, moving);
+        add_argilus(moving);
+        add_sangonar(moving, find);
+        add_maloar(moving, find);
+        add_sovkhan(moving);
     }
-    add_revenant(dat, moving, find);
+    add_revenant(moving, find);
     for (Prop& prop : props_) prop.place = moving[prop.moving].matrix;
-    board(dat, moving, find);
+    board(moving, find);
     spread_movers();
     const size_t placed_enemies = enemies_.size();
     hide_freight(placed_enemies);
-    fill_apcs(dat, placed_enemies, box, find, model);
+    fill_apcs(placed_enemies, box, find);
 }
 
-void Battle::find_muzzles(const FindModel& model) {
+void Battle::find_muzzles() {
     float end = 0;
     for (const char* name : {"w_avenger_gun", "w_ironroar_gun", "w_cyclone_gun", "w_plasma200_gun", "w_plasmaburst_gun",
                              "w_plasmarail_gun", "w_plasma400_gun", "w_siegecannon_gun", "w_dmat_gun"})
-        if (const Model* gun = model(name)) {
+        if (const Model* gun = find_model_(name)) {
             const Vec3 emitter = emitter_of(*gun, end);
             tips_[name] = {emitter.x, emitter.y, end};
         }
     const char* const launchers[] = {"w_shrieker_gun", "w_stonedog_gun", "w_valhalla_gun", "w_zulu_gun"};
     for (int i = 0; i < 4; ++i)
-        if (const Model* launcher = model(launchers[i])) mouths_[i] = emitter_of(*launcher, end);
+        if (const Model* launcher = find_model_(launchers[i])) mouths_[i] = emitter_of(*launcher, end);
 }
 
 void Battle::read_level(const std::vector<Instance>& placed) {
@@ -214,155 +214,154 @@ void Battle::light_fires(const std::vector<Instance>& placed, const std::vector<
                                   {}});
 }
 
-void Battle::read_guns(const Dat& dat, const std::vector<Instance>& moving) {
-    avenger_.damage = number(dat, "zAvenger", "BulletDamage");
-    avenger_.bullet(number(dat, "zAvenger", "BulletSpeed"));
-    avenger_.delay = number(dat, "zAvenger", "FireDelayS");
-    iron_roar_.damage = number(dat, "zIronRoar", "BulletDamage");
-    iron_roar_.bullet(number(dat, "zIronRoar", "BulletSpeed"));
-    iron_roar_.delay = number(dat, "zIronRoar", "FireDelay");
+void Battle::read_guns(const std::vector<Instance>& moving) {
+    avenger_.damage = number(dat_, "zAvenger", "BulletDamage");
+    avenger_.bullet(number(dat_, "zAvenger", "BulletSpeed"));
+    avenger_.delay = number(dat_, "zAvenger", "FireDelayS");
+    iron_roar_.damage = number(dat_, "zIronRoar", "BulletDamage");
+    iron_roar_.bullet(number(dat_, "zIronRoar", "BulletSpeed"));
+    iron_roar_.delay = number(dat_, "zIronRoar", "FireDelay");
     // zCyclone.dll (0x10001310) and zPlasmaRailCannon.dll (0x10001300). Both cast a ray in the original.
     // ponytail: here both are bullets so fast (100 a tick, the Cyclone's "BulletSpeed") that nothing gets away. The
     // made-up tables of some tests have no section for them.
-    if (dat.count("zCyclone")) {
-        cyclone_.damage = number(dat, "zCyclone", "BulletDamage");
-        cyclone_.bullet(number(dat, "zCyclone", "BulletSpeed"));
-        cyclone_.delay = number(dat, "zCyclone", "FireDelay");
+    if (dat_.count("zCyclone")) {
+        cyclone_.damage = number(dat_, "zCyclone", "BulletDamage");
+        cyclone_.bullet(number(dat_, "zCyclone", "BulletSpeed"));
+        cyclone_.delay = number(dat_, "zCyclone", "FireDelay");
     }
-    if (dat.count("zPlasmaRailCannon")) {
-        rail_gun_.damage = number(dat, "zPlasmaRailCannon", "Damage");
+    if (dat_.count("zPlasmaRailCannon")) {
+        rail_gun_.damage = number(dat_, "zPlasmaRailCannon", "Damage");
         rail_gun_.bullet(100);
-        rail_gun_.delay = number(dat, "zPlasmaRailCannon", "FireDelay");
+        rail_gun_.delay = number(dat_, "zPlasmaRailCannon", "FireDelay");
     }
     // zSiegeCannon.dll (0x10001330): a heavy shell that falls on its way ("BulletGravity" a tick, as the speed)
     // and blows up where it lands.
-    if (dat.count("zSiegeCannon")) {
-        siege_.damage = number(dat, "zSiegeCannon", "BulletDamage");
-        siege_.bullet(number(dat, "zSiegeCannon", "BulletSpeed"));
-        siege_.gravity = number(dat, "zSiegeCannon", "BulletGravity") * Player::kTicks;
-        siege_.delay = number(dat, "zSiegeCannon", "FireDelay");
-        siege_.splash = number(dat, "zSiegeCannon", "Explosion Damage");
-        siege_.splash_radius = number(dat, "zSiegeCannon", "Explosion Radius");
+    if (dat_.count("zSiegeCannon")) {
+        siege_.damage = number(dat_, "zSiegeCannon", "BulletDamage");
+        siege_.bullet(number(dat_, "zSiegeCannon", "BulletSpeed"));
+        siege_.gravity = number(dat_, "zSiegeCannon", "BulletGravity") * Player::kTicks;
+        siege_.delay = number(dat_, "zSiegeCannon", "FireDelay");
+        siege_.splash = number(dat_, "zSiegeCannon", "Explosion Damage");
+        siege_.splash_radius = number(dat_, "zSiegeCannon", "Explosion Radius");
     }
     // zZuluMEMS.dll (0x10001400, 0x10002360): guided rockets that start at 2 and reach their speed in 60 ticks.
     // ponytail: one rocket a shot at what is aimed at; the original marks up to 14 targets while the key is held
     // and then lets one loose at each.
-    if (dat.count("zZulu")) {
-        zulu_.damage = number(dat, "zZulu", "MissileDamageGuided");
-        zulu_.rocket(2, number(dat, "zZulu", "MissileSpeed"), 60);
-        zulu_.delay = number(dat, "zZulu", "FireDelay");
-        zulu_.splash = number(dat, "zZulu", "MissileSplatterDamage");
-        zulu_.splash_radius = number(dat, "zZulu", "MissileSplatterRadius");
+    if (dat_.count("zZulu")) {
+        zulu_.damage = number(dat_, "zZulu", "MissileDamageGuided");
+        zulu_.rocket(2, number(dat_, "zZulu", "MissileSpeed"), 60);
+        zulu_.delay = number(dat_, "zZulu", "FireDelay");
+        zulu_.splash = number(dat_, "zZulu", "MissileSplatterDamage");
+        zulu_.splash_radius = number(dat_, "zZulu", "MissileSplatterRadius");
     }
     // zPlasma400.dll (0x10001310): while it burns, "BeamDamage" every "DamageDelay" ticks.
     // ponytail: here a bullet too, one every second step with the damage of that time.
-    if (dat.count("zPlasma400")) {
+    if (dat_.count("zPlasma400")) {
         constexpr float kEvery = 2 * Player::kTicks;
-        beam_gun_.damage =
-            number(dat, "zPlasma400", "BeamDamage") * kEvery / std::max(number(dat, "zPlasma400", "DamageDelay"), 1.0f);
+        beam_gun_.damage = number(dat_, "zPlasma400", "BeamDamage") * kEvery /
+                           std::max(number(dat_, "zPlasma400", "DamageDelay"), 1.0f);
         beam_gun_.bullet(100);
         beam_gun_.delay = kEvery / (Player::kTicks * kStepsPerSecond);
     }
     // zDmatRifle.dll (0x10001540): damage and blast of one step of its charge.
-    if (dat.count("zDmatRifle")) {
-        dmat_.damage = number(dat, "zDmatRifle", "BulletDamage");
-        dmat_.bullet(number(dat, "zDmatRifle", "BulletSpeed"));
-        dmat_.delay = number(dat, "zDmatRifle", "FireDelay");
-        dmat_.splash = number(dat, "zDmatRifle", "Explostion Damage");  // sic
-        dmat_.splash_radius = number(dat, "zDmatRifle", "Explostion Radius");
+    if (dat_.count("zDmatRifle")) {
+        dmat_.damage = number(dat_, "zDmatRifle", "BulletDamage");
+        dmat_.bullet(number(dat_, "zDmatRifle", "BulletSpeed"));
+        dmat_.delay = number(dat_, "zDmatRifle", "FireDelay");
+        dmat_.splash = number(dat_, "zDmatRifle", "Explostion Damage");  // sic
+        dmat_.splash_radius = number(dat_, "zDmatRifle", "Explostion Radius");
     }
-    plasma_.damage = number(dat, "zPlasma200", "ShotDamage");
-    plasma_.plasma(number(dat, "zPlasma200", "ShotStartSpeed"), number(dat, "zPlasma200", "ShotMaxSpeed"),
+    plasma_.damage = number(dat_, "zPlasma200", "ShotDamage");
+    plasma_.plasma(number(dat_, "zPlasma200", "ShotStartSpeed"), number(dat_, "zPlasma200", "ShotMaxSpeed"),
                    kPlasmaClimb);
-    plasma_.delay = number(dat, "zPlasma200", "FireDelay");
+    plasma_.delay = number(dat_, "zPlasma200", "FireDelay");
     // zPlasmaBurstCannon.dll (0x10001660); the bolts fly as zPlasmaBullet's. The made-up tables of some tests have no
     // section for it.
-    if (dat.count("zPlasmaBurst")) {
-        burst_.damage = number(dat, "zPlasmaBurst", "ShotDamage");
-        burst_.plasma(number(dat, "zPlasmaBurst", "ShotStartSpeed"), number(dat, "zPlasmaBurst", "ShotMaxSpeed"),
+    if (dat_.count("zPlasmaBurst")) {
+        burst_.damage = number(dat_, "zPlasmaBurst", "ShotDamage");
+        burst_.plasma(number(dat_, "zPlasmaBurst", "ShotStartSpeed"), number(dat_, "zPlasmaBurst", "ShotMaxSpeed"),
                       kPlasmaClimb);
-        burst_.delay = number(dat, "zPlasmaBurst", "FireDelay");
+        burst_.delay = number(dat_, "zPlasmaBurst", "FireDelay");
     }
     // Both launchers' scripts hold the start and the time themselves (zShrieker.dll 0x10001600, zStoneDog.dll
     // 0x100021d0).
-    shrieker_.damage = number(dat, "zShrieker", "MissileDamage");
-    shrieker_.rocket(2, number(dat, "zShrieker", "MissileSpeed"), 80);
-    shrieker_.delay = number(dat, "zShrieker", "FireDelay");
-    shrieker_.splash = number(dat, "zShrieker", "MissileSplatterDamage");
-    shrieker_.splash_radius = number(dat, "zShrieker", "MissileSplatterRadius");
+    shrieker_.damage = number(dat_, "zShrieker", "MissileDamage");
+    shrieker_.rocket(2, number(dat_, "zShrieker", "MissileSpeed"), 80);
+    shrieker_.delay = number(dat_, "zShrieker", "FireDelay");
+    shrieker_.splash = number(dat_, "zShrieker", "MissileSplatterDamage");
+    shrieker_.splash_radius = number(dat_, "zShrieker", "MissileSplatterRadius");
 
     // Only a level that has the gun needs its values.
     for (const Instance& instance : moving) {
         if (instance.script != "zstonedog") continue;
-        stone_dog_.damage = number(dat, "zStoneDog", "MissileDamageDumb");
-        stone_dog_.rocket(2, number(dat, "zStoneDog", "missilespeed"), 70);
-        stone_dog_.delay = number(dat, "zStoneDog", "FireDelay");
-        stone_dog_.splash = number(dat, "zStoneDog", "MissileSplatterDamage");
-        stone_dog_.splash_radius = number(dat, "zStoneDog", "MissileSplatterRadius");
+        stone_dog_.damage = number(dat_, "zStoneDog", "MissileDamageDumb");
+        stone_dog_.rocket(2, number(dat_, "zStoneDog", "missilespeed"), 70);
+        stone_dog_.delay = number(dat_, "zStoneDog", "FireDelay");
+        stone_dog_.splash = number(dat_, "zStoneDog", "MissileSplatterDamage");
+        stone_dog_.splash_radius = number(dat_, "zStoneDog", "MissileSplatterRadius");
         break;
     }
 
     // zValhalla (0x10001350): a missile of constant speed that comes apart into falling pieces. Carried into a level
     // without one lying about, so read always.
-    if (dat.count("zValhalla")) {
-        const float speed = number(dat, "zValhalla", "MissileSpeed");
-        valhalla_.damage = number(dat, "zValhalla", "MissileDamage");
+    if (dat_.count("zValhalla")) {
+        const float speed = number(dat_, "zValhalla", "MissileSpeed");
+        valhalla_.damage = number(dat_, "zValhalla", "MissileDamage");
         valhalla_.rocket(speed, speed, 1);
-        valhalla_.delay = number(dat, "zValhalla", "FireDelay");
-        valhalla_.splash = number(dat, "zValhalla", "SplitExplosionDamage");
-        valhalla_.splash_radius = number(dat, "zValhalla", "SplitExplosionRadius");
+        valhalla_.delay = number(dat_, "zValhalla", "FireDelay");
+        valhalla_.splash = number(dat_, "zValhalla", "SplitExplosionDamage");
+        valhalla_.splash_radius = number(dat_, "zValhalla", "SplitExplosionRadius");
         pieces_ = valhalla_;
-        pieces_.damage = number(dat, "zValhalla", "SubMissileDamage");
-        pieces_.gravity = number(dat, "zValhalla", "SubMissileGravity") * Player::kTicks * Player::kTicks;
+        pieces_.damage = number(dat_, "zValhalla", "SubMissileDamage");
+        pieces_.gravity = number(dat_, "zValhalla", "SubMissileGravity") * Player::kTicks * Player::kTicks;
     }
 }
 
-void Battle::read_player(const Dat& dat) {
-    punch_damage_ = number(dat, "zPlayer", "Punch Hand Damage");
-    punch_range_ = number(dat, "zPlayer", "Punch Hand Range");
-    stomp_damage_ = number(dat, "zPlayer", "Stomp Damage");
-    stomp_radius_ = number(dat, "zPlayer", "Stomp Radius");
+void Battle::read_player() {
+    punch_damage_ = number(dat_, "zPlayer", "Punch Hand Damage");
+    punch_range_ = number(dat_, "zPlayer", "Punch Hand Range");
+    stomp_damage_ = number(dat_, "zPlayer", "Stomp Damage");
+    stomp_radius_ = number(dat_, "zPlayer", "Stomp Radius");
     const char* kMax[kAmmoKinds] = {"Max Slug Ammo", "Max Energy Ammo", "Max Missile Ammo"};
     const char* kPickup[kAmmoKinds] = {"Num Slug Pickup", "Num Energy Pickup", "Num Missile Pickup"};
     for (int i = 0; i < kAmmoKinds; ++i) {
-        arms_.ammo_max[i] = static_cast<int>(number(dat, "zPlayer", kMax[i]));
-        ammo_pickup_[i] = static_cast<int>(number(dat, "zPlayer", kPickup[i]));
+        arms_.ammo_max[i] = static_cast<int>(number(dat_, "zPlayer", kMax[i]));
+        ammo_pickup_[i] = static_cast<int>(number(dat_, "zPlayer", kPickup[i]));
     }
 }
 
-void Battle::place_moving(const Dat& dat, const std::vector<Instance>& moving, const SizeOf& box,
-                          const FindInstance& find, const FindModel& model) {
+void Battle::place_moving(const std::vector<Instance>& moving, const SizeOf& box, const FindInstance& find) {
     int buildings = 0;
     for (size_t i = 0; i < moving.size(); ++i) {
         const Instance& instance = moving[i];
         const std::string& s = instance.script;
         if (s == "zdoor") {
-            doors_.push_back({i, ZDoor(instance, model ? model(instance.name) : nullptr), {}, -1});
+            doors_.push_back({i, ZDoor(instance, find_model_ ? find_model_(instance.name) : nullptr), {}, -1});
             doors_.back().aperture = word(instance, 4) == 1;
         } else if (s == "zanimplayer" && (instance.flags & kInstanceHidden) == 0) {
-            place_lift(instance, i, model);
+            place_lift(instance, i);
         } else if (s == "zconvoy" || s == "ztrain" || s == "zzeppelin" || s == "zdropship" || s == "zmanta") {
-            place_vehicle(dat, instance, i, find, model);
+            place_vehicle(instance, i, find);
         } else if (s == "zwarninglights") {
             warning_lights_.emplace_back(instance, i);
         } else if (s == "zsds") {
-            place_hatch(instance, i, model);
+            place_hatch(instance, i);
         } else if (s == "zdestructible" || s == "zbuilding" || s == "zanimplayer") {
-            place_prop(dat, instance, i, model, buildings);
+            place_prop(instance, i, buildings);
         } else if (s == "zwalker" || s == "ztraffic" || s == "zhover") {
-            place_mover(instance, box, find, model);
+            place_mover(instance, box, find);
         } else {
             const Matrix& m = instance.matrix;
             if (is_pickup(s))
                 pickups_.push_back(
                     {instance.name, {m.m[12], m.m[13], m.m[14]}, std::atan2(m.m[1], m.m[0]) / kRadians, false});
-            if (is_enemy(s)) place_enemy(dat, instance, box, find, model);
+            if (is_enemy(s)) place_enemy(instance, box, find);
         }
     }
 }
 
-void Battle::place_lift(const Instance& instance, size_t index, const FindModel& model) {
-    if (const Model* found = model ? model(instance.name) : nullptr)
+void Battle::place_lift(const Instance& instance, size_t index) {
+    if (const Model* found = find_model_ ? find_model_(instance.name) : nullptr)
         lifts_.push_back({index,
                           ZAnimPlayer(instance, *found),
                           {},
@@ -371,36 +370,38 @@ void Battle::place_lift(const Instance& instance, size_t index, const FindModel&
                           ZBuilding::text(instance, 20)});
 }
 
-void Battle::place_vehicle(const Dat& dat, const Instance& instance, size_t index, const FindInstance& find,
-                           const FindModel& model) {
+void Battle::place_vehicle(const Instance& instance, size_t index, const FindInstance& find) {
     if (instance.script == "zconvoy") {
-        convoy_.boats.emplace_back(instance, index, route_of(path_of(instance, find), model), std::vector<Ball>{});
+        convoy_.boats.emplace_back(instance, index, route_of(path_of(instance, find), find_model_),
+                                   std::vector<Ball>{});
     } else if (instance.script == "ztrain") {
-        trains_.emplace_back(instance, index, route_of(path_of(instance, find), model));
-        trains_.back().blast_damage = number(dat, "zTrain", "Splatter Damage");
-        trains_.back().blast_radius = number(dat, "zTrain", "Splatter Radius");
+        trains_.emplace_back(instance, index, route_of(path_of(instance, find), find_model_));
+        trains_.back().blast_damage = number(dat_, "zTrain", "Splatter Damage");
+        trains_.back().blast_radius = number(dat_, "zTrain", "Splatter Radius");
     } else if (instance.script == "zzeppelin") {
-        trains_.push_back(
-            Train::zeppelin(instance, index, route_of(path_of(instance, find), model), ZBuilding::text(instance, 8)));
+        trains_.push_back(Train::zeppelin(instance, index, route_of(path_of(instance, find), find_model_),
+                                          ZBuilding::text(instance, 8)));
     } else if (instance.script == "zdropship") {
-        Train ship = Train::troopship(instance, index, route_of(find(ZBuilding::text(instance, 2)), model),
+        Train ship = Train::troopship(instance, index, route_of(find(ZBuilding::text(instance, 2)), find_model_),
                                       ZBuilding::text(instance, 22), lower(ZBuilding::text(instance, 10)));
-        ship.health = ship.full = number(dat, ship.section, "Health");
-        ship.blast_damage = number(dat, ship.section, "Splatter Damage");
-        ship.blast_radius = number(dat, ship.section, "Splatter Radius");
-        ship.body = model ? model(instance.name) : nullptr;
+        ship.health = ship.full = number(dat_, ship.section, "Health");
+        ship.blast_damage = number(dat_, ship.section, "Splatter Damage");
+        ship.blast_radius = number(dat_, ship.section, "Splatter Radius");
+        ship.body = find_model_ ? find_model_(instance.name) : nullptr;
         trains_.push_back(ship);
     } else {
-        const auto route = [&](size_t word_at) { return route_of(find(ZBuilding::text(instance, word_at)), model); };
+        const auto route = [&](size_t word_at) {
+            return route_of(find(ZBuilding::text(instance, word_at)), find_model_);
+        };
         Train manta = Train::carrier(instance, index, route(9), route(26), ZBuilding::text(instance, 18));
-        manta.health = number(dat, manta.section, "Health");
-        manta.blast_damage = number(dat, manta.section, "Radius Damage");
-        manta.blast_radius = number(dat, manta.section, "Radius");
+        manta.health = number(dat_, manta.section, "Health");
+        manta.blast_damage = number(dat_, manta.section, "Radius Damage");
+        manta.blast_radius = number(dat_, manta.section, "Radius");
         trains_.push_back(manta);
     }
 }
 
-void Battle::place_hatch(const Instance& instance, size_t index, const FindModel& model) {
+void Battle::place_hatch(const Instance& instance, size_t index) {
     const ZSds sds(instance);
     Prop prop;
     prop.moving = index;
@@ -409,13 +410,13 @@ void Battle::place_hatch(const Instance& instance, size_t index, const FindModel
     prop.at = {instance.matrix.m[12], instance.matrix.m[13], instance.matrix.m[14]};
     prop.sound = named("zSDS", "Death Sound");
     prop.explosion = named("zSDS", "Explosion Template");
-    hatches_.push_back({props_.size(), index, sds, model ? model(instance.name) : nullptr, instance.matrix});
+    hatches_.push_back(
+        {props_.size(), index, sds, find_model_ ? find_model_(instance.name) : nullptr, instance.matrix});
     props_.push_back(prop);
 }
 
 // A zdestructible, a zbuilding or a hidden zanimplayer: a wall that moves when its number comes.
-void Battle::place_prop(const Dat& dat, const Instance& instance, size_t index, const FindModel& model,
-                        int& buildings) {
+void Battle::place_prop(const Instance& instance, size_t index, int& buildings) {
     Prop prop;
     prop.moving = index;
     if (instance.script == "zdestructible") {
@@ -423,10 +424,10 @@ void Battle::place_prop(const Dat& dat, const Instance& instance, size_t index, 
         prop.shootable = word(instance, 1) != 0;
         prop.sends = word(instance, 2);
         prop.falls_to = word(instance, 3);
-        prop.meter = health_meter(instance, dat);
-        prop.ambient = ambient(instance, dat);
-        prop.takes_splash = takes_splash(instance, dat);
-        const WreckBlast blast = wreck_blast(instance, model);
+        prop.meter = health_meter(instance, dat_);
+        prop.ambient = ambient(instance, dat_);
+        prop.takes_splash = takes_splash(instance, dat_);
+        const WreckBlast blast = wreck_blast(instance, find_model_);
         prop.blast_radius = blast.radius;
         prop.blast_damage = blast.damage;
         prop.blast_step = blast.step;
@@ -462,7 +463,7 @@ void Battle::place_prop(const Dat& dat, const Instance& instance, size_t index, 
     } else {
         prop.shootable = false;
         prop.falls_to = word(instance, ZAnimPlayer::kHears);
-        if (const Model* wall = model ? model(instance.name) : nullptr)
+        if (const Model* wall = find_model_ ? find_model_(instance.name) : nullptr)
             prop.wait = static_cast<int>(std::ceil(length_of(*wall, "up") / 4));
     }
     prop.health = std::max(prop.health, 1.0f);
@@ -470,8 +471,7 @@ void Battle::place_prop(const Dat& dat, const Instance& instance, size_t index, 
     props_.push_back(prop);
 }
 
-void Battle::place_mover(const Instance& instance, const SizeOf& box, const FindInstance& find,
-                         const FindModel& model) {
+void Battle::place_mover(const Instance& instance, const SizeOf& box, const FindInstance& find) {
     const Matrix& m = instance.matrix;
     Mover mover;
     mover.model = instance.name;
@@ -486,7 +486,7 @@ void Battle::place_mover(const Instance& instance, const SizeOf& box, const Find
     }
     mover.position = {m.m[12], m.m[13], m.m[14]};
     mover.yaw = std::atan2(m.m[1], m.m[0]) / kRadians;
-    const ZPath route = route_of(path_of(instance, find), model);
+    const ZPath route = route_of(path_of(instance, find), find_model_);
     if (route) mover.position = route.at(0);
     int more = 0;
     if (mover.hover) {
@@ -500,8 +500,7 @@ void Battle::place_mover(const Instance& instance, const SizeOf& box, const Find
     }
 }
 
-void Battle::place_enemy(const Dat& dat, const Instance& instance, const SizeOf& box, const FindInstance& find,
-                         const FindModel& model) {
+void Battle::place_enemy(const Instance& instance, const SizeOf& box, const FindInstance& find) {
     const Matrix& m = instance.matrix;
     Enemy enemy;
     enemy.model = instance.name;
@@ -514,7 +513,7 @@ void Battle::place_enemy(const Dat& dat, const Instance& instance, const SizeOf&
     enemy.height = std::max(size.high.z - size.low.z, 16.0f);
 
     Mind mind;
-    const Words words = read_mind(dat, instance, model, enemy, mind);
+    const Words words = read_mind(instance, enemy, mind);
     enemy.skin = held_frame(instance);
     const bool boss = instance.script == "ztitan";
     enemy.waits = boss ? mind.titan.wakes : words.wakes ? word(instance, words.wakes) : 0;
@@ -530,21 +529,21 @@ void Battle::place_enemy(const Dat& dat, const Instance& instance, const SizeOf&
     const Instance* path = instance.script != "zumberknight" ? path_of(instance, find)
                            : word(instance, 20) != 0         ? find(lower(ZBuilding::text(instance, 21)))
                                                              : nullptr;
-    mind.path = route_of(path, model);
+    mind.path = route_of(path, find_model_);
     // Who has a path waits at its start; where the level file puts them is outside the level.
     if (mind.path) enemy.position = mind.path.at(0);
     mind.animation = mind.idle;
     if (instance.script == "ztank")
         mind.wait = static_cast<int>(between(mind.delay_min, mind.delay_max) * kStepsPerSecond);
-    mind.body = model ? model(instance.name) : nullptr;
+    mind.body = find_model_ ? find_model_(instance.name) : nullptr;
     enemies_.push_back(enemy);
     minds_.push_back(mind);
     if (instance.script == "zslave1") equip(enemies_.size() - 1);
-    if (instance.script == "zwolfspider") place_ghost_spiders(dat, instance, box, model);
+    if (instance.script == "zwolfspider") place_ghost_spiders(instance, box);
 }
 
 // What a wolf spider lets out stands ready, unseen: as many as it has at once and the five of its death (word 19).
-void Battle::place_ghost_spiders(const Dat& dat, const Instance& instance, const SizeOf& box, const FindModel& model) {
+void Battle::place_ghost_spiders(const Instance& instance, const SizeOf& box) {
     const size_t mother = enemies_.size() - 1;
     const int brood = minds_[mother].burst_max + count_of(static_cast<float>(word(instance, 19)));
     const char* s = word(instance, 0) ? "zGhostSpider (Sovkhan)" : "zGhostSpider (Industrial)";
@@ -553,7 +552,7 @@ void Battle::place_ghost_spiders(const Dat& dat, const Instance& instance, const
     ghost.model = ghost.name = "a_ghostspider_live";
     ghost.script = "zghostspider";
     ghost.position = enemies_[mother].position;
-    ghost.health = ghost.full = number(dat, s, "Health");
+    ghost.health = ghost.full = number(dat_, s, "Health");
     ghost.radius =
         std::max(std::max(ghost_size.high.x - ghost_size.low.x, ghost_size.high.y - ghost_size.low.y) / 2, 8.0f);
     ghost.height = std::max(ghost_size.high.z - ghost_size.low.z, 16.0f);
@@ -561,15 +560,15 @@ void Battle::place_ghost_spiders(const Dat& dat, const Instance& instance, const
     ghost.skin = word(instance, 0) != 0 ? 1 : 0;  // as its mother (zGhostSpider.dll 0x10001882)
     Mind small;
     small.section = s;
-    small.speed = (number(dat, s, "Pursuit Speed Min") + number(dat, s, "Pursuit Speed Max")) / 2 / kStepsPerSecond;
-    small.death_radius = number(dat, s, "Explosion Radius");
-    small.death_damage = number(dat, s, "Explosion Damage");
-    small.ghost.rest_min = number(dat, s, "Attack Delay Min") * Player::kTicks * kStepsPerSecond;
-    small.ghost.rest_max = number(dat, s, "Attack Delay Max") * Player::kTicks * kStepsPerSecond;
-    small.ghost.attach = number(dat, s, "Attach Time") * Player::kTicks * kStepsPerSecond;
-    small.ghost.scatter = number(dat, s, "Scatter Speed") / kStepsPerSecond;
+    small.speed = (number(dat_, s, "Pursuit Speed Min") + number(dat_, s, "Pursuit Speed Max")) / 2 / kStepsPerSecond;
+    small.death_radius = number(dat_, s, "Explosion Radius");
+    small.death_damage = number(dat_, s, "Explosion Damage");
+    small.ghost.rest_min = number(dat_, s, "Attack Delay Min") * Player::kTicks * kStepsPerSecond;
+    small.ghost.rest_max = number(dat_, s, "Attack Delay Max") * Player::kTicks * kStepsPerSecond;
+    small.ghost.attach = number(dat_, s, "Attach Time") * Player::kTicks * kStepsPerSecond;
+    small.ghost.scatter = number(dat_, s, "Scatter Speed") / kStepsPerSecond;
     small.idle = small.forward = small.backward = small.fire = small.death = "ghostspider_run";
-    small.body = model ? model(ghost.model) : nullptr;
+    small.body = find_model_ ? find_model_(ghost.model) : nullptr;
     for (int out = 0; out < brood; ++out) {
         minds_[mother].inside.push_back(enemies_.size());
         enemies_.push_back(ghost);
@@ -616,13 +615,13 @@ void Battle::hide_broods() {
     }
 }
 
-void Battle::add_argilus(const Dat& dat, const std::vector<Instance>& moving) {
+void Battle::add_argilus(const std::vector<Instance>& moving) {
     for (size_t i = 0; i < moving.size(); ++i) {
         const Instance& instance = moving[i];
         if (instance.script != "zboss1") continue;
         Boss boss;
         boss.body = find_model_(instance.name);
-        boss.mind = Argilus(dat, boss.body);
+        boss.mind = Argilus(dat_, boss.body);
         boss.enemy = enemies_.size();
         boss.moving = i;
         Enemy enemy = boss_body(instance, boss.mind.health);
@@ -639,10 +638,10 @@ void Battle::add_argilus(const Dat& dat, const std::vector<Instance>& moving) {
     }
 }
 
-void Battle::add_sangonar(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find) {
+void Battle::add_sangonar(const std::vector<Instance>& moving, const FindInstance& find) {
     const auto route = [&](const char* key) {
-        const auto section = dat.find("zBoss2");
-        if (section == dat.end() || !section->second.count(key)) return ZPath{};
+        const auto section = dat_.find("zBoss2");
+        if (section == dat_.end() || !section->second.count(key)) return ZPath{};
         return route_of(find(section->second.at(key)), find_model_);
     };
     for (size_t i = 0; i < moving.size(); ++i) {
@@ -651,7 +650,7 @@ void Battle::add_sangonar(const Dat& dat, const std::vector<Instance>& moving, c
         Boss2 boss;
         boss.body = find_model_(instance.name);
         boss.mind =
-            Sangonar(dat, boss.body, route("Phase One Path"), route("Phase Two Path"), route("Phase Three Path"));
+            Sangonar(dat_, boss.body, route("Phase One Path"), route("Phase Two Path"), route("Phase Three Path"));
         boss.enemy = enemies_.size();
         boss.moving = i;
         // ponytail: the pools by their names; the original knows the water it is in.
@@ -673,7 +672,7 @@ void Battle::add_sangonar(const Dat& dat, const std::vector<Instance>& moving, c
     }
 }
 
-void Battle::add_maloar(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find) {
+void Battle::add_maloar(const std::vector<Instance>& moving, const FindInstance& find) {
     for (size_t i = 0; i < moving.size(); ++i) {
         const Instance& instance = moving[i];
         if (instance.script != "zboss4") continue;
@@ -684,7 +683,7 @@ void Battle::add_maloar(const Dat& dat, const std::vector<Instance>& moving, con
             points[p] = point ? point->matrix : instance.matrix;
         }
         Boss4 boss;
-        boss.mind = Maloar(dat, home, points);
+        boss.mind = Maloar(dat_, home, points);
         boss.enemy = enemies_.size();
         boss.moving = i;
         Enemy enemy = boss_body(instance, boss.mind.health);
@@ -702,8 +701,8 @@ void Battle::add_maloar(const Dat& dat, const std::vector<Instance>& moving, con
         minds_.push_back(mind);
         // The spider it makes copies of stands in the level and takes no part; as many wait as it may have at once.
         std::string widow = "h_recluse_01";
-        const auto section = dat.find("zBoss4");
-        if (section != dat.end() && section->second.count("Recluse Name"))
+        const auto section = dat_.find("zBoss4");
+        if (section != dat_.end() && section->second.count("Recluse Name"))
             widow = lower(section->second.at("Recluse Name"));
         for (size_t e = 0; e < boss.enemy && boss.recluses.empty(); ++e) {
             if (lower(enemies_[e].name) != widow) continue;
@@ -722,13 +721,13 @@ void Battle::add_maloar(const Dat& dat, const std::vector<Instance>& moving, con
     }
 }
 
-void Battle::add_sovkhan(const Dat& dat, const std::vector<Instance>& moving) {
+void Battle::add_sovkhan(const std::vector<Instance>& moving) {
     for (size_t i = 0; i < moving.size(); ++i) {
         const Instance& instance = moving[i];
         const Model* body = instance.script == "zboss5" ? find_model_(instance.name) : nullptr;
         if (!body) continue;
         Boss5 boss;
-        boss.mind = SovKhan(dat, *body, instance);
+        boss.mind = SovKhan(dat_, *body, instance);
         boss.enemy = enemies_.size();
         boss.moving = i;
         Enemy enemy = boss_body(instance, boss.mind.health);
@@ -748,7 +747,7 @@ void Battle::add_sovkhan(const Dat& dat, const std::vector<Instance>& moving) {
 }
 
 // Revenant Prime and the towers its storm brings down.
-void Battle::add_revenant(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find) {
+void Battle::add_revenant(const std::vector<Instance>& moving, const FindInstance& find) {
     std::array<const Instance*, Revenant::kBodies> shapes = {};
     for (const Instance& instance : moving) {
         if (instance.script == "zboss3" && word(instance, 0) < shapes.size()) shapes[word(instance, 0)] = &instance;
@@ -762,13 +761,13 @@ void Battle::add_revenant(const Dat& dat, const std::vector<Instance>& moving, c
     }
     if (!shapes[0] || !shapes[1] || !shapes[2] || !find_model_) return;
     Boss3 boss;
-    boss.mind = Revenant(dat, shapes, find, find_model_);
+    boss.mind = Revenant(dat_, shapes, find, find_model_);
     for (int b = 0; b < Revenant::kBodies; ++b) {
         const Instance& instance = *shapes[b];
         boss.enemy[b] = enemies_.size();
         Enemy enemy = boss_body(instance, boss.mind.health);
         enemy.position = boss.mind.position(b);
-        enemy.radius = 90;  // of its trunk, measured on the model
+        enemy.radius = 90;  // of its trunk, measured on the find_model_
         enemy.height = 420;
         enemy.aim_at = 350;
         enemy.away = !boss.mind.shown(b);
@@ -834,8 +833,7 @@ void Battle::hide_freight(size_t placed_enemies) {
 }
 
 // The paths the first ones lead on to, and who sits in the APCs that deploy troops on the way.
-void Battle::fill_apcs(const Dat& dat, size_t placed_enemies, const SizeOf& box, const FindInstance& find,
-                       const FindModel& model) {
+void Battle::fill_apcs(size_t placed_enemies, const SizeOf& box, const FindInstance& find) {
     // The events of a path and of all it leads on to.
     const auto follow = [&](const ZPath& first) {
         std::vector<std::string> events;
@@ -846,7 +844,7 @@ void Battle::fill_apcs(const Dat& dat, size_t placed_enemies, const SizeOf& box,
             const std::string name = lower(events[e].substr(std::strlen(kNextPath)));
             if (std::find(seen.begin(), seen.end(), name) != seen.end()) continue;
             seen.push_back(name);
-            const ZPath next = route_of(find(name), model);
+            const ZPath next = route_of(find(name), find_model_);
             if (!next) continue;
             chained_[name] = next;
             next.events(0, 1e9f, events);
@@ -858,7 +856,7 @@ void Battle::fill_apcs(const Dat& dat, size_t placed_enemies, const SizeOf& box,
         const std::vector<std::string> events = follow(minds_[i].path);
         if (enemies_[i].script != "zapc") continue;
         const auto deploys = std::count(events.begin(), events.end(), "deploy_troops");
-        const Model* apc = model ? model(enemies_[i].model) : nullptr;
+        const Model* apc = find_model_ ? find_model_(enemies_[i].model) : nullptr;
         if (apc) {
             minds_[i].opens = length_of(*apc, "open");
             minds_[i].closes = length_of(*apc, "close");
@@ -876,9 +874,9 @@ void Battle::fill_apcs(const Dat& dat, size_t placed_enemies, const SizeOf& box,
             enemy.away = true;
             Mind mind;
             mind.section = "zCommando";
-            mind.body = model ? model(enemy.model) : nullptr;
-            mind.gun.damage = number(dat, "zCommando", "Shot Damage");
-            mind.gun.bullet(number(dat, "zCommando", "Shot Speed"));
+            mind.body = find_model_ ? find_model_(enemy.model) : nullptr;
+            mind.gun.damage = number(dat_, "zCommando", "Shot Damage");
+            mind.gun.bullet(number(dat_, "zCommando", "Shot Speed"));
             mind.shot = "e_spark_streak_a";
             // Bursts of 3 to 9 shots, 30 ticks apart, then 120 to 600 ticks of rest.
             mind.delay_min = 1;
@@ -903,9 +901,9 @@ void Battle::fill_apcs(const Dat& dat, size_t placed_enemies, const SizeOf& box,
 }
 
 // zCruiser.dll (0x10001890): the parts it names, all of [zCruiser].
-void Battle::board(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find) {
-    const auto section = dat.find("zCruiser");
-    if (section == dat.end() || !find_model_) return;
+void Battle::board(const std::vector<Instance>& moving, const FindInstance& find) {
+    const auto section = dat_.find("zCruiser");
+    if (section == dat_.end() || !find_model_) return;
     const auto text = [&](const std::string& key) {
         const auto found = section->second.find(key);
         return found == section->second.end() ? std::string() : lower(found->second);
@@ -916,8 +914,8 @@ void Battle::board(const Dat& dat, const std::vector<Instance>& moving, const Fi
     for (size_t i = 0; i < props_.size(); ++i) {
         const Instance& ship = moving[props_[i].moving];
         if (lower(ship.object) != text("Base")) continue;
-        Cruiser cruiser{ZCruiser(*path, *route, trigger_number(number(dat, "zCruiser", "Path Trigger")),
-                                 trigger_number(number(dat, "zCruiser", "Death Trigger"))),
+        Cruiser cruiser{ZCruiser(*path, *route, trigger_number(number(dat_, "zCruiser", "Path Trigger")),
+                                 trigger_number(number(dat_, "zCruiser", "Death Trigger"))),
                         i};
         cruiser.body = find_model_(ship.name);
         cruiser.parked = ship.matrix;
@@ -942,7 +940,7 @@ void Battle::board(const Dat& dat, const std::vector<Instance>& moving, const Fi
                 brood.slots.push_back(enemies_.size());
                 enemies_.push_back(enemies_[e]);
                 minds_.push_back(brood.mind);
-                cruiser.bays.push_back({trigger_number(number(dat, "zCruiser", ("Jammer" + at + " ID").c_str())),
+                cruiser.bays.push_back({trigger_number(number(dat_, "zCruiser", ("Jammer" + at + " ID").c_str())),
                                         brood.enemy.waits, brood.slots, cruiser_broods_.size()});
                 cruiser_broods_.push_back(brood);
             }

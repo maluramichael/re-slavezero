@@ -849,60 +849,56 @@ private:
     using FindInstance = std::function<const Instance*(const std::string&)>;
     using FindModel = std::function<const Model*(const std::string&)>;
     using SizeOf = std::function<Box(const std::string&)>;
-    void find_muzzles(const FindModel& model);
+    void find_muzzles();
     void read_level(const std::vector<Instance>& placed);
     void light_fires(const std::vector<Instance>& placed, const std::vector<Instance>& moving);
-    void read_guns(const Dat& dat, const std::vector<Instance>& moving);
-    void read_player(const Dat& dat);
-    void place_moving(const Dat& dat, const std::vector<Instance>& moving, const SizeOf& box, const FindInstance& find,
-                      const FindModel& model);
-    void place_lift(const Instance& instance, size_t index, const FindModel& model);
-    void place_vehicle(const Dat& dat, const Instance& instance, size_t index, const FindInstance& find,
-                       const FindModel& model);
-    void place_hatch(const Instance& instance, size_t index, const FindModel& model);
-    void place_prop(const Dat& dat, const Instance& instance, size_t index, const FindModel& model, int& buildings);
-    void place_mover(const Instance& instance, const SizeOf& box, const FindInstance& find, const FindModel& model);
-    void place_enemy(const Dat& dat, const Instance& instance, const SizeOf& box, const FindInstance& find,
-                     const FindModel& model);
-    void place_ghost_spiders(const Dat& dat, const Instance& instance, const SizeOf& box, const FindModel& model);
+    void read_guns(const std::vector<Instance>& moving);
+    void read_player();
+    void place_moving(const std::vector<Instance>& moving, const SizeOf& box, const FindInstance& find);
+    void place_lift(const Instance& instance, size_t index);
+    void place_vehicle(const Instance& instance, size_t index, const FindInstance& find);
+    void place_hatch(const Instance& instance, size_t index);
+    void place_prop(const Instance& instance, size_t index, int& buildings);
+    void place_mover(const Instance& instance, const SizeOf& box, const FindInstance& find);
+    void place_enemy(const Instance& instance, const SizeOf& box, const FindInstance& find);
+    void place_ghost_spiders(const Instance& instance, const SizeOf& box);
     void read_base_meters(const std::vector<Instance>& placed);
     void hide_broods();
-    void add_argilus(const Dat& dat, const std::vector<Instance>& moving);
-    void add_sangonar(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find);
-    void add_maloar(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find);
-    void add_sovkhan(const Dat& dat, const std::vector<Instance>& moving);
-    void add_revenant(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find);
+    void add_argilus(const std::vector<Instance>& moving);
+    void add_sangonar(const std::vector<Instance>& moving, const FindInstance& find);
+    void add_maloar(const std::vector<Instance>& moving, const FindInstance& find);
+    void add_sovkhan(const std::vector<Instance>& moving);
+    void add_revenant(const std::vector<Instance>& moving, const FindInstance& find);
     void spread_movers();
     void hide_freight(size_t placed_enemies);
-    void fill_apcs(const Dat& dat, size_t placed_enemies, const SizeOf& box, const FindInstance& find,
-                   const FindModel& model);
-    void board(const Dat& dat, const std::vector<Instance>& moving, const FindInstance& find);
+    void fill_apcs(size_t placed_enemies, const SizeOf& box, const FindInstance& find);
+    void board(const std::vector<Instance>& moving, const FindInstance& find);
 
     // What each enemy's script reads into it and its mind (battle_minds.cpp): the words of the instance that hold the
     // number it waits for and the one it sends when it dies, 0: none.
     struct Words {
         size_t wakes = 0, dies = 0;
     };
-    Words read_mind(const Dat& dat, const Instance& instance, const FindModel& model, Enemy& enemy, Mind& mind);
-    Words read_piranha(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_sentinel(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_jammer(const Dat& dat, const Instance& instance, const FindModel& model, Enemy& enemy, Mind& mind);
-    Words read_black_widow(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_tank(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_apc(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_arbiter(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_titan(const Dat& dat, const Instance& instance, const FindModel& model, Enemy& enemy, Mind& mind);
-    Words read_raider(const Dat& dat, const Instance& instance, const FindModel& model, Enemy& enemy, Mind& mind);
-    Words read_slave(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_blood_knight(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_umber_knight(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_shiva(const Dat& dat, const Instance& instance, const FindModel& model, Enemy& enemy, Mind& mind);
-    Words read_embryo(const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_flak(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_plasma_turret(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_hyena(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_firefly(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
-    Words read_wolf_spider(const Dat& dat, const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_mind(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_piranha(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_sentinel(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_jammer(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_black_widow(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_tank(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_apc(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_arbiter(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_titan(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_raider(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_slave(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_blood_knight(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_umber_knight(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_shiva(const Instance& instance, Enemy& enemy, Mind& mind);
+    static Words read_embryo(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_flak(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_plasma_turret(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_hyena(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_firefly(const Instance& instance, Enemy& enemy, Mind& mind);
+    Words read_wolf_spider(const Instance& instance, Enemy& enemy, Mind& mind);
     void steer();
     void argilus(const World& world, const Player& player, Boss& boss);
     void sangonar(const World& world, const Player& player, Boss2& boss);
