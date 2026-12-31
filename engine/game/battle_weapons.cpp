@@ -128,37 +128,9 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
     const bool ready = !player.swapping();
     switch_held_ = keys.switch_weapon;
 
-    const float radians = player.yaw() * kRadians;
-    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0};
     const Vec3 feet = player.position();
-
-    if (keys.stomp && stomp_wait_ == 0 && player.state() != Player::State::Air) {
-        player.act("slave0_stomp", 120);
-        stomp_wait_ = 45;
-        stomping_ = true;
-        if (!mech_) stomp_lands(player);  // without the animations there is no event to wait for
-    }
-    if (keys.fire && hand_wait_ == 0 && ready) {
-        // Something right in front: the fist, without ammunition.
-        for (size_t i = 0; i < enemies_.size(); ++i) {
-            const Enemy& enemy = enemies_[i];
-            const Vec3 to = minus(enemy.position, feet);
-            const float distance = std::hypot(to.x, to.y);
-            if (!enemy.there() || distance > punch_range_ + enemy.radius || std::fabs(to.z) > kPlayerHeight ||
-                to.x * ahead.x + to.y * ahead.y < distance * 0.5f)
-                continue;
-            static const char* const kPunches[] = {"slave0_hand_to_hand_1", "slave0_hand_to_hand_2",
-                                                   "slave0_hand_to_hand_3", "slave0_hand_to_hand_4"};
-            player.act(kPunches[chance(0, 3)], 68);
-            hand_wait_ = 17;
-            punched_ = 17;
-            noise({named("zPlayer", "Punch 1 Whiff"), feet, true, 0,
-                   pitched("zPlayer", "PunchPitchMin", "PunchPitchMax"), kWhiff});
-            punching_ = static_cast<int>(i);
-            if (!mech_) punch_lands(player);  // without the animations there is no event to wait for
-            break;
-        }
-    }
+    if (keys.stomp && stomp_wait_ == 0 && player.state() != Player::State::Air) stomp(player);
+    if (keys.fire && hand_wait_ == 0 && ready) punch(player, feet);
     // The trigger first brings the arm up, the shot waits for it.
     const Ammo kind = arms_.energy_in_hand ? kEnergy : kSlug;
     const bool dmat = arms_.energy_in_hand && arms_.dmat;
@@ -169,32 +141,76 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
                          arms_.ammo[kind] >= needs;
     const bool up = trigger && raise(player);
     hum(up, feet);
-    if (keys.fire && !fire_held_ && punched_ == 0 && ready && !arms_.empty_handed() && arms_.ammo[kind] < needs)
-        noise(named(in_hand(), "DrySound"), feet, true);
-    if (keys.rockets && !rocket_held_ && ready && arms_.shoulder && arms_.ammo[kMissile] == 0)
-        noise(named(arms_.missiles(), "DrySound"), feet, true);
-    // The trigger again takes a Valhalla missile apart before its distance.
-    if (keys.rockets && !rocket_held_) {
-        std::vector<Shot> pieces;
-        for (Shot& shot : shots_)
-            if (shot.split > 0) split(shot, pieces);
-        shots_.insert(shots_.end(), pieces.begin(), pieces.end());
-    }
+    if (ready) click_dry(keys, arms_.ammo[kind] < needs, feet);
+    if (keys.rockets && !rocket_held_) split_missiles();
     fire_held_ = keys.fire;
     rocket_held_ = keys.rockets;
-    // zDmatRifle.dll (0x100019b0, 0x10002050): held, it takes ten energy now and every half second while its
-    // "dmat_recharge" of four seconds plays; let go, it fires a ball as strong as what it has taken.
-    if (dmat && up && hand_wait_ == 0) {
-        if (charge_ == 0 || (keys.fire && charge_steps_ % kChargeEvery == 0 && charge_steps_ < kChargeSteps)) {
-            const int taken = std::min(arms_.energy_round(), arms_.ammo[kind]);
-            arms_.ammo[kind] -= taken;
-            charge_ += taken;
-        }
-        ++charge_steps_;
-    }
+    if (dmat && up && hand_wait_ == 0) charge(keys.fire, kind);
     const bool fire = dmat ? charge_ > 0 && !keys.fire && ready : up && hand_wait_ == 0;
     const bool rocket = keys.rockets && rocket_wait_ == 0 && ready;
-    if (!fire && !rocket) return;
+    if (fire || rocket) let_fly(world, player, fire, rocket);
+}
+
+// A trigger pulled without ammunition; `short_of`: for the gun in the hand.
+void Battle::click_dry(const Keys& keys, bool short_of, const Vec3& feet) {
+    if (keys.fire && !fire_held_ && punched_ == 0 && !arms_.empty_handed() && short_of)
+        noise(named(in_hand(), "DrySound"), feet, true);
+    if (keys.rockets && !rocket_held_ && arms_.shoulder && arms_.ammo[kMissile] == 0)
+        noise(named(arms_.missiles(), "DrySound"), feet, true);
+}
+
+void Battle::stomp(Player& player) {
+    player.act("slave0_stomp", 120);
+    stomp_wait_ = 45;
+    stomping_ = true;
+    if (!mech_) stomp_lands(player);  // without the animations there is no event to wait for
+}
+
+// The trigger again takes a Valhalla missile apart before its distance.
+void Battle::split_missiles() {
+    std::vector<Shot> pieces;
+    for (Shot& shot : shots_)
+        if (shot.split > 0) split(shot, pieces);
+    shots_.insert(shots_.end(), pieces.begin(), pieces.end());
+}
+
+// Something right in front: the fist, without ammunition.
+void Battle::punch(Player& player, const Vec3& feet) {
+    const float radians = player.yaw() * kRadians;
+    const Vec3 ahead = {std::cos(radians), std::sin(radians), 0};
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        const Enemy& enemy = enemies_[i];
+        const Vec3 to = minus(enemy.position, feet);
+        const float distance = std::hypot(to.x, to.y);
+        if (!enemy.there() || distance > punch_range_ + enemy.radius || std::fabs(to.z) > kPlayerHeight ||
+            to.x * ahead.x + to.y * ahead.y < distance * 0.5f)
+            continue;
+        static const char* const kPunches[] = {"slave0_hand_to_hand_1", "slave0_hand_to_hand_2",
+                                               "slave0_hand_to_hand_3", "slave0_hand_to_hand_4"};
+        player.act(kPunches[chance(0, 3)], 68);
+        hand_wait_ = 17;
+        punched_ = 17;
+        noise({named("zPlayer", "Punch 1 Whiff"), feet, true, 0, pitched("zPlayer", "PunchPitchMin", "PunchPitchMax"),
+               kWhiff});
+        punching_ = static_cast<int>(i);
+        if (!mech_) punch_lands(player);  // without the animations there is no event to wait for
+        return;
+    }
+}
+
+// zDmatRifle.dll (0x100019b0, 0x10002050): held, it takes ten energy now and every half second while its
+// "dmat_recharge" of four seconds plays; let go, it fires a ball as strong as what it has taken.
+void Battle::charge(bool held, Ammo kind) {
+    if (charge_ == 0 || (held && charge_steps_ % kChargeEvery == 0 && charge_steps_ < kChargeSteps)) {
+        const int taken = std::min(arms_.energy_round(), arms_.ammo[kind]);
+        arms_.ammo[kind] -= taken;
+        charge_ += taken;
+    }
+    ++charge_steps_;
+}
+
+// A shot of the gun in hand and a rocket of the launcher, at what is aimed at.
+void Battle::let_fly(const World& world, Player& player, bool fire, bool rocket) {
     const Aim target = aim(world, player);
     // Ahead of a moving enemy, by the time the shot takes.
     const auto lead = [&](const Vec3& from, const Gun& gun) {
@@ -203,24 +219,24 @@ void Battle::arm(const World& world, Player& player, const Keys& keys) {
         return plus(target.point, enemy.velocity, gun.steps_to(length(minus(target.point, from))));
     };
     if (fire) {
-        if (!dmat) arms_.ammo[kind] -= arms_.round();
+        const bool dmat = arms_.energy_in_hand && arms_.dmat;  // its charge was taken already
+        if (!dmat) arms_.ammo[arms_.energy_in_hand ? kEnergy : kSlug] -= arms_.round();
         const Vec3 hand = shot_origin(world, player, false);  // out of the aim, before the recoil starts
         fire_hand(player, hand, lead(hand, held_gun()));
     }
-    if (rocket && arms_.ammo[kMissile] > 0) {
-        --arms_.ammo[kMissile];
-        const Vec3 shoulder = shot_origin(world, player, true);
-        fire_rocket(shoulder, lead(shoulder, rocket_gun()));
-        // zGuidedRocket.dll: it turns after its target, at most "MissileClipYaw" a step, for "MissileLifespan".
-        if (arms_.zulu && target.enemy >= 0) {
-            const float turn = number(dat_, "zZulu", "MissileClipYaw");
-            shots_.back().seek = {turn,
-                                  turn,
-                                  static_cast<int>(number(dat_, "zZulu", "MissileTurnTimeLimit") * kStepsPerSecond),
-                                  0,
-                                  static_cast<int>(number(dat_, "zZulu", "MissileLifespan") * kStepsPerSecond),
-                                  target.enemy};
-        }
+    if (!rocket || arms_.ammo[kMissile] <= 0) return;
+    --arms_.ammo[kMissile];
+    const Vec3 shoulder = shot_origin(world, player, true);
+    fire_rocket(shoulder, lead(shoulder, rocket_gun()));
+    // zGuidedRocket.dll: it turns after its target, at most "MissileClipYaw" a step, for "MissileLifespan".
+    if (arms_.zulu && target.enemy >= 0) {
+        const float turn = number(dat_, "zZulu", "MissileClipYaw");
+        shots_.back().seek = {turn,
+                              turn,
+                              static_cast<int>(number(dat_, "zZulu", "MissileTurnTimeLimit") * kStepsPerSecond),
+                              0,
+                              static_cast<int>(number(dat_, "zZulu", "MissileLifespan") * kStepsPerSecond),
+                              target.enemy};
     }
 }
 

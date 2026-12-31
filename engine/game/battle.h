@@ -747,6 +747,12 @@ private:
     void hum(bool firing, const Vec3& at);
     void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
     void fire_rocket(const Vec3& shoulder, const Vec3& to);
+    void stomp(Player& player);
+    void click_dry(const Keys& keys, bool short_of, const Vec3& feet);
+    void split_missiles();
+    void punch(Player& player, const Vec3& feet);
+    void charge(bool held, Ammo kind);
+    void let_fly(const World& world, Player& player, bool fire, bool rocket);
     void think(const World& world, const Player& player, size_t index);
     // What an enemy goes for and whether it sees it (see look_out()).
     struct Sight {
