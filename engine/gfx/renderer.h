@@ -58,6 +58,10 @@ inline uint32_t corner_shade(uint32_t shade, uint32_t add) {
 enum class Blend : uint8_t { Opaque, Alpha };
 enum class Depth : uint8_t { TestAndWrite, Test, Off };
 
+struct DrawCounts {
+    size_t calls = 0, vertices = 0;
+};
+
 struct Surface {
     int texture = 0;            // from add_texture()
     int light = -1;             // light map, multiplied with the texture; -1: none
@@ -164,6 +168,7 @@ public:
     // Every frame from now on is counted and shown with this display on top (nullptr: none). A captured frame never
     // has it.
     void performance(re::perf::Display* display) { performance_ = display; }
+    void count_draws(DrawCounts* counts) { draw_counts_ = counts; }
     // Clears a frame (see fit()). False while nothing can be drawn (minimised, device lost).
     virtual bool begin_frame(uint32_t clear) = 0;
     virtual void draw(const Triangle* triangles, size_t count) = 0;
@@ -215,6 +220,7 @@ protected:
     const re::perf::Image* performance_picture();
 
     re::perf::Display* performance_ = nullptr;
+    DrawCounts* draw_counts_ = nullptr;
     int fit_width_ = 0, fit_height_ = 0;
     int lines_ = kAsFitted, width_ = 0, height_ = 0;
     int base_width_ = 0;  // of the frame without widescreen

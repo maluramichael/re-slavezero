@@ -167,7 +167,7 @@ public:
         if (!count) return;
         state(nullptr, nullptr, Blend::Opaque, Depth::Off, D3DTEXF_POINT);
         device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
-        device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(count), points.data(), sizeof(Point));
+        submit(D3DPT_TRIANGLELIST, static_cast<UINT>(count), points.data(), points.size());
     }
 
     int add_texture(int width, int height, const uint32_t* pixels, int levels) override {
@@ -256,7 +256,7 @@ public:
         device_->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCALPHA);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-        device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
+        submit(D3DPT_TRIANGLEFAN, 2, points, 4);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
     }
@@ -277,6 +277,14 @@ public:
 private:
     static constexpr int kMaxCorners = 64;
     static constexpr size_t kMaxBatch = 3 * 20000;  // points; old cards take no more than 65535 triangles a call
+
+    void submit(D3DPRIMITIVETYPE kind, UINT primitives, const Point* points, size_t vertices) {
+        device_->DrawPrimitiveUP(kind, primitives, points, sizeof(Point));
+        if (draw_counts_) {
+            ++draw_counts_->calls;
+            draw_counts_->vertices += vertices;
+        }
+    }
 
     void draw_performance() {
         const re::perf::Image* meter = performance_picture();
@@ -301,7 +309,7 @@ private:
                                  {x1, y1, 0, 1, 0xFFFFFFFF, u, v, 0, 0},
                                  {x0, y1, 0, 1, 0xFFFFFFFF, 0, v, 0, 0}};
         state(meter_.get(), nullptr, Blend::Alpha, Depth::Off, D3DTEXF_POINT);
-        device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
+        submit(D3DPT_TRIANGLEFAN, 2, points, 4);
         device_->EndScene();
     }
 
@@ -310,8 +318,7 @@ private:
         state(textures_[batched_.texture].get(), batched_.light >= 0 ? textures_[batched_.light].get() : nullptr,
               batched_.blend, batched_.depth, D3DTEXF_LINEAR);
         if (batched_.slopes >= 0) bump_state(slopes_[batched_.slopes].get(), textures_[batched_.shine].get());
-        device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(batch_.size() / 3), batch_.data(),
-                                 sizeof(Point));
+        submit(D3DPT_TRIANGLELIST, static_cast<UINT>(batch_.size() / 3), batch_.data(), batch_.size());
         batch_.clear();
     }
 
@@ -419,7 +426,7 @@ private:
         device_->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
         device_->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
         device_->SetPixelShader(gamma_shader_.get());
-        device_->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, points, sizeof(Point));
+        submit(D3DPT_TRIANGLEFAN, 2, points, 4);
         device_->SetPixelShader(nullptr);
         device_->SetTexture(0, nullptr);
     }

@@ -676,38 +676,78 @@ RE_TEST_DATA(level_mech_jets_burn) {
     check(lit > 0 && changed > 500, "the flames are on the picture, pixels " + std::to_string(changed));
 }
 
-// What the engine spends on a frame of a large level, looking around from the player's start. Only prints: the
-// numbers depend on the machine. The wait for the screen (end_frame) is left out.
 RE_TEST_DATA(level_frame_times) {
     sz::Window window(L"test", 640, 480);
     window.pump();
     std::string error;
     auto renderer = sz::make_d3d9_renderer(window.handle(), error);
-    if (!renderer) renderer = sz::make_soft_renderer(window.handle());  // no Direct3D here
+    if (!renderer) return check(false, error);
     std::printf("  renderer: %s\n", renderer->name());
+    sz::DrawCounts counts;
+    renderer->count_draws(&counts);
+    using Clock = std::chrono::steady_clock;
+    const auto ms_since = [](Clock::time_point begin) {
+        return std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
+    };
+    struct View {
+        const char* mission;
+        int yaw;
+        double draw_ms;
+    };
+    std::vector<View> views;
+    const auto measure = [&](const sz::Scene& scene, const char* mission, int yaw, int frames, bool save) {
+        const sz::Instance* start = scene.find("player_start_1");
+        if (!start) throw std::runtime_error(std::string(mission) + ": no start");
+        const sz::Vec3 eye = {start->matrix.m[12], start->matrix.m[13], start->matrix.m[14] + 60};
+        const sz::Camera camera = sz::camera_at(eye, static_cast<float>(yaw), 0);
+        std::vector<double> frame_ms, draw_ms;
+        for (int i = -10; i < frames; ++i) {
+            window.pump();
+            counts = {};
+            const auto begin = Clock::now();
+            if (!renderer->begin_frame(0)) throw std::runtime_error("no frame");
+            const auto drawing = Clock::now();
+            scene.draw(*renderer, camera, 640, 480);
+            const double draw = ms_since(drawing);
+            renderer->end_frame();
+            const double frame = ms_since(begin);
+            if (i < 0) continue;
+            frame_ms.push_back(frame);
+            draw_ms.push_back(draw);
+        }
+        std::sort(frame_ms.begin(), frame_ms.end());
+        std::sort(draw_ms.begin(), draw_ms.end());
+        const auto median = [](const std::vector<double>& values) {
+            return (values[values.size() / 2 - 1] + values[values.size() / 2]) / 2;
+        };
+        const size_t p99 = (99 * frame_ms.size() + 99) / 100 - 1;
+        std::printf("  %s yaw %3d, %d frames: frame %.2f / %.2f ms, draw %.2f / %.2f ms, %zu calls, %zu vertices\n",
+                    mission, yaw, frames, median(frame_ms), frame_ms[p99], median(draw_ms), draw_ms[p99], counts.calls,
+                    counts.vertices);
+        if (save) {
+            sz::Image image;
+            if (!renderer->begin_frame(0)) throw std::runtime_error("no frame for capture");
+            scene.draw(*renderer, camera, 640, 480);
+            renderer->end_frame(&image);
+            const std::string path = std::string("perf-") + mission + "-" + std::to_string(yaw) + ".bmp";
+            check(!image.pixels.empty() &&
+                      sz::write_bmp({path.begin(), path.end()}, image.width, image.height, image.pixels.data()),
+                  "save " + path);
+        }
+        return median(draw_ms);
+    };
     for (const char* mission : {"m01_a", "m15_a", "M07_C"}) {
         sz::Scene scene(game_dir, mission);
-        const sz::Instance* start = scene.find("player_start_1");
-        if (!start) return check(false, std::string(mission) + ": no start");
-        const sz::Vec3 eye = {start->matrix.m[12], start->matrix.m[13], start->matrix.m[14] + 60};
         scene.upload(*renderer);
-        double sum = 0, worst = 0;
-        constexpr int kViews = 8, kFrames = 5;
-        for (int view = 0; view < kViews; ++view) {
-            const sz::Camera camera = sz::camera_at(eye, 45.0f * static_cast<float>(view), 0);
-            double spent = 0;
-            for (int i = 0; i < kFrames; ++i) {
-                if (!renderer->begin_frame(0)) return check(false, "no frame");
-                const auto begin = std::chrono::steady_clock::now();
-                scene.draw(*renderer, camera, 640, 480);
-                spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-                renderer->end_frame();
-            }
-            sum += spent;
-            worst = std::max(worst, spent / kFrames);
-        }
-        std::printf("  %s: %zu faces, %.1f ms a frame, worst view %.1f ms\n", mission, scene.faces(),
-                    sum / (kViews * kFrames), worst);
+        for (int yaw = 0; yaw < 360; yaw += 45)
+            views.push_back({mission, yaw, measure(scene, mission, yaw, 10, false)});
+    }
+    const auto extremes = std::minmax_element(views.begin(), views.end(),
+                                              [](const View& a, const View& b) { return a.draw_ms < b.draw_ms; });
+    for (const auto view : {extremes.first, extremes.second}) {
+        sz::Scene scene(game_dir, view->mission);
+        scene.upload(*renderer);
+        measure(scene, view->mission, view->yaw, 200, true);
     }
 }
 
