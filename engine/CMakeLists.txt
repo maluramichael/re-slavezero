@@ -12,6 +12,7 @@ add_library(slavezero_engine STATIC
   game/autopilot.cpp
   game/autopilot_roofs.cpp
   game/battle.cpp
+  game/battle_setup.cpp
   game/battle_enemies.cpp
   game/battle_world.cpp
   game/battle_weapons.cpp

@@ -93,10 +93,10 @@ everywhere.
 |---|---|
 | add a command line switch or a setting | `app/main.cpp`, `parse`, or `engine/game/settings.cpp`, and in the same commit its control in `launcher/slavezero.cpp` |
 | change how the mech moves | `engine/game/zplayer.cpp`, tested by `tests/test_player.cpp` |
-| change how enemies or weapons behave | `engine/game/battle.cpp`, tested by `tests/test_battle.cpp` |
+| change how enemies or weapons behave | `engine/game/battle*.cpp` (`setup`, `weapons`, `shots`, `enemies`, `enemy_scripts`, `bosses`, `world`, `traffic`), tested by `tests/test_battle.cpp` |
 | change what sets enemies off | `engine/game/messages.cpp` and the script's module, tested by `tests/test_battle.cpp` |
 | read another file format | `engine/assets/` |
-| change what something sounds like | `engine/game/battle.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, the reverb of the modern mode in `engine/audio/reverb.cpp`, tested by `tests/test_audio.cpp` |
+| change what something sounds like | `engine/game/battle_noises.cpp`, the `noise` calls; level sounds in `engine/audio/soundscape.cpp`, the reverb of the modern mode in `engine/audio/reverb.cpp`, tested by `tests/test_audio.cpp` |
 | add a test | `tests/test_<module>.cpp`, `RE_TEST(name)` or `RE_TEST_DATA(name)` |
 | build and test | `tools/build.py` and `tools/test.py` (runs cases in parallel), on macOS `tools/build-mac.sh -t`; format, lint, AddressSanitizer: `tools/check.py` |
 | update the pictures and the progress chart of the README | `tools/shots.py` with `docs/images/shots.txt`, `tools/progress.py` |
