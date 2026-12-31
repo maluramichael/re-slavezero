@@ -107,6 +107,12 @@ private:
     void drop_edge(const Edge& edge);
     // Against Revenant Prime there is no way to plan: off the roof the storm is for, and shooting at what shows.
     void roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
+    void run_to(Pad& pad, const Player& player, const Vec3& to);
+    bool cross(Pad& pad, const World& world, const Player& player, const Revenant& mind, int roof);
+    bool flee_roof(Pad& pad, const World& world, const Player& player, const Revenant& mind);
+    bool fetch_on_roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Revenant& mind);
+    bool break_hut(Pad& pad, const World& world, const Player& player, const Battle& battle, const Revenant& mind);
+    void shoot_from_roof(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
     // Sets walk_ and leap_yaw_ to a run-up from where the player stands whose jump comes down on a roof nearer to `to`
     // than to `from`: tried with the player's own physics. false: there is none from here.
     bool plan_leap(const World& world, const Player& player, const Vec3& from, const Vec3& to);

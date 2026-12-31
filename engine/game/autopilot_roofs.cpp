@@ -202,6 +202,56 @@ bool Autopilot::leap_across(Pad& pad, const World& world, const Player& player, 
     return true;
 }
 
+namespace {
+
+// The roof whose tower stands nearest to `at`.
+int roof_of(const Revenant& mind, const Vec3& at) {
+    int roof = 0;
+    for (int i = 1; i < Revenant::kRoofs; ++i)
+        if (flat(at, mind.tower(i)) < flat(at, mind.tower(roof))) roof = i;
+    return roof;
+}
+
+// The roof under the storm, -1: none.
+int doomed_roof(const Revenant& mind) {
+    return mind.storming() ? mind.target() : -1;
+}
+
+bool stays(const Revenant& mind, int roof, int doomed) {
+    return roof != doomed && mind.stands(roof);
+}
+
+bool needed(const Pickup& pickup, const Arms& arms) {
+    return (pickup.model == "p_ammo_slug" && arms.ammo[kSlug] < 60) ||
+           (pickup.model == "p_ammo_energy" && arms.ammo[kEnergy] < 20) ||
+           (pickup.model == "p_ammo_missile" && arms.ammo[kMissile] < 10);
+}
+
+// Hurt: the nearest health on any tower that stays. A gun running low: its ammunition on this roof, with the plasma
+// and the rockets both spent on any.
+const Pickup* wanted_on_roofs(const Vec3& feet, const Battle& battle, const Revenant& mind) {
+    const Arms& arms = battle.arms();
+    const int here = roof_of(mind, feet), doomed = doomed_roof(mind);
+    const bool spent = arms.ammo[kEnergy] < 5 && arms.ammo[kMissile] < 5;
+    const Pickup* wanted = nullptr;
+    for (const Pickup& pickup : battle.pickups()) {
+        if (!battle.wanted(pickup) || std::fabs(pickup.position.z - feet.z) >= 250) continue;
+        if (is_health(pickup) ? arms.health > 40
+                              : !needed(pickup, arms) || (!spent && flat(pickup.position, mind.tower(here)) >= 300))
+            continue;
+        bool kept = false;
+        for (int i = 0; i < Revenant::kRoofs; ++i)
+            kept |= stays(mind, i, doomed) && flat(pickup.position, mind.tower(i)) < 300;
+        if (kept &&
+            (!wanted || is_health(pickup) > is_health(*wanted) ||
+             (is_health(pickup) == is_health(*wanted) && flat(feet, pickup.position) < flat(feet, wanted->position))))
+            wanted = &pickup;
+    }
+    return wanted;
+}
+
+}  // namespace
+
 void Autopilot::roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss) {
     path_.clear();
     jumping_ = false;
@@ -211,24 +261,6 @@ void Autopilot::roofs(Pad& pad, const World& world, const Player& player, const 
         // What it learned of them on the way up, from how near to shoot, does not hold up here.
         for (const size_t index : boss.enemy) range_.erase(index);
     }
-    const Revenant& mind = boss.mind;
-    const auto on = [&](int roof) { return flat(feet, mind.tower(roof)); };
-    const auto roof_of = [&](const Vec3& at) {
-        int roof = 0;
-        for (int i = 1; i < Revenant::kRoofs; ++i)
-            if (flat(at, mind.tower(i)) < flat(at, mind.tower(roof))) roof = i;
-        return roof;
-    };
-    const int here = roof_of(feet);
-    // Straight over, jumping when something is in the way.
-    const auto run = [&](const Vec3& to) {
-        const float yaw = heading(feet, to);
-        look(pad, player, yaw, 0);
-        if (std::fabs(turn_of(yaw - player.yaw())) < 30) pad.held.insert('W');
-        still_ = flat(feet, last_) > 6 ? 0 : still_ + 1;
-        if (still_ == 0) last_ = feet;
-        if (still_ > 10 || player.state() == Player::State::Air) pad.held = {'W', 'E'}, leap_ = 6;
-    };
     // No turning in a jump: it needs its heading to the other side. The crouch before it takes a few steps.
     if (leap_ > 0) {
         const bool air = player.state() == Player::State::Air;
@@ -239,95 +271,106 @@ void Autopilot::roofs(Pad& pad, const World& world, const Player& player, const 
         }
     }
     if (walk_ >= 0) return run_up(pad, player);
-    const auto strafe = [&] { keep_moving(pad, world, player); };
-    const auto cross = [&](int roof) {
-        return leap_across(pad, world, player, here * Revenant::kRoofs + roof, mind.tower(here), mind.tower(roof));
-    };
-    // Under the storm, or on what is left of a fallen tower: over to the nearest roof that stays.
-    const int doomed = mind.storming() ? mind.target() : -1;
-    if (here == doomed || !mind.stands(here)) {
-        int to = -1;
-        for (int i = 0; i < Revenant::kRoofs; ++i)
-            if (i != doomed && mind.stands(i) && (to < 0 || on(i) < on(to))) to = i;
-        if (to >= 0) {
-            // The nearest first, any other that stays when there is no way to that one.
-            bool over = cross(to);
-            for (int i = 0; i < Revenant::kRoofs && !over; ++i)
-                over = i != to && i != here && i != doomed && mind.stands(i) && cross(i);
-            // No way yet: it stays on its feet and looks again from where that takes it.
-            if (!over) strafe();
-            return;
-        }
+    const Revenant& mind = boss.mind;
+    if (flee_roof(pad, world, player, mind) || fetch_on_roofs(pad, world, player, battle, mind) ||
+        break_hut(pad, world, player, battle, mind))
+        return;
+    shoot_from_roof(pad, world, player, battle, boss);
+}
+
+// Straight over, jumping when something is in the way.
+void Autopilot::run_to(Pad& pad, const Player& player, const Vec3& to) {
+    const Vec3 feet = player.position();
+    const float yaw = heading(feet, to);
+    look(pad, player, yaw, 0);
+    if (std::fabs(turn_of(yaw - player.yaw())) < 30) pad.held.insert('W');
+    still_ = flat(feet, last_) > 6 ? 0 : still_ + 1;
+    if (still_ == 0) last_ = feet;
+    if (still_ > 10 || player.state() == Player::State::Air) pad.held = {'W', 'E'}, leap_ = 6;
+}
+
+bool Autopilot::cross(Pad& pad, const World& world, const Player& player, const Revenant& mind, int roof) {
+    const int here = roof_of(mind, player.position());
+    return leap_across(pad, world, player, here * Revenant::kRoofs + roof, mind.tower(here), mind.tower(roof));
+}
+
+// Under the storm, or on what is left of a fallen tower: over to the nearest roof that stays.
+bool Autopilot::flee_roof(Pad& pad, const World& world, const Player& player, const Revenant& mind) {
+    const Vec3 feet = player.position();
+    const int here = roof_of(mind, feet), doomed = doomed_roof(mind);
+    if (here != doomed && mind.stands(here)) return false;
+    int to = -1;
+    for (int i = 0; i < Revenant::kRoofs; ++i)
+        if (stays(mind, i, doomed) && (to < 0 || flat(feet, mind.tower(i)) < flat(feet, mind.tower(to)))) to = i;
+    if (to < 0) return false;
+    // The nearest first, any other that stays when there is no way to that one.
+    bool over = cross(pad, world, player, mind, to);
+    for (int i = 0; i < Revenant::kRoofs && !over; ++i)
+        over = i != to && i != here && stays(mind, i, doomed) && cross(pad, world, player, mind, i);
+    // No way yet: it stays on its feet and looks again from where that takes it.
+    if (!over) keep_moving(pad, world, player);
+    return true;
+}
+
+bool Autopilot::fetch_on_roofs(Pad& pad, const World& world, const Player& player, const Battle& battle,
+                               const Revenant& mind) {
+    const Pickup* wanted = wanted_on_roofs(player.position(), battle, mind);
+    if (!wanted) return false;
+    const int roof = roof_of(mind, wanted->position);
+    if (roof == roof_of(mind, player.position())) {
+        run_to(pad, player, wanted->position);
+        return true;
     }
-    // Hurt: to the nearest health on any tower that stays. A gun running low: to its ammunition on this roof, with the
-    // plasma and the rockets both spent on any.
-    const Arms& arms = battle.arms();
-    const auto needed = [&](const Pickup& pickup) {
-        return (pickup.model == "p_ammo_slug" && arms.ammo[kSlug] < 60) ||
-               (pickup.model == "p_ammo_energy" && arms.ammo[kEnergy] < 20) ||
-               (pickup.model == "p_ammo_missile" && arms.ammo[kMissile] < 10);
-    };
-    const bool spent = arms.ammo[kEnergy] < 5 && arms.ammo[kMissile] < 5;
-    const Pickup* wanted = nullptr;
+    return cross(pad, world, player, mind, roof);
+}
+
+// Hurt and none lies free: a hut up there holds one, and gives it up shot to pieces.
+bool Autopilot::break_hut(Pad& pad, const World& world, const Player& player, const Battle& battle,
+                          const Revenant& mind) {
+    if (battle.arms().health > 40) return false;
+    const Vec3 feet = player.position();
+    const int here = roof_of(mind, feet), doomed = doomed_roof(mind);
     for (const Pickup& pickup : battle.pickups()) {
-        if (!battle.wanted(pickup) || std::fabs(pickup.position.z - feet.z) >= 250) continue;
-        if (is_health(pickup) ? arms.health > 40
-                              : !needed(pickup) || (!spent && flat(pickup.position, mind.tower(here)) >= 300))
-            continue;
-        bool stays = false;
-        for (int i = 0; i < Revenant::kRoofs; ++i)
-            stays |= i != doomed && mind.stands(i) && flat(pickup.position, mind.tower(i)) < 300;
-        if (stays &&
-            (!wanted || is_health(pickup) > is_health(*wanted) ||
-             (is_health(pickup) == is_health(*wanted) && flat(feet, pickup.position) < flat(feet, wanted->position))))
-            wanted = &pickup;
-    }
-    if (wanted) {
-        const int roof = roof_of(wanted->position);
-        if (roof == here) {
-            run(wanted->position);
-            return;
-        }
-        if (cross(roof)) return;
-    }
-    // Hurt and none lies free: a hut up there holds one, and gives it up shot to pieces.
-    for (const Pickup& pickup : battle.pickups()) {
-        if (arms.health > 40 || pickup.taken || !is_health(pickup)) continue;
+        if (pickup.taken || !is_health(pickup)) continue;
         for (const Prop& prop : battle.props()) {
             const Vec3 middle = prop.middle();
             if (!prop.building || prop.gone || !prop.holds(pickup.position, 1)) continue;
             // From another roof its shots do not get there.
-            const int roof = roof_of(middle);
+            const int roof = roof_of(mind, middle);
             if (roof != here) {
-                if (roof != doomed && mind.stands(roof) && cross(roof)) return;
+                if (stays(mind, roof, doomed) && cross(pad, world, player, mind, roof)) return true;
                 continue;
             }
             const Camera camera = steady_camera(world, player, feet);
             const float yaw = heading(camera.position, middle);
             look(pad, player, yaw, std::atan2(middle.z - camera.position.z, flat(camera.position, middle)) * kDegrees);
             if (std::fabs(turn_of(yaw - player.yaw())) < 5) pad.held.insert({kKeyFire, kKeyRocket});
-            strafe();
-            return;
+            keep_moving(pad, world, player);
+            return true;
         }
     }
+    return false;
+}
+
+// At the nearest of them it can hit; with none it keeps moving, the bolts fired before are still on their way.
+void Autopilot::shoot_from_roof(Pad& pad, const World& world, const Player& player, const Battle& battle,
+                                const Boss3& boss) {
+    const Vec3 feet = player.position();
     int target = -1;
     for (const size_t index : boss.enemy)
         if (battle.enemies()[index].there() && can_hit(world, feet, index, battle) &&
             (target < 0 || flat(feet, battle.enemies()[index].position) <
                                flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
             target = static_cast<int>(index);
-    // Nothing to shoot at: it keeps moving, the bolts fired before are still on their way.
-    if (target < 0) {
-        strafe();
-        return;
+    if (target >= 0) {
+        const Camera camera = steady_camera(world, player, feet);
+        const Vec3 to = battle.enemies()[static_cast<size_t>(target)].mark();
+        look(pad, player, heading(camera.position, to),
+             std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
+        if (battle.aim(world, player).enemy >= 0) pad.held.insert({kKeyFire, kKeyRocket});
+        if (player.overlay().weight == 0) pad.held.insert(kKeyFire);
     }
-    const Camera camera = steady_camera(world, player, feet);
-    const Vec3 to = battle.enemies()[static_cast<size_t>(target)].mark();
-    look(pad, player, heading(camera.position, to),
-         std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
-    if (battle.aim(world, player).enemy >= 0) pad.held.insert({kKeyFire, kKeyRocket});
-    if (player.overlay().weight == 0) pad.held.insert(kKeyFire);
-    strafe();
+    keep_moving(pad, world, player);
 }
 
 }  // namespace sz
