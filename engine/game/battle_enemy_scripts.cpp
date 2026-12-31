@@ -638,25 +638,7 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
     ghost.fuse -= Player::kTicks;
     mind.parasite.dodge -= Player::kTicks;
     enemy.velocity = {};
-    const auto show = [&](const char* animation, bool loops = true) {
-        if (mind.animation == animation) return;
-        mind.animation = animation;
-        mind.time = 0;
-        mind.loop = loops;
-    };
-    if (ghost.does == Does::Cling) {
-        static const char* const kWeld[] = {"a_bloodknight_weld1", "a_bloodknight_weld2", "a_bloodknight_weld3"};
-        cling_on(player, index);
-        if (mind.time >= 11) show(kWeld[ghost.slot]);
-        if (--mind.wait <= 0) {
-            arms_.health -= number(dat_, mind.section, "Weld Damage");
-            mind.wait = static_cast<int>(number(dat_, mind.section, "Weld Delay") * kStepsPerSecond);
-        }
-        if (ghost.left > 0) return;
-        enemy.carried = false;
-        damage(index, enemy.health, player);
-        return;
-    }
+    if (ghost.does == Does::Cling) return weld(player, index);
 
     const Vec3 to = player.position();
     const Vec3 before = enemy.position;
@@ -667,35 +649,7 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
     if (sees) enemy.awake = true, ghost.fuse = kBloodLost;
     const float wanted = std::atan2(to.y - before.y, to.x - before.x) / kRadians;
 
-    if (ghost.does == Does::Jump || ghost.does == Does::Dodge) {
-        const bool jumps = ghost.does == Does::Jump;
-        const float length_of_it = jumps ? kBloodJump : kBloodDodge;
-        ghost.flown = std::min(ghost.flown + Player::kTicks, length_of_it);
-        const Vec3 next = plus(ghost.from, leapt(index, ghost.flown));
-        const Vec3 middle = {0, 0, enemy.height / 2};
-        const bool wall = world.ray(plus(enemy.position, middle), plus(next, middle)) < 1;
-        if (!wall) enemy.position = next;
-        enemy.velocity = minus(enemy.position, before);
-        if (jumps && !dead() && flat(enemy.position, to) < kPlayerRadius + enemy.radius + 4 &&
-            std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
-            const int slot = free_point();
-            if (slot < 0) return damage(index, enemy.health, player);
-            static const char* const kGrab[] = {"a_bloodknight_grab1", "a_bloodknight_grab2", "a_bloodknight_grab3"};
-            ghost.does = Does::Cling;
-            ghost.slot = slot;
-            ghost.left = ghost.attach;
-            mind.wait = 0;
-            enemy.carried = true;
-            show(kGrab[slot], false);
-            cling_on(player, index);
-            return;
-        }
-        if (wall || ghost.flown >= length_of_it) {
-            ghost.does = Does::Wait;
-            if (jumps) ghost.rest = between(ghost.rest_min, ghost.rest_max);
-        }
-        return;
-    }
+    if (ghost.does == Does::Jump || ghost.does == Does::Dodge) return leap(world, player, index, before);
     if (enemy.coming) {
         walk(world, player, index);
         if (mind.parasite.loose) {
@@ -706,7 +660,7 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
     }
     if (!settle(world, index)) return;
     if (!enemy.awake || dead()) {
-        show(mind.idle);
+        show_ghost(mind, mind.idle);
         return;
     }
     if (ghost.fuse <= 0) {
@@ -725,10 +679,10 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
         ghost.flown = 0;
         if (jump) {
             enemy.yaw = wanted;
-            show("a_bloodknight_jump", false);
+            show_ghost(mind, "a_bloodknight_jump", false);
         } else {
             mind.parasite.dodge = kBloodDodge + kBloodDodgeRest;
-            show(between(0, 1) < 0.5f ? "a_bloodknight_dodge_left" : "a_bloodknight_dodge_right", false);
+            show_ghost(mind, between(0, 1) < 0.5f ? "a_bloodknight_dodge_left" : "a_bloodknight_dodge_right", false);
         }
         mind.time = 0;
         return;
@@ -738,10 +692,10 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
     if (sees && mind.keep_far > 0 && gap >= mind.keep_far) ghost.does = Does::Run;
     if (sees && gap <= mind.keep_near) ghost.does = Does::Wait;
     if (ghost.does != Does::Run) {
-        show(mind.idle);
+        show_ghost(mind, mind.idle);
         return;
     }
-    show(mind.forward);
+    show_ghost(mind, mind.forward);
     const float body = std::min(enemy.radius, 16.0f);
     const Vec3 move = {(to.x - before.x) / gap * mind.speed, (to.y - before.y) / gap * mind.speed, 0};
     const Vec3 next = world.slide(enemy.position, move, {body + 2}, body);
@@ -750,6 +704,65 @@ void Battle::parasite(const World& world, const Player& player, size_t index) {
         height > enemy.position.z - kEnemyDrop)
         enemy.position = {next.x, next.y, height};
     enemy.velocity = minus(enemy.position, before);
+}
+
+void Battle::show_ghost(Mind& mind, const char* animation, bool loops) {
+    if (mind.animation == animation) return;
+    mind.animation = animation;
+    mind.time = 0;
+    mind.loop = loops;
+}
+
+// Held on to the mech: it hurts it in turns and goes off at the end.
+void Battle::weld(const Player& player, size_t index) {
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    const Ghost& ghost = mind.ghost;
+    static const char* const kWeld[] = {"a_bloodknight_weld1", "a_bloodknight_weld2", "a_bloodknight_weld3"};
+    cling_on(player, index);
+    if (mind.time >= 11) show_ghost(mind, kWeld[ghost.slot]);
+    if (--mind.wait <= 0) {
+        arms_.health -= number(dat_, mind.section, "Weld Damage");
+        mind.wait = static_cast<int>(number(dat_, mind.section, "Weld Delay") * kStepsPerSecond);
+    }
+    if (ghost.left > 0) return;
+    enemy.carried = false;
+    damage(index, enemy.health, player);
+}
+
+// In the air, at the player or aside; from `before`, where it was at the start of the step.
+void Battle::leap(const World& world, const Player& player, size_t index, const Vec3& before) {
+    using Does = Ghost::Does;
+    Enemy& enemy = enemies_[index];
+    Mind& mind = minds_[index];
+    Ghost& ghost = mind.ghost;
+    const Vec3 to = player.position();
+    const bool jumps = ghost.does == Does::Jump;
+    const float length_of_it = jumps ? kBloodJump : kBloodDodge;
+    ghost.flown = std::min(ghost.flown + Player::kTicks, length_of_it);
+    const Vec3 next = plus(ghost.from, leapt(index, ghost.flown));
+    const Vec3 middle = {0, 0, enemy.height / 2};
+    const bool wall = world.ray(plus(enemy.position, middle), plus(next, middle)) < 1;
+    if (!wall) enemy.position = next;
+    enemy.velocity = minus(enemy.position, before);
+    if (jumps && !dead() && flat(enemy.position, to) < kPlayerRadius + enemy.radius + 4 &&
+        std::fabs(enemy.position.z - to.z) < kPlayerHeight) {
+        const int slot = free_point();
+        if (slot < 0) return damage(index, enemy.health, player);
+        static const char* const kGrab[] = {"a_bloodknight_grab1", "a_bloodknight_grab2", "a_bloodknight_grab3"};
+        ghost.does = Does::Cling;
+        ghost.slot = slot;
+        ghost.left = ghost.attach;
+        mind.wait = 0;
+        enemy.carried = true;
+        show_ghost(mind, kGrab[slot], false);
+        cling_on(player, index);
+        return;
+    }
+    if (wall || ghost.flown >= length_of_it) {
+        ghost.does = Does::Wait;
+        if (jumps) ghost.rest = between(ghost.rest_min, ghost.rest_max);
+    }
 }
 
 }  // namespace sz

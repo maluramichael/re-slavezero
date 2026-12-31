@@ -928,6 +928,9 @@ private:
     Vec3 leapt(size_t index, float ticks) const;
     void cling_on(const Player& player, size_t index);
     void parasite(const World& world, const Player& player, size_t index);
+    static void show_ghost(Mind& mind, const char* animation, bool loops = true);
+    void weld(const Player& player, size_t index);
+    void leap(const World& world, const Player& player, size_t index, const Vec3& before);
     int free_point() const;
     void ride(World& world, Player& player);
     // `height` of the hit over the feet, for who is armoured in parts; below 0: unknown, on the body.
