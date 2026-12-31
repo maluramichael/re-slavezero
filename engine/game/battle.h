@@ -748,6 +748,25 @@ private:
     void fire_hand(Player& player, const Vec3& hand, const Vec3& to);
     void fire_rocket(const Vec3& shoulder, const Vec3& to);
     void think(const World& world, const Player& player, size_t index);
+    // What an enemy goes for and whether it sees it (see look_out()).
+    struct Sight {
+        Vec3 eye, target;
+        float distance = 0;
+        bool sees = false;
+        const Prop* wall = nullptr;   // the building of the group it besieges
+        const Train* prey = nullptr;  // the train it is after
+    };
+    static void animate(Mind& mind, const char* wanted);
+    bool boss_thinks(const World& world, const Player& player, size_t index);
+    void go_down(const World& world, size_t index);
+    bool script_thinks(const World& world, const Player& player, size_t index);
+    void drift(const World& world, const Player& player, size_t index);
+    Sight look_out(const World& world, const Player& player, size_t index) const;
+    void go_along(const World& world, const Player& player, size_t index, bool sees);
+    void close_in(const World& world, const Player& player, size_t index, const Sight& sight, float wanted);
+    void move_enemy(const World& world, const Player& player, size_t index, const Vec3& move);
+    void open_fire(const World& world, const Player& player, size_t index, const Sight& sight, float wanted);
+    void reload(size_t index, const Vec3& eye);
     // The standing building of a group nearest to here; nullptr: none is left.
     const Prop* besieged(uint32_t group, const Vec3& from) const;
     void walk(const World& world, const Player& player, size_t index);
@@ -889,6 +908,10 @@ private:
     void ride(World& world, Player& player);
     // `height` of the hit over the feet, for who is armoured in parts; below 0: unknown, on the body.
     void damage(size_t enemy, float amount, const Player& player, float height = -1);
+    bool hit_boss(size_t index, float amount, float height);
+    void die(size_t index, const Player& player);
+    void fall_apart(size_t index);
+    void scatter_ghosts(size_t index);
     void shoot(const std::string& model, const Vec3& from, const Vec3& to, const Gun& gun, bool mine);
     float between(float low, float high);
 
