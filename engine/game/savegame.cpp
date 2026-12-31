@@ -66,7 +66,7 @@ bool Save::replay(World& world, Player& player, Battle& battle, const std::funct
 bool Save::write(const std::string& path) const {
     const std::string fresh = path + ".new";
     {
-        std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+        std::ofstream out(stream_name(fresh), std::ios::binary | std::ios::trunc);
         out << std::setprecision(9);  // a float comes back to the bit
         out << kMagic << ' ' << kVersion << '\n'
             << level_ << ' ' << first_person_ << ' ' << static_cast<int>(difficulty_) << '\n';
@@ -100,7 +100,7 @@ bool Save::write(const std::string& path) const {
 }
 
 bool Save::read(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(stream_name(path), std::ios::binary);
     std::string magic;
     int version = 0;
     Save save;

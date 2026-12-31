@@ -24,12 +24,6 @@ namespace ui = re::launcher::ui;
 
 namespace {
 
-// The engine and its file functions take paths in the ANSI code page of Windows.
-std::string ansi(const std::string& utf8) {
-    std::string out;
-    return to_ansi(utf8, &out) ? out : utf8;
-}
-
 // "0.500000" as "0.5", "1.000000" as "1"; everything else as it is.
 std::string short_number(std::string value) {
     if (value.find('.') == std::string::npos) return value;
@@ -298,7 +292,7 @@ FolderState Launcher::check_folder(const std::string& folder) {
 std::optional<std::string> Launcher::read_value(const Control& control, const IniFile& ini, const IniRef& ref) {
     if (ref.ini != "game") return ini.get(ref.section, ref.key);
     // As the game reads it: szOptions.ini of the game folder, then slavezero.ini, sections aside, the last line wins.
-    const std::string text = file_text(ansi(folder()) + "/szOptions.ini") + "\r\n" + ini.text();
+    const std::string text = file_text(folder() + "/szOptions.ini") + "\r\n" + ini.text();
     if (control.kind == Kind::Keys) {
         for (const Binding& binding : key_bindings(text)) {
             if (binding.action != control.id) continue;

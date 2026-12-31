@@ -12,6 +12,7 @@
 #include <sstream>
 
 #include "game/controls.h"
+#include "platform/system.h"
 
 namespace sz {
 namespace {
@@ -66,7 +67,7 @@ std::string with_values(const std::string& text, const IniValues& values) {
 }
 
 std::string file_text(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(stream_name(path), std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
@@ -147,7 +148,7 @@ std::string Settings::text() const {
 
 bool Settings::save(const std::string& own) const {
     const std::string old = file_text(own);
-    std::ofstream out(own, std::ios::binary);
+    std::ofstream out(stream_name(own), std::ios::binary);
     out << (old.empty() ? text() : with_values(old, ini_values(text())));
     return static_cast<bool>(out);
 }

@@ -3,33 +3,32 @@
 #include <windows.h>
 
 #include <cstdlib>
-#include <stdexcept>
 
 namespace sz {
 
 std::string exe_folder() {
-    char path[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
-    const std::string exe(path, length);
+    wchar_t path[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    const std::string exe = narrow(std::wstring(path, length));
     return exe.substr(0, exe.find_last_of("\\/") + 1);
 }
 
 bool file_exists(const std::string& path) {
-    return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+    return GetFileAttributesW(widen(path).c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
 void delete_file(const std::string& path) {
-    DeleteFileA(path.c_str());
+    DeleteFileW(widen(path).c_str());
 }
 
 bool replace_file(const std::string& fresh, const std::string& path) {
-    return MoveFileExA(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    return MoveFileExW(widen(fresh).c_str(), widen(path).c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
 }
 
 bool modified_at(const std::string& path, std::tm& when) {
     WIN32_FILE_ATTRIBUTE_DATA file = {};
     SYSTEMTIME utc = {}, at = {};
-    if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &file) ||
+    if (!GetFileAttributesExW(widen(path).c_str(), GetFileExInfoStandard, &file) ||
         !FileTimeToSystemTime(&file.ftLastWriteTime, &utc) || !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &at))
         return false;
     when = {};
@@ -47,11 +46,26 @@ std::FILE* create_file(const std::wstring& path) {
     return _wfopen_s(&out, path.c_str(), L"wb") == 0 ? out : nullptr;
 }
 
-std::string narrow(const std::wstring& text, const char* what) {
-    // ponytail: folder in the ANSI code page, as the file functions take it; wide paths if one ever fails.
+std::string narrow(const std::wstring& text) {
+    const int length = static_cast<int>(text.size());
+    std::string out(
+        static_cast<size_t>(WideCharToMultiByte(CP_UTF8, 0, text.data(), length, nullptr, 0, nullptr, nullptr)), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), length, &out[0], static_cast<int>(out.size()), nullptr, nullptr);
+    return out;
+}
+
+std::wstring widen(const std::string& text) {
+    const int length = static_cast<int>(text.size());
+    std::wstring out(static_cast<size_t>(MultiByteToWideChar(CP_UTF8, 0, text.data(), length, nullptr, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), length, &out[0], static_cast<int>(out.size()));
+    return out;
+}
+
+std::string narrow_fopen_name(const std::string& path) {
+    const std::wstring wide = widen(path);
     char out[MAX_PATH] = {};
-    if (!WideCharToMultiByte(CP_ACP, 0, text.c_str(), -1, out, MAX_PATH, nullptr, nullptr))
-        throw std::runtime_error(std::string(what) + ": name too long");
+    // A path that does not fit leaves the name empty: then there is no log.
+    WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, out, MAX_PATH, nullptr, nullptr);
     return out;
 }
 

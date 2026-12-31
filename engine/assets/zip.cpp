@@ -10,6 +10,7 @@
 #include <stdexcept>
 
 #include "assets/bytes.h"
+#include "platform/system.h"
 
 namespace sz {
 namespace {
@@ -38,7 +39,7 @@ std::vector<uint8_t> inflate_raw(const std::vector<uint8_t>& packed, size_t size
 
 }  // namespace
 
-ZipArchive::ZipArchive(const std::string& path) : path_(path), file_(re::ci_path(path), std::ios::binary) {
+ZipArchive::ZipArchive(const std::string& path) : path_(path), file_(stream_name(re::ci_path(path)), std::ios::binary) {
     if (!file_) throw std::runtime_error("cannot open " + path);
     file_.seekg(0, std::ios::end);
     length_ = static_cast<uint64_t>(file_.tellg());
@@ -122,7 +123,7 @@ std::vector<uint8_t> ZipArchive::read(const std::string& name) {
 }
 
 std::vector<uint8_t> read_file(const std::string& path) {
-    std::ifstream in(re::ci_path(path), std::ios::binary);
+    std::ifstream in(stream_name(re::ci_path(path)), std::ios::binary);
     if (!in) throw std::runtime_error("cannot open " + path);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }

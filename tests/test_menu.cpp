@@ -226,6 +226,25 @@ RE_TEST(settings_files) {
           "Controls read the engine's keys");
 }
 
+// Paths are UTF-8: a folder named with a letter of the Western code page and one outside it.
+RE_TEST(settings_in_a_foreign_folder) {
+    const std::string folder = temp_dir() + "slavezero-\u00fc\u0436";
+    make_folder(folder);
+    const std::string own = folder + "/slavezero.ini", fresh = own + ".new";
+    sz::delete_file(own);
+    check(!sz::file_exists(own), "nothing there yet");
+    sz::Settings changed;
+    changed.menu_key = 7;
+    check(changed.save(own) && sz::file_exists(own), "the settings are written");
+    check(sz::Settings::load(folder, own).menu_key == 7, "and read back");
+    std::tm when = {};
+    check(sz::modified_at(own, when), "the file has a time");
+    check(changed.save(fresh) && sz::replace_file(fresh, own) && !sz::file_exists(fresh), "replaced in one step");
+    sz::delete_file(own);
+    check(!sz::file_exists(own), "and deleted");
+    remove_folder(folder);
+}
+
 // The language is that of szOptions.ini, and a folder that lacks its files still has speech and a prologue.
 RE_TEST(language_files) {
     const std::string game = temp_dir() + "slavezero-language-files";

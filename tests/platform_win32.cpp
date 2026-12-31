@@ -33,9 +33,9 @@ BOOL CALLBACK of_process(HWND window, LPARAM to) {
 }  // namespace
 
 std::string temp_dir() {
-    char dir[MAX_PATH] = {};
-    GetTempPathA(MAX_PATH, dir);
-    return dir;
+    wchar_t dir[MAX_PATH] = {};
+    GetTempPathW(MAX_PATH, dir);
+    return sz::narrow(dir);
 }
 
 std::vector<std::string> zips_in(const std::string& folder) {
@@ -52,16 +52,17 @@ std::vector<std::string> zips_in(const std::string& folder) {
 }
 
 void make_folder(const std::string& folder) {
-    CreateDirectoryA(folder.c_str(), nullptr);
+    CreateDirectoryW(sz::widen(folder).c_str(), nullptr);
 }
 
 void remove_folder(const std::string& folder) {
-    RemoveDirectoryA(folder.c_str());
+    RemoveDirectoryW(sz::widen(folder).c_str());
 }
 
 void link_file(const std::string& from, const std::string& to) {
-    DeleteFileA(to.c_str());
-    if (!CreateHardLinkA(to.c_str(), from.c_str(), nullptr)) CopyFileA(from.c_str(), to.c_str(), FALSE);
+    const std::wstring source = sz::widen(from), target = sz::widen(to);
+    DeleteFileW(target.c_str());
+    if (!CreateHardLinkW(target.c_str(), source.c_str(), nullptr)) CopyFileW(source.c_str(), target.c_str(), FALSE);
 }
 
 bool on_screen(const sz::Window& window) {

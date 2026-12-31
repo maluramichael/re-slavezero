@@ -12,6 +12,7 @@
 #include "assets/zip.h"
 #include "game/zendtext.h"
 #include "gfx/canvas.h"
+#include "platform/system.h"
 
 namespace sz {
 namespace {
@@ -72,7 +73,7 @@ Hud::Hud(const std::string& game, Difficulty difficulty) : game_(game) {
 // ponytail: the "#trigger" of a line is not sent; in the shipped files the director ends the scene itself.
 Hud::Scroll Hud::load_scroll(const std::string& path) const {
     Scroll out;
-    std::ifstream file(path);
+    std::ifstream file(stream_name(path));
     float scale = 1, down = 0;  // in heights of the screen, from the first line
     for (std::string text; std::getline(file, text);) {
         while (!text.empty() && (text.back() == '\r' || text.back() == ' ')) text.pop_back();

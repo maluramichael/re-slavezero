@@ -8,6 +8,8 @@
 
 namespace sz {
 
+// Every path and name here is UTF-8.
+
 // The folder of the program with a separator at its end.
 std::string exe_folder();
 bool file_exists(const std::string& path);
@@ -18,16 +20,29 @@ bool replace_file(const std::string& fresh, const std::string& path);
 bool modified_at(const std::string& path, std::tm& when);
 // nullptr: cannot be written.
 std::FILE* create_file(const std::wstring& path);
-// A name from the command line as the file functions take it: ANSI on Windows, else UTF-8. Throws if it does not fit.
-std::string narrow(const std::wstring& text, const char* what);
-// The same for the constructors of streams, which take wide names on Windows only.
+// Between the wide text of the command line and the UTF-8 the engine works with.
+std::string narrow(const std::wstring& text);
+std::wstring widen(const std::string& text);
+// A path as the constructors of streams take it: they read a narrow name in the ANSI code page on Windows, so a
+// UTF-8 path given to them as it is opens the wrong file or none, and the compiler says nothing.
 #ifdef _WIN32
 inline std::wstring stream_name(const std::wstring& path) {
     return path;
 }
+inline std::wstring stream_name(const std::string& path) {
+    return widen(path);
+}
+// For fopen, which reads the ANSI code page: only for re::log_open of anvil v0.14.0. Goes when this repo pins a tag
+// that opens the log by its wide name (re/file.h).
+std::string narrow_fopen_name(const std::string& path);
 #else
 std::string stream_name(const std::wstring& path);
-std::wstring widen(const std::string& argument);
+inline const std::string& stream_name(const std::string& path) {
+    return path;
+}
+inline const std::string& narrow_fopen_name(const std::string& path) {
+    return path;
+}
 #endif
 
 // Milliseconds of a clock that never goes back.

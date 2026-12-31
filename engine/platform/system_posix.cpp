@@ -54,11 +54,11 @@ std::string stream_name(const std::wstring& path) {
     return std::filesystem::path(path).string();
 }
 
-std::wstring widen(const std::string& argument) {
-    return std::filesystem::path(argument).wstring();
+std::wstring widen(const std::string& text) {
+    return std::filesystem::path(text).wstring();
 }
 
-std::string narrow(const std::wstring& text, const char*) {
+std::string narrow(const std::wstring& text) {
     return stream_name(text);
 }
 

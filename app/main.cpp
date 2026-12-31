@@ -123,11 +123,11 @@ Options parse(const std::vector<std::wstring>& argv) {
     for (size_t i = 0; i < argc; ++i) {
         const std::wstring& arg = argv[i];
         if (arg == L"-data" && i + 1 < argc) {
-            options.data = sz::narrow(argv[++i], "-data");
+            options.data = sz::narrow(argv[++i]);
         } else if (arg == L"-level" && i + 1 < argc) {
-            options.level = sz::narrow(argv[++i], "-level");
+            options.level = sz::narrow(argv[++i]);
         } else if (arg == L"-difficulty" && i + 1 < argc) {
-            options.difficulty = difficulty_of(sz::narrow(argv[++i], "-difficulty"));
+            options.difficulty = difficulty_of(sz::narrow(argv[++i]));
         } else if (arg == L"-camera" && i + 1 < argc) {
             View& v = options.view;
             if (std::swscanf(argv[++i].c_str(), L"%f,%f,%f,%f,%f,%f", &v.position.x, &v.position.y, &v.position.z,
@@ -146,7 +146,7 @@ Options parse(const std::vector<std::wstring>& argv) {
                 options.height < 1)
                 throw std::runtime_error("-res needs <width>x<height>");
         } else if (arg == L"-showcase-record" && i + 1 < argc) {
-            options.showcase.file = sz::narrow(argv[++i], "-showcase-record");
+            options.showcase.file = sz::narrow(argv[++i]);
             options.background = true;
         } else if (arg == L"-showcase-speed" && i + 1 < argc) {
             options.showcase.speed = std::wcstod(argv[++i].c_str(), nullptr);
@@ -172,7 +172,7 @@ Options parse(const std::vector<std::wstring>& argv) {
             const std::wstring& kind = argv[++i];
             if (kind != L"d3d9" && kind != L"gdi" && kind != L"auto")
                 throw std::runtime_error("-renderer needs d3d9, gdi or auto");
-            options.renderer = sz::narrow(kind, "-renderer");
+            options.renderer = sz::narrow(kind);
         } else {
             throw std::runtime_error("unknown argument");
         }
@@ -247,7 +247,8 @@ std::string settings_path() {
 // One value into the engine's settings, what else stands there stays.
 void keep_setting(const char* key, const std::string& value) {
     const std::string own = settings_path(), text = sz::with_values(sz::file_text(own), {{key, value}});
-    if (!std::ofstream(own, std::ios::binary).write(text.data(), static_cast<std::streamsize>(text.size())))
+    if (!std::ofstream(sz::stream_name(own), std::ios::binary)
+             .write(text.data(), static_cast<std::streamsize>(text.size())))
         re::log_line("cannot write %s", own.c_str());
 }
 
@@ -1209,7 +1210,7 @@ int run(const Options& options) {
 }
 
 int start(const std::vector<std::wstring>& arguments) {
-    re::log_open(sz::exe_folder() + "slavezero.log");
+    re::log_open(sz::narrow_fopen_name(sz::exe_folder() + "slavezero.log"));
     try {
         return run(parse(arguments));
     } catch (const std::exception& error) {
