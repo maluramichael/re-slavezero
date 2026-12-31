@@ -9,7 +9,8 @@ mission 14 (`m14_c`).
 ## Layers
 
 Dependencies point downwards only. The includes follow this order, bottom to top: `assets`, then `gfx` and `platform`,
-then `audio`, `scene`, `game`, `menu`. Four known includes point up: `engine/platform/speaker.h` to `audio/mixer.h`,
+then `audio`, `scene`, `game`, `menu`. Six known includes point up: `engine/assets/language.cpp` and `zip.cpp` to
+`platform/system.h`, `engine/platform/speaker.h` to `audio/mixer.h`,
 `engine/audio/audio.h` to `game/settings.h`, `engine/audio/soundscape.h` to `game/zvoiceover.h` and
 `engine/scene/scene.cpp` to `game/zfma.h`.
 
@@ -86,6 +87,7 @@ everywhere.
 - `windows.h` is included by `platform`, the Direct3D renderer, the setup, the launcher and `tests` only; everything else asks `platform/`, so that it builds on macOS too.
 - Runs on Windows XP: `v141_xp`, 32 bit, static runtime, no import that XP lacks.
 - Tests and screenshots are invisible: the window sits off all screens and never takes the focus.
+- `tools/sauber.py --gate` holds the layers and the file sizes: no file may have more findings of a rule than `.sauber-basis.json` lists, and these numbers may only go down.
 
 ## Where things are
 
