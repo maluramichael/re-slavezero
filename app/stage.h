@@ -23,6 +23,15 @@ struct Stage {
 
     // Puts everything where the battle has it; the mech `share` of the way through a step.
     void pose(const sz::Player& mech, const sz::Vec3& at, float share);
+    void pose_mech(const sz::Player& mech, const sz::Vec3& at, float share);
+    void pose_visuals(const std::vector<sz::Visual>& visuals);
+    // Parts of an enemy's figure that are not to be seen now.
+    void hide_parts(const sz::Enemy& enemy, const sz::Visual& v, int thing);
+    void light_enemies(const std::vector<sz::Visual>& visuals);
+    void glow_pickups(const std::vector<sz::Visual>& visuals);
+    void pose_props();
+    void pose_trains();
+    void pose_shots();
 
     // The boat with its animation, and while it moves its wake.
     void sail(const sz::Boat& boat, const std::array<int, 4>& actors);

@@ -121,6 +121,41 @@ void Stage::flash(const sz::Camera& camera, float share) {
 
 // Puts everything where the battle has it; the mech `share` of the way through a step.
 void Stage::pose(const sz::Player& mech, const sz::Vec3& at, float share) {
+    pose_mech(mech, at, share);
+    cast(mech);
+    const std::vector<sz::Visual> visuals = battle.visuals();
+    pose_visuals(visuals);
+    light_enemies(visuals);
+    glow_pickups(visuals);
+    pose_props();
+    for (const sz::Boss& boss : battle.bosses()) argilus(boss);
+    for (const sz::Boss2& boss : battle.bosses2()) sangonar(boss);
+    for (const sz::Boss4& boss : battle.bosses4()) maloar(boss);
+    for (const sz::Boss5& boss : battle.bosses5()) sovkhan(boss);
+    for (size_t i = 0; i < boats.size(); ++i) sail(battle.boats()[i], boats[i]);
+    pose_trains();
+    for (size_t i = 0; i < lamps.size(); ++i) {
+        const sz::ZWarningLights& light = battle.warning_lights()[i];
+        scene.pose(lamps[i], scene.moving()[light.moving].matrix, light.animation(),
+                   static_cast<float>(light.steps * 4), true);
+    }
+    for (const sz::Door& door : battle.doors())
+        scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);
+    for (const sz::Lift& lift : battle.lifts())
+        scene.pose(scene.actor_of(lift.moving), lift.play.place(), lift.play.animation(), lift.play.time(), false);
+    for (const sz::Hatch& hatch : battle.hatches()) {
+        // Shot shut, only the wrecked plate is left of it.
+        const std::string& s = hatch.script.suffix;
+        const bool gone = battle.props()[hatch.prop].gone;
+        scene.without(props[hatch.prop], gone ? std::vector<std::string>{"p_sds_basedoora" + s, "p_sds_basedoorb" + s}
+                                              : std::vector<std::string>{"p_sds_basedoor_dead" + s});
+        scene.pose(props[hatch.prop], hatch.place, "sds_open", std::max(hatch.time, 0.0f), false);
+    }
+    pose_shots();
+}
+
+// The mech with its guns and jets.
+void Stage::pose_mech(const sz::Player& mech, const sz::Vec3& at, float share) {
     const auto gun = [&](const std::string& model) { return model.empty() ? -1 : guns.at(model); };
     scene.hold(player, "a_slave0_live_point_back_dock", gun(battle.arms().stowed()));
     scene.hold(player, "a_slave0_live_point_weap_master", gun(battle.arms().gun()), battle.muzzle() < 0 ? "" : "fire",
@@ -132,28 +167,34 @@ void Stage::pose(const sz::Player& mech, const sz::Vec3& at, float share) {
     // In the air it keeps the light of the floor it left.
     uint32_t floor = 0;
     if (mech.state() != sz::Player::State::Air && scene.floor_light(mech.position(), floor)) scene.light(player, floor);
-    cast(mech);
-    const std::vector<sz::Visual> visuals = battle.visuals();
+}
+
+void Stage::pose_visuals(const std::vector<sz::Visual>& visuals) {
+    const std::vector<sz::Enemy>& enemies = battle.enemies();
     for (size_t i = 0; i < visuals.size(); ++i) {
         const sz::Visual& v = visuals[i];
-        if (i < battle.enemies().size() && battle.enemies()[i].script == "ztitan")
-            scene.without(things[i], sz::ZTitan::unseen(v.animation, v.time));
-        // The arbiter's jets and, but for its dash, the shield on its arm are dark.
-        if (i < battle.enemies().size() && battle.enemies()[i].script == "zarbiter") {
-            std::vector<std::string> dark = {"a_slave0_jets_l_flame", "a_slave0_jets_l_flare",
-                                             "a_slave0_jets_l_flare01"};
-            if (v.animation != "a_arbiter_slideforward") dark.push_back("a_arbiter_plasmashield");
-            scene.without(things[i], dark);
-        }
-        if (i < battle.enemies().size() && !battle.enemies()[i].hides.empty())
-            scene.without(things[i], battle.enemies()[i].hides);
+        if (i < enemies.size()) hide_parts(enemies[i], v, things[i]);
         if (v.shown)
             scene.pose(things[i], v.place ? *v.place : sz::standing(v.position, v.yaw, v.pitch, v.roll), v.animation,
                        v.time, v.loop, {}, v.over);
         else
             scene.hide(things[i]);
     }
-    // The enemies come first among the visuals, the turrets of the spiders last and lit as their spider is.
+}
+
+void Stage::hide_parts(const sz::Enemy& enemy, const sz::Visual& v, int thing) {
+    if (enemy.script == "ztitan") scene.without(thing, sz::ZTitan::unseen(v.animation, v.time));
+    // The arbiter's jets and, but for its dash, the shield on its arm are dark.
+    if (enemy.script == "zarbiter") {
+        std::vector<std::string> dark = {"a_slave0_jets_l_flame", "a_slave0_jets_l_flare", "a_slave0_jets_l_flare01"};
+        if (v.animation != "a_arbiter_slideforward") dark.push_back("a_arbiter_plasmashield");
+        scene.without(thing, dark);
+    }
+    if (!enemy.hides.empty()) scene.without(thing, enemy.hides);
+}
+
+// The enemies come first among the visuals, the turrets of the spiders last and lit as their spider is.
+void Stage::light_enemies(const std::vector<sz::Visual>& visuals) {
     const std::vector<sz::Enemy>& enemies = battle.enemies();
     const auto with_extra = [](const sz::Enemy& enemy) {
         return enemy.script == "zblackwidow" || enemy.script == "zumberknight" || enemy.script == "zembryo";
@@ -175,16 +216,22 @@ void Stage::pose(const sz::Player& mech, const sz::Vec3& at, float share) {
         if (visuals[turret].shown) light(things[turret], as, visuals[i].position, stands);
         ++turret;
     }
-    // A pickup answers a grey that sweeps up and down, at its own pace for each.
+}
+
+// A pickup answers a grey that sweeps up and down, at its own pace for each.
+void Stage::glow_pickups(const std::vector<sz::Visual>& visuals) {
     glows.resize(battle.pickups().size());
     for (size_t i = 0; i < glows.size(); ++i) {
         const sz::Pickup& pickup = battle.pickups()[i];
-        const size_t index = enemies.size() + i;
+        const size_t index = battle.enemies().size() + i;
         if (pickup.girder || !visuals[index].shown) continue;
         const uint32_t grey =
             static_cast<uint32_t>(std::lround(glows[i].answer(battle.steps(), sz::glow_rate(pickup.model)) * 255.0f));
         scene.tint(things[index], grey << 16 | grey << 8 | grey, false);
     }
+}
+
+void Stage::pose_props() {
     for (size_t i = 0; i < props.size(); ++i) {
         const sz::Prop& prop = battle.props()[i];
         if (prop.gone) scene.fell(prop.moving, static_cast<float>(prop.fallen * 4));
@@ -194,11 +241,9 @@ void Stage::pose(const sz::Player& mech, const sz::Vec3& at, float share) {
         else
             scene.pose(props[i], prop.place, "", 0, true);  // the Nemesis flies
     }
-    for (const sz::Boss& boss : battle.bosses()) argilus(boss);
-    for (const sz::Boss2& boss : battle.bosses2()) sangonar(boss);
-    for (const sz::Boss4& boss : battle.bosses4()) maloar(boss);
-    for (const sz::Boss5& boss : battle.bosses5()) sovkhan(boss);
-    for (size_t i = 0; i < boats.size(); ++i) sail(battle.boats()[i], boats[i]);
+}
+
+void Stage::pose_trains() {
     for (size_t i = 0; i < trains.size(); ++i) {
         const sz::Train& train = battle.trains()[i];
         if (!train.seen()) {
@@ -209,23 +254,9 @@ void Stage::pose(const sz::Player& mech, const sz::Vec3& at, float share) {
             scene.skin(trains[i], static_cast<int>(battle.steps() * sz::Player::kTicks / 190 % 6));
         scene.pose(trains[i], train.at, "", 0, true);
     }
-    for (size_t i = 0; i < lamps.size(); ++i) {
-        const sz::ZWarningLights& light = battle.warning_lights()[i];
-        scene.pose(lamps[i], scene.moving()[light.moving].matrix, light.animation(),
-                   static_cast<float>(light.steps * 4), true);
-    }
-    for (const sz::Door& door : battle.doors())
-        scene.pose(scene.actor_of(door.moving), door.door.place(), door.door.animation(), door.door.time(), false);
-    for (const sz::Lift& lift : battle.lifts())
-        scene.pose(scene.actor_of(lift.moving), lift.play.place(), lift.play.animation(), lift.play.time(), false);
-    for (const sz::Hatch& hatch : battle.hatches()) {
-        // Shot shut, only the wrecked plate is left of it.
-        const std::string& s = hatch.script.suffix;
-        const bool gone = battle.props()[hatch.prop].gone;
-        scene.without(props[hatch.prop], gone ? std::vector<std::string>{"p_sds_basedoora" + s, "p_sds_basedoorb" + s}
-                                              : std::vector<std::string>{"p_sds_basedoor_dead" + s});
-        scene.pose(props[hatch.prop], hatch.place, "sds_open", std::max(hatch.time, 0.0f), false);
-    }
+}
+
+void Stage::pose_shots() {
     std::map<std::string, size_t> used;
     for (const sz::Shot& shot : battle.shots()) {
         const size_t i = used[shot.model]++;
