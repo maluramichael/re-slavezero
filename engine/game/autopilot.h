@@ -54,6 +54,15 @@ private:
         int leads_on = 0;  // 1: the way goes on from here, -1: a pit or a yard without a way out, 0: not tried
         int sought = 0;    // times it was gone to for an enemy: one that never shows from there is given up
     };
+    // A search of plan(): what it wishes for, the enemies in the order to fight them, and what it found.
+    struct Wish {
+        int kind = 0;  // see plan()
+        const std::vector<size_t>* order = nullptr;
+        bool hurt = false, dry = false;
+        int found = -1;    // the node to go to, -1: none yet
+        size_t rank = 0;   // in order, of the enemy that can be hit from found
+        int highest = -1;  // of the places seen, should none be high enough
+    };
 
     int node(const Vec3& at);
     void look_ahead(const World& world, const std::deque<int>& open);
@@ -65,6 +74,37 @@ private:
     // The shut door a shot opens between the feet and the next place on the way; nullptr: none.
     static const Door* door_ahead(const World& world, const Vec3& feet, const Vec3& to, const Battle& battle);
     bool plan(const World& world, const Player& player, const Battle& battle);
+    std::vector<size_t> fight_order(const Player& player, const Battle& battle, bool& duel) const;
+    bool worth_seeking(const Wish& wish, const Battle& battle, bool duel, bool ship_waits) const;
+    void search(const World& world, const Player& player, const Battle& battle, Wish& wish,
+                std::unordered_map<int, std::pair<int, Edge>>& came);
+    void seek_pickup(const World& world, const Player& player, const Battle& battle, int at, Wish& wish);
+    void seek_enemy(const World& world, const Battle& battle, int at, Wish& wish);
+    void seek_prop(const World& world, const Battle& battle, int at, Wish& wish);
+    static bool by_convoy(const ZTrigger& trigger, const Battle& battle);
+    void seek_trigger(const World& world, const Player& player, const Battle& battle, int at, Wish& wish);
+    void seek_switch(const Battle& battle, int at, Wish& wish);
+    void take_way(const Battle& battle, const Wish& wish, std::unordered_map<int, std::pair<int, Edge>>& came);
+    // The steps of decide(), in its order.
+    static const Train* dropship_in_sight(const World& world, const Vec3& feet, const Battle& battle);
+    static bool boss_at_hand(const Battle& battle, const Vec3& feet);
+    int nearest_target(const World& world, const Player& player, const Battle& battle) const;
+    bool in_cover(const World& world, const Player& player, const Battle& battle) const;
+    int needs_first(const World& world, const Player& player, const Battle& battle, int target);
+    void shoot_dropship(Pad& pad, const World& world, const Player& player, const Train& dropship);
+    void fire_at(Pad& pad, const World& world, const Player& player, const Battle& battle, size_t index, bool energy);
+    void renew_net(const World& world, const Battle& battle);
+    bool break_props(Pad& pad, const World& world, const Player& player, const Battle& battle, const Prop* only);
+    void shoot_prop(Pad& pad, const World& world, const Player& player, const Battle& battle, const Prop& prop);
+    void miss_prop(const Prop& prop);
+    bool home_in(Pad& pad, const Player& player);
+    bool hop_away(Pad& pad, const Player& player, const Battle& battle);
+    bool on_the_way(const World& world, const Player& player, const Battle& battle);
+    void follow_edge(Pad& pad, const World& world, const Player& player, const Battle& battle);
+    bool shoot_door(Pad& pad, const World& world, const Player& player, const Battle& battle, const Vec3& to);
+    void jump_edge(Pad& pad, const Player& player, const Edge& edge);
+    void arrive(const Edge& edge);
+    void drop_edge(const Edge& edge);
     // Against Revenant Prime there is no way to plan: off the roof the storm is for, and shooting at what shows.
     void roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
     // Sets walk_ and leap_yaw_ to a run-up from where the player stands whose jump comes down on a roof nearer to `to`
@@ -84,6 +124,7 @@ private:
     // `steps`: how long to one side.
     void dodge(Pad& pad, const World& world, const Player& player, int steps = 24) const;
     bool can_hit(const World& world, const Vec3& feet, size_t enemy, const Battle& battle) const;
+    bool boards(const World& world, const Player& player, const Battle& battle, int target) const;
     bool can_break(const World& world, const Vec3& feet, const Prop& prop, const Battle& battle) const;
 
     float yaw_count_, pitch_count_;  // degrees a count of the mouse turns

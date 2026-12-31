@@ -263,17 +263,51 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
     jumping_ = false;
     age_ = 0;
     const Arms& arms = battle.arms();
-    const bool hurt = is_hurt(arms), dry = is_dry(arms);
     // From where it really stands, which the node of its box may not be.
     path_from_ = static_cast<int>(nodes_.size());
     nodes_.push_back({player.position(), {}, false});
+    bool duel = false;
+    const std::vector<size_t> order = fight_order(player, battle, duel);
+    // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
+    // trigger that may bring more enemies, then a lift to another floor (8), and last an enemy even down a pit.
+    // With a convoy to bring through, the trigger beside its boats and the one their number switched on go before
+    // anything else there is to do (12).
+    // Thrifty: what lies close by is taken before going on (14), needed badly or not.
+    // With nothing left to fight, an untouched trigger close by comes before breaking things (18): a drop to those
+    // may have no way back. Next to the way out will do (20): its ball may be too small for any node, and from there
+    // it walks in.
+    // A dropship that waits on its legs: the trigger close by, which lets it go, comes before its guards (22).
+    const bool ship_waits = std::any_of(battle.trains().begin(), battle.trains().end(),
+                                        [](const Train& train) { return train.dropship && !train.rides; });
+    const bool hurt = is_hurt(arms), dry = is_dry(arms);
+    for (const int kind : {16, 0, 14, 6, 12, 22, 1, 18, 2, 4, 20, 8, 3, 10}) {
+        Wish wish;
+        wish.kind = kind;
+        wish.order = &order;
+        wish.rank = order.size();
+        wish.hurt = hurt;
+        wish.dry = dry;
+        if (!worth_seeking(wish, battle, duel, ship_waits)) continue;
+        std::unordered_map<int, std::pair<int, Edge>> came;  // node -> from, edge
+        search(world, player, battle, wish, came);
+        if (wish.found < 0 && wish.highest >= 0 &&
+            nodes_[static_cast<size_t>(wish.highest)].at.z > player.position().z + 40)
+            wish.found = wish.highest;
+        if (wish.found < 0) continue;
+        take_way(battle, wish, came);
+        return true;
+    }
+    return false;
+}
+
+// The enemies to fight, in the order to take them. `duel`: against Sangonar, who alone counts.
+std::vector<size_t> Autopilot::fight_order(const Player& player, const Battle& battle, bool& duel) const {
     // The level leads away from its start: taking the enemies in that order leaves none behind a drop.
     const std::vector<Enemy>& enemies = battle.enemies();
     std::vector<size_t> order;
     for (size_t i = 0; i < enemies.size(); ++i)
         if (enemies[i].there() && !enemies[i].carried && !enemies[i].friendly) order.push_back(i);
     // Against Sangonar only he counts: a way back to what was left behind costs the fight.
-    bool duel = false;
     for (const Boss2& b : battle.bosses2())
         if (!b.mind.waits() && !b.mind.dead()) {
             duel = true;
@@ -288,126 +322,171 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         return near < 400 ? near - 100000 : flat(start_, enemies[i].position);
     };
     std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return far(a) < far(b); });
-    // What is needed first, lying free (0) or in a building (6), then an enemy, then something in the way, then a
-    // trigger that may bring more enemies, then a lift to another floor (8), and last an enemy even down a pit.
-    // With a convoy to bring through, the trigger beside its boats and the one their number switched on go before
-    // anything else there is to do (12).
-    const auto by_convoy = [&](const ZTrigger& trigger) {
-        return trigger.called() ||
-               (trigger.unused() && std::any_of(battle.boats().begin(), battle.boats().end(),
-                                                [&](const Boat& b) { return trigger.holds(b.position); }));
-    };
-    // Thrifty: what lies close by is taken before going on (14), needed badly or not.
-    // With nothing left to fight, an untouched trigger close by comes before breaking things (18): a drop to those
-    // may have no way back. Next to the way out will do (20): its ball may be too small for any node, and from there
-    // it walks in.
-    // A dropship that waits on its legs: the trigger close by, which lets it go, comes before its guards (22).
-    const bool ship_waits = std::any_of(battle.trains().begin(), battle.trains().end(),
-                                        [](const Train& train) { return train.dropship && !train.rides; });
-    for (const int wish : {16, 0, 14, 6, 12, 22, 1, 18, 2, 4, 20, 8, 3, 10}) {
-        if (wish == 16 && !climbing_) continue;
-        if (wish == 22 && !ship_waits) continue;
-        if (wish == 18 && battle.alive() > 0) continue;
-        // Nor does it then break things open or set off for triggers: it ends up across the shaft.
-        if (duel && (wish == 2 || wish == 4 || wish == 8 || wish == 10)) continue;
-        int highest = -1;  // of the places seen, should none be high enough
-        if (wish == 12 && battle.boats().empty()) continue;
-        if (wish == 0 && !hurt && !dry) continue;
-        if (wish == 6 && !hurt && !is_low(arms)) continue;
-        if ((wish == 2 || wish == 6) && !armed(arms)) continue;  // nothing to break it with
-        std::unordered_map<int, std::pair<int, Edge>> came;      // node -> from, edge
-        std::deque<int> open = {path_from_};
-        came[path_from_] = {-1, {}};
-        int found = -1;
-        size_t rank = order.size();  // in `order`, of the enemy `found` gets at
-        while (!open.empty() && (found < 0 || (wish % 2 && rank > 0))) {
-            const int at = open.front();
-            open.pop_front();
-            const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
-            if (wish == 16 && at != path_from_) {
-                if (feet.z > acid_ + kDry) found = at;
-                if (highest < 0 || feet.z > nodes_[static_cast<size_t>(highest)].at.z) highest = at;
-            }
-            for (const Pickup& pickup : battle.pickups())
-                if (found < 0 && wish == 0 && battle.wanted(pickup) && near_pickup(feet, pickup) &&
-                    (is_health(pickup) ? hurt : dry) && tried_[&pickup] <= kTries && leads_on(world, at))
-                    found = at;
-            for (const Pickup& pickup : battle.pickups())
-                if (found < 0 && wish == 14 && battle.wanted(pickup) && fits(pickup, arms) &&
-                    flat(player.position(), pickup.position) < kOnTheWay && near_pickup(feet, pickup) &&
-                    leads_on(world, at))
-                    found = at;
-            for (size_t i = 0; wish % 2 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 8 && i < rank;
-                 ++i)
-                // Who the net only believes a way leads to is left for later: past the triggers, down a pit and all.
-                if ((wish == 3 || lost_[order[i]] < 6) && can_hit(world, feet, order[i], battle) &&
-                    (wish == 3 || leads_on(world, at))) {
-                    found = at;
-                    rank = i;
-                }
-            for (const Prop& prop : battle.props())
-                if (found < 0 && (wish == 2 || (wish == 6 && prop.building)) && !left_alone_.count(&prop) &&
-                    can_break(world, feet, prop, battle) && leads_on(world, at)) {
-                    found = at;
-                    // What it sets out for again and again and never breaks, it gives up.
-                    if (++tried_[&prop] > kTries) left_alone_.insert(&prop);
-                }
-            for (const ZTrigger& trigger : battle.triggers())
-                if (found < 0 && at != path_from_ && trigger.holds(feet) &&
-                    ((wish == 4 && trigger.unused()) || (wish == 12 && by_convoy(trigger)) ||
-                     ((wish == 18 || wish == 22) && trigger.unused() && flat(player.position(), feet) < kOnTheWay &&
-                      std::fabs(player.position().z - feet.z) < 100 && leads_on(world, at))))
-                    found = at;
-            for (const ZTrigger& trigger : battle.triggers())
-                if (found < 0 && (wish == 18 || wish == 20) && at != path_from_ && trigger.unused() &&
-                    battle.way_out(trigger.sends()) && at_hand(trigger, feet))
-                    found = at, out_ = &trigger;
-            // Onto the trigger that opens a shut door: it may be one that fires every time.
-            for (const ZTrigger& trigger : battle.triggers())
-                for (const Door& door : battle.doors())
-                    if (found < 0 && wish == 10 && at != path_from_ && opened_[&trigger] < 3 && door.part >= 0 &&
-                        trigger.sends() == door.door.hears() && trigger.holds(feet))
-                        found = at, ++opened_[&trigger];
-            // Onto the trigger that sets a lift going.
-            for (const ZTrigger& trigger : battle.triggers())
-                for (const Lift& lift : battle.lifts())
-                    if (found < 0 && wish == 8 && at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 3 &&
-                        !lift.play.moving() && trigger.sends() == lift.play.hears() && trigger.holds(feet))
-                        found = at;
-            if (!nodes_[static_cast<size_t>(at)].expanded && !ahead_.count(at)) {
-                open.push_front(at);
-                look_ahead(world, open);
-                open.pop_front();
-            }
-            expand(world, at);
-            for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
-                if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
-                    (nodes_[static_cast<size_t>(edge.to)].at.z > acid_ + kWet ||  // not into the acid, but out of it
-                     nodes_[static_cast<size_t>(edge.to)].at.z > feet.z - 10) &&
-                    (wish != 14 || flat(player.position(), nodes_[static_cast<size_t>(edge.to)].at) < 2 * kOnTheWay) &&
-                    came.emplace(edge.to, std::make_pair(at, edge)).second)
-                    open.push_back(edge.to);
-        }
-        if (found < 0 && highest >= 0 && nodes_[static_cast<size_t>(highest)].at.z > player.position().z + 40)
-            found = highest;
-        if (found < 0) continue;
-        to_height_ = wish == 16;
-        if (wish % 2 || wish == 8) ++nodes_[static_cast<size_t>(found)].sought;
-        for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
-        std::reverse(path_.begin(), path_.end());
-        breaking_ = wish == 2 || wish == 6;
-        after_ = wish % 2 ? static_cast<int>(order[rank]) : -1;
-        for (const Pickup& pickup : battle.pickups()) {
-            const bool sought =
-                wish == 0 && battle.wanted(pickup) && near_pickup(nodes_[static_cast<size_t>(found)].at, pickup);
-            to_health_ |= sought && is_health(pickup);
-            // One it sets out for again and again and never gets, it goes without.
-            if (sought) ++tried_[&pickup];
-        }
-        to_ammo_ = dry && (wish == 0 || wish == 6);
-        return true;
+    return order;
+}
+
+bool Autopilot::worth_seeking(const Wish& wish, const Battle& battle, bool duel, bool ship_waits) const {
+    const Arms& arms = battle.arms();
+    switch (wish.kind) {
+        case 0:
+            return wish.hurt || wish.dry;
+        case 6:
+            return (wish.hurt || is_low(arms)) && armed(arms);  // something to break it with
+        case 12:
+            return !battle.boats().empty();
+        case 16:
+            return climbing_;
+        case 18:
+            return battle.alive() == 0;
+        case 22:
+            return ship_waits;
+        // In a duel it does not break things open or set off for triggers: it ends up across the shaft.
+        case 2:
+            return !duel && armed(arms);
+        case 4:
+        case 8:
+        case 10:
+            return !duel;
+        default:
+            return true;
     }
-    return false;
+}
+
+// Breadth first through the way net from where it stands, until a node fulfils the wish; for an enemy until no
+// nearer one in the order can be hit from a node.
+void Autopilot::search(const World& world, const Player& player, const Battle& battle, Wish& wish,
+                       std::unordered_map<int, std::pair<int, Edge>>& came) {
+    std::deque<int> open = {path_from_};
+    came[path_from_] = {-1, {}};
+    while (!open.empty() && (wish.found < 0 || (wish.kind % 2 && wish.rank > 0))) {
+        const int at = open.front();
+        open.pop_front();
+        const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+        if (wish.kind == 16 && at != path_from_) {
+            if (feet.z > acid_ + kDry) wish.found = at;
+            if (wish.highest < 0 || feet.z > nodes_[static_cast<size_t>(wish.highest)].at.z) wish.highest = at;
+        }
+        seek_pickup(world, player, battle, at, wish);
+        seek_enemy(world, battle, at, wish);
+        seek_prop(world, battle, at, wish);
+        seek_trigger(world, player, battle, at, wish);
+        seek_switch(battle, at, wish);
+        if (!nodes_[static_cast<size_t>(at)].expanded && !ahead_.count(at)) {
+            open.push_front(at);
+            look_ahead(world, open);
+            open.pop_front();
+        }
+        expand(world, at);
+        for (const Edge& edge : nodes_[static_cast<size_t>(at)].edges)
+            if (nodes_[static_cast<size_t>(edge.to)].failures < 3 &&
+                (nodes_[static_cast<size_t>(edge.to)].at.z > acid_ + kWet ||  // not into the acid, but out of it
+                 nodes_[static_cast<size_t>(edge.to)].at.z > feet.z - 10) &&
+                (wish.kind != 14 || flat(player.position(), nodes_[static_cast<size_t>(edge.to)].at) < 2 * kOnTheWay) &&
+                came.emplace(edge.to, std::make_pair(at, edge)).second)
+                open.push_back(edge.to);
+    }
+}
+
+// Health or ammunition that is needed (0), or what lies close by (14).
+void Autopilot::seek_pickup(const World& world, const Player& player, const Battle& battle, int at, Wish& wish) {
+    if (wish.kind != 0 && wish.kind != 14) return;
+    const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+    for (const Pickup& pickup : battle.pickups())
+        if (wish.found < 0 && wish.kind == 0 && battle.wanted(pickup) && near_pickup(feet, pickup) &&
+            (is_health(pickup) ? wish.hurt : wish.dry) && tried_[&pickup] <= kTries && leads_on(world, at))
+            wish.found = at;
+    for (const Pickup& pickup : battle.pickups())
+        if (wish.found < 0 && wish.kind == 14 && battle.wanted(pickup) && fits(pickup, battle.arms()) &&
+            flat(player.position(), pickup.position) < kOnTheWay && near_pickup(feet, pickup) && leads_on(world, at))
+            wish.found = at;
+}
+
+// An enemy (the odd wishes), the nearer in the order the better.
+void Autopilot::seek_enemy(const World& world, const Battle& battle, int at, Wish& wish) {
+    if (wish.kind % 2 == 0) return;
+    const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+    const std::vector<size_t>& order = *wish.order;
+    for (size_t i = 0; at != path_from_ && nodes_[static_cast<size_t>(at)].sought < 8 && i < wish.rank; ++i)
+        // Who the net only believes a way leads to is left for later: past the triggers, down a pit and all.
+        if ((wish.kind == 3 || lost_[order[i]] < 6) && can_hit(world, feet, order[i], battle) &&
+            (wish.kind == 3 || leads_on(world, at))) {
+            wish.found = at;
+            wish.rank = i;
+        }
+}
+
+// Something in the way (2), or a building with what is needed inside (6).
+void Autopilot::seek_prop(const World& world, const Battle& battle, int at, Wish& wish) {
+    if (wish.kind != 2 && wish.kind != 6) return;
+    const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+    for (const Prop& prop : battle.props())
+        if (wish.found < 0 && (wish.kind == 2 || prop.building) && !left_alone_.count(&prop) &&
+            can_break(world, feet, prop, battle) && leads_on(world, at)) {
+            wish.found = at;
+            // What it sets out for again and again and never breaks, it gives up.
+            if (++tried_[&prop] > kTries) left_alone_.insert(&prop);
+        }
+}
+
+// The trigger beside the boats of a convoy, or the one their number switched on.
+bool Autopilot::by_convoy(const ZTrigger& trigger, const Battle& battle) {
+    return trigger.called() ||
+           (trigger.unused() && std::any_of(battle.boats().begin(), battle.boats().end(),
+                                            [&](const Boat& b) { return trigger.holds(b.position); }));
+}
+
+// A trigger (4, 12, 18, 22), or the way out (18, 20).
+void Autopilot::seek_trigger(const World& world, const Player& player, const Battle& battle, int at, Wish& wish) {
+    const int kind = wish.kind;
+    if (at == path_from_ || (kind != 4 && kind != 12 && kind != 18 && kind != 20 && kind != 22)) return;
+    const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+    const Vec3 here = player.position();
+    for (const ZTrigger& trigger : battle.triggers())
+        if (wish.found < 0 && trigger.holds(feet) &&
+            ((kind == 4 && trigger.unused()) || (kind == 12 && by_convoy(trigger, battle)) ||
+             ((kind == 18 || kind == 22) && trigger.unused() && flat(here, feet) < kOnTheWay &&
+              std::fabs(here.z - feet.z) < 100 && leads_on(world, at))))
+            wish.found = at;
+    for (const ZTrigger& trigger : battle.triggers())
+        if (wish.found < 0 && (kind == 18 || kind == 20) && trigger.unused() && battle.way_out(trigger.sends()) &&
+            at_hand(trigger, feet))
+            wish.found = at, out_ = &trigger;
+}
+
+// Onto the trigger that opens a shut door (10): it may be one that fires every time. Or onto the one that sets a lift
+// going (8).
+void Autopilot::seek_switch(const Battle& battle, int at, Wish& wish) {
+    if (at == path_from_ || (wish.kind != 10 && wish.kind != 8)) return;
+    const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
+    for (const ZTrigger& trigger : battle.triggers())
+        for (const Door& door : battle.doors())
+            if (wish.found < 0 && wish.kind == 10 && opened_[&trigger] < 3 && door.part >= 0 &&
+                trigger.sends() == door.door.hears() && trigger.holds(feet))
+                wish.found = at, ++opened_[&trigger];
+    for (const ZTrigger& trigger : battle.triggers())
+        for (const Lift& lift : battle.lifts())
+            if (wish.found < 0 && wish.kind == 8 && nodes_[static_cast<size_t>(at)].sought < 3 && !lift.play.moving() &&
+                trigger.sends() == lift.play.hears() && trigger.holds(feet))
+                wish.found = at;
+}
+
+// The way to the node the search found becomes the path.
+void Autopilot::take_way(const Battle& battle, const Wish& wish, std::unordered_map<int, std::pair<int, Edge>>& came) {
+    const int kind = wish.kind, found = wish.found;
+    to_height_ = kind == 16;
+    if (kind % 2 || kind == 8) ++nodes_[static_cast<size_t>(found)].sought;
+    for (int n = found; n != path_from_; n = came[n].first) path_.push_back(came[n].second);
+    std::reverse(path_.begin(), path_.end());
+    breaking_ = kind == 2 || kind == 6;
+    after_ = kind % 2 ? static_cast<int>((*wish.order)[wish.rank]) : -1;
+    for (const Pickup& pickup : battle.pickups()) {
+        const bool sought =
+            kind == 0 && battle.wanted(pickup) && near_pickup(nodes_[static_cast<size_t>(found)].at, pickup);
+        to_health_ |= sought && is_health(pickup);
+        // One it sets out for again and again and never gets, it goes without.
+        if (sought) ++tried_[&pickup];
+    }
+    to_ammo_ = wish.dry && (kind == 0 || kind == 6);
 }
 
 void Autopilot::forget_net() {
@@ -533,25 +612,8 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
             roofs(pad, world, player, battle, b);
             return pad;
         }
-    // Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is.
-    // So it does against a wolf spider at hand: it lets ghost spiders out as long as it lives.
-    // A dropship in the air with its meter up, in sight: what the eleventh mission is about.
-    const Train* dropship = nullptr;
-    for (const Train& train : battle.trains()) {
-        if (!train.dropship || !train.meter.shown || train.gone) continue;
-        const Vec3 eye = {feet.x, feet.y, feet.z + 60}, to = train.middle();
-        const float reach = std::max(std::hypot(flat(eye, to), to.z - eye.z), 1.0f);
-        if (world.ray(eye, to) * reach > reach - 200) dropship = &train;  // its own balls are what the ray ends on
-    }
-    const bool boss = dropship || stronghold(battle, feet) ||
-                      std::any_of(battle.bosses().begin(), battle.bosses().end(),
-                                  [&](const Boss& b) { return battle.enemies()[b.enemy].there(); }) ||
-                      std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
-                                  [&](const Boss2& b) { return battle.enemies()[b.enemy].there(); }) ||
-                      std::any_of(battle.enemies().begin(), battle.enemies().end(), [&](const Enemy& e) {
-                          return (e.script == "zshiva" && e.there()) || (e.script == "zwolfspider" && e.there() &&
-                                                                         e.awake && flat(e.position, feet) < kWolfNear);
-                      });
+    const Train* dropship = dropship_in_sight(world, feet, battle);
+    const bool boss = dropship || stronghold(battle, feet) || boss_at_hand(battle, feet);
     if (arms.plasma && !player.swapping() && arms.energy_in_hand != (energy && (boss || no_slugs(arms))) && steps_ % 2)
         pad.held.insert('C');
 
@@ -562,30 +624,100 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
     for (const Boss2& b : battle.bosses2()) acid_ = b.acid, stop_it = b.mind.winding() || b.mind.beam();
     climbing_ = feet.z < acid_ + (stop_it ? kSoaked : climbing_ ? kDry : kWet);
 
-    // The nearest enemy it can hit from here.
-    int target = -1;
-    for (size_t i = 0; !jumping_ && player.state() != Player::State::Air && i < battle.enemies().size(); ++i)
-        if (battle.enemies()[i].there() && !battle.enemies()[i].carried && !battle.enemies()[i].friendly &&
-            can_hit(world, feet, i, battle) &&
-            (target < 0 || flat(feet, battle.enemies()[i].position) <
-                               flat(feet, battle.enemies()[static_cast<size_t>(target)].position)))
-            target = static_cast<int>(i);
-
-    // The ship lets out jammers as long as it flies: it comes before them.
+    int target = nearest_target(world, player, battle);
     const Prop* ship = battle.ship();
-    const bool boarding = ship && armed(arms) && !jumping_ && player.state() != Player::State::Air &&
-                          arms.health >= kFlee && can_break(world, feet, *ship, battle) &&
-                          (target < 0 || battle.enemies()[static_cast<size_t>(target)].script == "zjammer");
+    const bool boarding = boards(world, player, battle, target);
     if (boarding) breaking_ = true, target = -1;
+    if (target < 0 && in_cover(world, player, battle)) return pad;
+    target = needs_first(world, player, battle, target);
 
-    // Behind cover while the beam of Sangonar is coming, it stays there.
+    if (dropship && armed(arms) && !jumping_ && player.state() != Player::State::Air &&
+        (target < 0 || flat(feet, battle.enemies()[static_cast<size_t>(target)].position) > 200)) {
+        shoot_dropship(pad, world, player, *dropship);
+        return pad;
+    }
+    if (target >= 0) {
+        fire_at(pad, world, player, battle, static_cast<size_t>(target), energy);
+        return pad;
+    }
+    // Nothing to shoot: on a lift it waits for the ride to end.
+    if (battle.carried()) {
+        path_.clear();
+        jumping_ = false;
+        rode_ = true;
+        return pad;
+    }
+    renew_net(world, battle);
+    if (breaking_ && break_props(pad, world, player, battle, boarding ? ship : nullptr)) return pad;
+    if (home_in(pad, player)) return pad;
+    if (hop_away(pad, player, battle)) return pad;
+    if (!on_the_way(world, player, battle)) return pad;
+    follow_edge(pad, world, player, battle);
+    return pad;
+}
+
+// The ship lets out jammers as long as it flies: it comes before them.
+bool Autopilot::boards(const World& world, const Player& player, const Battle& battle, int target) const {
+    const Prop* ship = battle.ship();
+    const Arms& arms = battle.arms();
+    return ship && armed(arms) && !jumping_ && player.state() != Player::State::Air && arms.health >= kFlee &&
+           can_break(world, player.position(), *ship, battle) &&
+           (target < 0 || battle.enemies()[static_cast<size_t>(target)].script == "zjammer");
+}
+
+// A dropship in the air with its meter up, in sight: what the eleventh mission is about.
+const Train* Autopilot::dropship_in_sight(const World& world, const Vec3& feet, const Battle& battle) {
+    const Train* dropship = nullptr;
+    for (const Train& train : battle.trains()) {
+        if (!train.dropship || !train.meter.shown || train.gone) continue;
+        const Vec3 eye = {feet.x, feet.y, feet.z + 60}, to = train.middle();
+        const float reach = std::max(std::hypot(flat(eye, to), to.z - eye.z), 1.0f);
+        if (world.ray(eye, to) * reach > reach - 200) dropship = &train;  // its own balls are what the ray ends on
+    }
+    return dropship;
+}
+
+// Against Argilus the plasma comes first: the armour and 800 of health want the hardest there is. So it does against a
+// wolf spider at hand: it lets ghost spiders out as long as it lives.
+bool Autopilot::boss_at_hand(const Battle& battle, const Vec3& feet) {
+    const std::vector<Enemy>& enemies = battle.enemies();
+    return std::any_of(battle.bosses().begin(), battle.bosses().end(),
+                       [&](const Boss& b) { return enemies[b.enemy].there(); }) ||
+           std::any_of(battle.bosses2().begin(), battle.bosses2().end(),
+                       [&](const Boss2& b) { return enemies[b.enemy].there(); }) ||
+           std::any_of(enemies.begin(), enemies.end(), [&](const Enemy& e) {
+               return (e.script == "zshiva" && e.there()) ||
+                      (e.script == "zwolfspider" && e.there() && e.awake && flat(e.position, feet) < kWolfNear);
+           });
+}
+
+// The nearest enemy it can hit from here, -1: none.
+int Autopilot::nearest_target(const World& world, const Player& player, const Battle& battle) const {
+    const Vec3 feet = player.position();
+    const std::vector<Enemy>& enemies = battle.enemies();
+    int target = -1;
+    for (size_t i = 0; !jumping_ && player.state() != Player::State::Air && i < enemies.size(); ++i)
+        if (enemies[i].there() && !enemies[i].carried && !enemies[i].friendly && can_hit(world, feet, i, battle) &&
+            (target < 0 || flat(feet, enemies[i].position) < flat(feet, enemies[static_cast<size_t>(target)].position)))
+            target = static_cast<int>(i);
+    return target;
+}
+
+// Behind cover while the beam of Sangonar is coming, it stays there.
+bool Autopilot::in_cover(const World& world, const Player& player, const Battle& battle) const {
+    const Vec3 feet = player.position();
     for (const Boss2& b : battle.bosses2()) {
         const Vec3 from = b.mind.position();
-        if (b.mind.beam() && target < 0 && !climbing_ && !jumping_ && player.state() != Player::State::Air &&
+        if (b.mind.beam() && !climbing_ && !jumping_ && player.state() != Player::State::Air &&
             world.ray({from.x, from.y, from.z + 60}, {feet.x, feet.y, feet.z + 35}) < 1)
-            return pad;
+            return true;
     }
+    return false;
+}
 
+// Out of the acid, to health and to ammunition before the fight: the target, -1 when the way there goes first.
+int Autopilot::needs_first(const World& world, const Player& player, const Battle& battle, int target) {
+    const Arms& arms = battle.arms();
     if (climbing_ && !jumping_ && player.state() != Player::State::Air) {
         if (!to_height_ || path_.empty()) plan(world, player, battle);
     }
@@ -607,61 +739,57 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         else
             no_ammo_ = true;
     }
+    return target;
+}
 
-    if (dropship && armed(arms) && !jumping_ && player.state() != Player::State::Air &&
-        (target < 0 || flat(feet, battle.enemies()[static_cast<size_t>(target)].position) > 200)) {
-        path_.clear();
-        const Camera camera = steady_camera(world, player, feet);
-        const Vec3 to = dropship->middle();
-        const float yaw = heading(camera.position, to);
-        look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
-        if (std::fabs(turn_of(yaw - player.yaw())) < 8 && player.overlay().weight == 0)
-            pad.held.insert({kKeyFire, kKeyRocket});
-        dodge(pad, world, player, 60);
-        return pad;
-    }
+void Autopilot::shoot_dropship(Pad& pad, const World& world, const Player& player, const Train& dropship) {
+    path_.clear();
+    const Camera camera = steady_camera(world, player, player.position());
+    const Vec3 to = dropship.middle();
+    const float yaw = heading(camera.position, to);
+    look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
+    if (std::fabs(turn_of(yaw - player.yaw())) < 8 && player.overlay().weight == 0)
+        pad.held.insert({kKeyFire, kKeyRocket});
+    dodge(pad, world, player, 60);
+}
 
-    if (target >= 0) {
-        const size_t index = static_cast<size_t>(target);
-        const Enemy& enemy = battle.enemies()[index];
-        path_.clear();
-        if (index != target_ || enemy.health + enemy.armour < target_health_) firing_ = 0;
-        target_ = index;
-        target_health_ = enemy.health + enemy.armour;
-        // Four seconds without a hit: something is in the way, go closer.
-        if (++firing_ > 120) {
-            // Sangonar flies: closer does not help, and unhit he gets his beam ready.
-            if (enemy.script != "zboss2" && enemy.script != "zboss5") range_[index] = flat(feet, enemy.position) * 0.6f;
-            firing_ = 0;
-        }
-        const Camera camera = steady_camera(world, player, feet);
-        const Vec3 to = enemy.mark();
-        const float yaw = heading(camera.position, to);
-        look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
-        const float distance = flat(feet, enemy.position);
-        // Into the shell of the titan it would only waste what it has.
-        if (!enemy.shielded && (battle.aim(world, player).enemy >= 0 || distance < 60)) {
-            pad.held.insert(kKeyFire);
-            // Missiles for what is tough, or with plenty of them; the rest goes down by the gun.
-            const bool worth = distance > 90 && (enemy.health + enemy.armour >= kTough || arms.ammo[kMissile] > 30);
-            if (worth || (no_slugs(arms) && !energy)) pad.held.insert(kKeyRocket);
-        }
-        // The arm takes its time: it comes up while the crosshair is still on the way.
-        if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);
-        // On a lift it stands still.
-        if (!battle.carried()) dodge(pad, world, player);
-        return pad;
+// `energy`: the energy gun has a round left.
+void Autopilot::fire_at(Pad& pad, const World& world, const Player& player, const Battle& battle, size_t index,
+                        bool energy) {
+    const Vec3 feet = player.position();
+    const Arms& arms = battle.arms();
+    const Enemy& enemy = battle.enemies()[index];
+    path_.clear();
+    if (index != target_ || enemy.health + enemy.armour < target_health_) firing_ = 0;
+    target_ = index;
+    target_health_ = enemy.health + enemy.armour;
+    // Four seconds without a hit: something is in the way, go closer.
+    if (++firing_ > 120) {
+        // Sangonar flies: closer does not help, and unhit he gets his beam ready.
+        if (enemy.script != "zboss2" && enemy.script != "zboss5") range_[index] = flat(feet, enemy.position) * 0.6f;
+        firing_ = 0;
     }
+    const Camera camera = steady_camera(world, player, feet);
+    const Vec3 to = enemy.mark();
+    const float yaw = heading(camera.position, to);
+    look(pad, player, yaw, std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
+    const float distance = flat(feet, enemy.position);
+    // Into the shell of the titan it would only waste what it has.
+    if (!enemy.shielded && (battle.aim(world, player).enemy >= 0 || distance < 60)) {
+        pad.held.insert(kKeyFire);
+        // Missiles for what is tough, or with plenty of them; the rest goes down by the gun.
+        const bool worth = distance > 90 && (enemy.health + enemy.armour >= kTough || arms.ammo[kMissile] > 30);
+        if (worth || (no_slugs(arms) && !energy)) pad.held.insert(kKeyRocket);
+    }
+    // The arm takes its time: it comes up while the crosshair is still on the way.
+    if (!enemy.shielded && armed(arms) && player.overlay().weight == 0) pad.held.insert(kKeyFire);
+    // On a lift it stands still.
+    if (!battle.carried()) dodge(pad, world, player);
+}
 
-    // Nothing to shoot: on a lift it waits for the ride to end.
-    if (battle.carried()) {
-        path_.clear();
-        jumping_ = false;
-        rode_ = true;
-        return pad;
-    }
-    // What stands in the way, if it is at hand.
-    // The way net is of no use any more once something that stood in the way is gone.
+// The way net is of no use any more once something that stood in the way is gone. Round doors open when they are
+// shot: the way net goes through them.
+void Autopilot::renew_net(const World& world, const Battle& battle) {
     size_t gone = battle.changes();
     for (const Enemy& enemy : battle.enemies())
         gone += enemy.dead >= 0 && (enemy.script == "ztank" || enemy.script == "zapc" || enemy.script == "zfirefly");
@@ -671,173 +799,204 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         forget_net();
         jumping_ = false;
     }
-    // Round doors open when they are shot: the way net goes through them.
-    if (nodes_.empty()) {
-        open_.reset();
-        for (const Door& door : battle.doors()) {
-            if (!door.door.touch() || door.part < 0) continue;
-            if (!open_) open_ = std::make_unique<World>(world);
-            open_->remove(door.part);
-        }
+    if (!nodes_.empty()) return;
+    open_.reset();
+    for (const Door& door : battle.doors()) {
+        if (!door.door.touch() || door.part < 0) continue;
+        if (!open_) open_ = std::make_unique<World>(world);
+        open_->remove(door.part);
     }
-    if (breaking_) {
-        for (const Prop& prop : battle.props()) {
-            if (boarding && &prop != ship) continue;
-            if (!armed(arms) || left_alone_.count(&prop) || !can_break(world, feet, prop, battle)) continue;
-            const Camera camera = steady_camera(world, player, feet);
-            const Vec3 to = prop.middle();
-            look(pad, player, heading(camera.position, to),
-                 std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
-            if (prop.holds(battle.aim(world, player).point, 3)) {
-                pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire
-                                                                                                 : kKeyRocket);
-                // The ship takes all there is, and shoots back all the while.
-                if (prop.moves || prop.full >= 1000) {
-                    pad.held.insert(kKeyRocket);
-                    dodge(pad, world, player);
-                }
-                missed_ = 0;
-                if (shot_at_ == &prop && prop.health < prop_health_) hops_ = 0;  // it gets on
-                if (shot_at_ != &prop || prop.health < prop_health_) firing_ = 0;
-                shot_at_ = &prop;
-                prop_health_ = prop.health;
-                // A second and a half without a hit: something takes the shots, go closer.
-                if (++firing_ > (prop.moves ? 150 : 45)) {
-                    if (prop.full >= 1000)
-                        hop_ = 30, ++stuck_, breaking_ = false;
-                    else
-                        prop_range_[&prop] = flat(feet, prop.middle()) * 0.6f;
-                    firing_ = 0;
-                }
-            } else if (++missed_ > 90) {  // the crosshair never gets onto it: a small light high up
-                missed_ = 0;
-                // The Train Array is never left alone or given up on from closer: on top of it the crosshair lands on
-                // its own deck, so off to somewhere else.
-                if (prop.full >= 1000)
-                    hop_ = 30, ++stuck_, breaking_ = false;
-                else
-                    left_alone_.insert(&prop);
-            }
-            return pad;
-        }
-        breaking_ = false;
-    }
+}
 
-    // Come to the side of the way out: into it, from round about when something is in the way, as the post on a lift.
-    if (out_ && path_.empty() && out_->unused() && at_hand(*out_, feet)) {
-        const int turn = ++homing_ / 45;
-        const Vec3 middle = out_->middle();
-        const float round = static_cast<float>(turn) * 135 / kDegrees, off = turn ? 40.0f : 0.0f;
-        look(pad, player, heading(feet, {middle.x + off * std::cos(round), middle.y + off * std::sin(round), middle.z}),
-             0);
-        pad.held = {'W'};
-        if (turn % 2) pad.held.insert('E');
-        return pad;
-    }
-
-    // Stuck where no way leads anywhere: off in a new direction, and look again from there.
-    if (hop_ > 0) {
-        const float yaw = 45.0f * static_cast<float>(stuck_);
-        look(pad, player, yaw, 0);
-        // On the roofs of Revenant Prime it faces the way first: a jump that still turns comes down elsewhere than the
-        // pit guard foresaw, off the tower. Only there, the proven ways through the other missions stay as they are.
-        if (!battle.bosses3().empty() && player.state() != Player::State::Air &&
-            std::fabs(turn_of(yaw - player.yaw())) > 1)
-            return pad;
-        --hop_;
-        pad.held = {'W', 'E'};
-        return pad;
-    }
-
-    // On the way.
-    if (!jumping_ && (path_.empty() || age_ > 600)) {
-        if (player.state() == Player::State::Air) return pad;
-        if (!plan(world, player, battle)) {
-            // Ways it dropped as not working may have worked after all: once more with a new net.
-            if (fresh_) {
-                hop_ = 30;
-                ++stuck_;  // turns the next hop another way
-                // Boats still on their way open the way out when they arrive (m05_b).
-                const bool convoy = std::any_of(battle.boats().begin(), battle.boats().end(),
-                                                [](const Boat& boat) { return boat.path && boat.moves(); });
-                given_up_ = ++hops_ > kHops && battle.alive() > 0 && !convoy;
-            }
-            fresh_ = true;
-            forget_net();
-            return pad;
-        }
-        fresh_ = false;
-        last_ = feet;
-        still_ = 0;
-        if (path_.empty()) return pad;
-    }
-    const Edge edge = path_.front();
-    const Vec3 from = nodes_[static_cast<size_t>(path_from_)].at;
-    const Vec3 to = nodes_[static_cast<size_t>(edge.to)].at;
-    const auto arrived = [&] {
-        path_from_ = edge.to;
-        path_.erase(path_.begin());
-        jumping_ = false;
-        still_ = 0;
-    };
-
-    // A shut round door on the way: a shot at it, and on once it stands open.
-    if (const Door* door = jumping_ || !armed(arms) ? nullptr : door_ahead(world, feet, to, battle)) {
+// What stands in the way, if it is at hand; `only`: nothing but this. false: there is nothing to break from here.
+bool Autopilot::break_props(Pad& pad, const World& world, const Player& player, const Battle& battle,
+                            const Prop* only) {
+    const Vec3 feet = player.position();
+    const Arms& arms = battle.arms();
+    for (const Prop& prop : battle.props()) {
+        if (only && &prop != only) continue;
+        if (!armed(arms) || left_alone_.count(&prop) || !can_break(world, feet, prop, battle)) continue;
         const Camera camera = steady_camera(world, player, feet);
-        const Vec3 at = door->middle();
-        look(pad, player, heading(camera.position, at),
-             std::atan2(at.z - camera.position.z, flat(camera.position, at)) * kDegrees);
-        if (!door->door.moving() && door->holds(battle.aim(world, player).point, 3))
-            pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire : kKeyRocket);
-        still_ = 0;
-        last_ = feet;
-        return pad;
+        const Vec3 to = prop.middle();
+        look(pad, player, heading(camera.position, to),
+             std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
+        if (prop.holds(battle.aim(world, player).point, 3))
+            shoot_prop(pad, world, player, battle, prop);
+        else if (++missed_ > 90)  // the crosshair never gets onto it: a small light high up
+            miss_prop(prop);
+        return true;
     }
+    breaking_ = false;
+    return false;
+}
 
+void Autopilot::shoot_prop(Pad& pad, const World& world, const Player& player, const Battle& battle, const Prop& prop) {
+    const Arms& arms = battle.arms();
+    pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire : kKeyRocket);
+    // The ship takes all there is, and shoots back all the while.
+    if (prop.moves || prop.full >= 1000) {
+        pad.held.insert(kKeyRocket);
+        dodge(pad, world, player);
+    }
+    missed_ = 0;
+    if (shot_at_ == &prop && prop.health < prop_health_) hops_ = 0;  // it gets on
+    if (shot_at_ != &prop || prop.health < prop_health_) firing_ = 0;
+    shot_at_ = &prop;
+    prop_health_ = prop.health;
+    // A second and a half without a hit: something takes the shots, go closer.
+    if (++firing_ > (prop.moves ? 150 : 45)) {
+        if (prop.full >= 1000)
+            hop_ = 30, ++stuck_, breaking_ = false;
+        else
+            prop_range_[&prop] = flat(player.position(), prop.middle()) * 0.6f;
+        firing_ = 0;
+    }
+}
+
+void Autopilot::miss_prop(const Prop& prop) {
+    missed_ = 0;
+    // The Train Array is never left alone or given up on from closer: on top of it the crosshair lands on its own
+    // deck, so off to somewhere else.
+    if (prop.full >= 1000)
+        hop_ = 30, ++stuck_, breaking_ = false;
+    else
+        left_alone_.insert(&prop);
+}
+
+// Come to the side of the way out: into it, from round about when something is in the way, as the post on a lift.
+bool Autopilot::home_in(Pad& pad, const Player& player) {
+    const Vec3 feet = player.position();
+    if (!out_ || !path_.empty() || !out_->unused() || !at_hand(*out_, feet)) return false;
+    const int turn = ++homing_ / 45;
+    const Vec3 middle = out_->middle();
+    const float round = static_cast<float>(turn) * 135 / kDegrees, off = turn ? 40.0f : 0.0f;
+    look(pad, player, heading(feet, {middle.x + off * std::cos(round), middle.y + off * std::sin(round), middle.z}), 0);
+    pad.held = {'W'};
+    if (turn % 2) pad.held.insert('E');
+    return true;
+}
+
+// Stuck where no way leads anywhere: off in a new direction, and look again from there.
+bool Autopilot::hop_away(Pad& pad, const Player& player, const Battle& battle) {
+    if (hop_ <= 0) return false;
+    const float yaw = 45.0f * static_cast<float>(stuck_);
+    look(pad, player, yaw, 0);
+    // On the roofs of Revenant Prime it faces the way first: a jump that still turns comes down elsewhere than the pit
+    // guard foresaw, off the tower. Only there, the proven ways through the other missions stay as they are.
+    if (!battle.bosses3().empty() && player.state() != Player::State::Air && std::fabs(turn_of(yaw - player.yaw())) > 1)
+        return true;
+    --hop_;
+    pad.held = {'W', 'E'};
+    return true;
+}
+
+// A way to go on, planned anew when there is none or it is old. false: none to walk this step.
+bool Autopilot::on_the_way(const World& world, const Player& player, const Battle& battle) {
+    if (jumping_ || (!path_.empty() && age_ <= 600)) return true;
+    if (player.state() == Player::State::Air) return false;
+    if (!plan(world, player, battle)) {
+        // Ways it dropped as not working may have worked after all: once more with a new net.
+        if (fresh_) {
+            hop_ = 30;
+            ++stuck_;  // turns the next hop another way
+            // Boats still on their way open the way out when they arrive (m05_b).
+            const bool convoy = std::any_of(battle.boats().begin(), battle.boats().end(),
+                                            [](const Boat& boat) { return boat.path && boat.moves(); });
+            given_up_ = ++hops_ > kHops && battle.alive() > 0 && !convoy;
+        }
+        fresh_ = true;
+        forget_net();
+        return false;
+    }
+    fresh_ = false;
+    last_ = player.position();
+    still_ = 0;
+    return !path_.empty();
+}
+
+// Along the first edge of the way.
+void Autopilot::follow_edge(Pad& pad, const World& world, const Player& player, const Battle& battle) {
+    const Vec3 feet = player.position();
+    const Edge edge = path_.front();
+    const Vec3 to = nodes_[static_cast<size_t>(edge.to)].at;
+    if (shoot_door(pad, world, player, battle, to)) return;
     still_ = flat(feet, last_) > 6 ? 0 : still_ + 1;
     if (still_ == 0) last_ = feet;
-    const auto forget = [&] {  // the way does not work from here
-        ++nodes_[static_cast<size_t>(edge.to)].failures;
-        if (after_ >= 0) ++lost_[static_cast<size_t>(after_)];
-        auto& edges = nodes_[static_cast<size_t>(path_from_)].edges;
-        edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const Edge& e) { return e.to == edge.to; }),
-                    edges.end());
-        path_.clear();
-        jumping_ = false;
-        still_ = 0;
-        return pad;
-    };
-    if (still_ > 45) return forget();
-
+    if (still_ > 45) {
+        drop_edge(edge);
+        return;
+    }
     if (edge.jump) {
-        if (!jumping_) {
-            // To the spot it was tried from, facing the same way.
-            if (flat(feet, from) > 7) {
-                const float yaw = heading(feet, from);
-                look(pad, player, yaw, 0);
-                if (std::fabs(turn_of(yaw - player.yaw())) < 20) pad.held.insert('W');
-                return pad;
-            }
-            look(pad, player, edge.yaw, 0);
-            if (std::fabs(turn_of(edge.yaw - player.yaw())) > 1) return pad;
-            jumping_ = true;
-            pad.held = {'W', 'E'};
-            return pad;
-        }
-        look(pad, player, edge.yaw, 0);
-        if (player.state() == Player::State::Air)
-            pad.held.insert('W');
-        else if (flat(feet, to) < 40 && std::fabs(feet.z - to.z) < 30)
-            arrived();
-        else
-            return forget();  // it came down somewhere else
-        return pad;
+        jump_edge(pad, player, edge);
+        return;
     }
     const float yaw = heading(feet, to);
     look(pad, player, yaw, 0);
     if (std::fabs(turn_of(yaw - player.yaw())) < 30) pad.held.insert('W');
-    if (flat(feet, to) < 14) arrived();
-    return pad;
+    if (flat(feet, to) < 14) arrive(edge);
+}
+
+// A shut round door on the way: a shot at it, and on once it stands open.
+bool Autopilot::shoot_door(Pad& pad, const World& world, const Player& player, const Battle& battle, const Vec3& to) {
+    const Arms& arms = battle.arms();
+    const Vec3 feet = player.position();
+    const Door* door = jumping_ || !armed(arms) ? nullptr : door_ahead(world, feet, to, battle);
+    if (!door) return false;
+    const Camera camera = steady_camera(world, player, feet);
+    const Vec3 at = door->middle();
+    look(pad, player, heading(camera.position, at),
+         std::atan2(at.z - camera.position.z, flat(camera.position, at)) * kDegrees);
+    if (!door->door.moving() && door->holds(battle.aim(world, player).point, 3))
+        pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire : kKeyRocket);
+    still_ = 0;
+    last_ = feet;
+    return true;
+}
+
+void Autopilot::jump_edge(Pad& pad, const Player& player, const Edge& edge) {
+    const Vec3 feet = player.position();
+    if (!jumping_) {
+        // To the spot it was tried from, facing the same way.
+        const Vec3 from = nodes_[static_cast<size_t>(path_from_)].at;
+        if (flat(feet, from) > 7) {
+            const float yaw = heading(feet, from);
+            look(pad, player, yaw, 0);
+            if (std::fabs(turn_of(yaw - player.yaw())) < 20) pad.held.insert('W');
+            return;
+        }
+        look(pad, player, edge.yaw, 0);
+        if (std::fabs(turn_of(edge.yaw - player.yaw())) > 1) return;
+        jumping_ = true;
+        pad.held = {'W', 'E'};
+        return;
+    }
+    look(pad, player, edge.yaw, 0);
+    const Vec3 to = nodes_[static_cast<size_t>(edge.to)].at;
+    if (player.state() == Player::State::Air)
+        pad.held.insert('W');
+    else if (flat(feet, to) < 40 && std::fabs(feet.z - to.z) < 30)
+        arrive(edge);
+    else
+        drop_edge(edge);  // it came down somewhere else
+}
+
+void Autopilot::arrive(const Edge& edge) {
+    path_from_ = edge.to;
+    path_.erase(path_.begin());
+    jumping_ = false;
+    still_ = 0;
+}
+
+// The way does not work from here.
+void Autopilot::drop_edge(const Edge& edge) {
+    ++nodes_[static_cast<size_t>(edge.to)].failures;
+    if (after_ >= 0) ++lost_[static_cast<size_t>(after_)];
+    auto& edges = nodes_[static_cast<size_t>(path_from_)].edges;
+    edges.erase(std::remove_if(edges.begin(), edges.end(), [&](const Edge& e) { return e.to == edge.to; }),
+                edges.end());
+    path_.clear();
+    jumping_ = false;
+    still_ = 0;
 }
 
 }  // namespace sz
