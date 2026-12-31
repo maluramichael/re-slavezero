@@ -797,6 +797,16 @@ private:
     void strike(const Shot& shot, const Vec3& end, Vec3 normal, bool wall, bool fixed);
     void blow_up(const Enemy& enemy);
     void hear(Player& player);
+    void receive(Player& player, uint32_t number);
+    void receive_meters(uint32_t number);
+    void receive_cruisers(uint32_t number);
+    void wake(uint32_t number);
+    void find_outside_pickups(const World& world);
+    void age_effects();
+    void act_scene(const Player& player);
+    void fly_rocket(const FmaPose& pose, const Vec3& at);
+    void sink_boats();
+    void feel_hurt(Player& player, float health);
     void step_meters();
     void fly_shots(const World& world, const Player& player, bool played);
     struct Course;

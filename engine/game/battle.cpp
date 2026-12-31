@@ -74,105 +74,122 @@ size_t Battle::alive() const {
 // The scripts' orders to all: whoever waits for a number that came sets out.
 void Battle::hear(Player& player) {
     const Vec3 feet = player.position();
-    for (const uint32_t number : messages_.step(dead() ? nullptr : &feet)) {
-        if (number == 0) continue;
-        numbers_.push_back(number);
-        if (number == level_.ends) next_level_ = level_.next;
-        // zPlayer.dll 0x10002970: a fall to death, as the pits under the upper city send it.
-        if (number == kPlayerFell && !dead()) {
-            dead_ = 0;
-            arms_.health = 0;
-            player.act("slave0_fall_to_death", static_cast<float>(kStayDead * 4));
-        }
-        if (outcome_ == Outcome::Playing && number == kMissionWon) outcome_ = Outcome::Won;
-        if (outcome_ == Outcome::Playing && number == kMissionLost) outcome_ = Outcome::Lost;
-        for (Prop& prop : props_) {
-            if (prop.meter.on == number) prop.meter.shown = true;
-            if (prop.meter.off == number) prop.meter.shown = false;
-        }
-        for (Train& train : trains_) {
-            if (train.meter.on == number) train.meter.shown = true;
-            if (train.meter.off == number) train.meter.shown = false;
-        }
-        for (Prop& prop : props_)
-            if (prop.falls_to == number) prop.health = 0;
-        for (Enemy& enemy : enemies_) {
-            if (enemy.meter.on == number) enemy.meter.shown = true;
-            if (enemy.meter.off == number) enemy.meter.shown = false;
-        }
-        for (Base& base : bases_) {
-            if (base.meter.on == number) base.meter.shown = true;
-            if (base.meter.off == number) base.meter.shown = false;
-        }
-        for (Door& door : doors_) door.door.receive(number);
-        for (Boss& boss : bosses_) boss.mind.receive(number);
-        for (Boss2& boss : bosses2_) boss.mind.receive(number);
-        for (Boss4& boss : bosses4_) boss.mind.receive(number);
-        for (Boss5& boss : bosses5_) boss.mind.receive(number);
-        for (Boss3& boss : bosses3_)
-            boss.mind.receive(number, [this](float low, float high) { return between(low, high); });
-        for (const DarkTarget& target : dark_targets_) {
-            if (target.number != number) continue;
-            explode(target.explosion, target.at, -1e9f);
-            noise(target.sound, target.at);
-            Prop blast;
-            blast.at = target.at;
-            blast.blast_radius = target.radius;
-            blast.blast_damage = target.damage;
-            hurt_around(blast, player);
-        }
-        for (Cruiser& cruiser : cruisers_) {
-            const bool lived = cruiser.script.alive();
-            cruiser.script.receive(number);
-            if (lived && !cruiser.script.alive()) noise(named("zCruiser", "DeathSound"), props_[cruiser.prop].at);
-            for (const Cruiser::Bay& bay : cruiser.bays) {
-                if (number != bay.number || !cruiser.script.alive()) continue;
-                const Brood& brood = cruiser_broods_[bay.brood];
-                for (const size_t slot : bay.slots) {
-                    // ponytail: two of one bay at most, as of a hatch.
-                    if (!enemies_[slot].away && enemies_[slot].dead < 0) continue;
-                    enemies_[slot] = brood.enemy;
-                    enemies_[slot].away = true;
-                    minds_[slot] = brood.mind;
-                    if (brood.mind.path) enemies_[slot].position = brood.mind.path.at(0);
-                    messages_.send(bay.wake);
-                    break;
-                }
+    for (const uint32_t number : messages_.step(dead() ? nullptr : &feet))
+        if (number != 0) receive(player, number);
+}
+
+void Battle::receive(Player& player, uint32_t number) {
+    numbers_.push_back(number);
+    if (number == level_.ends) next_level_ = level_.next;
+    // zPlayer.dll 0x10002970: a fall to death, as the pits under the upper city send it.
+    if (number == kPlayerFell && !dead()) {
+        dead_ = 0;
+        arms_.health = 0;
+        player.act("slave0_fall_to_death", static_cast<float>(kStayDead * 4));
+    }
+    if (outcome_ == Outcome::Playing && number == kMissionWon) outcome_ = Outcome::Won;
+    if (outcome_ == Outcome::Playing && number == kMissionLost) outcome_ = Outcome::Lost;
+    receive_meters(number);
+    for (Door& door : doors_) door.door.receive(number);
+    for (Boss& boss : bosses_) boss.mind.receive(number);
+    for (Boss2& boss : bosses2_) boss.mind.receive(number);
+    for (Boss4& boss : bosses4_) boss.mind.receive(number);
+    for (Boss5& boss : bosses5_) boss.mind.receive(number);
+    for (Boss3& boss : bosses3_)
+        boss.mind.receive(number, [this](float low, float high) { return between(low, high); });
+    for (const DarkTarget& target : dark_targets_) {
+        if (target.number != number) continue;
+        explode(target.explosion, target.at, -1e9f);
+        noise(target.sound, target.at);
+        Prop blast;
+        blast.at = target.at;
+        blast.blast_radius = target.radius;
+        blast.blast_damage = target.damage;
+        hurt_around(blast, player);
+    }
+    receive_cruisers(number);
+    for (Lift& lift : lifts_) lift.play.receive(number);
+    convoy_.receive(number);
+    for (Train& train : trains_) train.receive(number);
+    for (ZWarningLights& light : warning_lights_) light.receive(number);
+    for (Text& text : texts_) {
+        if (text.number != number || (text.shown && !text.repeats)) continue;
+        text.shown = true;
+        say(text.key.c_str());
+    }
+    for (Hatch& hatch : hatches_) {
+        if (number == hatch.script.stops) hatch.stopped = true;
+        if (number != hatch.script.opens || hatch.time >= 0 || hatch.stopped || props_[hatch.prop].gone) continue;
+        hatch.time = 0;
+    }
+    wake(number);
+}
+
+// The health bars a number shows and hides, and the props it fells.
+void Battle::receive_meters(uint32_t number) {
+    for (Prop& prop : props_) {
+        if (prop.meter.on == number) prop.meter.shown = true;
+        if (prop.meter.off == number) prop.meter.shown = false;
+    }
+    for (Train& train : trains_) {
+        if (train.meter.on == number) train.meter.shown = true;
+        if (train.meter.off == number) train.meter.shown = false;
+    }
+    for (Prop& prop : props_)
+        if (prop.falls_to == number) prop.health = 0;
+    for (Enemy& enemy : enemies_) {
+        if (enemy.meter.on == number) enemy.meter.shown = true;
+        if (enemy.meter.off == number) enemy.meter.shown = false;
+    }
+    for (Base& base : bases_) {
+        if (base.meter.on == number) base.meter.shown = true;
+        if (base.meter.off == number) base.meter.shown = false;
+    }
+}
+
+// The cruiser lets out the jammers of a bay and turns its turrets up and down.
+void Battle::receive_cruisers(uint32_t number) {
+    for (Cruiser& cruiser : cruisers_) {
+        const bool lived = cruiser.script.alive();
+        cruiser.script.receive(number);
+        if (lived && !cruiser.script.alive()) noise(named("zCruiser", "DeathSound"), props_[cruiser.prop].at);
+        for (const Cruiser::Bay& bay : cruiser.bays) {
+            if (number != bay.number || !cruiser.script.alive()) continue;
+            const Brood& brood = cruiser_broods_[bay.brood];
+            for (const size_t slot : bay.slots) {
+                // ponytail: two of one bay at most, as of a hatch.
+                if (!enemies_[slot].away && enemies_[slot].dead < 0) continue;
+                enemies_[slot] = brood.enemy;
+                enemies_[slot].away = true;
+                minds_[slot] = brood.mind;
+                if (brood.mind.path) enemies_[slot].position = brood.mind.path.at(0);
+                messages_.send(bay.wake);
+                break;
             }
         }
-        for (const Cruiser& cruiser : cruisers_)
-            for (const Cruiser::Mount& mount : cruiser.turrets) {
-                Mind& mind = minds_[mount.enemy];
-                if (number != mind.toggles || enemies_[mount.enemy].dead >= 0) continue;
-                mind.up = !mind.up;
-                mind.animation = mind.up ? kTurretUp : kTurretDown;
-                mind.time = 0;
-                mind.turning = mind.body ? length_of(*mind.body, mind.animation.c_str()) : 0;
-            }
-        for (Lift& lift : lifts_) lift.play.receive(number);
-        convoy_.receive(number);
-        for (Train& train : trains_) train.receive(number);
-        for (ZWarningLights& light : warning_lights_) light.receive(number);
-        for (Text& text : texts_) {
-            if (text.number != number || (text.shown && !text.repeats)) continue;
-            text.shown = true;
-            say(text.key.c_str());
+    }
+    for (const Cruiser& cruiser : cruisers_)
+        for (const Cruiser::Mount& mount : cruiser.turrets) {
+            Mind& mind = minds_[mount.enemy];
+            if (number != mind.toggles || enemies_[mount.enemy].dead >= 0) continue;
+            mind.up = !mind.up;
+            mind.animation = mind.up ? kTurretUp : kTurretDown;
+            mind.time = 0;
+            mind.turning = mind.body ? length_of(*mind.body, mind.animation.c_str()) : 0;
         }
-        for (Hatch& hatch : hatches_) {
-            if (number == hatch.script.stops) hatch.stopped = true;
-            if (number != hatch.script.opens || hatch.time >= 0 || hatch.stopped || props_[hatch.prop].gone) continue;
-            hatch.time = 0;
-        }
-        for (size_t i = 0; i < enemies_.size(); ++i) {
-            Enemy& enemy = enemies_[i];
-            if (minds_[i].slave.doom == number && number != 0) minds_[i].slave.doomed = true;
-            if (enemy.waits != number || enemy.dead >= 0) continue;
-            enemy.waits = 0;
-            enemy.awake = true;
-            enemy.away = false;
-            enemy.coming = static_cast<bool>(minds_[i].path) && (enemy.script != "zraider" || minds_[i].raider.enters);
-            minds_[i].walked = 0;
-        }
+}
+
+// Who waits for the number sets out; a slave whose doom it is dies.
+void Battle::wake(uint32_t number) {
+    for (size_t i = 0; i < enemies_.size(); ++i) {
+        Enemy& enemy = enemies_[i];
+        if (minds_[i].slave.doom == number && number != 0) minds_[i].slave.doomed = true;
+        if (enemy.waits != number || enemy.dead >= 0) continue;
+        enemy.waits = 0;
+        enemy.awake = true;
+        enemy.away = false;
+        enemy.coming = static_cast<bool>(minds_[i].path) && (enemy.script != "zraider" || minds_[i].raider.enters);
+        minds_[i].walked = 0;
     }
 }
 
@@ -184,30 +201,13 @@ void Battle::say(const char* key) {
 
 void Battle::step(World& world, Player& player, const Keys& keys) {
     ++steps_;
-    for (Pickup& pickup : pickups_) {
-        if (pickups_seen_) break;
-        float above = 0;
-        for (const Prop& prop : props_)
-            if (prop.building && prop.holds(pickup.position, 1))
-                pickup.outside = !world.floor(pickup.position.x, pickup.position.y, prop.high.z + 5, 4, above) ||
-                                 above < pickup.position.z + 20;
-    }
-    pickups_seen_ = true;
+    find_outside_pickups(world);
     noises_.clear();
     for (auto& waiting : later_)
         if (--waiting.first == 0) noise(waiting.second);
     later_.erase(std::remove_if(later_.begin(), later_.end(), [](const auto& one) { return one.first <= 0; }),
                  later_.end());
-    for (Blast& blast : blasts_) ++blast.steps;
-    // ponytail: a placed effect runs round and round between two ages of a blast; the flames jump once a round.
-    for (Blast& fire : fires_)
-        if (++fire.steps >= ZExplosion::kSteps) fire.steps = kFireWarm;
-    for (Streak& streak : streaks_) ++streak.steps;
-    streaks_.erase(std::remove_if(streaks_.begin(), streaks_.end(), [](const Streak& s) { return s.opacity() <= 0; }),
-                   streaks_.end());
-    blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
-                                 [](const Blast& blast) { return blast.steps > ZExplosion::kSteps; }),
-                  blasts_.end());
+    age_effects();
     ouch_wait_ = std::max(ouch_wait_ - 1, 0);
     const float health = arms_.health;
     if (message_steps_ > 0) message_steps_--;
@@ -243,52 +243,95 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
         move_noises(player);
         visor(world, player);
     }
-    // In a scene an actor moves the mech, and zPlayer hears its animations as ever.
-    if (watching)
-        for (const FmaPose& pose : fma().actors()) {
-            const Vec3 at = {pose.place.m[12], pose.place.m[13], pose.place.m[14]};
-            if (pose.target == kFmaPlayer)  // where the actor walks, which may be in water
-                step_noises(player, at, pose.animation, pose.time, pose.loop);
-            // zRocket.dll (0x100011f0): one without properties is parked and does what its actor says.
-            const auto rocket = rockets_.find(pose.target);
-            if (rocket != rockets_.end()) {
-                if (pose.smokes) {
-                    Shot flies;
-                    flies.model = "w_shrieker_bullet";
-                    flies.position = at;
-                    flies.tail = length(minus(at, rocket->second)) < 200 ? rocket->second : at;
-                    if (steps_ % 2 == 0) smoke(flies), rocket->second = at;
-                    noise({"w_shrieker_bullet_loop", at, false,
-                           kRocketLoop + static_cast<int>(std::distance(rockets_.begin(), rocket))});
-                }
-                if (pose.collides) {
-                    explode("e_explosion_core", at, -1e9f);
-                    noise(named("zRocket", "ExplosionSound"), at);
-                }
-            }
-            for (const Boss& boss : bosses_) {
-                if (pose.target != enemies_[boss.enemy].name || pose.animation != "a_boss1_intro") continue;
-                std::vector<const char*> sounds;
-                boss.mind.intro(pose.time, sounds);
-                boss_sounds(sounds, at);
-            }
-        }
+    if (watching) act_scene(player);
     if (!watching) enemy_noises();
     place_balls(world);
     if (!watching || played_) fly_shots(world, player, watching);
+    sink_boats();
+    if (!watching) open_hatches();
+    ride(world, player);
+    shift(world, player);
+    feel_hurt(player, health);
+    lasting_noises();
+    step_meters();
+}
+
+// Once, before the first step: which pickups in buildings lie outside, under the open sky.
+void Battle::find_outside_pickups(const World& world) {
+    if (pickups_seen_) return;
+    for (Pickup& pickup : pickups_) {
+        float above = 0;
+        for (const Prop& prop : props_)
+            if (prop.building && prop.holds(pickup.position, 1))
+                pickup.outside = !world.floor(pickup.position.x, pickup.position.y, prop.high.z + 5, 4, above) ||
+                                 above < pickup.position.z + 20;
+    }
+    pickups_seen_ = true;
+}
+
+void Battle::age_effects() {
+    for (Blast& blast : blasts_) ++blast.steps;
+    // ponytail: a placed effect runs round and round between two ages of a blast; the flames jump once a round.
+    for (Blast& fire : fires_)
+        if (++fire.steps >= ZExplosion::kSteps) fire.steps = kFireWarm;
+    for (Streak& streak : streaks_) ++streak.steps;
+    streaks_.erase(std::remove_if(streaks_.begin(), streaks_.end(), [](const Streak& s) { return s.opacity() <= 0; }),
+                   streaks_.end());
+    blasts_.erase(std::remove_if(blasts_.begin(), blasts_.end(),
+                                 [](const Blast& blast) { return blast.steps > ZExplosion::kSteps; }),
+                  blasts_.end());
+}
+
+// In a scene an actor moves the mech, and zPlayer hears its animations as ever.
+void Battle::act_scene(const Player& player) {
+    for (const FmaPose& pose : fma().actors()) {
+        const Vec3 at = {pose.place.m[12], pose.place.m[13], pose.place.m[14]};
+        if (pose.target == kFmaPlayer)  // where the actor walks, which may be in water
+            step_noises(player, at, pose.animation, pose.time, pose.loop);
+        fly_rocket(pose, at);
+        for (const Boss& boss : bosses_) {
+            if (pose.target != enemies_[boss.enemy].name || pose.animation != "a_boss1_intro") continue;
+            std::vector<const char*> sounds;
+            boss.mind.intro(pose.time, sounds);
+            boss_sounds(sounds, at);
+        }
+    }
+}
+
+// zRocket.dll (0x100011f0): one without properties is parked and does what its actor says.
+void Battle::fly_rocket(const FmaPose& pose, const Vec3& at) {
+    const auto rocket = rockets_.find(pose.target);
+    if (rocket == rockets_.end()) return;
+    if (pose.smokes) {
+        Shot flies;
+        flies.model = "w_shrieker_bullet";
+        flies.position = at;
+        flies.tail = length(minus(at, rocket->second)) < 200 ? rocket->second : at;
+        if (steps_ % 2 == 0) smoke(flies), rocket->second = at;
+        noise({"w_shrieker_bullet_loop", at, false,
+               kRocketLoop + static_cast<int>(std::distance(rockets_.begin(), rocket))});
+    }
+    if (pose.collides) {
+        explode("e_explosion_core", at, -1e9f);
+        noise(named("zRocket", "ExplosionSound"), at);
+    }
+}
+
+// zConvoy.dll (0x100019f0): a boat without health goes down with an explosion, its death sound and its number.
+void Battle::sink_boats() {
     for (size_t i = 0; i < convoy_.boats.size(); ++i) {
         Boat& boat = convoy_.boats[i];
         if (boat.sunk || boat.health > 0) continue;
-        // zConvoy.dll (0x100019f0): an explosion, its death sound and its number.
         convoy_.sink(i);
         explode("e_explosion_core", boat.position, -1e9f);
         blast_noise(random_explosion("zConvoy"), "e_explosion_core", boat.position);
         noise(named("zConvoy", "Death Sound"), boat.position);
         messages_.send(boat.sinks);
     }
-    if (!watching) open_hatches();
-    ride(world, player);
-    shift(world, player);
+}
+
+// The player dies, or says ouch at most once a second; `health`: what it had before the step.
+void Battle::feel_hurt(Player& player, float health) {
     if (!dead() && arms_.health <= 0) {
         arms_.health = 0;
         dead_ = 0;
@@ -300,8 +343,6 @@ void Battle::step(World& world, Player& player, const Keys& keys) {
                pitched("zPlayer", "OuchPitchMin", "OuchPitchMax")});
         ouch_wait_ = kStepsPerSecond;
     }
-    lasting_noises();
-    step_meters();
 }
 
 void Battle::step_meters() {
