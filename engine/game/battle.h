@@ -799,6 +799,14 @@ private:
     void hear(Player& player);
     void step_meters();
     void fly_shots(const World& world, const Player& player, bool played);
+    struct Course;
+    void speed_up(Shot& shot);
+    void guide(Shot& shot, const Vec3& body);
+    Course course_of(const World& world, const Shot& shot, const Vec3& body) const;
+    bool hits_vehicle(const Shot& shot, Course& course);
+    void land(const Player& player, Shot& shot, const Course& course, const Vec3& body);
+    void impact_noise(const Shot& shot, const Vec3& end, bool sinks);
+    void splash(const Player& player, const Shot& shot, int hit, const Vec3& end, const Vec3& body);
     void smoke(Shot& shot);
     Matrix part_of(size_t index, const char* name, float height) const;  // its place in the world
     Vec3 emitter(size_t index, const char* name, float height) const;

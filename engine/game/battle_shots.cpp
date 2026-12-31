@@ -291,212 +291,254 @@ void Battle::smoke(Shot& shot) {
     }
 }
 
+// Where a shot's way of this step ends.
+struct Battle::Course {
+    Vec3 next;                    // where it gets to with nothing in the way
+    Vec3 face;                    // normal of the wall in the way
+    bool fixed = false;           // and whether that is there to stay
+    float wall = 1;               // share of the way up to the wall or the water
+    bool wet = false;             // it is water
+    const char* water = nullptr;  // what the shot leaves there, as Impact::water
+    float first = 1;              // share of the way up to what it meets first
+    int hit = -1;                 // the enemy, or any value from 0 for the player
+};
+
 void Battle::fly_shots(const World& world, const Player& player, bool played) {
     const Vec3 body = {player.position().x, player.position().y, player.position().z + kPlayerHeight / 2};
     std::vector<Shot> pieces;  // of the missiles that come apart in this step
     for (Shot& shot : shots_) {
         if (shot.played != played) continue;
-        if (shot.arc.length > 0) {
-            if (shot.arc.share(shot.age) <= kStreakArc)
-                shot.velocity = minus(shot.arc.at(shot.age + 1), shot.position);
-            else
-                shot.gravity = -kStreakFall;
-        }
-        if (shot.climb.ticks > 0) {
-            const float faster = shot.climb.at(shot.age);
-            const float share = faster / shot.speed;
-            shot.velocity = {shot.velocity.x * share, shot.velocity.y * share, shot.velocity.z * share};
-            shot.speed = faster;
-        }
+        speed_up(shot);
         if (shot.split > 0 && !shot.gone) {
             shot.split -= shot.speed;
             if (shot.split <= 0) split(shot, pieces);
         }
         if (shot.gone) continue;
-        // zGuidedRocket.dll (0x10001880): after 0.4 s it turns after the player, at most so far a step.
-        if (Shot::Seek& seek = shot.seek;
-            seek.life > 0 && shot.age >= 12 && seek.missed < seek.limit &&
-            (seek.enemy >= 0 ? enemies_[static_cast<size_t>(seek.enemy)].there() : !dead())) {
-            const Vec3 after = seek.enemy >= 0 ? enemies_[static_cast<size_t>(seek.enemy)].middle() : body;
-            const Vec3 to = minus(after, shot.position), &v = shot.velocity;
-            const float yaw = std::atan2(v.y, v.x) / kRadians, pitch = std::atan2(v.z, std::hypot(v.x, v.y)) / kRadians;
-            const float turn = turn_of(std::atan2(to.y, to.x) / kRadians - yaw);
-            const float tip = std::atan2(to.z, std::hypot(to.x, to.y)) / kRadians - pitch;
-            if (length(to) > 30 && (std::fabs(turn) > 1 || std::fabs(tip) > 1)) {
-                seek.missed = std::fabs(turn) > seek.yaw || std::fabs(tip) > seek.pitch ? seek.missed + 1 : 0;
-                const float y = (yaw + std::clamp(turn, -seek.yaw, seek.yaw)) * kRadians;
-                const float p = (pitch + std::clamp(tip, -seek.pitch, seek.pitch)) * kRadians;
-                shot.velocity = {shot.speed * std::cos(y) * std::cos(p), shot.speed * std::sin(y) * std::cos(p),
-                                 shot.speed * std::sin(p)};
-            }
-        }
+        guide(shot, body);
         shot.velocity.z += shot.gravity;
-        const Vec3 next = plus(shot.position, shot.velocity);
-        Vec3 face;           // normal of the wall in the way
-        bool fixed = false;  // and whether it is there to stay
-        float wall = world.ray(shot.position, next, &face, &fixed);
-        if (shot.mine) {
-            Vec3 side;
-            const float ship = hull(shot.position, next, &side);
-            if (ship < wall) wall = ship, face = side, fixed = false;
-        }
-        // Water counts from above only, and only if it comes before the wall.
-        const Impact* impact = impact_of(shot);
-        Vec3 surface;
-        const float water = impact && impact->water ? water_.ray(shot.position, next, &surface) : 1;
-        const bool wet = water < wall && dot(surface, shot.velocity) < 0;
-        if (wet) wall = water, face = surface, fixed = false;
-        float first = wall;
-        int hit = -1;  // the enemy, or any value from 0 for the player
-        if (shot.mine) {
-            for (size_t i = 0; i < enemies_.size(); ++i) {
-                if ((!enemies_[i].there() && !enemies_[i].tumbles()) || enemies_[i].carried) continue;
-                const float at =
-                    meets(shot.position, next, enemies_[i].middle(), enemies_[i].radius + 2, enemies_[i].height + 4);
-                if (at <= 1 && at <= first) {
-                    first = at;
-                    hit = static_cast<int>(i);
-                }
-            }
-        } else if (!dead()) {
-            const float at = meets(shot.position, next, body, kPlayerRadius, kPlayerHeight);
-            if (at <= 1 && at <= first) {
-                first = at;
-                hit = 0;
-            }
-        }
+        Course course = course_of(world, shot, body);
         ++shot.age;
-        // Whom the siege cannon's shell hits, its explosion hurts as well (zBullet.dll 0x100017a0).
-        const bool twice = shot.mine && shot.model == "w_siegecannon_bullet";
-        const int boat = boat_met(shot.position, next, first);
-        if (boat >= 0) {
-            const Vec3 end = plus(shot.position, shot.velocity, first);
-            convoy_.boats[static_cast<size_t>(boat)].health -= shot.damage;
-            strike(shot, end, {}, false, false);
-            if (shot.splash_radius > 0) hurt_boats(end, shot.splash, shot.splash_radius, twice ? -1 : boat);
+        if (hits_vehicle(shot, course)) {
             shot.gone = true;
-            continue;
-        }
-        const int train = train_met(shot.position, next, first, !shot.mine);
-        if (train >= 0) {
-            Train& hit_one = trains_[static_cast<size_t>(train)];
-            strike(shot, plus(shot.position, shot.velocity, first), {}, false, false);
-            if (shot.mine && shot.splash_radius > 0) hurt_ships(plus(shot.position, shot.velocity, first), shot);
-            if (hit_one.vulnerable) hit_one.health -= shot.damage;
-            if (hit_one.health <= 0) hit_one.struck = true;
-            shot.gone = true;
-            continue;
-        }
-        bool struck = false;  // a walker or a car: any hit destroys it
-        for (Mover& mover : movers_) {
-            if (!shot.mine || mover.dead >= 0) continue;
-            const float at = meets(shot.position, next, mover.middle(), mover.radius, mover.height);
-            if (at > 1 || at > first) continue;
-            destroy(mover);
-            strike(shot, plus(shot.position, shot.velocity, at), {}, false, false);
-            struck = true;
-            break;
-        }
-        if (struck) {
-            shot.gone = true;
-            continue;
-        }
-        if (hit < 0 && wall >= 1) {
-            shot.position = next;
+        } else if (course.hit < 0 && course.wall >= 1) {
+            shot.position = course.next;
             if (shot.age % 2 == 0) smoke(shot);
             shot.gone = shot.age > (shot.seek.life ? shot.seek.life : kShotLife);
-            continue;
+        } else {
+            land(player, shot, course, body);
         }
-        const Vec3 end = plus(shot.position, shot.velocity, std::min(first, 1.0f));
-        const bool sinks = wet && hit < 0 && impact->water != kAsOnWalls;
-        if (sinks && !*impact->water) {
-            shot.gone = true;
-            continue;
-        }
-        // For water the scripts load a second sound of each hit, "<name>_w".
-        const char* const under = sinks ? "_w" : "";
-        if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet") {
-            noise(named("zRocket", "ExplosionSound") + under, end);
-        } else if (shot.model.rfind("w_valhalla", 0) == 0) {
-            noise(named("zValhallaMissile", "ExplosionSound") + under, end);
-        } else if (shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
-                   shot.model == "w_boss2_plasma_bullet" || shot.model == "w_arbiter_bullet") {
-            noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
-        } else if (shot.model == "w_boss2_rocket_bullet") {
-            noise(named("zGuidedRocket", "Explosion Sound") + under, end);
-        } else if (shot.model == "w_boss3_plasmarepeater_bullet") {
-            noise(named("zBoss3", "Plasma Hit Sound"), end);
-        } else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0) {
-            noise(named("zTitanCluster", "ExplosionSound"), end);
-        } else if (shot.model == "w_torpedo_bullet") {
-            noise(named("zTorpedo", "ExplosionSound") + under, end);
-        } else if (shot.model == "w_siegecannon_bullet") {
-            noise(named("zSiegeCannon", "HitSound") + under, end);
-        } else if (shot.model == "w_zulu_bullet") {
-            noise(named("zRocket", "ExplosionSound") + under, end);
-        } else if (shot.model == "w_plasmarail_core") {
-            noise(named("zPlasmaRailCannon", "HitSound") + under, end);
-        } else if ((shot.model == "w_avenger_bullet01" || shot.model == "w_ironroar_bullet" ||
-                    shot.model == "w_cyclone_bullet" || shot.model == "w_hyena_bomb_bullet") &&
-                   (sinks ? splashes_++ : impacts_++) % 5 == 0) {
-            // zBullet: only every fifth bullet that ends, on whomever, ricochets.
-            const std::string one = "Riccochet" + std::to_string(chance(1, 3));
-            noise({named("zBullet", one + "Sound") + under, end, false, 0,
-                   pitched("zBullet", one + "PitchMin", one + "PitchMax")});
-        }
-        if (sinks) {
-            explode(impact->water, plus(end, face, 1), end.z - 1, face);
-            shot.gone = true;
-            continue;
-        }
-        strike(shot, end, face, hit < 0, fixed);
-        if (shot.splash_radius > 0) hurt_boats(end, shot.splash, shot.splash_radius);
-        if (shot.mine && shot.splash_radius > 0) hurt_ships(end, shot);
-        if (hit >= 0) {
-            if (shot.mine) {
-                // The height it has where it passes the enemy's axis: a rising shot meets the cylinder below that.
-                const Enemy& target = enemies_[static_cast<size_t>(hit)];
-                const Vec3& v = shot.velocity;
-                const float flat_speed = v.x * v.x + v.y * v.y;
-                const float on =
-                    flat_speed > 0
-                        ? ((target.position.x - end.x) * v.x + (target.position.y - end.y) * v.y) / flat_speed
-                        : 0;
-                damage(static_cast<size_t>(hit), shot.damage, player, end.z + v.z * on - target.position.z);
-            } else
-                arms_.health -= shot.damage;
-        }
-        if (shot.splash_radius > 0) {
-            if (shot.mine) {
-                for (Mover& mover : movers_)
-                    if (mover.dead < 0 && length(minus(mover.middle(), end)) < shot.splash_radius + mover.radius)
-                        destroy(mover);
-                for (size_t i = 0; i < enemies_.size(); ++i)
-                    if ((twice || static_cast<int>(i) != hit) &&
-                        length(minus(enemies_[i].middle(), end)) < shot.splash_radius + enemies_[i].radius)
-                        damage(i, shot.splash, player);
-            } else if (hit < 0 && length(minus(body, end)) < shot.splash_radius) {
-                arms_.health -= shot.splash;
-            }
-        }
-        if (shot.mine && hit < 0)
-            for (Door& door : doors_)
-                if (door.door.touch() && door.holds(end, 3)) door.door.shot();
-        // The player's shots hurt whatever can be shot to pieces, the enemies' only the buildings of a base.
-        for (Prop& prop : props_) {
-            if (prop.gone || !prop.shootable || (!shot.mine && !prop.group)) continue;
-            const bool direct = hit < 0 && prop.holds(end, 3);
-            if (direct) prop.health -= shot.damage;
-            if ((twice || !direct) && shot.splash_radius > 0 && prop.takes_splash &&
-                prop.holds(end, shot.splash_radius))
-                prop.health -= shot.splash;
-        }
-        shot.gone = true;
     }
     shots_.erase(std::remove_if(shots_.begin(), shots_.end(), [](const Shot& s) { return s.gone; }), shots_.end());
     shots_.insert(shots_.end(), pieces.begin(), pieces.end());
     for (const auto& one : struck_) damage(one.first, one.second, player);
     struck_.clear();
+}
+
+// Along the titan's arc, and faster for what climbs to its top speed.
+void Battle::speed_up(Shot& shot) {
+    if (shot.arc.length > 0) {
+        if (shot.arc.share(shot.age) <= kStreakArc)
+            shot.velocity = minus(shot.arc.at(shot.age + 1), shot.position);
+        else
+            shot.gravity = -kStreakFall;
+    }
+    if (shot.climb.ticks > 0) {
+        const float faster = shot.climb.at(shot.age);
+        const float share = faster / shot.speed;
+        shot.velocity = {shot.velocity.x * share, shot.velocity.y * share, shot.velocity.z * share};
+        shot.speed = faster;
+    }
+}
+
+// zGuidedRocket.dll (0x10001880): after 0.4 s it turns after the player, at most so far a step.
+void Battle::guide(Shot& shot, const Vec3& body) {
+    Shot::Seek& seek = shot.seek;
+    const bool seeks = seek.life > 0 && shot.age >= 12 && seek.missed < seek.limit &&
+                       (seek.enemy >= 0 ? enemies_[static_cast<size_t>(seek.enemy)].there() : !dead());
+    if (!seeks) return;
+    const Vec3 after = seek.enemy >= 0 ? enemies_[static_cast<size_t>(seek.enemy)].middle() : body;
+    const Vec3 to = minus(after, shot.position), &v = shot.velocity;
+    const float yaw = std::atan2(v.y, v.x) / kRadians, pitch = std::atan2(v.z, std::hypot(v.x, v.y)) / kRadians;
+    const float turn = turn_of(std::atan2(to.y, to.x) / kRadians - yaw);
+    const float tip = std::atan2(to.z, std::hypot(to.x, to.y)) / kRadians - pitch;
+    if (length(to) > 30 && (std::fabs(turn) > 1 || std::fabs(tip) > 1)) {
+        seek.missed = std::fabs(turn) > seek.yaw || std::fabs(tip) > seek.pitch ? seek.missed + 1 : 0;
+        const float y = (yaw + std::clamp(turn, -seek.yaw, seek.yaw)) * kRadians;
+        const float p = (pitch + std::clamp(tip, -seek.pitch, seek.pitch)) * kRadians;
+        shot.velocity = {shot.speed * std::cos(y) * std::cos(p), shot.speed * std::sin(y) * std::cos(p),
+                         shot.speed * std::sin(p)};
+    }
+}
+
+Battle::Course Battle::course_of(const World& world, const Shot& shot, const Vec3& body) const {
+    Course course;
+    course.next = plus(shot.position, shot.velocity);
+    const Vec3& next = course.next;
+    course.wall = world.ray(shot.position, next, &course.face, &course.fixed);
+    if (shot.mine) {
+        Vec3 side;
+        const float ship = hull(shot.position, next, &side);
+        if (ship < course.wall) course.wall = ship, course.face = side, course.fixed = false;
+    }
+    // Water counts from above only, and only if it comes before the wall.
+    const Impact* impact = impact_of(shot);
+    course.water = impact ? impact->water : nullptr;
+    Vec3 surface;
+    const float water = impact && impact->water ? water_.ray(shot.position, next, &surface) : 1;
+    course.wet = water < course.wall && dot(surface, shot.velocity) < 0;
+    if (course.wet) course.wall = water, course.face = surface, course.fixed = false;
+    course.first = course.wall;
+    if (shot.mine) {
+        for (size_t i = 0; i < enemies_.size(); ++i) {
+            if ((!enemies_[i].there() && !enemies_[i].tumbles()) || enemies_[i].carried) continue;
+            const float at =
+                meets(shot.position, next, enemies_[i].middle(), enemies_[i].radius + 2, enemies_[i].height + 4);
+            if (at <= 1 && at <= course.first) {
+                course.first = at;
+                course.hit = static_cast<int>(i);
+            }
+        }
+    } else if (!dead()) {
+        const float at = meets(shot.position, next, body, kPlayerRadius, kPlayerHeight);
+        if (at <= 1 && at <= course.first) {
+            course.first = at;
+            course.hit = 0;
+        }
+    }
+    return course;
+}
+
+// A boat, a train or a walker or car, which any hit destroys, is met first; true: the shot ends on it.
+bool Battle::hits_vehicle(const Shot& shot, Course& course) {
+    const Vec3& next = course.next;
+    const int boat = boat_met(shot.position, next, course.first);
+    if (boat >= 0) {
+        // Whom the siege cannon's shell hits, its explosion hurts as well (zBullet.dll 0x100017a0).
+        const bool twice = shot.mine && shot.model == "w_siegecannon_bullet";
+        const Vec3 end = plus(shot.position, shot.velocity, course.first);
+        convoy_.boats[static_cast<size_t>(boat)].health -= shot.damage;
+        strike(shot, end, {}, false, false);
+        if (shot.splash_radius > 0) hurt_boats(end, shot.splash, shot.splash_radius, twice ? -1 : boat);
+        return true;
+    }
+    const int train = train_met(shot.position, next, course.first, !shot.mine);
+    if (train >= 0) {
+        Train& hit_one = trains_[static_cast<size_t>(train)];
+        strike(shot, plus(shot.position, shot.velocity, course.first), {}, false, false);
+        if (shot.mine && shot.splash_radius > 0) hurt_ships(plus(shot.position, shot.velocity, course.first), shot);
+        if (hit_one.vulnerable) hit_one.health -= shot.damage;
+        if (hit_one.health <= 0) hit_one.struck = true;
+        return true;
+    }
+    for (Mover& mover : movers_) {
+        if (!shot.mine || mover.dead >= 0) continue;
+        const float at = meets(shot.position, next, mover.middle(), mover.radius, mover.height);
+        if (at > 1 || at > course.first) continue;
+        destroy(mover);
+        strike(shot, plus(shot.position, shot.velocity, at), {}, false, false);
+        return true;
+    }
+    return false;
+}
+
+// The shot ends on a wall, in water or on whom it hit.
+void Battle::land(const Player& player, Shot& shot, const Course& course, const Vec3& body) {
+    const int hit = course.hit;
+    const Vec3 end = plus(shot.position, shot.velocity, std::min(course.first, 1.0f));
+    const bool sinks = course.wet && hit < 0 && course.water != kAsOnWalls;
+    if (sinks && !*course.water) {
+        shot.gone = true;
+        return;
+    }
+    impact_noise(shot, end, sinks);
+    if (sinks) {
+        explode(course.water, plus(end, course.face, 1), end.z - 1, course.face);
+        shot.gone = true;
+        return;
+    }
+    strike(shot, end, course.face, hit < 0, course.fixed);
+    if (shot.splash_radius > 0) hurt_boats(end, shot.splash, shot.splash_radius);
+    if (shot.mine && shot.splash_radius > 0) hurt_ships(end, shot);
+    if (hit >= 0) {
+        if (shot.mine) {
+            // The height it has where it passes the enemy's axis: a rising shot meets the cylinder below that.
+            const Enemy& target = enemies_[static_cast<size_t>(hit)];
+            const Vec3& v = shot.velocity;
+            const float flat_speed = v.x * v.x + v.y * v.y;
+            const float on = flat_speed > 0
+                                 ? ((target.position.x - end.x) * v.x + (target.position.y - end.y) * v.y) / flat_speed
+                                 : 0;
+            damage(static_cast<size_t>(hit), shot.damage, player, end.z + v.z * on - target.position.z);
+        } else
+            arms_.health -= shot.damage;
+    }
+    splash(player, shot, hit, end, body);
+    shot.gone = true;
+}
+
+// For water the scripts load a second sound of each hit, "<name>_w".
+void Battle::impact_noise(const Shot& shot, const Vec3& end, bool sinks) {
+    const char* const under = sinks ? "_w" : "";
+    if (shot.model == "w_shrieker_bullet" || shot.model == "w_stonedog_bullet") {
+        noise(named("zRocket", "ExplosionSound") + under, end);
+    } else if (shot.model.rfind("w_valhalla", 0) == 0) {
+        noise(named("zValhallaMissile", "ExplosionSound") + under, end);
+    } else if (shot.model == "w_plasma200_bullet" || shot.model.rfind("w_plasmaburst", 0) == 0 ||
+               shot.model == "w_boss2_plasma_bullet" || shot.model == "w_arbiter_bullet") {
+        noise(named("zPlasmaBullet", "ExplosionSound") + under, end);
+    } else if (shot.model == "w_boss2_rocket_bullet") {
+        noise(named("zGuidedRocket", "Explosion Sound") + under, end);
+    } else if (shot.model == "w_boss3_plasmarepeater_bullet") {
+        noise(named("zBoss3", "Plasma Hit Sound"), end);
+    } else if (shot.model == "w_titan_firestreak" && shot.splash_radius > 0) {
+        noise(named("zTitanCluster", "ExplosionSound"), end);
+    } else if (shot.model == "w_torpedo_bullet") {
+        noise(named("zTorpedo", "ExplosionSound") + under, end);
+    } else if (shot.model == "w_siegecannon_bullet") {
+        noise(named("zSiegeCannon", "HitSound") + under, end);
+    } else if (shot.model == "w_zulu_bullet") {
+        noise(named("zRocket", "ExplosionSound") + under, end);
+    } else if (shot.model == "w_plasmarail_core") {
+        noise(named("zPlasmaRailCannon", "HitSound") + under, end);
+    } else if ((shot.model == "w_avenger_bullet01" || shot.model == "w_ironroar_bullet" ||
+                shot.model == "w_cyclone_bullet" || shot.model == "w_hyena_bomb_bullet") &&
+               (sinks ? splashes_++ : impacts_++) % 5 == 0) {
+        // zBullet: only every fifth bullet that ends, on whomever, ricochets.
+        const std::string one = "Riccochet" + std::to_string(chance(1, 3));
+        noise({named("zBullet", one + "Sound") + under, end, false, 0,
+               pitched("zBullet", one + "PitchMin", one + "PitchMax")});
+    }
+}
+
+// What the blast of a shot that ended at `end` hurts besides whom it hit: walkers, cars, enemies, the player, and doors
+// and buildings.
+void Battle::splash(const Player& player, const Shot& shot, int hit, const Vec3& end, const Vec3& body) {
+    // Whom the siege cannon's shell hits, its explosion hurts as well (zBullet.dll 0x100017a0).
+    const bool twice = shot.mine && shot.model == "w_siegecannon_bullet";
+    if (shot.splash_radius > 0) {
+        if (shot.mine) {
+            for (Mover& mover : movers_)
+                if (mover.dead < 0 && length(minus(mover.middle(), end)) < shot.splash_radius + mover.radius)
+                    destroy(mover);
+            for (size_t i = 0; i < enemies_.size(); ++i)
+                if ((twice || static_cast<int>(i) != hit) &&
+                    length(minus(enemies_[i].middle(), end)) < shot.splash_radius + enemies_[i].radius)
+                    damage(i, shot.splash, player);
+        } else if (hit < 0 && length(minus(body, end)) < shot.splash_radius) {
+            arms_.health -= shot.splash;
+        }
+    }
+    if (shot.mine && hit < 0)
+        for (Door& door : doors_)
+            if (door.door.touch() && door.holds(end, 3)) door.door.shot();
+    // The player's shots hurt whatever can be shot to pieces, the enemies' only the buildings of a base.
+    for (Prop& prop : props_) {
+        if (prop.gone || !prop.shootable || (!shot.mine && !prop.group)) continue;
+        const bool direct = hit < 0 && prop.holds(end, 3);
+        if (direct) prop.health -= shot.damage;
+        if ((twice || !direct) && shot.splash_radius > 0 && prop.takes_splash && prop.holds(end, shot.splash_radius))
+            prop.health -= shot.splash;
+    }
 }
 
 void Battle::explode(const std::string& model, const Vec3& at, float floor, const Vec3& normal) {
