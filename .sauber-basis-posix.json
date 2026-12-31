@@ -1,0 +1,11 @@
+{
+ "engine/gfx/renderer.h|readability-identifier-naming": 1,
+ "engine/platform/keys.h|readability-identifier-naming": 25,
+ "engine/platform/system_posix.cpp|cppcoreguidelines-owning-memory": 1,
+ "engine/platform/window_sdl.cpp|cppcoreguidelines-owning-memory": 1,
+ "engine/platform/window_sdl.cpp|cppcoreguidelines-pro-type-const-cast": 1,
+ "tests/platform_mac.cpp|cppcoreguidelines-avoid-non-const-global-variables": 2,
+ "tests/platform_mac.cpp|readability-make-member-function-const": 1,
+ "tests/platform_mac.cpp|readability-qualified-auto": 2,
+ "tests/test_app_showcase.cpp|misc-const-correctness": 1
+}
