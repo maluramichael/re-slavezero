@@ -289,7 +289,7 @@ bool Autopilot::plan(const World& world, const Player& player, const Battle& bat
         wish.dry = dry;
         if (!worth_seeking(wish, battle, duel, ship_waits)) continue;
         std::unordered_map<int, std::pair<int, Edge>> came;  // node -> from, edge
-        search(world, player, battle, wish, came);
+        search({world, player, battle}, wish, came);
         if (wish.found < 0 && wish.highest >= 0 &&
             nodes_[static_cast<size_t>(wish.highest)].at.z > player.position().z + 40)
             wish.found = wish.highest;
@@ -354,8 +354,8 @@ bool Autopilot::worth_seeking(const Wish& wish, const Battle& battle, bool duel,
 
 // Breadth first through the way net from where it stands, until a node fulfils the wish; for an enemy until no
 // nearer one in the order can be hit from a node.
-void Autopilot::search(const World& world, const Player& player, const Battle& battle, Wish& wish,
-                       std::unordered_map<int, std::pair<int, Edge>>& came) {
+void Autopilot::search(const Now& now, Wish& wish, std::unordered_map<int, std::pair<int, Edge>>& came) {
+    const auto& [world, player, battle] = now;
     std::deque<int> open = {path_from_};
     came[path_from_] = {-1, {}};
     while (!open.empty() && (wish.found < 0 || (wish.kind % 2 && wish.rank > 0))) {
@@ -366,10 +366,10 @@ void Autopilot::search(const World& world, const Player& player, const Battle& b
             if (feet.z > acid_ + kDry) wish.found = at;
             if (wish.highest < 0 || feet.z > nodes_[static_cast<size_t>(wish.highest)].at.z) wish.highest = at;
         }
-        seek_pickup(world, player, battle, at, wish);
+        seek_pickup(now, at, wish);
         seek_enemy(world, battle, at, wish);
         seek_prop(world, battle, at, wish);
-        seek_trigger(world, player, battle, at, wish);
+        seek_trigger(now, at, wish);
         seek_switch(battle, at, wish);
         if (!nodes_[static_cast<size_t>(at)].expanded && !ahead_.count(at)) {
             open.push_front(at);
@@ -388,8 +388,9 @@ void Autopilot::search(const World& world, const Player& player, const Battle& b
 }
 
 // Health or ammunition that is needed (0), or what lies close by (14).
-void Autopilot::seek_pickup(const World& world, const Player& player, const Battle& battle, int at, Wish& wish) {
+void Autopilot::seek_pickup(const Now& now, int at, Wish& wish) {
     if (wish.kind != 0 && wish.kind != 14) return;
+    const auto& [world, player, battle] = now;
     const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
     for (const Pickup& pickup : battle.pickups())
         if (wish.found < 0 && wish.kind == 0 && battle.wanted(pickup) && near_pickup(feet, pickup) &&
@@ -436,9 +437,10 @@ bool Autopilot::by_convoy(const ZTrigger& trigger, const Battle& battle) {
 }
 
 // A trigger (4, 12, 18, 22), or the way out (18, 20).
-void Autopilot::seek_trigger(const World& world, const Player& player, const Battle& battle, int at, Wish& wish) {
+void Autopilot::seek_trigger(const Now& now, int at, Wish& wish) {
     const int kind = wish.kind;
     if (at == path_from_ || (kind != 4 && kind != 12 && kind != 18 && kind != 20 && kind != 22)) return;
+    const auto& [world, player, battle] = now;
     const Vec3 feet = nodes_[static_cast<size_t>(at)].at;
     const Vec3 here = player.position();
     for (const ZTrigger& trigger : battle.triggers())
@@ -584,6 +586,7 @@ Pad Autopilot::step(const World& world, const Player& player, const Battle& batt
 }
 
 Pad Autopilot::decide(const World& world, const Player& player, const Battle& battle) {
+    const Now now{world, player, battle};
     Pad pad;
     tried_way_ = false;
     if (battle.fma().running()) return pad;  // watches; the scene does not count as time on the way
@@ -609,7 +612,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         if (b.mind.fighting()) {
             if (arms.plasma && !player.swapping() && arms.energy_in_hand != energy && roof_steps_ % 2)
                 pad.held.insert('C');
-            roofs(pad, world, player, battle, b);
+            roofs(pad, now, b);
             return pad;
         }
     const Train* dropship = dropship_in_sight(world, feet, battle);
@@ -637,7 +640,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         return pad;
     }
     if (target >= 0) {
-        fire_at(pad, world, player, battle, static_cast<size_t>(target), energy);
+        fire_at(pad, now, static_cast<size_t>(target), energy);
         return pad;
     }
     // Nothing to shoot: on a lift it waits for the ride to end.
@@ -648,7 +651,7 @@ Pad Autopilot::decide(const World& world, const Player& player, const Battle& ba
         return pad;
     }
     renew_net(world, battle);
-    if (breaking_ && break_props(pad, world, player, battle, boarding ? ship : nullptr)) return pad;
+    if (breaking_ && break_props(pad, now, boarding ? ship : nullptr)) return pad;
     if (home_in(pad, player)) return pad;
     if (hop_away(pad, player, battle)) return pad;
     if (!on_the_way(world, player, battle)) return pad;
@@ -754,8 +757,8 @@ void Autopilot::shoot_dropship(Pad& pad, const World& world, const Player& playe
 }
 
 // `energy`: the energy gun has a round left.
-void Autopilot::fire_at(Pad& pad, const World& world, const Player& player, const Battle& battle, size_t index,
-                        bool energy) {
+void Autopilot::fire_at(Pad& pad, const Now& now, size_t index, bool energy) {
+    const auto& [world, player, battle] = now;
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     const Enemy& enemy = battle.enemies()[index];
@@ -809,8 +812,8 @@ void Autopilot::renew_net(const World& world, const Battle& battle) {
 }
 
 // What stands in the way, if it is at hand; `only`: nothing but this. false: there is nothing to break from here.
-bool Autopilot::break_props(Pad& pad, const World& world, const Player& player, const Battle& battle,
-                            const Prop* only) {
+bool Autopilot::break_props(Pad& pad, const Now& now, const Prop* only) {
+    const auto& [world, player, battle] = now;
     const Vec3 feet = player.position();
     const Arms& arms = battle.arms();
     for (const Prop& prop : battle.props()) {
@@ -821,7 +824,7 @@ bool Autopilot::break_props(Pad& pad, const World& world, const Player& player, 
         look(pad, player, heading(camera.position, to),
              std::atan2(to.z - camera.position.z, flat(camera.position, to)) * kDegrees);
         if (prop.holds(battle.aim(world, player).point, 3))
-            shoot_prop(pad, world, player, battle, prop);
+            shoot_prop(pad, now, prop);
         else if (++missed_ > 90)  // the crosshair never gets onto it: a small light high up
             miss_prop(prop);
         return true;
@@ -830,13 +833,13 @@ bool Autopilot::break_props(Pad& pad, const World& world, const Player& player, 
     return false;
 }
 
-void Autopilot::shoot_prop(Pad& pad, const World& world, const Player& player, const Battle& battle, const Prop& prop) {
-    const Arms& arms = battle.arms();
+void Autopilot::shoot_prop(Pad& pad, const Now& now, const Prop& prop) {
+    const Arms& arms = now.battle.arms();
     pad.held.insert(arms.ammo[arms.energy_in_hand ? kEnergy : kSlug] >= arms.round() ? kKeyFire : kKeyRocket);
     // The ship takes all there is, and shoots back all the while.
     if (prop.moves || prop.full >= 1000) {
         pad.held.insert(kKeyRocket);
-        dodge(pad, world, player);
+        dodge(pad, now.world, now.player);
     }
     missed_ = 0;
     if (shot_at_ == &prop && prop.health < prop_health_) hops_ = 0;  // it gets on
@@ -848,7 +851,7 @@ void Autopilot::shoot_prop(Pad& pad, const World& world, const Player& player, c
         if (prop.full >= 1000)
             hop_ = 30, ++stuck_, breaking_ = false;
         else
-            prop_range_[&prop] = flat(player.position(), prop.middle()) * 0.6f;
+            prop_range_[&prop] = flat(now.player.position(), prop.middle()) * 0.6f;
         firing_ = 0;
     }
 }
@@ -919,7 +922,7 @@ void Autopilot::follow_edge(Pad& pad, const World& world, const Player& player, 
     const Vec3 feet = player.position();
     const Edge edge = path_.front();
     const Vec3 to = nodes_[static_cast<size_t>(edge.to)].at;
-    if (shoot_door(pad, world, player, battle, to)) return;
+    if (shoot_door(pad, {world, player, battle}, to)) return;
     still_ = flat(feet, last_) > 6 ? 0 : still_ + 1;
     if (still_ == 0) last_ = feet;
     if (still_ > 45) {
@@ -937,7 +940,8 @@ void Autopilot::follow_edge(Pad& pad, const World& world, const Player& player, 
 }
 
 // A shut round door on the way: a shot at it, and on once it stands open.
-bool Autopilot::shoot_door(Pad& pad, const World& world, const Player& player, const Battle& battle, const Vec3& to) {
+bool Autopilot::shoot_door(Pad& pad, const Now& now, const Vec3& to) {
+    const auto& [world, player, battle] = now;
     const Arms& arms = battle.arms();
     const Vec3 feet = player.position();
     const Door* door = jumping_ || !armed(arms) ? nullptr : door_ahead(world, feet, to, battle);

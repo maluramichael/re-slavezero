@@ -54,6 +54,12 @@ private:
         int leads_on = 0;  // 1: the way goes on from here, -1: a pit or a yard without a way out, 0: not tried
         int sought = 0;    // times it was gone to for an enemy: one that never shows from there is given up
     };
+    // What one step reads: the level, the player and the fight.
+    struct Now {
+        const World& world;
+        const Player& player;
+        const Battle& battle;
+    };
     // A search of plan(): what it wishes for, the enemies in the order to fight them, and what it found.
     struct Wish {
         int kind = 0;  // see plan()
@@ -76,13 +82,12 @@ private:
     bool plan(const World& world, const Player& player, const Battle& battle);
     std::vector<size_t> fight_order(const Player& player, const Battle& battle, bool& duel) const;
     bool worth_seeking(const Wish& wish, const Battle& battle, bool duel, bool ship_waits) const;
-    void search(const World& world, const Player& player, const Battle& battle, Wish& wish,
-                std::unordered_map<int, std::pair<int, Edge>>& came);
-    void seek_pickup(const World& world, const Player& player, const Battle& battle, int at, Wish& wish);
+    void search(const Now& now, Wish& wish, std::unordered_map<int, std::pair<int, Edge>>& came);
+    void seek_pickup(const Now& now, int at, Wish& wish);
     void seek_enemy(const World& world, const Battle& battle, int at, Wish& wish);
     void seek_prop(const World& world, const Battle& battle, int at, Wish& wish);
     static bool by_convoy(const ZTrigger& trigger, const Battle& battle);
-    void seek_trigger(const World& world, const Player& player, const Battle& battle, int at, Wish& wish);
+    void seek_trigger(const Now& now, int at, Wish& wish);
     void seek_switch(const Battle& battle, int at, Wish& wish);
     void take_way(const Battle& battle, const Wish& wish, std::unordered_map<int, std::pair<int, Edge>>& came);
     // The steps of decide(), in its order.
@@ -92,27 +97,27 @@ private:
     bool in_cover(const World& world, const Player& player, const Battle& battle) const;
     int needs_first(const World& world, const Player& player, const Battle& battle, int target);
     void shoot_dropship(Pad& pad, const World& world, const Player& player, const Train& dropship);
-    void fire_at(Pad& pad, const World& world, const Player& player, const Battle& battle, size_t index, bool energy);
+    void fire_at(Pad& pad, const Now& now, size_t index, bool energy);
     void renew_net(const World& world, const Battle& battle);
-    bool break_props(Pad& pad, const World& world, const Player& player, const Battle& battle, const Prop* only);
-    void shoot_prop(Pad& pad, const World& world, const Player& player, const Battle& battle, const Prop& prop);
+    bool break_props(Pad& pad, const Now& now, const Prop* only);
+    void shoot_prop(Pad& pad, const Now& now, const Prop& prop);
     void miss_prop(const Prop& prop);
     bool home_in(Pad& pad, const Player& player);
     bool hop_away(Pad& pad, const Player& player, const Battle& battle);
     bool on_the_way(const World& world, const Player& player, const Battle& battle);
     void follow_edge(Pad& pad, const World& world, const Player& player, const Battle& battle);
-    bool shoot_door(Pad& pad, const World& world, const Player& player, const Battle& battle, const Vec3& to);
+    bool shoot_door(Pad& pad, const Now& now, const Vec3& to);
     void jump_edge(Pad& pad, const Player& player, const Edge& edge);
     void arrive(const Edge& edge);
     void drop_edge(const Edge& edge);
     // Against Revenant Prime there is no way to plan: off the roof the storm is for, and shooting at what shows.
-    void roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
+    void roofs(Pad& pad, const Now& now, const Boss3& boss);
     void run_to(Pad& pad, const Player& player, const Vec3& to);
-    bool cross(Pad& pad, const World& world, const Player& player, const Revenant& mind, int roof);
-    bool flee_roof(Pad& pad, const World& world, const Player& player, const Revenant& mind);
-    bool fetch_on_roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Revenant& mind);
-    bool break_hut(Pad& pad, const World& world, const Player& player, const Battle& battle, const Revenant& mind);
-    void shoot_from_roof(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss);
+    bool cross(Pad& pad, const Now& now, const Revenant& mind, int roof);
+    bool flee_roof(Pad& pad, const Now& now, const Revenant& mind);
+    bool fetch_on_roofs(Pad& pad, const Now& now, const Revenant& mind);
+    bool break_hut(Pad& pad, const Now& now, const Revenant& mind);
+    void shoot_from_roof(Pad& pad, const Now& now, const Boss3& boss);
     // Sets walk_ and leap_yaw_ to a run-up from where the player stands whose jump comes down on a roof nearer to `to`
     // than to `from`: tried with the player's own physics. false: there is none from here.
     bool plan_leap(const World& world, const Player& player, const Vec3& from, const Vec3& to);

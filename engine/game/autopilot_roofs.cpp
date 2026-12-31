@@ -252,10 +252,10 @@ const Pickup* wanted_on_roofs(const Vec3& feet, const Battle& battle, const Reve
 
 }  // namespace
 
-void Autopilot::roofs(Pad& pad, const World& world, const Player& player, const Battle& battle, const Boss3& boss) {
+void Autopilot::roofs(Pad& pad, const Now& now, const Boss3& boss) {
     path_.clear();
     jumping_ = false;
-    const Vec3 feet = player.position();
+    const Vec3 feet = now.player.position();
     if (roof_steps_++ == 0) {
         leap_ = still_ = 0, last_ = feet;
         // What it learned of them on the way up, from how near to shoot, does not hold up here.
@@ -263,19 +263,17 @@ void Autopilot::roofs(Pad& pad, const World& world, const Player& player, const 
     }
     // No turning in a jump: it needs its heading to the other side. The crouch before it takes a few steps.
     if (leap_ > 0) {
-        const bool air = player.state() == Player::State::Air;
+        const bool air = now.player.state() == Player::State::Air;
         leap_ = air ? 1 : leap_ - 1;
         if (air || leap_ > 0) {
             pad.held = {'W', 'E'};
             return;
         }
     }
-    if (walk_ >= 0) return run_up(pad, player);
+    if (walk_ >= 0) return run_up(pad, now.player);
     const Revenant& mind = boss.mind;
-    if (flee_roof(pad, world, player, mind) || fetch_on_roofs(pad, world, player, battle, mind) ||
-        break_hut(pad, world, player, battle, mind))
-        return;
-    shoot_from_roof(pad, world, player, battle, boss);
+    if (flee_roof(pad, now, mind) || fetch_on_roofs(pad, now, mind) || break_hut(pad, now, mind)) return;
+    shoot_from_roof(pad, now, boss);
 }
 
 // Straight over, jumping when something is in the way.
@@ -289,14 +287,14 @@ void Autopilot::run_to(Pad& pad, const Player& player, const Vec3& to) {
     if (still_ > 10 || player.state() == Player::State::Air) pad.held = {'W', 'E'}, leap_ = 6;
 }
 
-bool Autopilot::cross(Pad& pad, const World& world, const Player& player, const Revenant& mind, int roof) {
-    const int here = roof_of(mind, player.position());
-    return leap_across(pad, world, player, here * Revenant::kRoofs + roof, mind.tower(here), mind.tower(roof));
+bool Autopilot::cross(Pad& pad, const Now& now, const Revenant& mind, int roof) {
+    const int here = roof_of(mind, now.player.position());
+    return leap_across(pad, now.world, now.player, here * Revenant::kRoofs + roof, mind.tower(here), mind.tower(roof));
 }
 
 // Under the storm, or on what is left of a fallen tower: over to the nearest roof that stays.
-bool Autopilot::flee_roof(Pad& pad, const World& world, const Player& player, const Revenant& mind) {
-    const Vec3 feet = player.position();
+bool Autopilot::flee_roof(Pad& pad, const Now& now, const Revenant& mind) {
+    const Vec3 feet = now.player.position();
     const int here = roof_of(mind, feet), doomed = doomed_roof(mind);
     if (here != doomed && mind.stands(here)) return false;
     int to = -1;
@@ -304,29 +302,28 @@ bool Autopilot::flee_roof(Pad& pad, const World& world, const Player& player, co
         if (stays(mind, i, doomed) && (to < 0 || flat(feet, mind.tower(i)) < flat(feet, mind.tower(to)))) to = i;
     if (to < 0) return false;
     // The nearest first, any other that stays when there is no way to that one.
-    bool over = cross(pad, world, player, mind, to);
+    bool over = cross(pad, now, mind, to);
     for (int i = 0; i < Revenant::kRoofs && !over; ++i)
-        over = i != to && i != here && stays(mind, i, doomed) && cross(pad, world, player, mind, i);
+        over = i != to && i != here && stays(mind, i, doomed) && cross(pad, now, mind, i);
     // No way yet: it stays on its feet and looks again from where that takes it.
-    if (!over) keep_moving(pad, world, player);
+    if (!over) keep_moving(pad, now.world, now.player);
     return true;
 }
 
-bool Autopilot::fetch_on_roofs(Pad& pad, const World& world, const Player& player, const Battle& battle,
-                               const Revenant& mind) {
-    const Pickup* wanted = wanted_on_roofs(player.position(), battle, mind);
+bool Autopilot::fetch_on_roofs(Pad& pad, const Now& now, const Revenant& mind) {
+    const Pickup* wanted = wanted_on_roofs(now.player.position(), now.battle, mind);
     if (!wanted) return false;
     const int roof = roof_of(mind, wanted->position);
-    if (roof == roof_of(mind, player.position())) {
-        run_to(pad, player, wanted->position);
+    if (roof == roof_of(mind, now.player.position())) {
+        run_to(pad, now.player, wanted->position);
         return true;
     }
-    return cross(pad, world, player, mind, roof);
+    return cross(pad, now, mind, roof);
 }
 
 // Hurt and none lies free: a hut up there holds one, and gives it up shot to pieces.
-bool Autopilot::break_hut(Pad& pad, const World& world, const Player& player, const Battle& battle,
-                          const Revenant& mind) {
+bool Autopilot::break_hut(Pad& pad, const Now& now, const Revenant& mind) {
+    const auto& [world, player, battle] = now;
     if (battle.arms().health > 40) return false;
     const Vec3 feet = player.position();
     const int here = roof_of(mind, feet), doomed = doomed_roof(mind);
@@ -338,7 +335,7 @@ bool Autopilot::break_hut(Pad& pad, const World& world, const Player& player, co
             // From another roof its shots do not get there.
             const int roof = roof_of(mind, middle);
             if (roof != here) {
-                if (stays(mind, roof, doomed) && cross(pad, world, player, mind, roof)) return true;
+                if (stays(mind, roof, doomed) && cross(pad, now, mind, roof)) return true;
                 continue;
             }
             const Camera camera = steady_camera(world, player, feet);
@@ -353,8 +350,8 @@ bool Autopilot::break_hut(Pad& pad, const World& world, const Player& player, co
 }
 
 // At the nearest of them it can hit; with none it keeps moving, the bolts fired before are still on their way.
-void Autopilot::shoot_from_roof(Pad& pad, const World& world, const Player& player, const Battle& battle,
-                                const Boss3& boss) {
+void Autopilot::shoot_from_roof(Pad& pad, const Now& now, const Boss3& boss) {
+    const auto& [world, player, battle] = now;
     const Vec3 feet = player.position();
     int target = -1;
     for (const size_t index : boss.enemy)
