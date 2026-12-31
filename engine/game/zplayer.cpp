@@ -262,8 +262,6 @@ void Player::move(const World& world, const Keys& keys) {
     look(turned, static_cast<float>(keys.look_up - keys.look_down) * kTurn * ticks);
     if (keys.center) pitch_ = 0;
 
-    const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
-    const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
     // ponytail: the original plays slave0_hoist and takes about as long; here the mech only moves the same way.
     if (hoisting_) {
         position_.z = std::min(ledge_.z, position_.z + ticks * kHoist);
@@ -291,64 +289,81 @@ void Player::move(const World& world, const Keys& keys) {
     float floor = 0;
     // The lower ball carries: a floor holds the mech until it is a radius past its edge.
     const bool grounded = world.floor(position_.x, position_.y, position_.z + kStepUp, kRadius, floor);
-    if (state_ == State::Air) {
-        const float old = fall_;
-        fall_ -= ticks * kGravity;
-        if (roofed && fall_ > 0 && ceiling < position_.z + ticks * fall_ + kHeight) fall_ = 0;
-        if (grounded && fall_ <= 0 && position_.z + ticks * fall_ < floor) {
-            const bool hard = fall_ < kHardLanding;
-            if (old < kShakeFall) {
-                quake(kShake, kShakeTicks);
-                quake_ += ticks;  // counted down once below, in this step
-            }
-            position_.z = floor;
-            fall_ = 0;
-            state_ = State::Idle;
-            play(hard ? "slave0_medium fall" : "slave0_jump_big_land", 1, false);
-        } else if (float edge = 0; fall_ < 0 && ledge_in_reach(world, edge)) {
-            position_.z = edge - kGrabUp;
-            fall_ = 0;
-            hanging_ = true;
-            over_ = {std::cos(yaw_ * kRadians) * kGrabAhead, std::sin(yaw_ * kRadians) * kGrabAhead, edge};
-            play("slave0_jump_hang_idle", 1, true);
-        } else {
-            position_.z += ticks * old;
-            if (position_.z < start_.z - kLost) {
-                position_ = start_;
-                fall_ = 0;
-            }
-            if (animation_ != "slave0_jump_big_fall") {
-                if (fall_ <= 1 && animation_ == "slave0_jump_big_rise") play("slave0_jump_big_apex", 1, false);
-                if (fall_ < 0 && time_ >= 40) play("slave0_jump_big_fall", 1, false);
-            }
-        }
-    }
-    if (quake_ > 0) {
-        quake_ -= ticks;
-        quaked_ += ticks;
-        if (quake_ <= 0) {
-            shake_ = 0;
-        } else if (quaked_ >= kShakeHold) {
-            quaked_ = 0;
-            noise_ = noise_ * 214013 + 2531011;
-            shake_ =
-                (static_cast<float>(noise_ >> 16 & 0x7fff) / 16383.5f - 1) * quake_strength_ * quake_ / quake_ticks_;
-        }
-    }
-    if (state_ != State::Air) {
-        const float above = grounded ? position_.z - floor : kStepUp + 1;
-        if (above > kStepUp) {
-            state_ = State::Air;
-            fall_ = 0;
-            play("slave0_jump_big_fall", 1, false);
-        } else if (above > std::max(kSnap, walked_ + 0.1f)) {  // a slope up to 45 degrees is walked down
-            position_.z = std::max(floor, position_.z - std::min(ticks * kSettle, 20.0f));
-        } else {
-            position_.z = floor;
-        }
-    }
+    if (state_ == State::Air) fly(world, roofed, ceiling, grounded, floor);
+    shake_camera();
+    if (state_ != State::Air) keep_to_floor(grounded, floor);
+    stride(world, keys, roofed, ceiling);
+    if (state_ != State::Air) pose_on_ground(keys, turned);
+}
 
-    // Forward along the view, to the side across it; both together are faster than one, as in the original.
+// In the air: it lands, catches a ledge or falls on.
+void Player::fly(const World& world, bool roofed, float ceiling, bool grounded, float floor) {
+    const float ticks = static_cast<float>(kTicks);
+    const float old = fall_;
+    fall_ -= ticks * kGravity;
+    if (roofed && fall_ > 0 && ceiling < position_.z + ticks * fall_ + kHeight) fall_ = 0;
+    if (grounded && fall_ <= 0 && position_.z + ticks * fall_ < floor) {
+        const bool hard = fall_ < kHardLanding;
+        if (old < kShakeFall) {
+            quake(kShake, kShakeTicks);
+            quake_ += ticks;  // counted down once below, in this step
+        }
+        position_.z = floor;
+        fall_ = 0;
+        state_ = State::Idle;
+        play(hard ? "slave0_medium fall" : "slave0_jump_big_land", 1, false);
+    } else if (float edge = 0; fall_ < 0 && ledge_in_reach(world, edge)) {
+        position_.z = edge - kGrabUp;
+        fall_ = 0;
+        hanging_ = true;
+        over_ = {std::cos(yaw_ * kRadians) * kGrabAhead, std::sin(yaw_ * kRadians) * kGrabAhead, edge};
+        play("slave0_jump_hang_idle", 1, true);
+    } else {
+        position_.z += ticks * old;
+        if (position_.z < start_.z - kLost) {
+            position_ = start_;
+            fall_ = 0;
+        }
+        if (animation_ != "slave0_jump_big_fall") {
+            if (fall_ <= 1 && animation_ == "slave0_jump_big_rise") play("slave0_jump_big_apex", 1, false);
+            if (fall_ < 0 && time_ >= 40) play("slave0_jump_big_fall", 1, false);
+        }
+    }
+}
+
+void Player::shake_camera() {
+    if (quake_ <= 0) return;
+    const float ticks = static_cast<float>(kTicks);
+    quake_ -= ticks;
+    quaked_ += ticks;
+    if (quake_ <= 0) {
+        shake_ = 0;
+    } else if (quaked_ >= kShakeHold) {
+        quaked_ = 0;
+        noise_ = noise_ * 214013 + 2531011;
+        shake_ = (static_cast<float>(noise_ >> 16 & 0x7fff) / 16383.5f - 1) * quake_strength_ * quake_ / quake_ticks_;
+    }
+}
+
+// On the ground: off an edge into the air, down a slope, or on the floor.
+void Player::keep_to_floor(bool grounded, float floor) {
+    const float above = grounded ? position_.z - floor : kStepUp + 1;
+    if (above > kStepUp) {
+        state_ = State::Air;
+        fall_ = 0;
+        play("slave0_jump_big_fall", 1, false);
+    } else if (above > std::max(kSnap, walked_ + 0.1f)) {  // a slope up to 45 degrees is walked down
+        position_.z = std::max(floor, position_.z - std::min(static_cast<float>(kTicks) * kSettle, 20.0f));
+    } else {
+        position_.z = floor;
+    }
+}
+
+// Forward along the view, to the side across it; both together are faster than one, as in the original.
+void Player::stride(const World& world, const Keys& keys, bool roofed, float ceiling) {
+    const float ticks = static_cast<float>(kTicks);
+    const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
+    const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
     const float radians = yaw_ * kRadians;
     const float ahead = (forward ? kForward : back ? -kBackward : 0) * ticks;
     const float aside = (right ? kStrafe : left ? -kStrafe : 0) * ticks;
@@ -356,44 +371,46 @@ void Player::move(const World& world, const Keys& keys) {
                        std::sin(radians) * ahead - std::cos(radians) * aside, 0};
 
     walked_ = std::hypot(move.x, move.y);
-    if (move.x != 0 || move.y != 0) {
-        const Vec3 flat = world.slide(position_, move, kBalls, kRadius);
-        Vec3 to = flat;
-        // Something in the way on the ground: perhaps only a step.
-        const auto progress = [&](const Vec3& end) {
-            return (end.x - position_.x) * move.x + (end.y - position_.y) * move.y;
-        };
-        if (state_ != State::Air && progress(flat) < 0.999f * (move.x * move.x + move.y * move.y)) {
-            const Vec3 high = world.slide({position_.x, position_.y, position_.z + kStepUp}, move, kBalls, kRadius);
-            if (progress(high) > progress(flat) + 0.001f) to = high;
-            const float x = position_.x + std::cos(radians) * kHoistAhead;
-            const float y = position_.y + std::sin(radians) * kHoistAhead;
-            if (forward && (!roofed || position_.z + kHoistReach + kHeight < ceiling) && progress(to) <= 0 &&
-                world.floor(x, y, position_.z + kHoistReach, kRadius, floor) && floor > position_.z + kStepUp) {
-                ledge_ = {x, y, floor};
-                hoisting_ = true;
-            }
-        }
-        // Not in the air onto a floor the mech has no head room over: landing there lifts it into a niche it
-        // never gets out of again (M04_A).
-        float under = 0, over = 0;
-        if (state_ == State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) &&
-            under > position_.z && world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kNiche > over)
-            to = position_;
-        const Vec3 before = position_;
-        position_.x = to.x;
-        position_.y = to.y;
-        if (state_ != State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, floor) &&
-            floor > position_.z) {
-            position_.z = floor;
-            // Not up into a crack no step leads out of again (M04_A); assumption: the original collides the way up.
-            if (pinned(world, position_)) position_ = before;
+    if (move.x == 0 && move.y == 0) return;
+    const Vec3 flat = world.slide(position_, move, kBalls, kRadius);
+    Vec3 to = flat;
+    float floor = 0;
+    // Something in the way on the ground: perhaps only a step.
+    const auto progress = [&](const Vec3& end) {
+        return (end.x - position_.x) * move.x + (end.y - position_.y) * move.y;
+    };
+    if (state_ != State::Air && progress(flat) < 0.999f * (move.x * move.x + move.y * move.y)) {
+        const Vec3 high = world.slide({position_.x, position_.y, position_.z + kStepUp}, move, kBalls, kRadius);
+        if (progress(high) > progress(flat) + 0.001f) to = high;
+        const float x = position_.x + std::cos(radians) * kHoistAhead;
+        const float y = position_.y + std::sin(radians) * kHoistAhead;
+        if (forward && (!roofed || position_.z + kHoistReach + kHeight < ceiling) && progress(to) <= 0 &&
+            world.floor(x, y, position_.z + kHoistReach, kRadius, floor) && floor > position_.z + kStepUp) {
+            ledge_ = {x, y, floor};
+            hoisting_ = true;
         }
     }
+    // Not in the air onto a floor the mech has no head room over: landing there lifts it into a niche it never gets
+    // out of again (M04_A).
+    float under = 0, over = 0;
+    if (state_ == State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, under) && under > position_.z &&
+        world.ceiling(to.x, to.y, under + kRadius, kRadius, over) && under + kNiche > over)
+        to = position_;
+    const Vec3 before = position_;
+    position_.x = to.x;
+    position_.y = to.y;
+    if (state_ != State::Air && world.floor(to.x, to.y, position_.z + kStepUp, kRadius, floor) && floor > position_.z) {
+        position_.z = floor;
+        // Not up into a crack no step leads out of again (M04_A); assumption: the original collides the way up.
+        if (pinned(world, position_)) position_ = before;
+    }
+}
 
-    if (state_ == State::Air) return;
+// What it does on the ground, by the keys, and the animation of that. Strafing wins over walking in what is shown.
+void Player::pose_on_ground(const Keys& keys, float turned) {
+    const bool forward = keys.forward && !keys.back, back = keys.back && !keys.forward;
+    const bool left = keys.left && !keys.right, right = keys.right && !keys.left;
     const State was = state_;
-    // Strafing wins over walking in what is shown.
     state_ = left          ? State::StrafeLeft
              : right       ? State::StrafeRight
              : forward     ? State::Walk
@@ -419,18 +436,21 @@ void Player::move(const World& world, const Keys& keys) {
             if (animation_ == launch && time_ >= 73) play(apex, 0.9f, true);
             break;
         }
-        default: {
-            if (was == State::StrafeLeft) play("slave0_strafe_left_land", 0.9f, false);
-            if (was == State::StrafeRight) play("slave0_strafe_right_land", 0.9f, false);
-            if (was == State::Walk || was == State::Back || was == State::Turn) play("slave0_idle01", 1, true);
-            // Landings play to their end first.
-            const float length = animation_ == "slave0_jump_big_land" ? 161.0f
-                                 : animation_ == "slave0_medium fall" ? 193.0f
-                                                                      : 33.0f;
-            if (!loops_ && time_ >= length) play("slave0_idle01", 1, true);
+        default:
+            come_to_rest(was);
             break;
-        }
     }
+}
+
+void Player::come_to_rest(State was) {
+    if (was == State::StrafeLeft) play("slave0_strafe_left_land", 0.9f, false);
+    if (was == State::StrafeRight) play("slave0_strafe_right_land", 0.9f, false);
+    if (was == State::Walk || was == State::Back || was == State::Turn) play("slave0_idle01", 1, true);
+    // Landings play to their end first.
+    const float length = animation_ == "slave0_jump_big_land" ? 161.0f
+                         : animation_ == "slave0_medium fall" ? 193.0f
+                                                              : 33.0f;
+    if (!loops_ && time_ >= length) play("slave0_idle01", 1, true);
 }
 
 // ponytail: whatever has a floor there is a ledge; the original takes the level and buildings, no other object.

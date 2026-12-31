@@ -115,6 +115,12 @@ public:
 
 private:
     void move(const World& world, const Keys& keys);
+    void fly(const World& world, bool roofed, float ceiling, bool grounded, float floor);
+    void shake_camera();
+    void keep_to_floor(bool grounded, float floor);
+    void stride(const World& world, const Keys& keys, bool roofed, float ceiling);
+    void pose_on_ground(const Keys& keys, float turned);
+    void come_to_rest(State was);
     void sway(const Keys& keys);
     void hang(const Keys& keys);
     bool ledge_in_reach(const World& world, float& height) const;
