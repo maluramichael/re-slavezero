@@ -144,7 +144,9 @@ Battle::Battle(const Dat& dat, const std::vector<Instance>& moving, const std::f
     if (model) find_muzzles();
     read_level(placed);
     light_fires(placed, moving);
-    read_guns(moving);
+    read_guns();
+    read_bolt_guns();
+    read_launchers(moving);
     read_player();
     place_moving(moving, box, find);
     read_base_meters(placed);
@@ -214,7 +216,7 @@ void Battle::light_fires(const std::vector<Instance>& placed, const std::vector<
                                   {}});
 }
 
-void Battle::read_guns(const std::vector<Instance>& moving) {
+void Battle::read_guns() {
     avenger_.damage = number(dat_, "zAvenger", "BulletDamage");
     avenger_.bullet(number(dat_, "zAvenger", "BulletSpeed"));
     avenger_.delay = number(dat_, "zAvenger", "FireDelayS");
@@ -271,6 +273,9 @@ void Battle::read_guns(const std::vector<Instance>& moving) {
         dmat_.splash = number(dat_, "zDmatRifle", "Explostion Damage");  // sic
         dmat_.splash_radius = number(dat_, "zDmatRifle", "Explostion Radius");
     }
+}
+
+void Battle::read_bolt_guns() {
     plasma_.damage = number(dat_, "zPlasma200", "ShotDamage");
     plasma_.plasma(number(dat_, "zPlasma200", "ShotStartSpeed"), number(dat_, "zPlasma200", "ShotMaxSpeed"),
                    kPlasmaClimb);
@@ -283,6 +288,9 @@ void Battle::read_guns(const std::vector<Instance>& moving) {
                       kPlasmaClimb);
         burst_.delay = number(dat_, "zPlasmaBurst", "FireDelay");
     }
+}
+
+void Battle::read_launchers(const std::vector<Instance>& moving) {
     // Both launchers' scripts hold the start and the time themselves (zShrieker.dll 0x10001600, zStoneDog.dll
     // 0x100021d0).
     shrieker_.damage = number(dat_, "zShrieker", "MissileDamage");

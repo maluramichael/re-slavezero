@@ -854,7 +854,9 @@ private:
     void find_muzzles();
     void read_level(const std::vector<Instance>& placed);
     void light_fires(const std::vector<Instance>& placed, const std::vector<Instance>& moving);
-    void read_guns(const std::vector<Instance>& moving);
+    void read_guns();
+    void read_bolt_guns();
+    void read_launchers(const std::vector<Instance>& moving);
     void read_player();
     void place_moving(const std::vector<Instance>& moving, const SizeOf& box, const FindInstance& find);
     void place_lift(const Instance& instance, size_t index);
