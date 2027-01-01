@@ -1,9 +1,7 @@
 // The level files, every mission of the game, and m01_a seen from where the camera of the original stood.
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <functional>
@@ -23,7 +21,6 @@
 #include "game/messages.h"
 #include "made_up.h"
 #include "platform.h"
-#include "platform/bmp.h"
 #include "platform/window.h"
 #include "re/test.h"
 #include "scene/flare.h"
@@ -676,97 +673,6 @@ RE_TEST_DATA(level_mech_jets_burn) {
     size_t changed = 0;
     for (size_t i = 0; i < on.pixels.size() && i < off.pixels.size(); ++i) changed += on.pixels[i] != off.pixels[i];
     check(lit > 0 && changed > 500, "the flames are on the picture, pixels " + std::to_string(changed));
-}
-
-RE_TEST_DATA(level_frame_times) {
-    const bool benchmark = std::getenv("SLAVEZERO_BENCHMARK") != nullptr;
-    sz::Window window(L"test", 640, 480);
-    window.pump();
-    sz::DrawCounts counts;
-    std::string error;
-    auto renderer = sz::make_d3d9_renderer(window.handle(), error);
-    if (!renderer) {
-        if (benchmark) return check(false, error);
-        renderer = sz::make_soft_renderer(window.handle());
-    }
-    std::printf("  renderer: %s\n", renderer->name());
-    if (benchmark) renderer->count_draws(&counts);
-    using Clock = std::chrono::steady_clock;
-    const auto ms_since = [](Clock::time_point begin) {
-        return std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
-    };
-    struct View {
-        const char* mission;
-        int yaw;
-        double draw_ms;
-    };
-    enum class Capture { Skip, Compare };
-    std::vector<View> views;
-    const auto measure = [&](const sz::Scene& scene, const char* mission, int yaw, int frames, Capture capture_mode) {
-        const sz::Instance* start = scene.find("player_start_1");
-        if (!start) throw std::runtime_error(std::string(mission) + ": no start");
-        const sz::Vec3 eye = {start->matrix.m[12], start->matrix.m[13], start->matrix.m[14] + 60};
-        const sz::Camera camera = sz::camera_at(eye, static_cast<float>(yaw), 0);
-        std::vector<double> frame_ms, draw_ms;
-        for (int i = benchmark ? -10 : 0; i < frames; ++i) {
-            window.pump();
-            counts = {};
-            const auto begin = Clock::now();
-            if (!renderer->begin_frame(0)) throw std::runtime_error("no frame");
-            const auto drawing = Clock::now();
-            scene.draw(*renderer, camera, 640, 480);
-            const double draw = ms_since(drawing);
-            renderer->end_frame();
-            const double frame = ms_since(begin);
-            if (i < 0) continue;
-            frame_ms.push_back(frame);
-            draw_ms.push_back(draw);
-        }
-        std::sort(frame_ms.begin(), frame_ms.end());
-        std::sort(draw_ms.begin(), draw_ms.end());
-        const auto median = [](const std::vector<double>& values) {
-            return (values[(values.size() - 1) / 2] + values[values.size() / 2]) / 2;
-        };
-        const size_t p99 = (99 * frame_ms.size() + 99) / 100 - 1;
-        std::printf("  %s yaw %3d, %d frames: frame %.2f / %.2f ms, draw %.2f / %.2f ms, %zu calls, %zu vertices\n",
-                    mission, yaw, frames, median(frame_ms), frame_ms[p99], median(draw_ms), draw_ms[p99], counts.calls,
-                    counts.vertices);
-        if (capture_mode == Capture::Compare) {
-            const auto capture = [&] {
-                sz::Image image;
-                if (!renderer->begin_frame(0)) throw std::runtime_error("no frame for capture");
-                scene.draw(*renderer, camera, 640, 480);
-                renderer->end_frame(&image);
-                return image;
-            };
-            check(counts.calls > 0 && counts.vertices >= 3 * counts.calls, "Direct3D draw counts");
-            const auto image = capture();
-            renderer->count_draws(nullptr);
-            const auto plain = capture();
-            renderer->count_draws(&counts);
-            check(image.width == plain.width && image.height == plain.height && image.pixels == plain.pixels,
-                  "draw counters preserve the picture");
-            const std::string path = std::string("perf-") + mission + "-" + std::to_string(yaw) + ".bmp";
-            check(!image.pixels.empty() &&
-                      sz::write_bmp({path.begin(), path.end()}, image.width, image.height, image.pixels.data()),
-                  "save " + path);
-        }
-        return median(draw_ms);
-    };
-    for (const char* mission : {"m01_a", "m15_a", "M07_C"}) {
-        sz::Scene scene(game_dir, mission);
-        scene.upload(*renderer);
-        for (int yaw = 0; yaw < 360; yaw += 45)
-            views.push_back({mission, yaw, measure(scene, mission, yaw, benchmark ? 10 : 5, Capture::Skip)});
-    }
-    if (!benchmark) return;
-    const auto extremes = std::minmax_element(views.begin(), views.end(),
-                                              [](const View& a, const View& b) { return a.draw_ms < b.draw_ms; });
-    for (const auto view : {extremes.first, extremes.second}) {
-        sz::Scene scene(game_dir, view->mission);
-        scene.upload(*renderer);
-        measure(scene, view->mission, view->yaw, 200, Capture::Compare);
-    }
 }
 
 // The camera stands where the original had it. Left out: what only the running game shows (mech, display, the

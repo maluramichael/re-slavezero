@@ -218,13 +218,20 @@ protected:
 
     // For end_frame(): counts the frame and gives what to draw over it, nullptr: nothing.
     const re::perf::Image* performance_picture();
+    void record_draw(size_t vertices) {
+        if (!draw_counts_) return;
+        ++draw_counts_->calls;
+        draw_counts_->vertices += vertices;
+    }
 
     re::perf::Display* performance_ = nullptr;
-    DrawCounts* draw_counts_ = nullptr;
     int fit_width_ = 0, fit_height_ = 0;
     int lines_ = kAsFitted, width_ = 0, height_ = 0;
     int base_width_ = 0;  // of the frame without widescreen
     bool wide_ = false, bumps_ = false;
+
+private:
+    DrawCounts* draw_counts_ = nullptr;
 };
 
 enum class RendererKind { Auto, D3d9, Gdi };

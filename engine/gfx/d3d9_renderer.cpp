@@ -280,10 +280,7 @@ private:
 
     void submit(D3DPRIMITIVETYPE kind, UINT primitives, const Point* points, size_t vertices) {
         device_->DrawPrimitiveUP(kind, primitives, points, sizeof(Point));
-        if (draw_counts_) {
-            ++draw_counts_->calls;
-            draw_counts_->vertices += vertices;
-        }
+        record_draw(vertices);
     }
 
     void draw_performance() {
