@@ -1,5 +1,7 @@
 """uv run --no-project python -I tools/test_affected.py      tools/affected.py on small made-up repos"""
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -248,6 +250,39 @@ class Budget(Repo):
         self.assertEqual(self.engine.content(), before)
         self.write("src/new.cpp", "int fresh() { return 2; }\n")
         self.assertNotEqual(self.engine.content(), before)
+
+
+    def test_a_case_over_the_limit_of_the_record_runs_with_every_change(self):
+        project = types.SimpleNamespace(RECORD_DIR=".local", RECORD_PROGRAM=".local/bin/t.exe", RECORD_BUILD=[])
+        exec(RULES, vars(project))
+        self.write(".local/bin/t.map", " Preferred load address is 00400000\n"
+                   " 0001:00000000       ?speed@Ship@@QAEHXZ        00401000 f   ship.obj\n")
+        codes = {"ship_flies": 0, "ship_data": 0, "cycle_holds": 0, "menu_opens": None}
+        real = subprocess.run
+
+        def start(command, **options):
+            return types.SimpleNamespace(stdout="\n".join(codes)) if "--list" in command else real(command, **options)
+
+        def debug(command, *_, **__):
+            case = command[-1][1:]
+            return codes[case], {"t.exe": {0x1000} if case in ("ship_flies", "menu_opens") else set()}
+
+        out = io.StringIO()
+        with mock.patch.object(self.engine, "project", project), mock.patch.object(self.engine, "debug", debug), \
+                mock.patch.object(self.engine.subprocess, "run", start), \
+                mock.patch.object(self.engine.sys, "platform", "win32"), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            self.assertEqual(self.engine.main(["--record"]), 0)
+            self.assertIn("OVER menu_opens", out.getvalue())
+            self.assertEqual(self.engine.main(["--released"]), 1)  # the case did not pass either
+            record, graph = self.engine.nearest_record(), self.engine.Graph([self.engine.texts(None)])
+            self.assertEqual(record.cases["menu_opens"], set())
+            self.assertEqual(set(self.engine.select(["src/ship.cpp"], graph, record).cases), {"ship_flies", "menu_opens"})
+            self.assertEqual(self.engine.select(["docs/readme.md"], graph, record).cases, {})
+            self.assertEqual(self.engine.within(["menu_opens", "ship_flies"], record.seconds, 1e9),
+                             (["ship_flies"], ["menu_opens"]))
+            codes["cycle_holds"] = 1
+            self.assertEqual(self.engine.main(["--record"]), 1)
 
 
 class Map(unittest.TestCase):

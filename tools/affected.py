@@ -20,6 +20,7 @@ names of a rename, the old state of a deleted file. The selection is the union o
      cases that ran a file including it; a .cpp with global data also the cases that ran a file including its header.
      The changes since the record count too. Without a record, or for a file or case it does not know: the include
      graph, read with a regex, where a test reaches the code behind every header it reaches (that is nearly all).
+     A case that --record ends at CASE_TIMEOUT_S is not red: every change selects it, but no budget has room for it.
   B  RULES of the project for what no compiler sees: data files, files a test reads as text, tools.
   C  SMOKE runs with every selection, and a changed test source runs all of its cases.
   D  everything: a path that neither knows, the build system, the test frame, the selector itself. Documentation
@@ -288,10 +289,11 @@ def debug(command: list[str], maps: dict, seconds: float, **popen) -> tuple[int 
     running, waiting, ran = {}, {}, {}  # pid -> (handle, base, saved bytes, functions ran, wow64); pid -> functions
     until, main_ended, code = time.monotonic() + seconds, False, None
     while not (main_ended and not running):
+        if time.monotonic() > until:  # also while events keep coming, and children whose parent is gone
+            pids = [a for p in {process.pid, *running} for a in ("/pid", str(p))]
+            subprocess.run(["taskkill", "/t", "/f", *pids], capture_output=True)
+            until, code = float("inf"), -1
         if not k.WaitForDebugEvent(event, 1000):
-            if time.monotonic() > until:
-                subprocess.run(["taskkill", "/t", "/f", "/pid", str(process.pid)], capture_output=True)
-                until, code = float("inf"), -1
             continue
         kind, pid, tid = struct.unpack_from("<III", event, 0)
         answer = 0x10002  # DBG_CONTINUE
@@ -336,14 +338,15 @@ def debug(command: list[str], maps: dict, seconds: float, **popen) -> tuple[int 
 
 class Record:
     """What each case ran at one commit: {case: source files}, the sources linked into the programs, and the sources
-    with global data. None of the sources: a case that failed while recorded."""
+    with global data. None of the sources: a case that failed while recorded, or that reached the time limit (over)."""
 
     def __init__(self, data: dict):
         self.commit = data["commit"]
         self.cases = {case: set(files) for case, files in data["cases"].items() if case not in data["failed"]}
         self.linked = set(data["linked"])
         self.data = set(data["data"])
-        self.seconds: dict[str, float] = data.get("seconds", {})  # what each case took
+        self.over = set(data.get("over", []))
+        self.seconds: dict[str, float] = {**data.get("seconds", {}), **dict.fromkeys(self.over, float("inf"))}
         self.files = set(git("ls-tree", "-r", "--name-only", self.commit).splitlines())
 
     def built(self, path: str, graph: Graph) -> bool:
@@ -387,13 +390,14 @@ def sources_of(objects: set[str], build: Path, graph: Graph) -> dict[str, set[st
     return found
 
 
-def make_record(game: str, log: Path) -> bool:
-    """Runs every case under the debugger and stores what each ran. Also a full run: False if a case failed."""
+def make_record(game: str, log: Path) -> tuple[bool, list[str]]:
+    """Runs every case under the debugger and stores what each ran. Also a full run: gives whether no case failed, and
+    the cases that CASE_TIMEOUT_S ended, which neither failed nor passed."""
     build_dir, program = ROOT / project.RECORD_DIR, ROOT / project.RECORD_PROGRAM
     for command in project.RECORD_BUILD:
         if subprocess.run(command, cwd=ROOT, stdin=subprocess.DEVNULL).returncode:
             print("affected: build for the record failed", file=sys.stderr)
-            return False
+            return False, []
     commit = git("rev-parse", "HEAD").strip()
     clean = not git("status", "--porcelain", "--untracked-files=no").strip()
     maps = {p.with_suffix(".exe").name.lower(): read_map(p) for p in program.parent.glob("*.map")}
@@ -402,7 +406,7 @@ def make_record(game: str, log: Path) -> bool:
     names = subprocess.run([str(program), "--list"], cwd=ROOT, capture_output=True, encoding="utf-8").stdout.split()
     env = {**os.environ, **setting("ENV", {})}
     seconds = setting("CASE_TIMEOUT_S", 3600)
-    cases, failed, times = {}, [], {}
+    cases, failed, over, times = {}, [], [], {}
 
     def one(case: str):
         begin, copy = time.monotonic(), free.get()
@@ -425,7 +429,11 @@ def make_record(game: str, log: Path) -> bool:
         for case, code, files, seconds_taken in pool.map(one, longest_first(names, last.seconds if last else {})):
             cases[case] = sorted(files)
             times[case] = round(seconds_taken, 1)
-            if code != 0:
+            if code is None:
+                over.append(case)
+                cases[case] = []
+                print(f"affected: OVER {case} (ended after {seconds} s, runs with every change)")
+            elif code != 0:
                 failed.append(case)
                 print(f"affected: FAIL {case} (exit {code})")
     with log.open("w", encoding="utf-8") as out:
@@ -435,15 +443,15 @@ def make_record(game: str, log: Path) -> bool:
             part.unlink()
     if clean:
         records().mkdir(exist_ok=True)
-        data = {"commit": commit, "cases": cases, "failed": failed, "seconds": times,
+        data = {"commit": commit, "cases": cases, "failed": failed, "over": over, "seconds": times,
                 "linked": sorted(set().union(*sources.values())),
                 "data": sorted({s for functions, _, objs in maps.values() for o in objs for s in sources.get(o, ())})}
         (records() / f"record-{commit}.json").write_text(json.dumps(data, indent=0) + "\n", encoding="utf-8")
         for old in sorted(records().glob("record-*.json"), key=lambda p: p.stat().st_mtime)[:-KEEP]:
             old.unlink()
-    print(f"affected: recorded {len(cases)} cases, {len(failed)} failed" + ("" if clean else
-          ", not kept: the work tree has changes"))
-    return not failed
+    print(f"affected: recorded {len(cases)} cases, {len(failed)} failed, {len(over)} over the limit of {seconds} s" +
+          ("" if clean else ", not kept: the work tree has changes"))
+    return not failed, over
 
 
 def slots(program: Path) -> queue.Queue:
@@ -546,6 +554,9 @@ def select(paths: list[str], graph: Graph | None, record: Record | None = None) 
             s.everything.append(f"{path}: no rule knows this path")
             s.lines.append(f"{path}: everything (no rule knows this path)")
             continue
+        for case in test_of:
+            if record and case in record.over:
+                chosen.setdefault(case, "over the time limit of the record, runs with every change")
         if not chosen:
             silent.append(path)
         for case, why in chosen.items():
@@ -667,7 +678,7 @@ def run(cases: list[str] | None, log: Path, budget: float = 0) -> tuple[bool, li
             print("affected: build failed", file=sys.stderr)
             return False, []
     built = time.monotonic()
-    seconds = setting("CASE_TIMEOUT_S", 3600)
+    seconds = setting("RUN_TIMEOUT_S", setting("CASE_TIMEOUT_S", 3600))
     code, output = run_program([str(empty_game())], seconds)
     log.write_text(output, encoding="utf-8")
     need_data = re.findall(r"^== (\w+) \(", output, re.M)  # the cases it skipped without game data
@@ -773,10 +784,10 @@ def main(argv: list[str] | None = None) -> int:
     if o.full or o.record:
         if o.record and sys.platform != "win32":
             sys.exit("affected: the record needs Windows (linker map and debugger)")
-        ok, left = (make_record(game_folder(), log), []) if o.record else run(None, log)
+        ok, left = make_record(game_folder(), log) if o.record else run(None, log)
         if ok and clean and not left:
             remembered(full_key, write=True, file="full.txt")
-        print(f"affected: full run {'green' if ok else 'red'}, log {log}")
+        print(f"affected: {'record' if o.record else 'full run'} {'green' if ok else 'red'}, log {log}")
         return 0 if ok else 1
     head = None
     budget = o.budget or (setting("PUSH_SECONDS", PUSH_SECONDS) if o.pre_push else 0)
