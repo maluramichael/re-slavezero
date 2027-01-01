@@ -28,6 +28,8 @@ SMOKE = ()  # every case without game data runs anyway, in one process
 # Cases write slavezero.ini, saved games and logs of fixed names beside the exe and in its temp folder, and start the
 # programs beside it: each runs in a folder of its own, as in tools/test.py (slot_folder).
 SLOT_FILES = ("*.exe", "*.dll")
+# The setup cases share one Apps entry in the registry (setup.cpp, /testroot): one installs over the other's entry.
+SERIAL = (r"^tests/test_setup\.cpp$",)
 
 # The normal build of the project, so --run finds what the work before it has built.
 PROGRAM = {"win32": ".local/build/bin/Release/slavezero_test.exe", "darwin": ".local/bin-mac/slavezero_test",
