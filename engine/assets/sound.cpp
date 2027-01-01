@@ -53,6 +53,7 @@ size_t whole_frames(size_t samples, int channels) {
 struct Wv2 {
     int channels = 1, rate = 0;
     size_t most = 0, samples = 0;
+    size_t frames() const { return samples / static_cast<size_t>(channels); }
 };
 
 Wv2 wv2_header(const std::vector<uint8_t>& start, size_t size) {
@@ -165,8 +166,7 @@ float sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
                        const std::function<std::vector<uint8_t>()>& whole) {
     if (is_wv2(start)) {
         const Wv2 header = wv2_header(start, size);
-        return static_cast<float>(header.samples / static_cast<size_t>(header.channels)) /
-               static_cast<float>(header.rate);
+        return static_cast<float>(header.frames()) / static_cast<float>(header.rate);
     }
     const Sound sound = read_sound(whole());
     return static_cast<float>(sound.frames()) / static_cast<float>(sound.rate);
