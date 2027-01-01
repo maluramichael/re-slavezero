@@ -10,12 +10,12 @@ INCLUDE_DIRS = ("engine", "launcher", "setup", "app", "")  # after the folder of
 TESTS = r"tests/test_[^/]+\.cpp$"  # the test sources, each with its cases; platform_*.cpp hold none
 # RE_TEST_WINDOWS and RE_TEST_DATA_WINDOWS (tests/platform.h), RE_TEST_CASE_ for the cases that need the pictures of the
 # original (tools/oracle.py), RE_TEST_NEEDS with its path after the name.
-CASE = r"^(?:RE_TEST|RE_TEST_DATA|RE_TEST_NEEDS|RE_TEST_WINDOWS|RE_TEST_DATA_WINDOWS|RE_TEST_CASE_)\((\w+)[,)]"
+MACRO = r"^(?:RE_TEST|RE_TEST_DATA|RE_TEST_NEEDS|RE_TEST_WINDOWS|RE_TEST_DATA_WINDOWS|RE_TEST_CASE_)\((\w+)[,)]"
 
 
-def CASE_NAMES(text: str) -> list[str]:  # noqa: N802, a setting of tools/affected.py
-    """REPLAY(m01_a) in tests/test_replay.cpp declares the case replay_m01_a."""
-    return re.findall(CASE, text, re.M) + [f"replay_{s}" for s in re.findall(r"^REPLAY\((\w+)\)", text, re.M)]
+def CASE(text: str) -> list[str]:  # noqa: N802, a setting of tools/affected.py
+    """The cases of a test source; REPLAY(m01_a) in tests/test_replay.cpp declares the case replay_m01_a."""
+    return re.findall(MACRO, text, re.M) + [f"replay_{s}" for s in re.findall(r"^REPLAY\((\w+)\)", text, re.M)]
 
 
 # Tests that start a program (tests/platform_win32.cpp run_game, Program; fresh_install; the setup) need all its code.
@@ -25,9 +25,9 @@ STARTS = {
     r"tests/test_setup\.cpp$": ("setup/setup.cpp", "launcher/main.cpp", "app/main.cpp"),
 }
 SMOKE = ()  # every case without game data runs anyway, in one process
-# Cases write slavezero.ini, saved games and logs of fixed names beside the exe and in its temp folder, so each job
-# runs its own copy of the programs, as tools/test.py does (slot_folder).
-SLOTS = True
+# Cases write slavezero.ini, saved games and logs of fixed names beside the exe and in its temp folder, and start the
+# programs beside it: each runs in a folder of its own, as in tools/test.py (slot_folder).
+SLOT_FILES = ("*.exe", "*.dll")
 
 # The normal build of the project, so --run finds what the work before it has built.
 PROGRAM = {"win32": ".local/build/bin/Release/slavezero_test.exe", "darwin": ".local/bin-mac/slavezero_test",
