@@ -700,8 +700,9 @@ RE_TEST_DATA(level_frame_times) {
         int yaw;
         double draw_ms;
     };
+    enum class Capture { Skip, Compare };
     std::vector<View> views;
-    const auto measure = [&](const sz::Scene& scene, const char* mission, int yaw, int frames, bool save) {
+    const auto measure = [&](const sz::Scene& scene, const char* mission, int yaw, int frames, Capture capture_mode) {
         const sz::Instance* start = scene.find("player_start_1");
         if (!start) throw std::runtime_error(std::string(mission) + ": no start");
         const sz::Vec3 eye = {start->matrix.m[12], start->matrix.m[13], start->matrix.m[14] + 60};
@@ -730,7 +731,7 @@ RE_TEST_DATA(level_frame_times) {
         std::printf("  %s yaw %3d, %d frames: frame %.2f / %.2f ms, draw %.2f / %.2f ms, %zu calls, %zu vertices\n",
                     mission, yaw, frames, median(frame_ms), frame_ms[p99], median(draw_ms), draw_ms[p99], counts.calls,
                     counts.vertices);
-        if (save) {
+        if (capture_mode == Capture::Compare) {
             const auto capture = [&] {
                 sz::Image image;
                 if (!renderer->begin_frame(0)) throw std::runtime_error("no frame for capture");
@@ -756,7 +757,7 @@ RE_TEST_DATA(level_frame_times) {
         sz::Scene scene(game_dir, mission);
         scene.upload(*renderer);
         for (int yaw = 0; yaw < 360; yaw += 45)
-            views.push_back({mission, yaw, measure(scene, mission, yaw, benchmark ? 10 : 5, false)});
+            views.push_back({mission, yaw, measure(scene, mission, yaw, benchmark ? 10 : 5, Capture::Skip)});
     }
     if (!benchmark) return;
     const auto extremes = std::minmax_element(views.begin(), views.end(),
@@ -764,7 +765,7 @@ RE_TEST_DATA(level_frame_times) {
     for (const auto view : {extremes.first, extremes.second}) {
         sz::Scene scene(game_dir, view->mission);
         scene.upload(*renderer);
-        measure(scene, view->mission, view->yaw, 200, true);
+        measure(scene, view->mission, view->yaw, 200, Capture::Compare);
     }
 }
 
