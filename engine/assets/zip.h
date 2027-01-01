@@ -25,12 +25,16 @@ public:
     const std::vector<ZipEntry>& entries() const { return entries_; }
     // Unpacked content, checked against the stored CRC.
     std::vector<uint8_t> read(const ZipEntry& entry);
+    // The first `count` bytes, fewer if the entry is shorter. A stored entry is read only that far, so without the
+    // CRC check, which needs all of it.
+    std::vector<uint8_t> read_start(const ZipEntry& entry, size_t count);
     // The entry of this name, else one that differs only in case; nullptr: none.
     const ZipEntry* find(const std::string& name) const;
     std::vector<uint8_t> read(const std::string& name);
 
 private:
     std::vector<uint8_t> bytes(uint64_t at, size_t count);
+    uint64_t data_at(const ZipEntry& entry, const std::string& where);
 
     std::string path_;
     std::ifstream file_;

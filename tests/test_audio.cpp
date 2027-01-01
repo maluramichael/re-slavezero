@@ -11,6 +11,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "assets/sound.h"
@@ -236,6 +237,38 @@ RE_TEST(audio_adpcm) {
     check(thrown, "a cut header is refused");
 }
 
+// A line of speech is as long as its samples, read from the header alone (level loading asks for every line). A chunk
+// of 500 bytes holds the left half and then the right one: of an odd number of bytes in stereo the last one is left
+// over.
+RE_TEST(audio_length_from_the_header) {
+    const auto seconds = [](const std::vector<uint8_t>& file) {
+        const std::vector<uint8_t> start(file.begin(), file.begin() + std::min(file.size(), sz::kWv2Header));
+        return sz::sound_seconds_of(start, file.size(), [&] { return file; });
+    };
+    const std::vector<uint8_t> long_one(1001);  // two whole chunks and one byte
+    std::vector<uint8_t> cut = wv2(2, long_one);
+    cut[8] = 100;  // the header allows 50 samples, fewer than the data holds
+    cut[9] = 0;
+    const std::vector<std::pair<std::vector<uint8_t>, int>> files = {
+        {wv2(1, {0x70}), 2},      {wv2(2, {0x70, 0xF0}), 2}, {wv2(2, {1, 2, 3}), 2},
+        {wv2(1, long_one), 2002}, {wv2(2, long_one), 1000},  {cut, 25}};
+    for (const auto& [file, frames] : files) {
+        const sz::Sound sound = sz::read_sound(file);
+        const float expected = static_cast<float>(frames) / 22050.0f;
+        check(seconds(file) == expected && sound.frames() == static_cast<size_t>(frames),
+              std::to_string(file.size()) + " bytes, " + std::to_string(sound.channels) +
+                  " channels: " + std::to_string(frames) + " frames expected, the header says " +
+                  std::to_string(seconds(file) * 22050.0f) + ", decoded " + std::to_string(sound.frames()));
+    }
+    bool thrown = false;
+    try {
+        seconds({'W', 'A', 'V', '2', 0, 0});
+    } catch (const std::runtime_error&) {
+        thrown = true;
+    }
+    check(thrown, "a cut header is refused");
+}
+
 RE_TEST(audio_wav) {
     const std::vector<uint8_t> file = {
         'R', 'I',  'F',  'F', 38, 0,    0,    0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16,  0, 0, 0, 1, 0,   1,
@@ -370,6 +403,10 @@ RE_TEST_DATA(audio_all_sounds) {
                     continue;
                 const sz::Sound sound = sz::read_sound(archive.read(entry));
                 check(sound.frames() > 0, entry.name + " has no samples");
+                const float seconds = sz::sound_seconds_of(archive.read_start(entry, sz::kWv2Header), entry.size,
+                                                           [&] { return archive.read(entry); });
+                check(seconds == static_cast<float>(sound.frames()) / static_cast<float>(sound.rate),
+                      entry.name + ": the length from the header is not the decoded one");
                 ++read;
             } catch (const std::runtime_error& error) {
                 check(false, entry.name + ": " + error.what());
