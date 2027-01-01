@@ -23,6 +23,7 @@
 #include "platform/bmp.h"
 #include "platform/keys.h"
 #include "platform/system.h"
+#include "re/log.h"
 #include "re/test.h"
 #include "slavezero.h"
 
@@ -242,6 +243,11 @@ RE_TEST(settings_in_a_foreign_folder) {
     check(changed.save(fresh) && sz::replace_file(fresh, own) && !sz::file_exists(fresh), "replaced in one step");
     sz::delete_file(own);
     check(!sz::file_exists(own), "and deleted");
+    const std::string log = folder + "/slavezero.log";
+    re::log_open(log);
+    re::log_open("");  // closes it
+    check(sz::file_exists(log), "the log is written there too");
+    sz::delete_file(log);
     remove_folder(folder);
 }
 
