@@ -154,22 +154,22 @@ std::function<float(const std::string&)> sound_seconds(const std::string& game) 
         try {
             // Only the header: decoding every line took up to 65 ms per level (m12_b), 2/3 of building its scene.
             const ZipEntry& entry = archive->entries()[found->second];
-            return sound_seconds_of(archive->read_start(entry, kWv2Header), entry.size,
-                                    [&] { return archive->read(entry); });
+            return static_cast<float>(sound_seconds_of(archive->read_start(entry, kWv2Header), entry.size,
+                                                       [&] { return archive->read(entry); }));
         } catch (const std::runtime_error&) {
             return 0.0f;
         }
     };
 }
 
-float sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
-                       const std::function<std::vector<uint8_t>()>& whole) {
+double sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
+                        const std::function<std::vector<uint8_t>()>& whole) {
     if (is_wv2(start)) {
         const Wv2 header = wv2_header(start, size);
-        return static_cast<float>(header.frames()) / static_cast<float>(header.rate);
+        return static_cast<double>(header.frames()) / header.rate;
     }
     const Sound sound = read_sound(whole());
-    return static_cast<float>(sound.frames()) / static_cast<float>(sound.rate);
+    return static_cast<double>(sound.frames()) / sound.rate;
 }
 
 }  // namespace sz

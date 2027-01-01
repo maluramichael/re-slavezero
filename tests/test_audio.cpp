@@ -254,11 +254,11 @@ RE_TEST(audio_length_from_the_header) {
         {wv2(1, long_one), 2002}, {wv2(2, long_one), 1000},  {cut, 25}};
     for (const auto& [file, frames] : files) {
         const sz::Sound sound = sz::read_sound(file);
-        const float expected = static_cast<float>(frames) / 22050.0f;
+        const double expected = frames / 22050.0;
         check(seconds(file) == expected && sound.frames() == static_cast<size_t>(frames),
               std::to_string(file.size()) + " bytes, " + std::to_string(sound.channels) +
                   " channels: " + std::to_string(frames) + " frames expected, the header says " +
-                  std::to_string(seconds(file) * 22050.0f) + ", decoded " + std::to_string(sound.frames()));
+                  std::to_string(seconds(file) * 22050) + ", decoded " + std::to_string(sound.frames()));
     }
     bool thrown = false;
     try {
@@ -403,9 +403,10 @@ RE_TEST_DATA(audio_all_sounds) {
                     continue;
                 const sz::Sound sound = sz::read_sound(archive.read(entry));
                 check(sound.frames() > 0, entry.name + " has no samples");
-                const float seconds = sz::sound_seconds_of(archive.read_start(entry, sz::kWv2Header), entry.size,
+                const double length = sz::sound_seconds_of(archive.read_start(entry, sz::kWv2Header), entry.size,
                                                            [&] { return archive.read(entry); });
-                check(seconds == static_cast<float>(sound.frames()) / static_cast<float>(sound.rate),
+                // In float, as the battle takes it, the same as the division of the decoded frames in float was.
+                check(static_cast<float>(length) == static_cast<float>(sound.frames()) / static_cast<float>(sound.rate),
                       entry.name + ": the length from the header is not the decoded one");
                 ++read;
             } catch (const std::runtime_error& error) {

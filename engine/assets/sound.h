@@ -22,8 +22,8 @@ constexpr size_t kWv2Header = 28;  // bytes
 
 // The length in seconds read_sound() would decode from a file of `size` bytes that begins with `start`. A .wv2 file
 // needs only its header (kWv2Header bytes), any other one is read whole by `whole`. Throws as read_sound().
-float sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
-                       const std::function<std::vector<uint8_t>()>& whole);
+double sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
+                        const std::function<std::vector<uint8_t>()>& whole);
 
 // The length in seconds of a line of speech of the game in `game` by name, 0: no such line.
 std::function<float(const std::string&)> sound_seconds(const std::string& game);
