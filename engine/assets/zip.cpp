@@ -87,30 +87,15 @@ std::vector<uint8_t> ZipArchive::bytes(uint64_t at, size_t count) {
     return out;
 }
 
-uint64_t ZipArchive::data_at(const ZipEntry& entry, const std::string& where) {
+std::vector<uint8_t> ZipArchive::read(const ZipEntry& entry) {
+    const std::string where = path_ + ": " + entry.name;
     const std::vector<uint8_t> local = bytes(entry.header, kLocalSize);
     if (u32(local.data()) != kLocalSignature) throw std::runtime_error("broken ZIP entry " + where);
     if (entry.packed > kMaxEntry || entry.size > kMaxEntry || entry.size > (entry.packed + 1) * kMostDeflate)
         throw std::runtime_error("oversized entry " + where);
     // Name and extra field of the local header can differ in length from the central directory.
-    return uint64_t{entry.header} + kLocalSize + u16(&local[26]) + u16(&local[28]);
-}
-
-std::vector<uint8_t> ZipArchive::read_start(const ZipEntry& entry, size_t count) {
-    if (entry.method != kStored) {
-        std::vector<uint8_t> data = read(entry);
-        data.resize(std::min(count, data.size()));
-        return data;
-    }
-    const std::string where = path_ + ": " + entry.name;
-    const uint64_t at = data_at(entry, where);
-    if (entry.packed != entry.size) throw std::runtime_error("unsupported ZIP entry " + where);
-    return bytes(at, std::min<size_t>(count, entry.size));
-}
-
-std::vector<uint8_t> ZipArchive::read(const ZipEntry& entry) {
-    const std::string where = path_ + ": " + entry.name;
-    std::vector<uint8_t> data = bytes(data_at(entry, where), entry.packed);
+    const uint64_t data_at = uint64_t{entry.header} + kLocalSize + u16(&local[26]) + u16(&local[28]);
+    std::vector<uint8_t> data = bytes(data_at, entry.packed);
     if (entry.method == kDeflated)
         data = inflate_raw(data, entry.size);
     else if (entry.method != kStored || entry.packed != entry.size)

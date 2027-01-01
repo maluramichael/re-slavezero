@@ -18,12 +18,9 @@ struct Sound {
 // A .wv2 or a PCM .wav file. Throws std::runtime_error on anything else.
 Sound read_sound(const std::vector<uint8_t>& data);
 
-constexpr size_t kWv2Header = 28;  // bytes
-
-// The length in seconds read_sound() would decode from a file of `size` bytes that begins with `start`. A .wv2 file
-// needs only its header (kWv2Header bytes), any other one is read whole by `whole`. Throws as read_sound().
-double sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
-                        const std::function<std::vector<uint8_t>()>& whole);
+// The length in seconds read_sound() would decode from `data`; a .wv2 file is not decoded for it, its header and size
+// tell. Throws as read_sound().
+double sound_seconds_of(const std::vector<uint8_t>& data);
 
 // The length in seconds of a line of speech of the game in `game` by name, 0: no such line.
 std::function<float(const std::string&)> sound_seconds(const std::string& game);

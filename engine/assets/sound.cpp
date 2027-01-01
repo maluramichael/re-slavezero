@@ -28,6 +28,7 @@ constexpr int kIndex[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 constexpr size_t kChunk = 500;
 // The files have 11025 to 44100; the mixer adds to the rate as a signed number.
 constexpr int kMostRate = 192000;
+constexpr size_t kWv2Header = 28;  // bytes
 
 struct Adpcm {
     int value = 0, index = 0;
@@ -48,7 +49,7 @@ size_t whole_frames(size_t samples, int channels) {
     return samples - samples % static_cast<size_t>(channels);
 }
 
-// What the header of a .wv2 file of `size` bytes says: the format, at most how many samples it holds, and how many it
+// What the header and the size of a .wv2 file say: the format, at most how many samples it holds, and how many it
 // decodes to.
 struct Wv2 {
     int channels = 1, rate = 0;
@@ -56,25 +57,25 @@ struct Wv2 {
     size_t frames() const { return samples / static_cast<size_t>(channels); }
 };
 
-Wv2 wv2_header(const std::vector<uint8_t>& start, size_t size) {
+Wv2 wv2_header(const std::vector<uint8_t>& data) {
     constexpr uint32_t kAdpcm = 0xC0000001;
-    if (start.size() < kWv2Header || size < kWv2Header || u32(&start[4]) != kAdpcm)
-        throw std::runtime_error("not an ADPCM .wv2 file");
+    if (data.size() < kWv2Header || u32(&data[4]) != kAdpcm) throw std::runtime_error("not an ADPCM .wv2 file");
     Wv2 out;
-    out.channels = u16(&start[12]);
-    out.rate = static_cast<int>(u32(&start[16]));
-    if (out.channels < 1 || out.channels > 2 || u16(&start[14]) != 16 || out.rate <= 0 || out.rate > kMostRate)
+    out.channels = u16(&data[12]);
+    out.rate = static_cast<int>(u32(&data[16]));
+    if (out.channels < 1 || out.channels > 2 || u16(&data[14]) != 16 || out.rate <= 0 || out.rate > kMostRate)
         throw std::runtime_error("unknown .wv2 format");
-    out.most = std::min<size_t>(u32(&start[8]) / 2, (size - kWv2Header) * 2);
+    out.most = std::min<size_t>(u32(&data[8]) / 2, (data.size() - kWv2Header) * 2);
     size_t at = 0;  // as read_wv2() writes them, chunk by chunk
-    for (size_t from = kWv2Header; from < size && at < out.most; from += kChunk)
-        at += std::min(kChunk, size - from) / static_cast<size_t>(out.channels) * 2 * static_cast<size_t>(out.channels);
+    for (size_t from = kWv2Header; from < data.size() && at < out.most; from += kChunk)
+        at += std::min(kChunk, data.size() - from) / static_cast<size_t>(out.channels) * 2 *
+              static_cast<size_t>(out.channels);
     out.samples = whole_frames(std::min(at, out.most), out.channels);
     return out;
 }
 
 Sound read_wv2(const std::vector<uint8_t>& data) {
-    const Wv2 header = wv2_header(data, data.size());
+    const Wv2 header = wv2_header(data);
     Sound out;
     out.channels = header.channels;
     out.rate = header.rate;
@@ -96,8 +97,8 @@ Sound read_wv2(const std::vector<uint8_t>& data) {
     return out;
 }
 
-bool is_wv2(const std::vector<uint8_t>& start) {
-    return start.size() >= 4 && std::memcmp(start.data(), "WAV2", 4) == 0;
+bool is_wv2(const std::vector<uint8_t>& data) {
+    return data.size() >= 4 && std::memcmp(data.data(), "WAV2", 4) == 0;
 }
 
 Sound read_wav(const std::vector<uint8_t>& data) {
@@ -152,23 +153,22 @@ std::function<float(const std::string&)> sound_seconds(const std::string& game) 
         const auto found = entries.find(lower(name));
         if (found == entries.end()) return 0.0f;
         try {
-            // Only the header: decoding every line took up to 65 ms per level (m12_b), 2/3 of building its scene.
-            const ZipEntry& entry = archive->entries()[found->second];
-            return static_cast<float>(sound_seconds_of(archive->read_start(entry, kWv2Header), entry.size,
-                                                       [&] { return archive->read(entry); }));
+            // Read whole, so a line fails its CRC check here as in the mixer (Audio::sound): one it cannot play ends at
+            // once instead of holding the radio. Not decoded: that took up to 65 ms per level (m12_b), 2/3 of building
+            // its scene.
+            return static_cast<float>(sound_seconds_of(archive->read(archive->entries()[found->second])));
         } catch (const std::runtime_error&) {
             return 0.0f;
         }
     };
 }
 
-double sound_seconds_of(const std::vector<uint8_t>& start, size_t size,
-                        const std::function<std::vector<uint8_t>()>& whole) {
-    if (is_wv2(start)) {
-        const Wv2 header = wv2_header(start, size);
+double sound_seconds_of(const std::vector<uint8_t>& data) {
+    if (is_wv2(data)) {
+        const Wv2 header = wv2_header(data);
         return static_cast<double>(header.frames()) / header.rate;
     }
-    const Sound sound = read_sound(whole());
+    const Sound sound = read_sound(data);
     return static_cast<double>(sound.frames()) / sound.rate;
 }
 

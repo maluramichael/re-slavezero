@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <memory>
@@ -200,6 +201,9 @@ void use_tex(const Bytes& tex) {
 void use_sound(const Bytes& file) {
     const auto sound = std::make_shared<const sz::Sound>(sz::read_sound(file));
     require(sound->samples.size() % static_cast<size_t>(sound->channels) == 0, "a sound ends between two channels");
+    // Level loading takes the length of a line without decoding it.
+    require(sz::sound_seconds_of(file) == static_cast<double>(sound->frames()) / sound->rate,
+            "the length without decoding is the decoded one");
     sz::Mixer mixer;
     mixer.play(sound, 1, 0, true, nullptr, 4000);
     std::vector<int16_t> out(2 * 256);
@@ -512,6 +516,28 @@ RE_TEST(broken_files_made_up) {
         hurt(kind.name, kind.good, rounds(3000), kind.read);
         check(true, std::string("damaged ") + kind.name);
     }
+}
+
+// A line of speech the mixer cannot play, its data damaged behind the header, ends at once: as long as its header says,
+// it would hold the radio in silence.
+RE_TEST(broken_files_speech_line) {
+    const std::string game = temp_dir() + "slavezero-broken-speech";
+    make_folder(game);
+    make_folder(game + "/Data");
+    const std::string path = game + "/Data/vo.zip";
+    const Bytes line = small_sound(false);
+    Bytes zip = zip_of({{"vo_line.wv2", line}});
+    const auto write = [&] {
+        std::ofstream(path, std::ios::binary | std::ios::trunc)
+            .write(reinterpret_cast<const char*>(zip.data()), static_cast<std::streamsize>(zip.size()));
+    };
+    write();
+    const float whole = sz::sound_seconds(game)("vo_line");
+    check(whole > 0 && whole == static_cast<float>(sz::sound_seconds_of(line)), "the whole line");
+    zip[30 + 11 + 100] ^= 0x40;  // behind the local header and the name, in the ADPCM data
+    write();
+    check(sz::sound_seconds(game)("vo_line") == 0, "a line that fails its CRC check is 0 s long");
+    for (const std::string& made : {path, game + "/Data", game}) std::filesystem::remove(made);
 }
 
 RE_TEST(broken_files_of_noise) {
