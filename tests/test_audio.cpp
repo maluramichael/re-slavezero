@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "assets/language.h"
 #include "assets/sound.h"
 #include "assets/zip.h"
 #include "audio/audio.h"
@@ -386,7 +387,10 @@ RE_TEST_DATA(audio_intros_channels_and_placed_loops) {
 }
 
 RE_TEST_DATA(audio_all_sounds) {
-    long long read = 0;
+    long long read = 0, spoken = 0;
+    // The lines of speech also as level loading gets their length, by name from the archive of the language.
+    const std::string speech = sz::speech_archive(game_dir);
+    const auto line_seconds = sz::sound_seconds(game_dir);
     for (const char* name : {"audio", "ambient", "music", "vo"}) {
         const std::string path = game_dir + "/Data/" + name + ".zip";
         check(std::filesystem::exists(path), path + " is missing: tools/setup.py fetches it");
@@ -402,14 +406,22 @@ RE_TEST_DATA(audio_all_sounds) {
                 check(sound.frames() > 0, entry.name + " has no samples");
                 const double length = sz::sound_seconds_of(data);
                 // In float, as the battle takes it, the same as the division of the decoded frames in float was.
-                check(static_cast<float>(length) == static_cast<float>(sound.frames()) / static_cast<float>(sound.rate),
+                const float decoded = static_cast<float>(sound.frames()) / static_cast<float>(sound.rate);
+                check(static_cast<float>(length) == decoded,
                       entry.name + ": the length from the header is not the decoded one");
+                if (path == speech) {
+                    const float line = line_seconds(entry.name.substr(0, entry.name.find_last_of('.')));
+                    check(line == decoded, entry.name + ": the length of the line is " + std::to_string(line) +
+                                               " s, decoded " + std::to_string(decoded) + " s");
+                    ++spoken;
+                }
                 ++read;
             } catch (const std::runtime_error& error) {
                 check(false, entry.name + ": " + error.what());
             }
     }
     check(read > 900, "sounds read: " + std::to_string(read));
+    check(spoken > 500 || speech != game_dir + "/Data/vo.zip", "lines of speech: " + std::to_string(spoken));
     // The names the mission's tables give are there.
     sz::Audio audio(game_dir);
     const sz::Dat dat = sz::battle_tables(game_dir);
