@@ -46,10 +46,12 @@ CACHE = {"win32": ".local/build/CMakeCache.txt", "darwin": ".local/build-mac/CMa
          "linux": ".local/build-linux/CMakeCache.txt"}
 GAME = ".local/game"  # in the main work tree
 GAME_FILE = "Data/textures.zip"  # RE_TEST_DATA_FILE of tests/CMakeLists.txt
-# The autopilot missions play up to an hour alone; each of the four at once plans on 4 threads (tools/test.py gives a
-# share). Below normal priority on a busy machine the fourth took 75 minutes for half its way (record of 2027-01-01).
+# The autopilot missions play up to an hour alone, longer on a busy machine: --run and --full give a case four hours.
+# --record ends it after five minutes, else it holds a build slot for hours; such a case runs with every change. Each of
+# the four at once plans on 4 threads (tools/test.py gives a share).
 ENV = {"SLAVEZERO_BACKGROUND": "1", "SLAVEZERO_TEST_TIMEOUT_S": "14400", "SLAVEZERO_THREADS": "4"}
-CASE_TIMEOUT_S = 14500
+RUN_TIMEOUT_S = 14500
+CASE_TIMEOUT_S = 300
 
 # (pattern at the start of the path, tests, reason); the first that matches wins. Tests: EVERYTHING, or a tuple of
 # test sources and patterns of case names, or a function (root, match) giving one. A C++ source also selects by the
