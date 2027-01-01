@@ -29,6 +29,14 @@ jobs:
         with:
           fetch-depth: 0  # check.py compares with the state before the push
 
+      # A push that only touches the ignored paths above starts no run; the next build of code finds a stale chart.
+      # First: it needs nothing installed and is red in seconds instead of after the check of the code.
+      - name: Check that the progress block is current
+        shell: pwsh
+        run: |
+          python -I tools/progress.py --check
+          if ($LASTEXITCODE -ne 0) { throw "progress block is stale" }
+
       # No runner image brings v141_xp and the Windows SDK 7.1A; installing them takes some minutes.
       - name: Install the XP toolset
         shell: pwsh
@@ -53,13 +61,6 @@ jobs:
           if (-not $base -or $LASTEXITCODE -ne 0) { $base = "HEAD~1" }
           python -I tools/check.py --full --base $base
           if ($LASTEXITCODE -ne 0) { throw "tools/check.py failed" }
-
-      # A push that only touches the ignored paths above starts no run; the next build of code finds a stale chart.
-      - name: Check that the progress block is current
-        shell: pwsh
-        run: |
-          python -I tools/progress.py --check
-          if ($LASTEXITCODE -ne 0) { throw "progress block is stale" }
 
       # Every tools/test_*.py, so a new one is picked up by itself. All of them run, then the step fails with the list.
       - name: Test the tools
