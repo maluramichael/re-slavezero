@@ -61,14 +61,6 @@ std::wstring widen(const std::string& text) {
     return out;
 }
 
-std::string narrow_fopen_name(const std::string& path) {
-    const std::wstring wide = widen(path);
-    char out[MAX_PATH] = {};
-    // A path that does not fit leaves the name empty: then there is no log.
-    WideCharToMultiByte(CP_ACP, 0, wide.c_str(), -1, out, MAX_PATH, nullptr, nullptr);
-    return out;
-}
-
 uint32_t ticks() {
     return GetTickCount();
 }

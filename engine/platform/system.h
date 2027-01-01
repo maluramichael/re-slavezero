@@ -32,15 +32,9 @@ inline std::wstring stream_name(const std::wstring& path) {
 inline std::wstring stream_name(const std::string& path) {
     return widen(path);
 }
-// For fopen, which reads the ANSI code page: only for re::log_open of anvil v0.14.0. Goes when this repo pins a tag
-// that opens the log by its wide name (re/file.h).
-std::string narrow_fopen_name(const std::string& path);
 #else
 std::string stream_name(const std::wstring& path);
 inline const std::string& stream_name(const std::string& path) {
-    return path;
-}
-inline const std::string& narrow_fopen_name(const std::string& path) {
     return path;
 }
 #endif

@@ -1210,7 +1210,7 @@ int run(const Options& options) {
 }
 
 int start(const std::vector<std::wstring>& arguments) {
-    re::log_open(sz::narrow_fopen_name(sz::exe_folder() + "slavezero.log"));
+    re::log_open(sz::exe_folder() + "slavezero.log");
     try {
         return run(parse(arguments));
     } catch (const std::exception& error) {
