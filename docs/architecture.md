@@ -1,6 +1,6 @@
 # Architecture
 
-An own engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
+An unofficial fan-made engine for Slave Zero in C++17. It reads the data files of the player's own copy and contains no code from
 the original programs: no hooks, no original DLLs. It shows the main menu in front of its 3D scene, plays the campaign
 from mission 1 (a new game, or any section with `-level`) to the credits, saves and loads it, and shows any level with
 a free camera (`-level <mission> -camera x,y,z,yaw,pitch`). The autopilot has not proven mission 13 and the end of

@@ -5,7 +5,7 @@
 >
 > **Testers and helpers wanted.** Do you remember how Slave Zero felt? Play a level next to the original and tell us what is off: the weight of the mech, speeds, health and damage, enemies, or the texts and speech in your language. You need your copy of the game, no code. [How to help with testing](https://github.com/maluramichael/re-slavezero/blob/master/docs/testing.md), or come and say hi on [Discord](https://malura.de/go/discord?ref=re-slavezero).
 
-All our rebuilds of classic games: [games.devnetik.de](https://games.devnetik.de)
+All our fan engines for classic games: [games.devnetik.de](https://games.devnetik.de)
 
 This release fixes a start error with some editions of the game and adds the missions after the ninth, up to the end credits. You need your own copy of Slave Zero; no game data is included.
 

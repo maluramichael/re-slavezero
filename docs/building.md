@@ -1,5 +1,7 @@
 # Building
 
+How to build re-slavezero, an unofficial fan-made engine for Slave Zero, from source.
+
 ## Requirements
 
 To build for Windows: Windows 10 or later, Visual Studio 2022 with the `v141_xp` toolset, CMake 3.20 or newer, git,

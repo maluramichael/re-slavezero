@@ -15,4 +15,4 @@ Stand 22.12.2026, umgesetzt in `engine/game/zplayer`, `engine/scene` und `app/ma
 ### Vermutet oder vereinfacht
 
 - Das Original blendet in 15 bis 70 Ticks von der alten in die neue Animation der Düsen, die Engine schaltet hart um.
-- `a_slave0_jets_light` legt das Original beim Start zur Seite an. Es hat keine Flächen und wird nicht nachgebaut.
+- `a_slave0_jets_light` legt das Original beim Start zur Seite an. Es hat keine Flächen und wird nicht umgesetzt.

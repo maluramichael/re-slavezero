@@ -1,6 +1,6 @@
 # Help us test
 
-You need your own copy of the game and an evening. No code, no tools. The best testers are people who remember how Slave Zero felt.
+re-slavezero is an unofficial fan-made engine for Slave Zero, and it gets better with every fan who tries it. You need your own copy of the game and an evening. No code, no tools. The best testers are people who remember how Slave Zero felt.
 
 The automated tests know that a mission can be won. They do not know whether the mech feels right. That is what we ask you for.
 

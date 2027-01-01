@@ -155,7 +155,7 @@ Die Buchstaben sind die Abschnitte laut Dateiliste. Die Cheat-Liste von [CB] ken
 
 ## Bekannte Fehler des Originals
 
-Aus Foren und Berichten zur PC-Fassung (GOG, Steam). Für uns heißt das: nicht nachbauen, aber beim Vergleich kennen.
+Aus Foren und Berichten zur PC-Fassung (GOG, Steam). Für uns heißt das: nicht umsetzen, aber beim Vergleich kennen.
 
 | Wo | Fehler | Beleg |
 |---|---|---|

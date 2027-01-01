@@ -21,4 +21,4 @@ Stand 20.12.2026, umgesetzt in `engine/game/zexplosion`, `engine/game/battle` un
 - Die Hyena explodiert beim Aufschlag, über dem Nichts nach 5 Sekunden. Ein zweiter Treffer im Fall sprengt sie sofort.
 - Welches Teil ein Gebäude auswirft, steht in der Engine je Gebäude fest. Es bleibt liegen: aufheben und damit schlagen fehlt.
 - `ParticleAnimFPS` liest die Engine als Tempo der Animation (ohne Angabe 1), `ParticleTextureFPS` ohne Angabe als 15.
-- Der Würfel der Partikel ist ein eigener, kein Nachbau des Originals.
+- Der Würfel der Partikel ist ein eigener, keine Kopie des Originals.

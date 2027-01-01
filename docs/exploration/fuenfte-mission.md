@@ -16,5 +16,5 @@ Stand 23.12.2026. `M05_A` und `M05_B`: der Geleitzug und was die ersten vier Mis
 ### Vermutet oder vereinfacht
 
 - Das Bremsen und Anfahren der Boote (mal 0,75 und mal 1,25) zählt die Engine je Schritt, das Original je Bild.
-- Die sechs Teile der Valhalla verteilen sich gleichmäßig ringsum mit 10 bis 20 Grad Abweichung, die eigenen Zufallswerte je Teil aus dem Skript sind nicht nachgebaut.
+- Die sechs Teile der Valhalla verteilen sich gleichmäßig ringsum mit 10 bis 20 Grad Abweichung, die eigenen Zufallswerte je Teil aus dem Skript sind nicht umgesetzt.
 - Die Waffen der späteren Missionen aus `DispenseItem` (9 bis 11, 13, 14, 17, 18) kommen mit ihren Missionen.

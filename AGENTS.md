@@ -1,6 +1,6 @@
 # For coding agents
 
-re-slavezero is a new engine in C++ for Slave Zero (1999). It reads the data files of the player's own copy and has to behave like the original game. People read [CONTRIBUTING.md](CONTRIBUTING.md); this file is the short version for you, plus what you would otherwise search for.
+re-slavezero is an unofficial fan-made engine for Slave Zero (1999), written from scratch in C++. It reads the data files of the player's own copy and has to behave like the original game. People read [CONTRIBUTING.md](CONTRIBUTING.md); this file is the short version for you, plus what you would otherwise search for.
 
 ## Hard limits
 

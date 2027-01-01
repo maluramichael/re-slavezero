@@ -65,7 +65,7 @@ Vereinfacht oder vermutet:
 
 ### Kopf und Neigung in der Kurve
 
-Aus dem Code gelesen (22.12.2026), nachgebaut in `Player::sway`:
+Aus dem Code gelesen (22.12.2026), umgesetzt in `Player::sway`:
 
 - Kopf (`zPlayer.dll`, `0x100096d0`): Je Bild kommt die Hälfte der Mausdrehung dazu, dann bleiben 80 Prozent. Über 45 Grad springt er im nächsten Bild auf 45 zurück. Drehtasten bewegen ihn nicht, beim Hochziehen bleibt er stehen.
 - Neigung (`0x10006f90`): Beim Gehen vorwärts oder rückwärts kommt je Bild ein Zehntel der Drehung dazu, höchstens 5 Grad, nach rechts in der Rechtskurve. Die Drehtasten zählen direkt, die Maus als Mittel der letzten drei Bilder. Ohne Drehung, im Stand und in der Luft bleiben je Bild `(1,01 - Takte / 120) * 0,8` davon, also 78 Prozent bei 30 Bildern je Sekunde.

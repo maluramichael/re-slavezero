@@ -1,5 +1,7 @@
 # Manual
 
+re-slavezero is an unofficial fan-made engine for Slave Zero. It brings no game files, you play with your own copy of the game.
+
 ## Install
 
 Get `re-slavezero-setup.exe` from the [latest release](https://github.com/maluramichael/re-slavezero/releases/latest) and run it. It looks for your game (the GOG or Steam release, the default folder of the CD's installer, or the CD itself) or asks for the folder with `Data` and `Missions`. With the CD in the drive, or its image mounted, you do not need the game's own installer: the setup copies the game data (about 250 MB) next to the engine, with texts, speech and prologue in English, German, French, Italian or Spanish. An installed game of the original plays in the language its `szOptions.ini` names (`[Localization] Version`). It installs the engine and the launcher to `%LOCALAPPDATA%\Programs\re-slavezero` for your user, without admin rights, with a Start menu entry and, if you like, a desktop shortcut. Windows SmartScreen may warn about the unsigned file: "More info", then "Run anyway".
