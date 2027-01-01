@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <functional>
@@ -677,14 +678,18 @@ RE_TEST_DATA(level_mech_jets_burn) {
 }
 
 RE_TEST_DATA(level_frame_times) {
+    const bool benchmark = std::getenv("SLAVEZERO_BENCHMARK") != nullptr;
     sz::Window window(L"test", 640, 480);
     window.pump();
+    sz::DrawCounts counts;
     std::string error;
     auto renderer = sz::make_d3d9_renderer(window.handle(), error);
-    if (!renderer) return check(false, error);
+    if (!renderer) {
+        if (benchmark) return check(false, error);
+        renderer = sz::make_soft_renderer(window.handle());
+    }
     std::printf("  renderer: %s\n", renderer->name());
-    sz::DrawCounts counts;
-    renderer->count_draws(&counts);
+    if (benchmark) renderer->count_draws(&counts);
     using Clock = std::chrono::steady_clock;
     const auto ms_since = [](Clock::time_point begin) {
         return std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
@@ -701,7 +706,7 @@ RE_TEST_DATA(level_frame_times) {
         const sz::Vec3 eye = {start->matrix.m[12], start->matrix.m[13], start->matrix.m[14] + 60};
         const sz::Camera camera = sz::camera_at(eye, static_cast<float>(yaw), 0);
         std::vector<double> frame_ms, draw_ms;
-        for (int i = -10; i < frames; ++i) {
+        for (int i = benchmark ? -10 : 0; i < frames; ++i) {
             window.pump();
             counts = {};
             const auto begin = Clock::now();
@@ -718,17 +723,27 @@ RE_TEST_DATA(level_frame_times) {
         std::sort(frame_ms.begin(), frame_ms.end());
         std::sort(draw_ms.begin(), draw_ms.end());
         const auto median = [](const std::vector<double>& values) {
-            return (values[values.size() / 2 - 1] + values[values.size() / 2]) / 2;
+            return (values[(values.size() - 1) / 2] + values[values.size() / 2]) / 2;
         };
         const size_t p99 = (99 * frame_ms.size() + 99) / 100 - 1;
         std::printf("  %s yaw %3d, %d frames: frame %.2f / %.2f ms, draw %.2f / %.2f ms, %zu calls, %zu vertices\n",
                     mission, yaw, frames, median(frame_ms), frame_ms[p99], median(draw_ms), draw_ms[p99], counts.calls,
                     counts.vertices);
         if (save) {
-            sz::Image image;
-            if (!renderer->begin_frame(0)) throw std::runtime_error("no frame for capture");
-            scene.draw(*renderer, camera, 640, 480);
-            renderer->end_frame(&image);
+            const auto capture = [&] {
+                sz::Image image;
+                if (!renderer->begin_frame(0)) throw std::runtime_error("no frame for capture");
+                scene.draw(*renderer, camera, 640, 480);
+                renderer->end_frame(&image);
+                return image;
+            };
+            check(counts.calls > 0 && counts.vertices >= 3 * counts.calls, "Direct3D draw counts");
+            const auto image = capture();
+            renderer->count_draws(nullptr);
+            const auto plain = capture();
+            renderer->count_draws(&counts);
+            check(image.width == plain.width && image.height == plain.height && image.pixels == plain.pixels,
+                  "draw counters preserve the picture");
             const std::string path = std::string("perf-") + mission + "-" + std::to_string(yaw) + ".bmp";
             check(!image.pixels.empty() &&
                       sz::write_bmp({path.begin(), path.end()}, image.width, image.height, image.pixels.data()),
@@ -740,8 +755,9 @@ RE_TEST_DATA(level_frame_times) {
         sz::Scene scene(game_dir, mission);
         scene.upload(*renderer);
         for (int yaw = 0; yaw < 360; yaw += 45)
-            views.push_back({mission, yaw, measure(scene, mission, yaw, 10, false)});
+            views.push_back({mission, yaw, measure(scene, mission, yaw, benchmark ? 10 : 5, false)});
     }
+    if (!benchmark) return;
     const auto extremes = std::minmax_element(views.begin(), views.end(),
                                               [](const View& a, const View& b) { return a.draw_ms < b.draw_ms; });
     for (const auto view : {extremes.first, extremes.second}) {
