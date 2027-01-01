@@ -23,6 +23,7 @@
 #include "game/messages.h"
 #include "made_up.h"
 #include "platform.h"
+#include "platform/bmp.h"
 #include "platform/window.h"
 #include "re/test.h"
 #include "scene/flare.h"
