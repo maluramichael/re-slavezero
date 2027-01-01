@@ -25,6 +25,8 @@ Requirements: [docs/building.md](docs/building.md), [docs/macos.md](docs/macos.m
 
 `tools/test.py` picks them from the files you changed since `origin/master`, `--list` shows them. It runs each case in a process of its own, on at most half of the cores.
 
+`uv run --no-project python -I tools/affected.py` lists the cases your change can break by what each case ran, each with its reason, `--run` builds and runs them, the push hook and `tools/check.py` run them too (`--explain <case>`, `--full`; how it chooses: the head of [tools/affected.py](tools/affected.py)).
+
 | Change | Run |
 |---|---|
 | anything | `uv run --no-project python -I tools/test.py` (build first, `tools/build.py` does both) |
