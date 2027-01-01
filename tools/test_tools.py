@@ -112,6 +112,13 @@ class Selection(unittest.TestCase):
         self.assertEqual(test_runner.reached(["engine/game/settings.cpp"], cases), {"launcher_writes", "menu_opens"})
 
 
+class Order(unittest.TestCase):
+    def test_the_slowest_and_the_new_cases_start_first(self):
+        seconds = {"quick": 0.2, "slow": 114.0, "middle": 5.0}
+        self.assertEqual(test_runner.longest_first(["quick", "middle", "new", "slow"], seconds),
+                         ["new", "slow", "middle", "quick"])
+
+
 class Recomp(unittest.TestCase):
     def test_good_and_bad(self):
         self.assertEqual(check_recomp.problems(RECOMP % b""), [])

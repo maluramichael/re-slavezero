@@ -33,6 +33,7 @@ import setup  # noqa: E402
 ROOT = setup.ROOT
 BIN = ROOT / ".local" / "build" / "bin" / "Release"
 RUN = ROOT / ".local" / "test-run"
+SECONDS = RUN / "seconds.json"  # how long each case took when it last ran, for the order of the next run
 MISSION = "battle_autopilot_plays_"
 ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
             "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth"]
@@ -190,15 +191,14 @@ def parse(output, code):
     return passed, skipped, progress
 
 
-def run_case(name, slots, lock, environment):
+def run_case(name, slots, environment):
     folder = slots.get()
     try:
-        with lock:
-            started = time.monotonic()
-            done = subprocess.run([str(folder / "slavezero_test.exe"), str(setup.game_dir()), name], cwd=ROOT,
-                                  env=environment, capture_output=True, stdin=subprocess.DEVNULL,
-                                  creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
-            seconds = time.monotonic() - started
+        started = time.monotonic()
+        done = subprocess.run([str(folder / "slavezero_test.exe"), str(setup.game_dir()), name], cwd=ROOT,
+                              env=environment, capture_output=True, stdin=subprocess.DEVNULL,
+                              creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+        seconds = time.monotonic() - started
     finally:
         slots.put(folder)
     output = done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace")
@@ -206,12 +206,17 @@ def run_case(name, slots, lock, environment):
     return name, seconds, output, done.returncode
 
 
-class NoLock:
-    def __enter__(self):
-        pass
+def longest_first(chosen, seconds):
+    """The slowest cases of the last run first, so that none of them starts last and runs on alone; a case without a
+    time is new or was never run, it goes first too."""
+    return sorted(chosen, key=lambda name: -seconds.get(name, float("inf")))
 
-    def __exit__(self, *_):
-        pass
+
+def read_seconds():
+    try:
+        return json.loads(SECONDS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def run(chosen, cases, record, everything):
@@ -227,38 +232,45 @@ def run(chosen, cases, record, everything):
         environment["SLAVEZERO_RECORD"] = "1"
     # A filter is a part of a name: a case whose name holds another chosen one runs with that one.
     chosen = [c for c in chosen if not any(other != c and other in c for other in chosen)]
-    light = [c for c in chosen if not c.startswith(MISSION)]
+    seconds = read_seconds()
+    light = longest_first([c for c in chosen if not c.startswith(MISSION)], seconds)
     missions = [c for c in chosen if c.startswith(MISSION)]
+    # One at a time on a lane of their own: waiting for each other they must not hold the slots of the others.
+    windows = [c for c in light if in_group(cases[c], ONE_AT_A_TIME)]
+    light = [c for c in light if c not in windows]
     workers = min(budget, 8)
     slots = queue.Queue()
     for number in range(workers):
         slots.put(slot_folder(number))  # once: a build during the run does not change what it tests
-    windows = threading.Lock()
     passed, skipped, progress, load, over = {}, [], {}, [], threading.Event()
     watcher = threading.Thread(target=watch_cpu, args=(load, over), daemon=True)
     watcher.start()
     started = time.monotonic()
     heavy_workers = min(MISSIONS_AT_ONCE, len(missions), workers)
+    lane = 1 if windows else 0
     # A machine with few cores has no worker to spare for the light ones: they wait for a slot.
-    with ThreadPoolExecutor(max(1, heavy_workers)) as heavy, ThreadPoolExecutor(max(1, workers - heavy_workers)) as pool:
-        waiting = [heavy.submit(run_case, c, slots, NoLock(), environment) for c in missions]
+    with ThreadPoolExecutor(max(1, heavy_workers)) as heavy, ThreadPoolExecutor(1) as one_at_a_time, \
+            ThreadPoolExecutor(max(1, workers - heavy_workers - lane)) as pool:
+        waiting = [heavy.submit(run_case, c, slots, environment) for c in missions]
         if record:
             wait(waiting)  # the replays read what the missions record
-        waiting += [pool.submit(run_case, c, slots, windows if in_group(cases[c], ONE_AT_A_TIME) else NoLock(), environment)
-                    for c in light]
+        waiting += [one_at_a_time.submit(run_case, c, slots, environment) for c in windows]
+        waiting += [pool.submit(run_case, c, slots, environment) for c in light]
         for future in as_completed(waiting):
-            name, seconds, output, code = future.result()
+            name, took, output, code = future.result()
+            seconds[name] = round(took, 1)
             results, left_out, numbers = parse(output, code)
             passed.update(results)
             skipped += left_out
             progress.update(numbers)
             bad = [c for c, ok in results.items() if not ok]
-            print(f"{seconds:7.1f} s  {'FAIL' if bad else 'skip' if not results else 'ok  '} {name}", flush=True)
+            print(f"{took:7.1f} s  {'FAIL' if bad else 'skip' if not results else 'ok  '} {name}", flush=True)
             if bad:
                 print("\n".join("           " + line for line in output.splitlines() if line.startswith("FAIL")))
                 print(f"           {RUN / 'logs' / (name + '.log')}")
     over.set()
     watcher.join()
+    SECONDS.write_text(json.dumps(seconds, indent=1, sort_keys=True), encoding="utf-8")
     failed = [c for c, ok in passed.items() if not ok]
     peak = max(load, default=0.0)
     print(f"{len(passed)} cases, {len(failed)} failed, {len(skipped)} skipped, "
